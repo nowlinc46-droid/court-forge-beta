@@ -25,8 +25,10 @@ export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool'
   const truth = caseData.truth;
   const counts = truth.counts;
   const r = truth.readiness;
-  const answerDl = truth.deadlines.find((d) => d.id === 'original_answer');
   const juryDl = truth.deadlines.find((d) => d.id === 'jury_demand');
+  const usesDefendantServedClock =
+    c.id !== 'us_univ' &&
+    (proc.id === 'civil_defense' || (proc.id === 'business_litigation' && caseData.party_role !== 'plaintiff'));
   const safetyHtml = proc?.safety_banner
     ? `<div class="callout warn"><strong>${esc(proc.short)} Guardrail:</strong> ${esc(proc.safety_banner)}</div>`
     : '';
@@ -96,15 +98,18 @@ export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool'
     if (tab === 'edu') {
       return `
         ${captionStrip}
-        <div class="callout"><strong>Strict Source Rule (Uploaded Files + State Regulations Only):</strong> CourtForge never invents case facts or legal arguments. This shared podium only surfaces read-only <strong>Accept / Reject</strong> cards directly inferred from your uploaded files under your active state's procedural rules.</div>
+        <div class="callout">${es
+          ? '<strong>Cómo Funciona Este Podio (Palabras Simples):</strong> Piensa en esto como un marcador inteligente. Solo muestra tarjetas sacadas de los archivos que tú subiste — nunca inventa datos ni da asesoría legal.'
+          : '<strong>How This Podium Works (Plain English):</strong> Think of this like a smart highlighter. It ONLY pulls leads from files you actually uploaded — never guesses facts and never gives legal advice.'}</div>
         <div class="card">
           <h4>${es ? 'Regla de Descubrimiento' : 'Governing Discovery Rule'} (${esc(c.short)})</h4>
           <p>${trackDiscoveryRuleHtml()}</p>
         </div>
         <div class="card">
-          <h4>What Accept vs. Reject Does (Zero Typing)</h4>
-          <p><strong>✓ Accept</strong> locks a verified file-backed item into your official Case Truth Record and Trial Binder.<br>
-          <strong>✕ Reject</strong> dismisses it cleanly so it never appears in your Binder or court drafts.</p>
+          <h4>${es ? 'Qué Hace Aceptar vs. Rechazar' : 'What Accept vs. Reject Does (Zero Typing)'}</h4>
+          <p>${es
+            ? '<strong>✓ Aceptar</strong> guarda el elemento verificado en tu expediente oficial y Carpeta de Juicio.<br><strong>✕ Rechazar</strong> lo descarta limpiamente para que nunca aparezca en tus borradores.'
+            : '<strong>✓ Accept</strong> saves a real file-backed item into your official case record and Trial Binder.<br><strong>✕ Reject</strong> clears out noise so it never shows up in your Binder or court drafts.'}</p>
         </div>
       `;
     }
@@ -226,7 +231,9 @@ export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool'
     if (tab === 'edu') {
       return `
         ${captionStrip}
-        <div class="callout"><strong>Timeline &amp; Facts Podium:</strong> Judges follow chronological facts first. Whenever you drop a file and click Confirm, its verified date and summary appear here automatically in chronological order.</div>
+        <div class="callout">${es
+          ? '<strong>Línea de Tiempo y Hechos:</strong> Los jueces entienden un caso mucho más rápido cuando ven las fechas en orden. Al confirmar la fecha de cualquier archivo subido, aparece aquí automáticamente con su etiqueta de anexo.'
+          : '<strong>Timeline &amp; Facts (Plain English):</strong> Judges are busy and read stories in calendar order first. Whenever you drop a dated paper and tap Confirm, it lines up here automatically with its Exhibit Tag.'}</div>
       `;
     }
     return `
@@ -256,20 +263,26 @@ export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool'
     if (tab === 'edu') {
       return `
         ${captionStrip}
-        <div class="callout"><strong>Deadlines &amp; Next Step Podium:</strong> Computes every statutory deadline from ONE Date Served using your courthouse's local timezone and U.S. court holiday calendar—never contradicting Clerk's Office or The Binder.</div>
+        <div class="callout">${es
+          ? '<strong>Reloj de Plazos (En Fácil):</strong> Calcula cada fecha límite desde las fechas oficiales que tú confirmas y ajusta fines de semana o días festivos del tribunal — todo en sincronía con Secretaría y La Carpeta.'
+          : '<strong>Deadlines &amp; Clocks (Plain English):</strong> Think of this like a smart courtroom alarm clock. Every countdown comes from official dates YOU confirm, rolls weekends/holidays automatically, and stays in sync across every room.'}</div>
       `;
     }
     return `
       ${captionStrip}
       ${safetyHtml}
       <div class="card" style="border-color:var(--border-brass)">
-        <h4>Canonical Calendar Clock (${esc(c.short)} · Served ${esc(truth.served_date_display)})</h4>
-        <div style="display:flex;gap:6px;align-items:center;margin:6px 0 10px;padding-bottom:8px;border-bottom:1px solid var(--border);flex-wrap:wrap">
-          <span style="font-size:11px;color:var(--muted);font-weight:600">Date Served:</span>
-          <input class="field" type="date" id="dl-served-date" style="margin:0;flex:1;min-width:130px;padding:3px 6px;font-size:11.5px" value="${esc(truth.served_date_iso || '')}" />
-          <button class="btn-ghost" style="padding:3px 8px;font-size:11px;white-space:nowrap" data-action="save-dl-served">Update</button>
-          ${truth.served_date_iso ? '<button class="btn-ghost" style="padding:3px 8px;font-size:11px;white-space:nowrap" data-action="clear-dl-served">Clear</button>' : ''}
-        </div>
+        <h4>${es ? 'Reloj Oficial de Plazos' : 'Canonical Calendar Clock'} (${esc(c.short)}${usesDefendantServedClock ? ` · ${es ? 'Notificado' : 'Served'} ${esc(truth.served_date_display)}` : ''})</h4>
+        ${
+          usesDefendantServedClock
+            ? `<div style="display:flex;gap:6px;align-items:center;margin:6px 0 10px;padding-bottom:8px;border-bottom:1px solid var(--border);flex-wrap:wrap">
+                <span style="font-size:11px;color:var(--muted);font-weight:600">${es ? 'Fecha de Notificación:' : 'Date Served:'}</span>
+                <input class="field" type="date" id="dl-served-date" style="margin:0;flex:1;min-width:130px;padding:3px 6px;font-size:11.5px" value="${esc(truth.served_date_iso || '')}" />
+                <button class="btn-ghost" style="padding:3px 8px;font-size:11px;white-space:nowrap" data-action="save-dl-served">${es ? 'Guardar' : 'Update'}</button>
+                ${truth.served_date_iso ? `<button class="btn-ghost" style="padding:3px 8px;font-size:11px;white-space:nowrap" data-action="clear-dl-served">${es ? 'Limpiar' : 'Clear'}</button>` : ''}
+              </div>`
+            : `<p style="font-size:11.5px;color:var(--muted);margin-bottom:8px">${es ? 'Para este tipo de caso, agrega las fechas impresas en tu orden o carta oficial abajo en Plazos de Documentos.' : 'For this case track, add exact due dates printed on your Court Order, Agency Notice, or Right-to-Sue letter below.'}</p>`
+        }
         ${truth.deadlines
           .map((d) => {
             const isCustom = d.id.startsWith('custom:');
@@ -324,7 +337,9 @@ export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool'
     if (tab === 'edu') {
       return `
         ${captionStrip}
-        <div class="callout"><strong>Appeals &amp; Post-Judgment Desk:</strong> Appeals have strict jurisdictional deadlines that cannot be extended casually. Preserve every objection on the hearing record so an appellate court can review it.</div>
+        <div class="callout">${es
+          ? '<strong>Apelaciones (En Palabras Simples):</strong> Una apelación no es un segundo juicio con testigos nuevos — le pide a un tribunal superior revisar si hubo un error legal. Los plazos son muy cortos y estrictos.'
+          : '<strong>Appeals Desk (Plain English):</strong> An appeal is not a do-over trial with new witnesses — it asks a higher court to check for legal mistakes in the record. Appeal clocks are strict and short, so save every ruling during your hearing.'}</div>
         <div class="card">
           <h4>${es ? 'Ventana de Apelación' : 'Appeal Window'} (${esc(c.short)})</h4>
           <p>${trackAppealRuleHtml()}</p>
@@ -344,7 +359,15 @@ export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool'
           <button class="btn-brass" data-action="save-judgment-date">${es ? 'Guardar Fecha de Sentencia' : 'Save Judgment Date'}</button>
           <button class="btn-ghost" data-action="download-ics">📅 ${es ? 'Exportar Alerta (.ics)' : 'Export Appeal Alert (.ics)'}</button>
         </div>
-        <p style="font-size:11px;color:var(--muted);margin-top:6px">Entering the official Judgment Entry Date calculates your statutory Notice of Appeal deadline under ${esc(c.short)} (or marks [NOT SOURCED] when unsourced).</p>
+        ${
+          caseData.judgment_entered
+            ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+                <button class="btn-brass" data-draft="notice_of_appeal">${es ? 'Descargar Aviso de Apelación (.docx)' : 'Download Notice of Appeal Draft (.docx)'}</button>
+                <button class="btn-ghost" data-draft="fee_waiver">${es ? 'Borrador de Exención de Cuotas (.docx)' : 'Fee Waiver Draft (.docx)'}</button>
+              </div>`
+            : ''
+        }
+        <p style="font-size:11px;color:var(--muted);margin-top:6px">${es ? 'Al guardar la fecha oficial de la Sentencia Final se calcula tu plazo de apelación (y puedes descargar tu borrador inicial arriba).' : 'Entering the official Judgment Entry / Notice Date calculates your appeal countdown under ' + esc(c.short) + ' (or marks [NOT SOURCED] for custom agency rules).'}</p>
       </div>
       <div class="card">
         <h4>Preserved Hearing Objections &amp; Rulings <span class="tag info">${caseData.objection_logs.length} Logged</span></h4>
@@ -395,25 +418,59 @@ export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool'
     }
 
     const postJudgmentBanner = caseData.judgment_entered
-      ? `<div class="callout warn"><strong>${es ? 'CERRADO · POST-FALLO:' : 'CLOSED · POST-JUDGMENT:'}</strong> ${es ? 'Ya se dictó sentencia final. Los escritos previos al fallo están bloqueados — continúa en Apelaciones y Registros.' : 'Final judgment has been entered. Pre-judgment pleading drafts are locked — proceed to Appeals &amp; Records for your post-judgment appeal clock.'}<div style="margin-top:8px"><button class="btn-brass" data-open-room="appeals">${es ? 'Ir a Apelaciones →' : 'Open Appeals Desk →'}</button></div></div>`
+      ? `<div class="callout warn"><strong>${es ? 'CERRADO · POST-FALLO:' : 'CLOSED · POST-JUDGMENT:'}</strong> ${es ? 'Ya se dictó sentencia final. Los escritos previos al fallo están bloqueados — continúa en Apelaciones y Registros.' : 'Final judgment has been entered. Pre-trial pleading drafts are locked — proceed to Appeals &amp; Records for your post-judgment appeal clock.'}<div style="margin-top:8px"><button class="btn-brass" data-open-room="appeals">${es ? 'Ir a Apelaciones →' : 'Open Appeals Desk →'}</button></div></div>`
       : '';
-    const preJudgmentBlockedTpls = new Set(['original_answer', 'original_petition', 'family_response', 'jury_demand']);
+    const preJudgmentBlockedTpls = new Set([
+      'original_answer',
+      'original_petition',
+      'family_response',
+      'criminal_discovery',
+      'jury_demand',
+    ]);
+    const effectivePrimaryTpl =
+      proc.id === 'business_litigation' && caseData.party_role === 'plaintiff'
+        ? 'original_petition'
+        : proc.primary_template;
+    const envelopeOptions: Array<{ id: string; label: string }> = caseData.judgment_entered
+      ? [
+          { id: 'notice_of_appeal', label: es ? 'Aviso de Apelación (.docx)' : 'Notice of Appeal (.docx)' },
+          { id: 'fee_waiver', label: isCrim ? 'Indigent Defense / Appointed Counsel (.docx)' : es ? 'Exención de Cuotas (.docx)' : 'Fee Waiver (.docx)' },
+          { id: 'exhibit_list', label: es ? 'Lista de Pruebas (.docx)' : 'Exhibit List (.docx)' },
+        ]
+      : [
+          { id: effectivePrimaryTpl, label: `${proc.short}: ${effectivePrimaryTpl.replace(/_/g, ' ')} (.docx)` },
+          ...(proc.id === 'business_litigation' && effectivePrimaryTpl !== 'original_petition'
+            ? [{ id: 'original_petition', label: 'Commercial Complaint / Petition (.docx)' }]
+            : []),
+          { id: 'fee_waiver', label: isCrim ? 'Indigent Defense / Appointed Counsel (.docx)' : 'Fee Waiver (.docx)' },
+          ...(proc.jury_fee_applies ? [{ id: 'jury_demand', label: 'Written Jury Demand (.docx)' }] : []),
+          { id: 'exhibit_list', label: 'Exhibit List (.docx)' },
+        ];
+    const topDeadline = truth.primary_deadline;
 
     return `
       ${captionStrip}
       ${safetyHtml}
       ${postJudgmentBanner}
-      <div class="callout"><strong>Single-Source Deadline Clock (${esc(proc.short)} · ${esc(c.short)} · as of ${esc(truth.as_of_date_display)}):</strong><br>
-        ${answerDl ? `<strong>${esc(answerDl.display_label)}</strong>` : '[NOT SOURCED]'}
+      <div class="callout"><strong>${es ? 'Próximo Plazo Activo' : 'Next Active Deadline'} (${esc(proc.short)} · ${esc(c.short)} · ${es ? 'al' : 'as of'} ${esc(truth.as_of_date_display)}):</strong><br>
+        ${topDeadline ? `<strong>${esc(topDeadline.title)}: ${esc(topDeadline.display_label)}</strong>` : (es ? 'Todos los plazos cubiertos' : 'All statutory deadlines satisfied')}
       </div>
-      <div class="card">
-        <h4>Date Served (Single Source of Truth) <span class="tag info">${esc(truth.served_date_display)}</span></h4>
-        <p style="font-size:12px;color:var(--muted)">Every deadline across Clerk's Office, Jury Chambers, The Binder, 2D Workbench, and exports computes from this one date + ${esc(c.short)}.</p>
-        <div style="display:flex;gap:8px;align-items:center;margin-top:6px">
-          <input class="field" type="date" id="inp-served-date" style="margin:0;flex:1" value="${esc(truth.served_date_iso || '')}" />
-          <button class="btn-ghost" data-action="save-served-date">${es ? 'Actualizar Fecha' : 'Update Date'}</button>
-        </div>
-      </div>
+      ${
+        usesDefendantServedClock
+          ? `<div class="card">
+              <h4>${es ? 'Fecha de Notificación (Reloj Único)' : 'Date Served (Single Source of Truth)'} <span class="tag info">${esc(truth.served_date_display)}</span></h4>
+              <p style="font-size:12px;color:var(--muted)">${es ? 'Cada plazo en todas las salas se calcula desde esta fecha oficial.' : `Every statutory clock across Clerk's Office, Jury Chambers, The Binder, and exports calculates from this one date + ${esc(c.short)}.`}</p>
+              <div style="display:flex;gap:8px;align-items:center;margin-top:6px">
+                <input class="field" type="date" id="inp-served-date" style="margin:0;flex:1" value="${esc(truth.served_date_iso || '')}" />
+                <button class="btn-ghost" data-action="save-served-date">${es ? 'Actualizar Fecha' : 'Update Date'}</button>
+              </div>
+            </div>`
+          : `<div class="card">
+              <h4>${es ? 'Fechas de Orden o Carta Oficial' : 'Court Order &amp; Notice Dates'}</h4>
+              <p style="font-size:12px;color:var(--muted)">${es ? 'Este tipo de caso usa las fechas impresas en tu citación, orden judicial o carta de agencia.' : 'This case track uses the exact deadlines printed on your Court Order, Agency Letter, or Hearing Notice.'}</p>
+              <button class="btn-ghost" data-open-room="podium_deadlines">${es ? 'Ir a Plazos y Relojes →' : 'Open Deadlines &amp; Clocks →'}</button>
+            </div>`
+      }
       ${truth.ripeness_actions
         .map((act) => {
           const isLockedPostJudgment =
@@ -437,9 +494,15 @@ export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool'
         })
         .join('')}
       <div class="card" style="border-color:var(--border-brass)">
-        <h4>E-File Preflight &amp; PII Redaction Shield <span class="tag info">${esc(c.short)}</span></h4>
-        <p>Checks portal file/envelope MB limits, searchable PDF text layers, encryption, and unredacted SSN / bank / DOB leaks before you submit to <strong>${esc(c.efiling_portal)}</strong>.</p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <h4>${es ? 'Revisión E-File y Escudo de Privacidad' : 'E-File Preflight &amp; PII Redaction Shield'} <span class="tag info">${esc(c.short)}</span></h4>
+        <p>${es ? 'Revisa límites de tamaño, PDFs legibles, archivos dañados y números privados antes de subir al portal oficial:' : 'Checks portal file size caps, readable PDFs, damaged files, and private SSN / bank / child DOB leaks before you upload to'} <strong>${esc(c.efiling_portal)}</strong>.</p>
+        <div style="margin-top:8px">
+          <label class="field-label">${es ? 'Documento Principal para el Sobre (.zip):' : 'Lead Draft Included in Envelope (.zip):'}</label>
+          <select class="field" id="env-template-select" style="margin-bottom:8px">
+            ${envelopeOptions.map((o) => `<option value="${esc(o.id)}">${esc(o.label)}</option>`).join('')}
+          </select>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn-brass" data-action="run-preflight">${es ? 'Ejecutar Revisión E-File + PII' : 'Run E-File Preflight & PII Scan'}</button>
           <button class="btn-ghost" data-action="download-envelope">${es ? 'Descargar Sobre E-File (.zip)' : 'Download E-File Envelope (.zip)'}</button>
         </div>
@@ -553,7 +616,29 @@ export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool'
           <option value="plaintiff" ${caseData.party_role === 'plaintiff' ? 'selected' : ''}>${esc(proc.party_a_label)} (Party A — Pro Se)</option>
           <option value="defendant" ${caseData.party_role !== 'plaintiff' ? 'selected' : ''}>${esc(proc.party_b_label)} (Party B — Pro Se)</option>
         </select>
-        <label class="field-label">Court Name</label>
+        ${
+          c.id === 'tx_trcp'
+            ? `<label class="field-label">${es ? 'Nivel de Tribunal en Texas (Ajusta los Relojes Automáticamente)' : 'Quick Texas Court Tier (Sets Exact Answer &amp; Appeal Clocks)'}</label>
+               <select class="field" id="inp-court-tier">
+                 <option value="">-- Pick Texas Court Tier (Optional Shortcut) --</option>
+                 <option value="Justice Court">Justice Court (Small Claims / Debt · 14d Answer · 21d Appeal)</option>
+                 <option value="Justice Court — Eviction (TRCP 510)">Justice Court — Eviction / Forcible Detainer (TRCP 510 · 5-Day Appeal!)</option>
+                 <option value="County Court at Law">County Court at Law (TRCP 99(b) Mon-after-20d · 30d Appeal)</option>
+                 <option value="District Court">District Court (TRCP 99(b) Mon-after-20d · 30d Appeal)</option>
+               </select>`
+            : c.id === 'ca_ccp'
+              ? `<label class="field-label">${es ? 'Nivel de Tribunal en California (Ajusta los Relojes Automáticamente)' : 'Quick California Court Tier (Sets Exact Appeal &amp; Jury Rules)'}</label>
+                 <select class="field" id="inp-court-tier">
+                   <option value="">-- Pick California Court Tier (Optional Shortcut) --</option>
+                   <option value="Small Claims">Small Claims (≤$12,500 · No Civil Jury / No Discovery)</option>
+                   <option value="Limited Civil">Limited Civil (≤$35,000 · 30-Day Appeal CRC 8.822)</option>
+                   <option value="Unlimited Civil">Unlimited Civil (&gt;$35,000 · 60-Day Appeal CRC 8.104)</option>
+                   <option value="Criminal Misdemeanor">Criminal Misdemeanor (30-Day Appeal CRC 8.853)</option>
+                   <option value="Criminal Felony">Criminal Felony (60-Day Appeal CRC 8.308)</option>
+                 </select>`
+              : ''
+        }
+        <label class="field-label">${es ? 'Nombre del Tribunal' : 'Court Name'}</label>
         <input class="field" id="inp-court-name" value="${esc(caseData.court_name)}" />
         <label class="field-label">Assigned Presiding Judge</label>
         <input class="field" id="inp-judge-name" value="${esc(caseData.judge_name)}" />
@@ -580,17 +665,29 @@ export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool'
   if (roomId === 'jury') {
     if (tab === 'edu') {
       return `
-        <div class="callout"><strong>Bench vs. Jury Trial:</strong> Most civil cases default to a Judge alone unless you file a timely written <strong>Jury Demand</strong> and pay the jury fee (or file a fee waiver).</div>
+        <div class="callout">${
+          !proc.jury_fee_applies
+            ? es
+              ? `<strong>Regla de Jurado (${esc(proc.short)}):</strong> ${esc(proc.jury_note)}`
+              : `<strong>Jury Rule (${esc(proc.short)}):</strong> ${esc(proc.jury_note)}`
+            : es
+              ? '<strong>Juez vs. Jurado (En Palabras Simples):</strong> En la mayoría de los casos civiles decide solo el Juez, a menos que pidas jurado por escrito y pagues la cuota (o presentes exención de pago) a tiempo.'
+              : '<strong>Judge vs. Jury (Plain English):</strong> Most civil cases go to a Judge alone (a Bench Trial) unless someone asks for a jury in writing and pays the jury fee (or files a Fee Waiver) before the deadline.'
+        }</div>
         <div class="card">
-          <h4>Rule for ${esc(c.short)}</h4>
-          <p>${ruleText('jury_demand')}</p>
+          <h4>${es ? 'Regla Aplicable' : 'Rule for'} ${esc(c.short)}</h4>
+          <p>${proc.jury_fee_applies ? ruleText('jury_demand') : esc(proc.jury_note)}</p>
         </div>
-        <div class="card">
-          <h4>Voir Dire &amp; Strikes Basics</h4>
-          <p>• <strong>Voir Dire:</strong> Questioning prospective jurors to identify bias.<br>
-          • <strong>Strike for Cause:</strong> Unlimited when a juror admits inability to be fair.<br>
-          • <strong>Peremptory Strike:</strong> Limited strikes with no reason required, but NEVER based on race, sex, or protected class (<em>Batson</em> rule).</p>
-        </div>
+        ${
+          proc.jury_fee_applies
+            ? `<div class="card">
+                <h4>${es ? 'Conceptos Básicos de Selección (Voir Dire)' : 'Jury Picking Basics (Voir Dire)'}</h4>
+                <p>• <strong>Voir Dire:</strong> Asking possible jurors fair questions to spot bias.<br>
+                • <strong>Strike for Cause:</strong> Unlimited when a juror admits they cannot be fair.<br>
+                • <strong>Peremptory Strike:</strong> Limited strikes with no reason needed — but NEVER based on race, sex, or a protected group (<em>Batson</em> rule).</p>
+              </div>`
+            : ''
+        }
       `;
     }
 
@@ -742,12 +839,14 @@ export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool'
           <div style="display:flex;gap:6px">
             <select class="field" id="wit-bates" style="flex:1">${exhibitOptionsHtml()}</select>
             <select class="field" id="wit-subp" style="flex:1">
+              <option value="voluntary">Voluntary (No Subpoena)</option>
               <option value="not_issued">Subpoena: Not Issued</option>
               <option value="issued">Subpoena: Issued</option>
               <option value="served">Subpoena: Served</option>
               <option value="testified">Testified</option>
             </select>
           </div>
+          <input class="field" id="wit-notes" placeholder="Short note on what this witness saw or knows (optional)" />
           <button class="btn-ghost" data-action="add-witness">+ Add Witness</button>
         </div>
       </div>
@@ -759,8 +858,9 @@ export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool'
           const demCents = caseData.ledger_entries.filter((x) => x.entry_type === 'demand').reduce((s, x) => s + x.amount_cents, 0);
           const offCents = caseData.ledger_entries.filter((x) => x.entry_type === 'offer').reduce((s, x) => s + x.amount_cents, 0);
           const netCents = expCents - credCents;
+          const netFmt = netCents < 0 ? `-$${(Math.abs(netCents) / 100).toFixed(2)}` : `$${(netCents / 100).toFixed(2)}`;
           const settlementStr = demCents || offCents ? `<br>Demands: $${(demCents / 100).toFixed(2)} · Offers: $${(offCents / 100).toFixed(2)}` : '';
-          return `<div class="mono" style="font-size:11.5px;color:var(--brass-bright);margin-bottom:6px">Documented Expenses: $${(expCents / 100).toFixed(2)} · Credits: $${(credCents / 100).toFixed(2)} · Net: $${(netCents / 100).toFixed(2)}${settlementStr}</div>`;
+          return `<div class="mono" style="font-size:11.5px;color:var(--brass-bright);margin-bottom:6px">Documented Expenses: $${(expCents / 100).toFixed(2)} · Credits: $${(credCents / 100).toFixed(2)} · Net: ${netFmt}${settlementStr}</div>`;
         })()}
         ${
           caseData.ledger_entries.length
@@ -881,8 +981,8 @@ export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool'
       }
       ${Object.entries(rules)
         .filter(([key]) => {
-          if (isCrim) return !['answer_deadline', 'discovery', 'jury_demand', 'fee_waiver', 'appeal_deadline'].includes(key);
-          if (isAdmin) return !['answer_deadline', 'discovery', 'jury_demand', 'appeal_deadline'].includes(key);
+          if (isCrim) return !['answer_deadline', 'answer_pleading_rule', 'discovery', 'jury_demand', 'fee_waiver', 'appeal_deadline', 'summary_judgment'].includes(key);
+          if (isAdmin) return !['answer_deadline', 'answer_pleading_rule', 'discovery', 'jury_demand', 'appeal_deadline', 'summary_judgment'].includes(key);
           return true;
         })
         .map(
@@ -900,14 +1000,18 @@ export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool'
   if (roomId === 'podium_vault') {
     if (tab === 'edu') {
       return `
-        <div class="callout"><strong>Browser + Server Dual SHA-256 Verification:</strong> Every file you drop is hashed inside your browser <em>before upload</em> and independently re-hashed by the backend so byte-level tampering is immediately detectable.</div>
+        <div class="callout">${es
+          ? '<strong>Doble Huella Digital (Navegador + Servidor):</strong> Cada archivo que sueltas recibe una huella digital (SHA-256) en tu dispositivo antes de subirlo y otra en el servidor — si algo cambia aunque sea una letra, salta la alerta de inmediato.'
+          : '<strong>Double Digital Fingerprint (Plain English):</strong> Every file you drop gets a unique math fingerprint (SHA-256) right inside your browser AND again on the server. Think of it like a tamper-evident seal — if a single byte changes, you know instantly.'}</div>
         <div class="card">
-          <h4>Automatic Trial Binder Numbering</h4>
-          <p>Just drop your files with normal names here. When you compile your final Trial Binder, CourtForge automatically stamps sequential tracking numbers (courts call these "Bates numbers") on every page so the judge can jump straight to any proof.</p>
+          <h4>${es ? 'Etiquetas Automáticas para tu Carpeta' : 'Automatic Exhibit Tags (EX-001, EX-002...)'}</h4>
+          <p>${es
+            ? 'Sube tus archivos con sus nombres normales. Al compilar tu Carpeta de Juicio, CourtForge agrega etiquetas ordenadas (llamadas números Bates) en cada página para que el Juez salte directo a cualquier prueba.'
+            : 'Drop files with normal everyday names. When you compile your Trial Binder, CourtForge automatically stamps clean page tags (courts call them "Bates numbers") so the Judge can flip straight to any proof.'}</p>
         </div>
         <div class="card">
-          <h4>Appeal Readiness</h4>
-          <p>${ruleText('appeal_deadline')}</p>
+          <h4>${es ? 'Regla de Apelación' : 'Appeal Window'} (${esc(c.short)})</h4>
+          <p>${trackAppealRuleHtml()}</p>
         </div>
       `;
     }
@@ -1000,12 +1104,26 @@ export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool'
   }
 
   // Center Podium: THE BINDER
+  const evPts = Math.min(counts.evidence_sealed * 4, 20);
+  const elPts = Math.min(counts.claim_elements_proven * 4, 12);
+  const tlPts = Math.min(counts.timeline_events * 2, 8);
+  const cfPts = Math.min(counts.conflicts_logged * 2, 4);
+  const filedPts = caseData.answer_filed ? 4 : 0;
+  const effectiveBinderTpl =
+    proc.id === 'business_litigation' && caseData.party_role === 'plaintiff'
+      ? 'original_petition'
+      : proc.primary_template;
+
   if (tab === 'edu') {
     return `
-      <div class="callout"><strong>The Center Podium ("The Binder"):</strong> Everything across the 6 outer courthouse archways compiles into one clickable Bates-stamped PDF Trial Binder and court-formatted <code>.docx</code> drafts.</div>
+      <div class="callout">${es
+        ? '<strong>La Carpeta Central (En Fácil):</strong> Junta todas tus salas en una sola Carpeta de Juicio PDF clicable y borradores Word listos para revisar.'
+        : '<strong>The Center Podium (Plain English):</strong> Pulls all 10 rooms into one neat, clickable Trial Binder PDF and clean Word drafts ready for your review.'}</div>
       <div class="card">
-        <h4>Why Evidence Readiness Stops at 90</h4>
-        <p>${esc(r.disclaimer)}</p>
+        <h4>${es ? '¿Por qué el Medidor va de 40 a 90 (y nunca 100)?' : 'How Your 40–90 Folder Meter Is Calculated'}</h4>
+        <p>${es
+          ? 'Tu medidor mide únicamente qué tan organizada está tu carpeta — NUNCA predice cómo decidirá un Juez. Empieza en 42 y suma hasta 90: +4 por archivo sellado (máx. +20), +4 por punto probado (máx. +12), +2 por fecha en línea de tiempo (máx. +8), +2 por conflicto aceptado (máx. +4) y +4 al presentar tu escrito inicial.'
+          : 'Your meter measures how organized your folder is — NEVER whether you will win in court. Every clean desk starts at 42 and can climb to 90: Base (42) + Sealed Files (+4 each, max +20) + Proven Claim Links (+4 each, max +12) + Timeline Dates (+2 each, max +8) + Accepted Conflicts (+2 each, max +4) + Opening Paper Filed (+4).'}</p>
       </div>
     `;
   }
@@ -1014,8 +1132,11 @@ export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool'
     ${captionStrip}
     ${safetyHtml}
     <div class="card" style="border-color:var(--border-brass)">
-      <h4>${es ? 'Medidor de Preparación de Pruebas' : 'Evidence Readiness Meter'} <span class="tag req">${counts.readiness_score} / 90 (${es ? 'Solo Visual' : 'Display-Only'})</span></h4>
+      <h4>${es ? 'Medidor de Organización (40–90)' : 'Folder Readiness Meter (40–90)'} <span class="tag req">${counts.readiness_score} / 90 (${es ? 'Solo Organización' : 'Display-Only'})</span></h4>
       <p><strong>${counts.evidence_sealed} sealed files</strong> · <strong>${esc(c.short)}</strong> · ${esc(counts.conflicts_summary_line)} · ${counts.claim_elements_proven}/${counts.claim_elements_total} claim elements proven.</p>
+      <div class="mono" style="font-size:11px;color:var(--brass-bright);margin:6px 0;padding:6px 8px;border-radius:6px;background:rgba(0,0,0,0.22)">
+        Base 42 + Files +${evPts}/20 + Proof Links +${elPts}/12 + Timeline +${tlPts}/8 + Conflicts +${cfPts}/4 + Opening Filed +${filedPts}/4 = <strong>${counts.readiness_score}/90</strong>
+      </div>
       <p style="font-size:11.5px;color:var(--muted)">${esc(r.disclaimer)}</p>
     </div>
     <div class="card">
@@ -1025,8 +1146,8 @@ export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool'
         <button class="btn-brass" data-action="compile-binder">${es ? 'Descargar Carpeta PDF con Bates' : 'Download Clickable Bates PDF'}</button>
         ${
           caseData.judgment_entered
-            ? `<button class="btn-ghost" data-open-room="appeals">${es ? 'Post-Fallo: Ir a Apelaciones →' : 'Post-Judgment: Open Appeals Desk →'}</button>`
-            : `<button class="btn-ghost" data-draft="${esc(proc.primary_template)}">${es ? 'Descargar Borrador Principal (.docx)' : 'Download Primary Draft (.docx)'}</button>`
+            ? `<button class="btn-ghost" data-draft="notice_of_appeal">${es ? 'Descargar Aviso de Apelación (.docx)' : 'Download Notice of Appeal (.docx)'}</button>`
+            : `<button class="btn-ghost" data-draft="${esc(effectiveBinderTpl)}">${es ? 'Descargar Borrador Principal (.docx)' : 'Download Primary Draft (.docx)'}</button>`
         }
       </div>
     </div>

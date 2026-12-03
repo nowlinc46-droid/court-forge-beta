@@ -213,14 +213,21 @@ def compile_clickable_binder_pdf(
         color=MUTED_TEXT,
     )
     primary_dl_txt = truth.primary_deadline.display_label if truth.primary_deadline else "All statutory deadlines satisfied"
-    cover.insert_text(
-        fitz.Point(62, y + 62),
-        _pdf_safe(f"Date Served: {truth.served_date_display} | Next Deadline: {primary_dl_txt}"),
-        fontsize=9.3,
+    party_role = getattr(case, "party_role", "defendant") or "defendant"
+    if case.judgment_entered:
+        dl_line = f"Judgment Date: {truth.judgment_date_display} | Next Deadline: {primary_dl_txt}"
+    elif proc["id"] == "civil_defense" or (proc["id"] == "business_litigation" and party_role != "plaintiff"):
+        dl_line = f"Date Served: {truth.served_date_display} | Next Deadline: {primary_dl_txt}"
+    else:
+        dl_line = f"Next Deadline: {primary_dl_txt}"
+    cover.insert_textbox(
+        fitz.Rect(62, y + 52, 554, y + 84),
+        _pdf_safe(dl_line),
+        fontsize=9.0,
         color=DARK_TEXT,
     )
     cover.insert_text(
-        fitz.Point(62, y + 82),
+        fitz.Point(62, y + 92),
         _pdf_safe(
             f"Consistency Gate: {truth.consistency.checks_run}/{truth.consistency.checks_run} Passed "
             f"(as of {truth.as_of_date_display} | Truth #{truth.consistency.truth_hash})"
@@ -229,7 +236,7 @@ def compile_clickable_binder_pdf(
         color=LINK_BLUE,
     )
     cover.insert_text(
-        fitz.Point(62, y + 106),
+        fitz.Point(62, y + 114),
         "Notice: Readiness measures organization only -- never predicts court rulings or legal outcomes.",
         fontsize=9,
         color=RED_WATERMARK,
@@ -360,8 +367,10 @@ def compile_clickable_binder_pdf(
             extra_totals = ""
             if total_dem or total_off:
                 extra_totals = f" | Demands: ${total_dem/100:,.2f} | Offers: ${total_off/100:,.2f}"
+            net_cents = total_exp - total_cred
+            net_str = f"-${abs(net_cents)/100:,.2f}" if net_cents < 0 else f"${net_cents/100:,.2f}"
             wl_writer.write_wrapped(
-                f"Itemized Financial & Settlement Ledger (Documented Expenses: ${total_exp/100:,.2f} | Credits: ${total_cred/100:,.2f} | Net: ${(total_exp-total_cred)/100:,.2f}{extra_totals}):",
+                f"Itemized Financial & Settlement Ledger (Documented Expenses: ${total_exp/100:,.2f} | Credits: ${total_cred/100:,.2f} | Net: {net_str}{extra_totals}):",
                 fontsize=10.5,
                 color=DARK_TEXT,
                 after_gap=5.0,
@@ -425,7 +434,7 @@ def compile_clickable_binder_pdf(
     )
     if proc["id"] in ("criminal_defense", "administrative"):
         toa_writer.write_wrapped(
-            "NOTICE: Civil procedure rules below are reference-only and do NOT replace criminal procedure statutes, constitutional rights, or administrative agency regulations.",
+            "NOTICE: Civil-only rules have been excluded below. Always verify criminal procedure statutes, constitutional rights, or official agency orders.",
             fontsize=8.8,
             color=RED_WATERMARK,
             after_gap=10.0,
@@ -449,6 +458,8 @@ def compile_clickable_binder_pdf(
             "fee_waiver",
             "appeal_deadline",
         ):
+            continue
+        if proc["id"] == "family" and key in ("answer_deadline", "answer_pleading_rule"):
             continue
         toa_writer.write_wrapped(
             f"{key.replace('_', ' ').upper()} -- {spec.get('citation', '[NOT SOURCED]')}",

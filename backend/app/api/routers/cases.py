@@ -158,9 +158,10 @@ def update_case(
         for di in case.discovery_items:
             if (di.category or "").startswith("Discovery ("):
                 di.category = f"Discovery ({active_disc_cite})"
-            if di.reason_text and "Governing state rule:" in di.reason_text:
-                prefix = di.reason_text.split("Governing state rule:", 1)[0]
-                di.reason_text = f"{prefix}Governing state rule: {active_disc_cite}. Tap Accept to track this referenced item, or Reject to dismiss."
+            if di.reason_text and ("Governing rule:" in di.reason_text or "Governing state rule:" in di.reason_text):
+                marker = "Governing state rule:" if "Governing state rule:" in di.reason_text else "Governing rule:"
+                prefix = di.reason_text.split(marker, 1)[0]
+                di.reason_text = f"{prefix}Governing rule: {active_disc_cite}. Tap Accept to track this referenced item, or Reject to dismiss."
             s_iso = (getattr(di, "served_date_iso", "") or "").strip()
             if not s_iso:
                 continue

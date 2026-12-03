@@ -13,7 +13,13 @@ from app.schemas import CaseDetailOut, EvidenceItemOut, EvidenceUpdateRequest, M
 from app.services.ai_helpers import scan_exhibit_facts
 from app.services.auth_service import get_current_user_id
 from app.services.discovery_engine import generate_proposals_for_upload
-from app.services.evidence_vault import DuplicateEvidenceError, store_evidence_file, store_media_hash_receipt
+from app.services.efile_preflight import privacy_rule_for_case
+from app.services.evidence_vault import (
+    DuplicateEvidenceError,
+    InvalidEvidenceFileError,
+    store_evidence_file,
+    store_media_hash_receipt,
+)
 from app.services.storage_adapter import get_vault_storage
 
 router = APIRouter(tags=["evidence"])
@@ -53,6 +59,11 @@ async def upload_evidence(
                 "existing_filename": dup.existing_filename,
             },
         ) from dup
+    except InvalidEvidenceFileError as bad:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "CORRUPT_PDF", "message": str(bad)},
+        ) from bad
     except ValueError as exc:
         raise HTTPException(status_code=413, detail=str(exc)) from exc
     return item
@@ -92,10 +103,19 @@ async def intake_and_autoread_evidence(
                 "existing_filename": dup.existing_filename,
             },
         ) from dup
+    except InvalidEvidenceFileError as bad:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "CORRUPT_PDF", "message": str(bad)},
+        ) from bad
     except ValueError as exc:
         raise HTTPException(status_code=413, detail=str(exc)) from exc
 
-    proposal = scan_exhibit_facts(item, gemini_api_key=x_gemini_api_key)
+    proposal = scan_exhibit_facts(
+        item,
+        gemini_api_key=x_gemini_api_key,
+        privacy_rule=privacy_rule_for_case(case),
+    )
     if not item.event_date and proposal.get("extracted_dates"):
         item.event_date = str(proposal["extracted_dates"][0])
         db.commit()
@@ -195,7 +215,11 @@ def scan_exhibit(
     )
     if not item:
         raise HTTPException(status_code=404, detail="Evidence item not found.")
-    return scan_exhibit_facts(item, gemini_api_key=x_gemini_api_key)
+    return scan_exhibit_facts(
+        item,
+        gemini_api_key=x_gemini_api_key,
+        privacy_rule=privacy_rule_for_case(case),
+    )
 
 
 @router.delete("/cases/{case_id}/evidence/{evidence_id}", response_model=CaseDetailOut)

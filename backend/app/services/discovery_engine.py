@@ -56,7 +56,8 @@ REFERENCED_RECORD_PATTERNS: list[tuple[str, str]] = [
     (r"\bwitness\s+statement\b|\baffidavit\b", "Referenced Witness Statement / Affidavit"),
     (r"\blab\s+report\b|\bforensic\b|\bpolice\s+report\b|\bincident\s+report\b", "Referenced Official Incident / Lab Report"),
     (r"\bpaystub\b|\btax\s+return\b|\bfinancial\s+inventory\b", "Referenced Financial / Income Record"),
-    (r"\bagency\s+file\b|\baudit\s+record\b", "Referenced Agency File / Audit Record"),
+    (r"\bagency\s+file\b|\baudit\s+record\b|\bclaims\s+file\b|\bc-file\b", "Referenced Agency File / Claims Record"),
+    (r"\bc&p\b|\bmedical\s+exam\s+report\b|\bservice\s+treatment\s+records?\b", "Referenced Medical / C&P Exam Record"),
 ]
 
 
@@ -106,7 +107,7 @@ def generate_proposals_for_upload(
                     category=f"Discovery ({rule_cite})",
                     reason_text=(
                         f"Exact phrase \"{matched_term}\" found inside uploaded file '{new_item.filename}' ({new_item.bates_number}). "
-                        f"Governing state rule: {rule_cite}. Tap Accept to track this referenced item, or Reject to dismiss."
+                        f"Governing rule: {rule_cite}. Tap Accept to track this referenced item, or Reject to dismiss."
                     ),
                     status="proposed",
                     linked_bates="",

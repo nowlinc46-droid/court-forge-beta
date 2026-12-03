@@ -89,6 +89,7 @@ def reset_case_to_blank(db: Session, case: CaseRecord) -> CaseRecord:
     case.case_number = default_num if not other else f"{default_num}-{case.id[:4].upper()}"
     case.title = "Untitled Case Workspace (Upload First Document)"
     case.proceeding_type = "civil_defense"
+    case.party_role = "defendant"
     case.plaintiff_name = "[MISSING: PLAINTIFF_NAME]"
     case.defendant_name = "[MISSING: DEFENDANT_NAME]"
     case.court_name = "[MISSING: COURT_NAME]"

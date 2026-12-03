@@ -76,6 +76,16 @@ TEMPLATE_META = {
             "EX-002...) con su huella criptográfica SHA-256 para entregar al tribunal y a la parte contraria."
         ),
     },
+    "notice_of_appeal": {
+        "title": "PRO SE NOTICE OF APPEAL AND REQUEST FOR APPELLATE RECORD",
+        "rule_key": "appeal_deadline",
+        "es_summary": (
+            "RESUMEN EN ESPAÑOL (SOLO PARA REVISIÓN — NO PRESENTAR ESTA SECCIÓN): Este borrador inicial "
+            "notifica tu intención de apelar la sentencia final y solicita el expediente del secretario y "
+            "la transcripción de la audiencia. Verifica si tu tribunal exige un formulario oficial estatal "
+            "(como APP-002/APP-102 en California o fianza/exención de cuotas en Texas)."
+        ),
+    },
 }
 
 
@@ -125,6 +135,13 @@ def generate_draft_docx(
         normal_style.paragraph_format.line_spacing = Pt(24)
 
     # Caption Block (Authentic Texas § two-column caption table for tx_trcp — NO duplicate centered header; formal centered caption otherwise)
+    party_a_suffix = (
+        ""
+        if proc["id"] == "criminal_defense"
+        and any(k in (case.plaintiff_name or "").lower() for k in ("state of", "people of", "united states"))
+        else f", {proc['party_a_label']}"
+    )
+    show_cartridge_sub = proc["id"] not in ("criminal_defense", "administrative") and juris_id != "us_univ"
     if is_texas:
         tbl = doc.add_table(rows=1, cols=3)
         tbl.autofit = False
@@ -133,7 +150,7 @@ def generate_draft_docx(
         c1.width = Inches(0.35)
         c2.width = Inches(2.95)
         p0 = c0.paragraphs[0]
-        p0.add_run(f"{case.plaintiff_name}, {proc['party_a_label']}\n\n").bold = True
+        p0.add_run(f"{case.plaintiff_name}{party_a_suffix}\n\n").bold = True
         p0.add_run("v.\n\n")
         p0.add_run(f"{case.defendant_name}, {proc['party_b_label']}").bold = True
         p1 = c1.paragraphs[0]
@@ -142,7 +159,7 @@ def generate_draft_docx(
         p2 = c2.paragraphs[0]
         p2.add_run(f"IN THE {case.court_name.upper()}\n\n").bold = True
         p2.add_run(f"CAUSE NO. {case.case_number}\n")
-        if proc["id"] != "criminal_defense":
+        if show_cartridge_sub:
             p2.add_run(f"({cartridge.get('name', 'Texas Civil Court')})")
     else:
         cap = doc.add_paragraph()
@@ -154,21 +171,15 @@ def generate_draft_docx(
 
         court_p = doc.add_paragraph()
         court_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        court_hdr = f"IN THE {case.court_name.upper()}"
-        if proc["id"] != "criminal_defense":
+        court_hdr = case.court_name.upper() if is_california else f"IN THE {case.court_name.upper()}"
+        if show_cartridge_sub:
             court_hdr += f"\n({cartridge.get('name', 'Civil Court')})"
         court_p.add_run(court_hdr).bold = True
 
         parties = doc.add_paragraph()
-        parties.add_run(f"{case.plaintiff_name}, {proc['party_a_label']}\n").bold = True
+        parties.add_run(f"{case.plaintiff_name}{party_a_suffix}\n").bold = True
         parties.add_run("v.\n")
         parties.add_run(f"{case.defendant_name}, {proc['party_b_label']}\n").bold = True
-
-    title_p = doc.add_paragraph()
-    title_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    trun = title_p.add_run(f"\n{meta['title']}\n(DRAFT — NOT FILED)\n")
-    trun.bold = True
-    trun.font.size = Pt(12)
 
     # Derive active filing party consistently from template_id + proceeding_type + party_role
     is_party_a_filer = (
@@ -178,12 +189,39 @@ def generate_draft_docx(
     )
     filing_party_name = case.plaintiff_name if is_party_a_filer else case.defendant_name
 
+    # Role- & Track-Specific Document Title
+    doc_title = meta["title"]
+    if template_id == "family_response":
+        doc_title = (
+            "PETITIONER'S FAMILY LAW PLEADING & DISCLOSURE NOTICE"
+            if is_party_a_filer
+            else "RESPONDENT'S FAMILY LAW PLEADING & DISCLOSURE NOTICE"
+        )
+    elif template_id == "fee_waiver" and proc["id"] == "criminal_defense":
+        doc_title = "DEFENDANT'S AFFIDAVIT OF INDIGENCE & REQUEST FOR COURT-APPOINTED COUNSEL"
+    elif template_id == "notice_of_appeal" and proc["id"] == "administrative":
+        doc_title = "CLAIMANT'S REQUEST FOR ADMINISTRATIVE APPEAL / AGENCY RECORD REVIEW"
+
+    title_p = doc.add_paragraph()
+    title_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    trun = title_p.add_run(f"\n{doc_title}\n(DRAFT — NOT FILED)\n")
+    trun.bold = True
+    trun.font.size = Pt(12)
+
     # Strict provenance rule citations by template (NEVER cite civil discovery rules in criminal motions or Justice Court rules in Family Law!)
+    ans_dl = next((d for d in truth.deadlines if d.id == "original_answer"), None)
+    appeal_dl = next((d for d in truth.deadlines if d.id == "notice_of_appeal"), None)
     crim_disc_map = {
         "tx_trcp": "Tex. Code Crim. Proc. Art. 39.14 (Michael Morton Act)",
         "fed_frcp": "Fed. R. Crim. P. 16",
         "ca_ccp": "Cal. Penal Code § 1054.1",
         "us_univ": "[NOT SOURCED FOR THIS STATE — verify applicable criminal discovery statute]",
+    }
+    crim_fw_map = {
+        "tx_trcp": "Tex. Code Crim. Proc. Art. 26.04 & 1.051 (Texas Indigent Criminal Defense)",
+        "fed_frcp": "18 U.S.C. § 3006A (Criminal Justice Act / CJA Form 23) & 28 U.S.C. § 1915",
+        "ca_ccp": "Cal. Penal Code § 987 & Cal. Gov. Code § 68630 (Public Defender / Appointed Counsel)",
+        "us_univ": "U.S. Const. Amend. VI (Gideon v. Wainwright — Right to Appointed Counsel if Indigent)",
     }
     pleading_rule = get_rule(cartridge, "answer_pleading_rule")
     if template_id == "criminal_discovery":
@@ -197,6 +235,18 @@ def generate_draft_docx(
             "ca_ccp": "Cal. Civ. Proc. Code § 425.10 (California Civil Complaint)",
         }
         intro_citation = pet_rule_map.get(juris_id, "[NOT SOURCED FOR THIS STATE — verify State Pleading Rules]")
+    elif template_id == "fee_waiver" and proc["id"] == "criminal_defense":
+        intro_citation = crim_fw_map.get(juris_id, crim_fw_map["us_univ"])
+    elif template_id == "notice_of_appeal":
+        intro_citation = (
+            appeal_dl.rule_citation
+            if appeal_dl
+            else next((a.rule_citation for a in truth.ripeness_actions if a.id == "notice_of_appeal"), rule["citation"])
+        )
+    elif template_id == "original_answer" and ans_dl:
+        intro_citation = ans_dl.rule_citation
+    elif template_id == "exhibit_list" and proc["id"] == "administrative":
+        intro_citation = "[NOT SOURCED — Administrative Agency Hearing Evidence Rules]"
     else:
         intro_citation = rule["citation"]
 
@@ -266,9 +316,15 @@ def generate_draft_docx(
         )
 
     elif template_id == "fee_waiver":
-        doc.add_paragraph(
-            f"1. GOVERNING RULE ({rule['citation']}): {rule['text']}"
-        )
+        if proc["id"] == "criminal_defense":
+            doc.add_paragraph(
+                f"1. CONSTITUTIONAL & STATUTORY AUTHORITY ({intro_citation}): Defendant is financially unable "
+                "to retain private defense counsel or pay court/transcript costs and respectfully requests court-appointed counsel and waiver of indigent fees."
+            )
+        else:
+            doc.add_paragraph(
+                f"1. GOVERNING RULE ({intro_citation}): {rule['text']}"
+            )
         doc.add_paragraph(
             "2. SWORN FINANCIAL STATEMENT (USER-SUPPLIED ONLY): "
             "Monthly Net Income: [MISSING: MONTHLY_INCOME] | "
@@ -281,13 +337,44 @@ def generate_draft_docx(
         doc.add_paragraph(
             f"1. GOVERNING RULE ({rule['citation']}): {rule['text']}"
         )
-        doc.add_paragraph(
-            "2. JURY DEMAND & FEE / WAIVER STATUS: [MISSING: CONFIRM_WRITTEN_JURY_DEMAND_AND_FEE_OR_WAIVER_SELECTION]"
+        fee_status_txt = (
+            "Fee Waiver / Statement of Inability to Pay already logged on file — verify clerk applied waiver to jury fee."
+            if case.fee_waiver_filed
+            else "[MISSING: CONFIRM_JURY_FEE_PAYMENT_OR_FEE_WAIVER_FILING]"
         )
+        doc.add_paragraph(f"2. JURY DEMAND & FEE / WAIVER STATUS: {fee_status_txt}")
+
+    elif template_id == "notice_of_appeal":
+        doc.add_paragraph(
+            f"1. NOTICE OF APPEAL ({intro_citation}): {filing_party_name} gives timely written notice of appeal "
+            f"from the final judgment / decision entered on {truth.judgment_date_display} "
+            f"(computed window: {appeal_dl.display_label if appeal_dl else '[VERIFY OFFICIAL COURT NOTICE]'})."
+        )
+        form_hint = (
+            "California Official Forms Checklist: Verify Judicial Council Forms APP-002 (Unlimited) or APP-102 (Limited) / CR-120 or CR-132 (Criminal), APP-003 (Record Designation), and FW-001 (Fee Waiver)."
+            if is_california
+            else (
+                "Texas Appeal Checklist: Verify appellate filing fee or TRCP 145 Statement of Inability, Appeal Bond / Cash Deposit (Justice Court TRCP 506.1 / 510.9 Eviction 5-day bond + rent deposit), and Clerk's / Reporter's Record requests."
+                if is_texas
+                else "Appellate Checklist: Verify official court Notice of Appeal form, filing fee or IFP Fee Waiver, and written requests for the Clerk's Record and Reporter's Transcript."
+            )
+        )
+        doc.add_paragraph(f"2. APPELLATE RECORD & FORM CHECKLIST: {form_hint}")
+        doc.add_paragraph("3. PRESERVED HEARING OBJECTIONS & RULINGS ON RECORD:")
+        obj_rows = getattr(case, "objection_logs", []) or []
+        if obj_rows:
+            for idx, o in enumerate(obj_rows, 1):
+                doc.add_paragraph(
+                    f"   ({idx}) {o.hearing_date or 'Hearing'} — {o.motion_or_objection} "
+                    f"[Ruling: {o.ruling.upper()}]"
+                    + (f" (Ref: {o.linked_bates})" if o.linked_bates else "")
+                )
+        else:
+            doc.add_paragraph("   [MISSING: LIST_SPECIFIC_RULINGS_OR_ISSUES_FOR_APPELLATE_REVIEW]")
 
     else:  # exhibit_list
         doc.add_paragraph(
-            f"1. EXHIBIT AUTHENTICATION NOTICE ({rule['citation']}): Pro Se Party gives "
+            f"1. EXHIBIT AUTHENTICATION NOTICE ({intro_citation}): Pro Se Party gives "
             "notice of the following Bates-numbered exhibits verified by SHA-256 cryptographic hashes:"
         )
 
@@ -301,36 +388,61 @@ def generate_draft_docx(
     else:
         doc.add_paragraph("[MISSING: ATTACH_OR_UPLOAD_EXHIBITS]")
 
-    # Signature & Certificate of Service
-    doc.add_heading("Pro Se Signature & Certificate of Service", level=2)
-    doc.add_paragraph(
-        "Respectfully submitted,\n\n"
-        "_____________________________________________\n"
-        f"{filing_party_name} (Pro Se)\n"
-        "Address: [MISSING: MAILING_ADDRESS]\n"
-        "Phone / Email: [MISSING: PHONE_AND_EMAIL]\n"
-        "Date: [MISSING: SIGNING_DATE]\n\n"
-        "CERTIFICATE OF SERVICE: I certify that a true and correct copy of this document was served "
-        "on the opposing party or counsel of record via [MISSING: SERVICE_METHOD] on [MISSING: SERVICE_DATE]."
-    )
+    # Signature & Certificate of Service (Initial Complaints require formal Summons + non-party service!)
+    if template_id == "original_petition":
+        doc.add_heading("Pro Se Signature & Initial Service of Process Note", level=2)
+        doc.add_paragraph(
+            "Respectfully submitted,\n\n"
+            "_____________________________________________\n"
+            f"{filing_party_name} (Pro Se)\n"
+            "Address: [MISSING: MAILING_ADDRESS]\n"
+            "Phone / Email: [MISSING: PHONE_AND_EMAIL]\n"
+            "Date: [MISSING: SIGNING_DATE]\n\n"
+            "INITIAL SERVICE REMINDER (REMOVE BEFORE FILING): In most courts (e.g., FRCP 4, Cal. Civ. Proc. Code § 414.10, "
+            "Tex. R. Civ. P. 103), a Plaintiff CANNOT personally serve the initial Summons and Complaint. After the Clerk issues "
+            "your Summons/Citation, have a sheriff, constable, process server, or eligible non-party adult serve the Defendant and file the official Proof / Return of Service."
+        )
+    else:
+        doc.add_heading("Pro Se Signature & Certificate of Service", level=2)
+        service_target = (
+            "the prosecuting attorney's office (District Attorney / U.S. Attorney / City Attorney)"
+            if proc["id"] == "criminal_defense"
+            else "the opposing party or counsel of record"
+        )
+        doc.add_paragraph(
+            "Respectfully submitted,\n\n"
+            "_____________________________________________\n"
+            f"{filing_party_name} (Pro Se)\n"
+            "Address: [MISSING: MAILING_ADDRESS]\n"
+            "Phone / Email: [MISSING: PHONE_AND_EMAIL]\n"
+            "Date: [MISSING: SIGNING_DATE]\n\n"
+            f"CERTIFICATE OF SERVICE: I certify that a true and correct copy of this document was served "
+            f"on {service_target} via [MISSING: SERVICE_METHOD] on [MISSING: SERVICE_DATE]."
+        )
 
     # Rule Verification Note (sourced from canonical CaseTruthRecord — strictly track-accurate!)
-    ans_dl = next((d for d in truth.deadlines if d.id == "original_answer"), None)
-    footer_rule_cite = (
-        intro_citation
-        if template_id in ("criminal_discovery", "family_response", "original_petition")
-        else (ans_dl.rule_citation if (template_id == "original_answer" and ans_dl) else rule["citation"])
-    )
+    footer_rule_cite = intro_citation
     footer_rule_text = (
         f"Track-verified authority for {proc['name']}."
-        if template_id in ("criminal_discovery", "family_response", "original_petition")
+        if template_id in ("criminal_discovery", "family_response", "original_petition", "notice_of_appeal")
+        or (template_id == "fee_waiver" and proc["id"] == "criminal_defense")
+        or (template_id == "exhibit_list" and proc["id"] == "administrative")
         else rule["text"]
+    )
+    clock_line = (
+        f"Judgment Date: {truth.judgment_date_display} | Appeal Clock: {appeal_dl.display_label if appeal_dl else '[VERIFY NOTICE]'}"
+        if case.judgment_entered
+        else (
+            f"Date Served: {truth.served_date_display} | Opening Clock: {ans_dl.display_label if ans_dl else '[NOT SOURCED]'}"
+            if proc["id"] == "civil_defense" or (proc["id"] == "business_litigation" and not is_party_a_filer)
+            else f"Track Clock: {truth.primary_deadline.display_label if truth.primary_deadline else 'Verify official Court / Agency Notice'}"
+        )
     )
     note = doc.add_paragraph()
     nrun = note.add_run(
         f"\n[PROCEDURAL SOURCE NOTE — REMOVE BEFORE FILING]\n"
         f"Proceeding Track: {proc['name']} | Jurisdiction: {cartridge.get('short')} | Rule: {footer_rule_cite}\n"
-        f"Date Served: {truth.served_date_display} | Opening Clock: {ans_dl.display_label if ans_dl else '[NOT SOURCED]'}\n"
+        f"{clock_line}\n"
         f"Canonical Case Counts: {truth.counts.evidence_sealed} exhibits | {truth.counts.conflicts_summary_line} | "
         f"Truth Check {truth.consistency.checks_run}/{truth.consistency.checks_run} (#{truth.consistency.truth_hash})\n"
         f"Text: {footer_rule_text}\n"

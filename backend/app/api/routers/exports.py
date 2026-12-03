@@ -42,13 +42,14 @@ def export_draft_docx(
         "original_answer",
         "original_petition",
         "family_response",
+        "criminal_discovery",
         "jury_demand",
     ):
         raise HTTPException(
             status_code=409,
             detail={
                 "code": "POST_JUDGMENT_LOCKED",
-                "message": "CLOSED · POST-JUDGMENT — Pre-trial pleadings are locked after final judgment is entered. Use Appeals, Fee Waiver, or Exhibit List.",
+                "message": "CLOSED · POST-JUDGMENT — Pre-trial pleadings are locked after final judgment is entered. Use Notice of Appeal, Fee Waiver, or Exhibit List.",
             },
         )
     cartridge = load_cartridge(case.jurisdiction_id)
@@ -117,13 +118,14 @@ def export_efile_envelope(
         "original_answer",
         "original_petition",
         "family_response",
+        "criminal_discovery",
         "jury_demand",
     ):
         raise HTTPException(
             status_code=409,
             detail={
                 "code": "POST_JUDGMENT_LOCKED",
-                "message": "CLOSED · POST-JUDGMENT — Pre-trial pleadings are locked after final judgment is entered. Use Appeals, Fee Waiver, or Exhibit List.",
+                "message": "CLOSED · POST-JUDGMENT — Pre-trial pleadings are locked after final judgment is entered. Use Notice of Appeal, Fee Waiver, or Exhibit List.",
             },
         )
     cartridge = load_cartridge(case.jurisdiction_id)

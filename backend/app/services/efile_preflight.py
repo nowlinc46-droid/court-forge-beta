@@ -67,6 +67,8 @@ PORTAL_PROFILES: dict[str, dict[str, Any]] = {
 
 SSN_RE = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
 CARD_ACCT_RE = re.compile(r"\b(?:\d[ -]?){13,16}\b")
+DOCKET_PREFIX_RE = re.compile(r"(?i)(?:case|cause|docket|index|claim)\s*(?:no\.?|number|#|:)?\s*[:#-]?\s*$")
+DOCKET_SUFFIX_RE = re.compile(r"(?i)^-(?:cl|cu|cv|fl|cr|pr|sc|ud|bc|pl)(?:-|\b)")
 DOB_RE = re.compile(
     r"(?i)\b(?:date\s+of\s+birth|birth\s*date|dob)\s*(?:is|:|#|-)?\s*"
     r"(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[-/]\d{1,2}[-/]\d{1,2})"
@@ -76,10 +78,44 @@ LABELED_ACCT_RE = re.compile(
 )
 
 
+def _is_court_docket_match(text: str, start: int, end: int) -> bool:
+    """Prevent court docket/case numbers (e.g., CA '30-2026-01488211-CL-CL') from false-matching credit cards."""
+    before = text[max(0, start - 28):start]
+    after = text[end:min(len(text), end + 12)]
+    if DOCKET_PREFIX_RE.search(before):
+        return True
+    if DOCKET_SUFFIX_RE.search(after):
+        return True
+    # Pattern like 2-digit county + 4-digit year (19xx/20xx) + 6-8 digit seq: 30-2026-01488211
+    val = text[start:end].strip()
+    if re.match(r"^\d{2}-(?:19|20)\d{2}-\d{6,8}$", val):
+        return True
+    return False
+
+
+def _find_card_acct_tokens(text: str) -> list[str]:
+    tokens: list[str] = []
+    for m in CARD_ACCT_RE.finditer(text):
+        if _is_court_docket_match(text, m.start(), m.end()):
+            continue
+        tokens.append(m.group(0).strip())
+    return tokens
+
+
+def privacy_rule_for_case(case: CaseRecord) -> str:
+    profile = PORTAL_PROFILES.get(case.jurisdiction_id, PORTAL_PROFILES["us_univ"])
+    proc_id = getattr(case, "proceeding_type", "civil_defense") or "civil_defense"
+    if proc_id == "criminal_defense" and case.jurisdiction_id == "fed_frcp":
+        return "Fed. R. Crim. P. 49.1 (Criminal Privacy Protection)"
+    if proc_id == "criminal_defense" and case.jurisdiction_id == "tx_trcp":
+        return "Tex. Code Crim. Proc. & Tex. R. App. P. 9.10 (Criminal Sensitive Data)"
+    return str(profile["privacy_rule"])
+
+
 def scan_pii_text(text: str) -> dict[str, int]:
     return {
         "ssn": len(SSN_RE.findall(text)),
-        "card_or_account": len(CARD_ACCT_RE.findall(text)),
+        "card_or_account": len(_find_card_acct_tokens(text)),
         "dob": len(DOB_RE.findall(text)),
         "labeled_account": len(LABELED_ACCT_RE.findall(text)),
     }
@@ -95,22 +131,29 @@ def redact_sensitive_text(text: str, privacy_rule: str = "TRCP 21c / FRCP 5.2") 
         return out
 
     cleaned = _sub(SSN_RE, f"[REDACTED-SSN ({privacy_rule})]", text)
-    cleaned = _sub(
-        CARD_ACCT_RE,
-        lambda m: f"[REDACTED-ACCT-****{re.sub(r'[^0-9]', '', m.group(0))[-4:]}]",
-        cleaned,
-    )
+
+    def _card_repl(m: re.Match[str]) -> str:
+        nonlocal total
+        if _is_court_docket_match(cleaned, m.start(), m.end()):
+            return m.group(0)
+        total += 1
+        return f"[REDACTED-ACCT-****{re.sub(r'[^0-9]', '', m.group(0))[-4:]}]"
+
+    cleaned = CARD_ACCT_RE.sub(_card_repl, cleaned)
     cleaned = _sub(DOB_RE, f"[REDACTED-DOB ({privacy_rule})]", cleaned)
     cleaned = _sub(LABELED_ACCT_RE, f"[REDACTED-ACCOUNT ({privacy_rule})]", cleaned)
     return cleaned, total
 
 
 def _inspect_pdf_bytes(raw: bytes) -> dict[str, Any]:
-    doc = fitz.open(stream=raw, filetype="pdf")
+    try:
+        doc = fitz.open(stream=raw, filetype="pdf")
+    except Exception:
+        return {"pages": 0, "searchable": False, "encrypted": False, "corrupt": True, "text": "", "non_portrait": False}
     try:
         encrypted = bool(doc.is_encrypted)
         if encrypted:
-            return {"pages": 0, "searchable": False, "encrypted": True, "text": "", "non_portrait": False}
+            return {"pages": 0, "searchable": False, "encrypted": True, "corrupt": False, "text": "", "non_portrait": False}
         pages = len(doc)
         texts: list[str] = []
         non_portrait = False
@@ -123,6 +166,7 @@ def _inspect_pdf_bytes(raw: bytes) -> dict[str, Any]:
             "pages": max(1, pages),
             "searchable": len(joined.strip()) >= 15,
             "encrypted": False,
+            "corrupt": False,
             "text": joined,
             "non_portrait": non_portrait,
         }
@@ -142,11 +186,7 @@ def run_case_efile_preflight(case: CaseRecord, cartridge: dict) -> dict[str, Any
 
     # 1. Caption & Case Metadata Completeness Checks
     proc_id = getattr(case, "proceeding_type", "civil_defense") or "civil_defense"
-    privacy_rule = str(profile["privacy_rule"])
-    if proc_id == "criminal_defense" and case.jurisdiction_id == "fed_frcp":
-        privacy_rule = "Fed. R. Crim. P. 49.1 (Criminal Privacy Protection)"
-    elif proc_id == "criminal_defense" and case.jurisdiction_id == "tx_trcp":
-        privacy_rule = "Tex. Code Crim. Proc. & Tex. R. App. P. 9.10 (Criminal Sensitive Data)"
+    privacy_rule = privacy_rule_for_case(case)
 
     if "[MISSING:" in case.court_name or not case.court_name.strip():
         issues.append({
@@ -160,7 +200,7 @@ def run_case_efile_preflight(case: CaseRecord, cartridge: dict) -> dict[str, Any
             "code": "MISSING_PARTY_NAMES",
             "message": "Plaintiff or Defendant caption name is incomplete.",
         })
-    if proc_id == "business_litigation":
+    if proc_id in ("business_litigation", "civil_defense", "civil_plaintiff"):
         party_blob = f"{case.plaintiff_name or ''} {case.defendant_name or ''}".lower()
         if any(tok in party_blob for tok in ("llc", "inc.", "corp.", "corporation", "l.l.c.", " lp")):
             issues.append({
@@ -219,12 +259,31 @@ def run_case_efile_preflight(case: CaseRecord, cartridge: dict) -> dict[str, Any
         pages = 1
         pii_hits = 0
 
+        if on_disk and size_bytes == 0:
+            issues.append({
+                "severity": "WARNING",
+                "code": "EMPTY_FILE",
+                "message": f"{ev.bates_number} ({ev.filename}) is an empty 0-byte file. Remove or replace it before filing.",
+            })
+        elif on_disk and ev.filename.lower().endswith(".pdf") and ev.mime_type != "application/pdf":
+            issues.append({
+                "severity": "BLOCKER",
+                "code": "INVALID_PDF_FORMAT",
+                "message": f"{ev.bates_number} ({ev.filename}) has a .pdf name but is not a valid PDF file. Re-export as PDF before filing.",
+            })
+
         if on_disk and ev.mime_type == "application/pdf":
             info = _inspect_pdf_bytes(raw)
             pages = info["pages"]
             searchable = info["searchable"]
             encrypted = info["encrypted"]
-            if encrypted:
+            if info.get("corrupt"):
+                issues.append({
+                    "severity": "BLOCKER",
+                    "code": "CORRUPT_PDF",
+                    "message": f"{ev.bates_number} ({ev.filename}) appears damaged or unreadable as a PDF. Re-scan or re-export before filing.",
+                })
+            elif encrypted:
                 issues.append({
                     "severity": "BLOCKER",
                     "code": "ENCRYPTED_PDF",
@@ -253,7 +312,7 @@ def run_case_efile_preflight(case: CaseRecord, cartridge: dict) -> dict[str, Any
             issues.append({
                 "severity": "WARNING",
                 "code": "IMAGE_VISUAL_PII_CHECK",
-                "message": f"{ev.bates_number} ({ev.filename}): Visually confirm SSN, driver's license, and full bank digits are masked under {profile['privacy_rule']}.",
+                "message": f"{ev.bates_number} ({ev.filename}): Visually confirm SSN, driver's license, and full bank digits are masked under {privacy_rule}.",
             })
         elif ev.mime_type.startswith(("audio/", "video/")):
             issues.append({
@@ -267,7 +326,7 @@ def run_case_efile_preflight(case: CaseRecord, cartridge: dict) -> dict[str, Any
             issues.append({
                 "severity": "BLOCKER",
                 "code": "UNREDACTED_PII_DETECTED",
-                "message": f"{ev.bates_number} ({ev.filename}) contains {pii_hits} unredacted SSN/Account/DOB pattern(s). Redact under {profile['privacy_rule']} before e-filing!",
+                "message": f"{ev.bates_number} ({ev.filename}) contains {pii_hits} unredacted SSN/Account/DOB pattern(s). Redact under {privacy_rule} before e-filing!",
             })
 
         if needs_split:
@@ -349,7 +408,10 @@ def redact_pdf_bytes_for_filing(raw_pdf: bytes) -> tuple[bytes, int]:
 
     Never alters the original SHA-256 hashed exhibit stored in the private vault.
     """
-    doc = fitz.open(stream=raw_pdf, filetype="pdf")
+    try:
+        doc = fitz.open(stream=raw_pdf, filetype="pdf")
+    except Exception:
+        return raw_pdf, 0
     redacted_boxes = 0
     try:
         if doc.is_encrypted:
@@ -357,11 +419,14 @@ def redact_pdf_bytes_for_filing(raw_pdf: bytes) -> tuple[bytes, int]:
         for page in doc:
             page_text = page.get_text("text") or ""
             tokens: set[str] = set()
-            for pat in (SSN_RE, CARD_ACCT_RE, DOB_RE, LABELED_ACCT_RE):
+            for pat in (SSN_RE, DOB_RE, LABELED_ACCT_RE):
                 for m in pat.finditer(page_text):
                     val = m.group(0).strip()
                     if val:
                         tokens.add(val)
+            for tok in _find_card_acct_tokens(page_text):
+                if tok:
+                    tokens.add(tok)
             if not tokens:
                 continue
             for tok in tokens:

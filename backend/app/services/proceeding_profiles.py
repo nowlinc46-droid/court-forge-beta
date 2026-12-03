@@ -172,6 +172,14 @@ def validate_template_for_proceeding(proceeding_type: str, template_id: str) -> 
         return (
             f"Family Law Response (.docx) is only valid on the Family Law track (current track: {proc['name']})."
         )
+    if template_id == "original_answer" and pid in ("civil_plaintiff", "criminal_defense", "administrative"):
+        return (
+            f"Defendant's Civil Original Answer (.docx) is blocked on the {proc['name']} track."
+        )
+    if template_id == "original_petition" and pid in ("criminal_defense", "administrative"):
+        return (
+            f"Civil Original Petition / Complaint (.docx) is blocked on the {proc['name']} track."
+        )
     return None
 
 

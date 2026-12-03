@@ -401,6 +401,7 @@ class DraftRequest(BaseModel):
         "fee_waiver",
         "jury_demand",
         "exhibit_list",
+        "notice_of_appeal",
     ] = "original_answer"
     include_spanish_summary: bool = True
 

@@ -256,8 +256,8 @@ describe('roomDrawer HTML rendering and security escaping', () => {
 
     for (const roomId of COURTHOUSE_WIZARD_ORDER) {
       const esHtml = renderWizardBorderGuideHtml(preCase, roomId, 'es', false, false, false);
-      expect(esHtml).toContain('GUÍA 1-A-1 DEL TRIBUNAL');
-      expect(esHtml).toContain('¿Necesitas asesoría legal?');
+      expect(esHtml).toContain('GUÍA 1-A-1 EN LENGUAJE CLARO');
+      expect(esHtml).toContain('¿Necesitas un abogado o asesoría legal?');
     }
   });
 });

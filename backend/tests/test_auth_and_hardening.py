@@ -340,3 +340,102 @@ def test_wave1_beta_bug_fixes():
 
     # Clean up back to blank
     client.post(f"/api/cases/{cid}/reset-blank")
+
+
+def test_waves_2_and_3_consolidated_fixes():
+    import io
+    from docx import Document
+
+    client = TestClient(app)
+    cid = client.get("/api/cases/default").json()["id"]
+    client.post(f"/api/cases/{cid}/reset-blank")
+
+    # 1. Corrupted %PDF- returns HTTP 422 CORRUPT_PDF with ZERO partial DB row committed!
+    r_bad = client.post(
+        f"/api/cases/{cid}/evidence/intake",
+        files={"file": ("broken.pdf", b"%PDF-1.4\nnot actually a pdf", "application/pdf")},
+    )
+    assert r_bad.status_code == 422
+    assert r_bad.json()["detail"]["code"] == "CORRUPT_PDF"
+    assert len(client.get(f"/api/cases/{cid}").json()["evidence_items"]) == 0
+
+    # 2. CA Case Number 30-2026-01488211-CL-CL is NOT false-flagged as credit card PII
+    ca_txt = b"SUPERIOR COURT OF CALIFORNIA, COUNTY OF ORANGE\nLIMITED CIVIL DIVISION\nCase No. 30-2026-01488211-CL-CL\nDate: 2026-07-10\n"
+    r_ca = client.post(
+        f"/api/cases/{cid}/evidence/intake",
+        files={"file": ("ca_summons.txt", ca_txt, "text/plain")},
+    )
+    assert r_ca.status_code == 201
+    assert r_ca.json()["proposal"]["pii_total"] == 0
+    assert "30-2026-01488211-CL-CL" in r_ca.json()["proposal"]["case_number_hint"]
+    assert "LIMITED CIVIL" in r_ca.json()["proposal"]["court_hint"].upper()
+
+    # 3. Minor DOB is excluded from extracted_dates / event_date while Report Date is selected
+    dob_txt = b"School Attendance Report\nReport Date: 2026-11-18\nMinor A.B. Date of Birth: 09/14/2017\n"
+    r_dob = client.post(
+        f"/api/cases/{cid}/evidence/intake",
+        files={"file": ("school_report.txt", dob_txt, "text/plain")},
+    )
+    assert r_dob.status_code == 201
+    assert r_dob.json()["evidence"]["event_date"] == "2026-11-18"
+    assert "2017-09-14" not in r_dob.json()["proposal"]["extracted_dates"]
+
+    # 4. TX Justice Court Eviction triggers 5-day TRCP 510.9 Appeal Clock + Post-Judgment primary_deadline spotlight + Notice of Appeal .docx
+    client.post(f"/api/cases/{cid}/reset-blank")
+    c_ev = client.patch(
+        f"/api/cases/{cid}",
+        json={
+            "jurisdiction_id": "tx_trcp",
+            "proceeding_type": "civil_defense",
+            "court_name": "Justice Court Precinct 2, Hidalgo County, Texas — Eviction (TRCP 510)",
+            "case_number": "EV26-00941",
+            "served_date_iso": "2026-09-02",
+            "judgment_entered": True,
+            "judgment_date_iso": "2026-12-01",
+        },
+    ).json()
+    assert c_ev["truth"]["primary_deadline"]["id"] == "notice_of_appeal"
+    assert "510.9" in c_ev["truth"]["primary_deadline"]["rule_citation"]
+    assert c_ev["truth"]["primary_deadline"]["due_date_iso"] == "2026-12-07"  # Dec 1 + 5d = Sun Dec 6 -> Mon Dec 7
+    r_noa = client.post(
+        f"/api/cases/{cid}/drafts/docx",
+        json={"template_id": "notice_of_appeal", "include_spanish_summary": True},
+    )
+    assert r_noa.status_code == 200
+    noa_txt = "\n".join(p.text for p in Document(io.BytesIO(r_noa.content)).paragraphs)
+    assert "NOTICE OF APPEAL" in noa_txt
+    assert "510.9" in noa_txt
+
+    # 5. Criminal Defense: fee_waiver.docx cites Art. 26.04 (no TRCP 145), criminal_discovery blocked 409 post-judgment, appeal clock computed!
+    client.post(f"/api/cases/{cid}/reset-blank")
+    c_cr = client.patch(
+        f"/api/cases/{cid}",
+        json={
+            "jurisdiction_id": "tx_trcp",
+            "proceeding_type": "criminal_defense",
+            "judgment_entered": True,
+            "judgment_date_iso": "2026-11-01",
+        },
+    ).json()
+    assert c_cr["truth"]["primary_deadline"]["id"] == "notice_of_appeal"
+    assert c_cr["truth"]["primary_deadline"]["due_date_iso"] == "2026-12-01"
+    r_cd_locked = client.post(
+        f"/api/cases/{cid}/drafts/docx",
+        json={"template_id": "criminal_discovery", "include_spanish_summary": False},
+    )
+    assert r_cd_locked.status_code == 409
+    assert r_cd_locked.json()["detail"]["code"] == "POST_JUDGMENT_LOCKED"
+    r_fw_cr = client.post(
+        f"/api/cases/{cid}/drafts/docx",
+        json={"template_id": "fee_waiver", "include_spanish_summary": False},
+    )
+    assert r_fw_cr.status_code == 200
+    fw_txt = "\n".join(p.text for p in Document(io.BytesIO(r_fw_cr.content)).paragraphs)
+    assert "26.04" in fw_txt
+    assert "TRCP 145" not in fw_txt and "Rule 145" not in fw_txt
+
+    # 6. reset-blank resets party_role back to defendant
+    client.patch(f"/api/cases/{cid}", json={"proceeding_type": "civil_plaintiff", "party_role": "plaintiff"})
+    wiped = client.post(f"/api/cases/{cid}/reset-blank").json()
+    assert wiped["proceeding_type"] == "civil_defense"
+    assert wiped["party_role"] == "defendant"

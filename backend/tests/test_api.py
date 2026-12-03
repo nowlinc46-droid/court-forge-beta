@@ -1029,7 +1029,7 @@ def test_group_1_and_safe_group_2_mechanics(client: TestClient):
     assert "506.1" in tx_app_dl["rule_citation"]
 
     # Auditor regression check: Criminal Discovery .docx cites Tex. Code Crim. Proc. Art. 39.14, NEVER Civil TRCP 192!
-    client.patch(f"/api/cases/{cid}", json={"proceeding_type": "criminal_defense"})
+    client.patch(f"/api/cases/{cid}", json={"proceeding_type": "criminal_defense", "judgment_entered": False})
     crim_docx = client.post(
         f"/api/cases/{cid}/drafts/docx",
         json={"template_id": "criminal_discovery", "include_spanish_summary": False},

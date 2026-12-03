@@ -511,6 +511,27 @@ function wireDrawerInteractions(body: HTMLElement): void {
     };
   }
 
+  // Judge's Chambers: Quick Court-Tier shortcut populates Court Name with exact tier keyword
+  const tierSel = body.querySelector<HTMLSelectElement>('#inp-court-tier');
+  if (tierSel) {
+    tierSel.onchange = () => {
+      const tier = tierSel.value.trim();
+      if (!tier) return;
+      const courtInp = document.getElementById('inp-court-name') as HTMLInputElement | null;
+      if (!courtInp) return;
+      const curVal = courtInp.value.trim();
+      if (!curVal || curVal.includes('[MISSING:')) {
+        courtInp.value =
+          currentCase?.jurisdiction_id === 'ca_ccp'
+            ? `Superior Court of California — ${tier}`
+            : `${tier}, Texas`;
+      } else if (!curVal.toLowerCase().includes(tier.toLowerCase())) {
+        courtInp.value = `${curVal.replace(/\s+—\s+.*$/, '')} — ${tier}`;
+      }
+      showToast(`Court Tier applied: ${tier} — click Save Case & Court Profile.`);
+    };
+  }
+
   // Save Judge & Case Caption Profile
   const saveJudge = body.querySelector<HTMLElement>('[data-action="save-judge"]');
   if (saveJudge) {
@@ -576,7 +597,7 @@ function wireDrawerInteractions(body: HTMLElement): void {
     };
   });
 
-  // Deterministic Pre-Filing Missing-Fields Audit
+  // Deterministic Pre-Filing Missing-Fields Audit (with clickable 1-click room jump buttons)
   const auditBtn = body.querySelector<HTMLElement>('[data-action="audit-missing"]');
   if (auditBtn) {
     auditBtn.onclick = async () => {
@@ -589,9 +610,18 @@ function wireDrawerInteractions(body: HTMLElement): void {
             : res.gaps
                 .map(
                   (g) =>
-                    `<div style="font-size:12px;margin-bottom:5px"><span class="tag req" style="margin-right:4px">${g.field}</span>${g.action}</div>`,
+                    `<div style="font-size:12px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:flex-start;gap:6px">
+                      <div style="min-width:0"><span class="tag req" style="margin-right:4px">${escHtml(g.field)}</span>${escHtml(g.action)}</div>
+                      <button class="btn-ghost" style="padding:2px 7px;font-size:10.5px;white-space:nowrap;flex-shrink:0" data-audit-jump="${escHtml(g.room)}">Go →</button>
+                    </div>`,
                 )
                 .join('');
+        out.querySelectorAll<HTMLElement>('[data-audit-jump]').forEach((jumpBtn) => {
+          jumpBtn.onclick = () => {
+            const room = jumpBtn.dataset.auditJump as RoomId;
+            if (room) openRoom(room, 'tool');
+          };
+        });
         out.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
       showToast(`Missing-Fields Audit: ${res.gap_count} item(s) to review.`);
@@ -754,13 +784,12 @@ function wireDrawerInteractions(body: HTMLElement): void {
   if (envBtn) {
     envBtn.onclick = async () => {
       if (!currentCase) return;
+      const selTpl =
+        ((document.getElementById('env-template-select') as HTMLSelectElement | null)?.value as DraftTemplateId) ||
+        (currentCase.judgment_entered ? 'notice_of_appeal' : currentCase.proceeding_profile.primary_template);
       showToast('Packaging Ready-to-Upload E-File Envelope (.zip)...');
       try {
-        const { filename, verdict } = await downloadEfileEnvelopeZip(
-          cid,
-          currentCase.proceeding_profile.primary_template,
-          lang === 'es',
-        );
+        const { filename, verdict } = await downloadEfileEnvelopeZip(cid, selTpl, lang === 'es');
         currentCase = await fetchDefaultCase();
         refreshAllViews();
         showToast(`Downloaded ${filename} (Preflight: ${verdict})`);
@@ -1063,12 +1092,13 @@ function wireDrawerInteractions(body: HTMLElement): void {
       const role = (document.getElementById('wit-role') as HTMLInputElement).value.trim() || 'Fact Witness';
       const linked_bates = (document.getElementById('wit-bates') as HTMLSelectElement).value;
       const subpoena_status = (document.getElementById('wit-subp') as HTMLSelectElement).value;
+      const notes = (document.getElementById('wit-notes') as HTMLInputElement | null)?.value.trim() || '';
       if (name.length < 2) {
         showToast('Enter witness name (at least 2 characters).');
         return;
       }
       try {
-        currentCase = await addWitness(cid, { name, role, linked_bates, subpoena_status, notes: '' });
+        currentCase = await addWitness(cid, { name, role, linked_bates, subpoena_status, notes });
         refreshAllViews();
         showToast(`Added witness ${name}.`);
       } catch (err) {
@@ -1256,7 +1286,7 @@ function showAutoReadConfirmCard(resp: IntakeAutoReadResponse): void {
   const queueTag = intakeBatchTotal > 1 ? ` (${curIdx} of ${intakeBatchTotal})` : '';
   document.getElementById('ic-header')!.textContent = `Read "${resp.evidence.filename}"${queueTag}`;
   document.getElementById('ic-sub')!.textContent =
-    `${p.doc_kind || 'Case Record'} · Sealed (${resp.evidence.sha256_server.slice(0, 12)}... · ${resp.evidence.hash_verified ? 'SHA-256 Verified' : 'Server Hashed'})`;
+    `${p.doc_kind || 'Case Record'} · Sealed (${resp.evidence.sha256_server.slice(0, 12)}... · ${resp.evidence.hash_verified ? 'Digital Fingerprint Verified' : '⚠ HASH MISMATCH — RE-UPLOAD ORIGINAL'})`;
   const applyAllBtn = document.getElementById('ic-apply-all') as HTMLElement | null;
   if (applyAllBtn) {
     applyAllBtn.style.display = intakeQueue.length > 0 ? 'inline-block' : 'none';
@@ -1269,8 +1299,13 @@ function showAutoReadConfirmCard(resp: IntakeAutoReadResponse): void {
   const dates = p.extracted_dates || [];
   body.innerHTML = `
     ${
+      !resp.evidence.hash_verified
+        ? `<div class="callout warn" style="border-color:var(--red)"><strong>⚠ Digital Fingerprint Mismatch:</strong> The file bytes changed during upload. Remove and re-upload your original file before court filing.</div>`
+        : ''
+    }
+    ${
       p.pii_total > 0
-        ? `<div class="callout warn"><strong>Privacy Shield Alert:</strong> Found ${p.pii_total} unredacted SSN/Card/DOB item(s) inside this file. Original stays private; redact before public e-filing.</div>`
+        ? `<div class="callout warn"><strong>Privacy Shield Alert:</strong> Found ${p.pii_total} unredacted SSN/Card/DOB item(s) inside this file. Original stays private; use the Redacted Copy before public e-filing.</div>`
         : ''
     }
     <div class="card">
@@ -1411,27 +1446,31 @@ async function handleFileUploads(files: FileList): Promise<void> {
   if (!currentCase) return;
   const batch: IntakeAutoReadResponse[] = [];
   for (const file of Array.from(files)) {
-    const isMedia =
-      file.type.startsWith('audio/') || file.type.startsWith('video/') || MEDIA_EXT_RE.test(file.name);
-    if (isMedia && file.size > LARGE_MEDIA_THRESHOLD_BYTES) {
-      showToast(`Sealing large media locally via SHA-256 (${file.name})...`);
-      const result = await sealLargeMediaReceipt(currentCase.id, file);
+    try {
+      const isMedia =
+        file.type.startsWith('audio/') || file.type.startsWith('video/') || MEDIA_EXT_RE.test(file.name);
+      if (isMedia && file.size > LARGE_MEDIA_THRESHOLD_BYTES) {
+        showToast(`Sealing large media locally via digital fingerprint (${file.name})...`);
+        const result = await sealLargeMediaReceipt(currentCase.id, file);
+        if (result.duplicate) {
+          showToast(`Skipped duplicate: ${result.message}`);
+          continue;
+        }
+        currentCase = result.data.case;
+        batch.push(result.data);
+        continue;
+      }
+      showToast(`Reading & sealing ${file.name}...`);
+      const result = await intakeAndAutoReadFile(currentCase.id, file);
       if (result.duplicate) {
         showToast(`Skipped duplicate: ${result.message}`);
         continue;
       }
       currentCase = result.data.case;
       batch.push(result.data);
-      continue;
+    } catch (err) {
+      showToast(`Could not add "${file.name}": ${err instanceof Error ? err.message : String(err)}`);
     }
-    showToast(`Reading & sealing ${file.name}...`);
-    const result = await intakeAndAutoReadFile(currentCase.id, file);
-    if (result.duplicate) {
-      showToast(`Skipped duplicate: ${result.message}`);
-      continue;
-    }
-    currentCase = result.data.case;
-    batch.push(result.data);
   }
   refreshAllViews(false);
   openRoom('podium_vault', 'tool');
@@ -1679,11 +1718,20 @@ function clearAuthenticatedWorkspaceUi(): void {
   closeIntakeModal(true);
   currentCase = null;
   document.getElementById('d-body')!.innerHTML = '';
+  document.getElementById('d-title')!.textContent = '';
+  document.getElementById('d-kicker')!.textContent = '';
+  document.getElementById('wb-title')!.textContent = 'Pro Se Case Command Center';
   document.getElementById('wb-ppf')!.innerHTML = '';
   document.getElementById('wb-rooms')!.innerHTML = '';
   document.getElementById('edu-border-guide')!.innerHTML = '';
   document.getElementById('case-subtitle')!.textContent = 'Sign in to open your private CourtForge vault';
   document.getElementById('ready-val')!.textContent = '--/90';
+  const fill = document.getElementById('ready-fill') as HTMLElement | null;
+  if (fill) fill.style.width = '0%';
+  ['jury-dot', 'clerk-dot', 'disc-dot', 'dl-dot', 'appeals-dot'].forEach((id) => {
+    const dot = document.getElementById(id);
+    if (dot) dot.className = 'dot gated';
+  });
 }
 
 document.getElementById('btn-account')?.addEventListener('click', () => openAuthModal(false));

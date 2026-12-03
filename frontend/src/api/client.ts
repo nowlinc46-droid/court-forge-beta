@@ -29,7 +29,8 @@ export type DraftTemplateId =
   | 'criminal_discovery'
   | 'fee_waiver'
   | 'jury_demand'
-  | 'exhibit_list';
+  | 'exhibit_list'
+  | 'notice_of_appeal';
 
 export interface ProceedingProfile {
   id: ProceedingType;

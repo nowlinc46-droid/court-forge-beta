@@ -68,7 +68,7 @@ def sniff_and_route_tab(filename: str, head_bytes: bytes) -> tuple[str, str]:
         tab = "Tab 1 · Pleadings & Contracts"
     elif any(k in lower for k in ("timeline", "chronology", "calendar", "log")):
         tab = "Tab 2 · Timeline Matrix"
-    elif any(k in lower for k in ("receipt", "ledger", "invoice", "bank", "payment", "photo", "img", "evidence")) or mime.startswith("image/"):
+    elif any(k in lower for k in ("receipt", "ledger", "invoice", "bank", "payment", "photo", "img", "evidence", "transcript", "bodycam", "dashcam", "police", "arrest", "incident", "report")) or mime.startswith("image/"):
         tab = "Tab 4 · Exhibits Vault"
     elif any(k in lower for k in ("statute", "rule", "code", "opinion", "case_law", "authority")):
         tab = "Tab 5 · Legal Authority"
@@ -104,6 +104,10 @@ class DuplicateEvidenceError(ValueError):
         )
 
 
+class InvalidEvidenceFileError(ValueError):
+    """Raised when an uploaded PDF fails readability validation before DB commit."""
+
+
 def store_evidence_file(
     db: Session,
     case: CaseRecord,
@@ -134,6 +138,16 @@ def store_evidence_file(
     hash_verified = True if not normalized_client else (normalized_client == sha256_server)
 
     mime, tab = sniff_and_route_tab(safe_name, payload[:8192])
+    if mime == "application/pdf":
+        import fitz
+
+        try:
+            probe = fitz.open(stream=payload, filetype="pdf")
+            probe.close()
+        except Exception as exc:
+            raise InvalidEvidenceFileError(
+                "This PDF file looks damaged or unreadable. Please re-export or re-scan it as a normal PDF and upload it again."
+            ) from exc
     seq, bates = next_bates_sequence(db, case.id)
 
     # Persist bytes via pluggable storage adapter (Local disk in dev; Cloudflare R2 in prod)

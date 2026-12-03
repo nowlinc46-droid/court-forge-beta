@@ -15,7 +15,7 @@ import pymupdf as fitz
 
 from app.db.models import CaseRecord, EvidenceItem
 from app.services.case_truth import build_case_truth
-from app.services.efile_preflight import redact_sensitive_text, scan_pii_text
+from app.services.efile_preflight import DOB_RE, redact_sensitive_text, scan_pii_text
 from app.services.evidence_vault import read_evidence_bytes
 from app.services.proceeding_profiles import get_proceeding_profile
 from app.services.vision_ocr import run_vision_ocr_sync
@@ -30,14 +30,21 @@ DATE_TEXT_RE = re.compile(
 )
 MONEY_RE = re.compile(r"\$\s?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{2})?\b")
 CASE_NO_RE = re.compile(
-    r"\b(?:cause|case|docket|claim)(?:\s*/\s*(?:cause|case|docket|claim))?\s*(?:no\.?|number|id|#)?\s*[:#]\s*([A-Z0-9:.-]{4,36})"
-    r"|\b(?:cause|case|docket|claim)\s+(?:no\.?|number|#)\s+([A-Z0-9:.-]{4,36})",
+    r"\b(?:cause|case|docket|claim|index)(?:\s*/\s*(?:cause|case|docket|claim|index))?\s*(?:no\.?|number|id|#)?\s*[:#]\s*([A-Z0-9:./-]{4,36})"
+    r"|\b(?:cause|case|docket|claim|index)\s+(?:no\.?|number|#)\s+([A-Z0-9:./-]{4,36})",
     re.IGNORECASE,
 )
 COURT_LINE_RE = re.compile(
-    r"\b((?:in\s+the\s+[^\n]{6,90}(?:court|tribunal|hearings)[^\n]{0,40})"
-    r"|(?:(?:superior|district|county|justice|circuit|municipal|u\.s\.\s+district|united\s+states\s+district)\s+court[^\n]{0,90}))",
+    r"\b((?:in\s+the\s+[^\n]{6,90}(?:court|tribunal|hearings|appeals)[^\n]{0,40})"
+    r"|(?:(?:superior|supreme|district|county|justice|circuit|municipal|u\.s\.\s+district|united\s+states\s+district)\s+court[^\n]{0,90})"
+    r"|(?:(?:social\s+security\s+administration|office\s+of\s+hearings\s+operations|board\s+of\s+veterans['’]?\s+appeals)[^\n]{0,70}))",
     re.IGNORECASE,
+)
+HEADER_DATE_LINE_RE = re.compile(
+    r"(?im)^[ \t]*(?:date|dated|report\s+date|decision\s+date|notice\s+date|issued|filed|effective\s+date)\s*[:#-]?\s*([^\n]{6,40})$"
+)
+DIVISION_LINE_RE = re.compile(
+    r"(?im)^[ \t]*((?:unlimited|limited|small\s+claims|family|criminal|misdemeanor|felony)\s+(?:civil\s+)?(?:division|department|jurisdiction|court)[^\n]{0,40})$"
 )
 
 
@@ -51,7 +58,11 @@ def _normalize_date_to_iso(raw: str) -> str | None:
     return None
 
 
-def scan_exhibit_facts(item: EvidenceItem, gemini_api_key: str | None = None) -> dict[str, Any]:
+def scan_exhibit_facts(
+    item: EvidenceItem,
+    gemini_api_key: str | None = None,
+    privacy_rule: str = "TRCP 21c / FRCP 5.2",
+) -> dict[str, Any]:
     raw = read_evidence_bytes(item)
     if raw is None:
         is_media = item.mime_type.startswith(("audio/", "video/"))
@@ -89,7 +100,25 @@ def scan_exhibit_facts(item: EvidenceItem, gemini_api_key: str | None = None) ->
     needs_ocr = False
     ocr_used = False
     if item.mime_type == "application/pdf":
-        doc = fitz.open(stream=raw, filetype="pdf")
+        try:
+            doc = fitz.open(stream=raw, filetype="pdf")
+        except Exception:
+            return {
+                "bates_number": item.bates_number,
+                "filename": item.filename,
+                "mode": "corrupt_pdf",
+                "doc_kind": "Unreadable / Damaged PDF",
+                "suggested_source": "my_proof",
+                "case_number_hint": "",
+                "court_hint": "",
+                "extracted_dates": [],
+                "extracted_amounts": [],
+                "pii_counts": {},
+                "pii_total": 0,
+                "excerpt": "This PDF file looks damaged or unreadable. Re-save or re-scan it as a normal PDF and upload it again.",
+                "needs_vision_ocr": False,
+                "suggested_timeline": None,
+            }
         try:
             if doc.is_encrypted:
                 return {
@@ -155,22 +184,41 @@ def scan_exhibit_facts(item: EvidenceItem, gemini_api_key: str | None = None) ->
     pii_counts = scan_pii_text(text) if text else {}
     pii_total = sum(pii_counts.values())
 
+    # Exclude DOB-matched dates so a minor's birthday NEVER becomes EX-### event_date or leaks into redacted Binders!
+    dob_iso_dates: set[str] = set()
+    for dob_chunk in DOB_RE.findall(text):
+        for rx in (DATE_ISO_RE, DATE_US_RE, DATE_TEXT_RE):
+            for dm in rx.findall(dob_chunk):
+                iso_d = _normalize_date_to_iso(dm)
+                if iso_d:
+                    dob_iso_dates.add(iso_d)
+
+    header_dates: list[str] = []
+    for hline in HEADER_DATE_LINE_RE.findall(text[:2500]):
+        for rx in (DATE_ISO_RE, DATE_US_RE, DATE_TEXT_RE):
+            for hm in rx.findall(hline):
+                iso_h = _normalize_date_to_iso(hm)
+                if iso_h and iso_h not in dob_iso_dates and iso_h not in header_dates:
+                    header_dates.append(iso_h)
+
     found_dates: list[str] = []
     for rx in (DATE_ISO_RE, DATE_US_RE, DATE_TEXT_RE):
         for m in rx.findall(text):
             iso = _normalize_date_to_iso(m)
-            if iso and iso not in found_dates:
+            if iso and iso not in dob_iso_dates and iso not in found_dates:
                 found_dates.append(iso)
     found_dates.sort()
+    # Put labeled header dates first so demand letters/reports stamp their issue date instead of old historical prose dates
+    ordered_dates = header_dates + [d for d in found_dates if d not in header_dates]
 
     amounts = list(dict.fromkeys(MONEY_RE.findall(text)))[:10]
-    safe_text, _ = redact_sensitive_text(text)
+    safe_text, _ = redact_sensitive_text(text, privacy_rule=privacy_rule)
     excerpt = re.sub(r"\s+", " ", safe_text).strip()[:320]
     if needs_ocr and not excerpt:
-        excerpt = "Image-only file detected — no selectable text layer. Configure GEMINI_API_KEY for automatic Vision OCR or enter date/summary manually."
+        excerpt = "Photo or scanned image detected with no selectable text. Add the document date and a short note manually if needed."
 
     # Strict Provenance: NEVER invent today's upload date when the file itself contains no date!
-    best_date = found_dates[0] if found_dates else (item.event_date or "")
+    best_date = ordered_dates[0] if ordered_dates else (item.event_date or "")
     suggested = (
         {
             "event_date": best_date,
@@ -183,12 +231,26 @@ def scan_exhibit_facts(item: EvidenceItem, gemini_api_key: str | None = None) ->
     )
 
     low_name = (item.filename or "").lower()
-    low_all = (low_name + " " + text[:1500]).lower()
+    low_all = (low_name.replace("_", " ").replace("-", " ") + " " + text[:1500]).lower()
     is_receipt_or_invoice = any(k in low_name for k in ("receipt", "invoice", "statement", "ledger", "bill", "photo"))
-    if any(k in low_all for k in ("notice of decision", "alj decision", "order of", "final judgment", "determination")):
+    if any(
+        k in low_all
+        for k in (
+            "notice of decision",
+            "alj decision",
+            "rating decision",
+            "notice of right to sue",
+            "right to sue",
+            "order of",
+            "final judgment",
+            "determination",
+        )
+    ):
         doc_kind = "Court / Agency Decision Notice"
         suggested_source = "court_clerk"
-    elif (not is_receipt_or_invoice) and any(k in low_all for k in ("summons", "citation", "petition", "complaint", "indictment")):
+    elif (not is_receipt_or_invoice) and re.search(
+        r"\b(?:summons|citation|original\s+petition|complaint|indictment)\b", low_all
+    ):
         doc_kind = "Court Summons / Opening Pleading"
         suggested_source = "court_clerk"
     elif any(k in low_all for k in ("file-stamped", "filed stamp", "envelope #", "original answer")):
@@ -206,6 +268,13 @@ def scan_exhibit_facts(item: EvidenceItem, gemini_api_key: str | None = None) ->
     if case_no_match:
         case_no_hint = (case_no_match.group(1) or case_no_match.group(2) or "").strip(" .,;:")
     court_match = COURT_LINE_RE.search(text)
+    court_hint = re.sub(r"\s+", " ", court_match.group(1)).strip() if court_match else ""
+    if court_hint:
+        div_match = DIVISION_LINE_RE.search(text[:1200])
+        if div_match:
+            div_txt = re.sub(r"\s+", " ", div_match.group(1)).strip()
+            if div_txt.lower() not in court_hint.lower():
+                court_hint = f"{court_hint} — {div_txt}"
 
     return {
         "bates_number": item.bates_number,
@@ -214,8 +283,8 @@ def scan_exhibit_facts(item: EvidenceItem, gemini_api_key: str | None = None) ->
         "doc_kind": doc_kind,
         "suggested_source": suggested_source,
         "case_number_hint": case_no_hint,
-        "court_hint": re.sub(r"\s+", " ", court_match.group(1)).strip() if court_match else "",
-        "extracted_dates": found_dates[:8],
+        "court_hint": court_hint,
+        "extracted_dates": ordered_dates[:8],
         "extracted_amounts": amounts,
         "pii_counts": pii_counts,
         "pii_total": pii_total,
@@ -240,19 +309,32 @@ def audit_missing_fields(case: CaseRecord, cartridge: dict) -> dict[str, Any]:
         gaps.append({
             "room": "judge",
             "field": "Court Name",
-            "action": "Open Judge's Chambers and save the official Court Name (include Justice vs. District or Limited vs. Unlimited if applicable).",
+            "action": "Open Judge's Chambers and save the official Court Name (pick your Court Tier: Justice, County Court at Law, District, Limited, or Unlimited).",
         })
+    elif case.jurisdiction_id == "ca_ccp" and proc["id"] in ("civil_defense", "civil_plaintiff", "business_litigation"):
+        cl = (case.court_name or "").lower()
+        if not any(k in cl for k in ("unlimited", "limited", "small claims")):
+            gaps.append({
+                "room": "judge",
+                "field": "California Court Tier (Limited vs. Unlimited)",
+                "action": "Open Judge's Chambers and pick Limited Civil, Unlimited Civil, or Small Claims so appeal deadlines compute accurately.",
+            })
     if "[MISSING:" in (case.judge_name or ""):
         gaps.append({
             "room": "judge",
             "field": "Assigned Presiding Judge",
             "action": "Open Judge's Chambers and enter your assigned Judge (or Hearing Officer / ALJ) once assigned.",
         })
-    # Only flag Date Served when the active track uses a pre-judgment civil Answer clock
+    # Only flag Date Served when the active track + state computes a pre-judgment defendant Answer clock
+    party_role = getattr(case, "party_role", "defendant") or "defendant"
+    uses_answer_clock = (
+        case.jurisdiction_id != "us_univ"
+        and (proc["id"] == "civil_defense" or (proc["id"] == "business_litigation" and party_role != "plaintiff"))
+    )
     if (
         truth.served_date_iso is None
         and not case.judgment_entered
-        and proc["id"] in ("civil_defense", "business_litigation")
+        and uses_answer_clock
     ):
         gaps.append({
             "room": "podium_deadlines",
