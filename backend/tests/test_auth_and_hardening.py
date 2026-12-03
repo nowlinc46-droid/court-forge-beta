@@ -139,3 +139,70 @@ def test_cartridge_verification_metadata_and_public_roll_helper():
         == "postgresql+psycopg://user:pw@host:5432/db"
     )
     assert normalize_database_url("sqlite:///./local.db") == "sqlite:///./local.db"
+
+
+def test_five_procedural_gates_and_409_template_blocking():
+    client = TestClient(app)
+    case_resp = client.get("/api/cases/default")
+    assert case_resp.status_code == 200
+    cid = case_resp.json()["id"]
+    client.post(f"/api/cases/{cid}/reset-blank")
+
+    # 1. Verify all 6 tracks expose authentic milestone labels
+    procs = client.get("/api/proceedings").json()
+    assert len(procs) == 6
+    for p in procs:
+        assert p.get("milestone_primary_label")
+        assert p.get("milestone_discovery_label")
+        assert p.get("milestone_judgment_label")
+
+    # 2. Discovery Prerequisite Gate starts BLOCKED before discovery_open=True
+    c0 = client.patch(f"/api/cases/{cid}", json={"proceeding_type": "civil_defense", "discovery_open": False}).json()
+    actions0 = {a["id"]: a for a in c0["ripeness_actions"]}
+    assert actions0["discovery_window"]["status"] == "BLOCKED"
+
+    # Unlocking discovery_open flips discovery_window to AVAILABLE
+    c1 = client.patch(f"/api/cases/{cid}", json={"answer_filed": True, "discovery_open": True}).json()
+    actions1 = {a["id"]: a for a in c1["ripeness_actions"]}
+    assert actions1["discovery_window"]["status"] == "AVAILABLE"
+    assert actions1["summary_judgment"]["status"] == "AVAILABLE"
+
+    # 3. Post-Judgment Lockdown closes all pre-trial actions and makes Appeal ONLY OPTION
+    c_post = client.patch(
+        f"/api/cases/{cid}",
+        json={"judgment_entered": True, "judgment_date_iso": "2026-11-15"},
+    ).json()
+    actions_post = {a["id"]: a for a in c_post["ripeness_actions"]}
+    for pre_id in ("original_answer", "discovery_window", "jury_demand", "summary_judgment"):
+        assert actions_post[pre_id]["status"] == "BLOCKED"
+        assert "CLOSED · POST-JUDGMENT" in actions_post[pre_id]["reason"]
+        assert actions_post[pre_id]["draft_template"] is None
+    assert actions_post["notice_of_appeal"]["status"] == "ONLY OPTION"
+
+    # 4. Backend HTTP 409 rejects track-blocked .docx & efile envelope templates
+    r_crim_on_civil = client.post(
+        f"/api/cases/{cid}/drafts/docx",
+        json={"template_id": "criminal_discovery", "include_spanish_summary": False},
+    )
+    assert r_crim_on_civil.status_code == 409
+    assert r_crim_on_civil.json()["detail"]["code"] == "TEMPLATE_BLOCKED_FOR_TRACK"
+
+    r_fam_on_civil = client.post(
+        f"/api/cases/{cid}/efile/envelope.zip",
+        json={"template_id": "family_response", "include_spanish_summary": False},
+    )
+    assert r_fam_on_civil.status_code == 409
+    assert r_fam_on_civil.json()["detail"]["code"] == "TEMPLATE_BLOCKED_FOR_TRACK"
+
+    # Switch to criminal_defense & administrative: civil jury_demand must be rejected with HTTP 409
+    for track in ("criminal_defense", "administrative"):
+        client.patch(f"/api/cases/{cid}", json={"proceeding_type": track})
+        r_jury = client.post(
+            f"/api/cases/{cid}/drafts/docx",
+            json={"template_id": "jury_demand", "include_spanish_summary": False},
+        )
+        assert r_jury.status_code == 409, f"Expected 409 for jury_demand on {track}"
+        assert r_jury.json()["detail"]["code"] == "TEMPLATE_BLOCKED_FOR_TRACK"
+
+    # Clean up back to blank civil_defense
+    client.post(f"/api/cases/{cid}/reset-blank")

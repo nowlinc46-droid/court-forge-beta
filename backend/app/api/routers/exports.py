@@ -18,6 +18,7 @@ from app.services.case_truth import build_case_truth
 from app.services.courtlistener import search_courtlistener_opinions
 from app.services.docx_generator import generate_draft_docx
 from app.services.efile_preflight import build_efile_envelope_zip, run_case_efile_preflight
+from app.services.proceeding_profiles import validate_template_for_proceeding
 
 router = APIRouter(tags=["exports"])
 
@@ -30,6 +31,15 @@ def export_draft_docx(
     db: Session = Depends(get_db),
 ) -> Response:
     case = load_owned_case_or_404(db, case_id, user_id)
+    blocked_reason = validate_template_for_proceeding(
+        getattr(case, "proceeding_type", "civil_defense") or "civil_defense",
+        payload.template_id,
+    )
+    if blocked_reason:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "TEMPLATE_BLOCKED_FOR_TRACK", "message": blocked_reason},
+        )
     cartridge = load_cartridge(case.jurisdiction_id)
     docx_bytes, filename = generate_draft_docx(
         case=case,
@@ -83,6 +93,15 @@ def export_efile_envelope(
     db: Session = Depends(get_db),
 ) -> Response:
     case = load_owned_case_or_404(db, case_id, user_id)
+    blocked_reason = validate_template_for_proceeding(
+        getattr(case, "proceeding_type", "civil_defense") or "civil_defense",
+        payload.template_id,
+    )
+    if blocked_reason:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "TEMPLATE_BLOCKED_FOR_TRACK", "message": blocked_reason},
+        )
     cartridge = load_cartridge(case.jurisdiction_id)
     zip_bytes, zip_name, preflight = build_efile_envelope_zip(
         db=db,

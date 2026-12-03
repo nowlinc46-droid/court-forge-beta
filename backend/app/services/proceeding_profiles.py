@@ -35,6 +35,9 @@ PROCEEDING_PROFILES: dict[str, dict[str, Any]] = {
         "primary_action_id": "original_answer",
         "primary_action_title": "File Written Answer / Responsive Pleading",
         "primary_template": "original_answer",
+        "milestone_primary_label": "Written Answer Filed",
+        "milestone_discovery_label": "Civil Discovery Window Open",
+        "milestone_judgment_label": "Final Judgment Entered",
         "exhibit_example": "[uploaded sealed record]",
     },
     "civil_plaintiff": {
@@ -52,6 +55,9 @@ PROCEEDING_PROFILES: dict[str, dict[str, Any]] = {
         "primary_action_id": "original_answer",
         "primary_action_title": "File Original Petition / Complaint & Complete Service of Process",
         "primary_template": "original_petition",
+        "milestone_primary_label": "Original Petition Filed & Served",
+        "milestone_discovery_label": "Civil Discovery Window Open",
+        "milestone_judgment_label": "Final Judgment Entered",
         "exhibit_example": "[uploaded sealed record]",
     },
     "business_litigation": {
@@ -72,6 +78,9 @@ PROCEEDING_PROFILES: dict[str, dict[str, Any]] = {
         "primary_action_id": "original_answer",
         "primary_action_title": "File Commercial Pleading / Answer",
         "primary_template": "original_answer",
+        "milestone_primary_label": "Commercial Pleading / Answer Filed",
+        "milestone_discovery_label": "Commercial Discovery & Disclosures Open",
+        "milestone_judgment_label": "Final Commercial Judgment Entered",
         "exhibit_example": "[uploaded sealed record]",
     },
     "family": {
@@ -92,6 +101,9 @@ PROCEEDING_PROFILES: dict[str, dict[str, Any]] = {
         "primary_action_id": "original_answer",
         "primary_action_title": "File Family Petition / Response & Required Disclosures",
         "primary_template": "family_response",
+        "milestone_primary_label": "Family Petition / Response Filed",
+        "milestone_discovery_label": "Financial Disclosures & Discovery Open",
+        "milestone_judgment_label": "Final Decree / Order Signed",
         "exhibit_example": "[uploaded sealed record]",
     },
     "criminal_defense": {
@@ -113,6 +125,9 @@ PROCEEDING_PROFILES: dict[str, dict[str, Any]] = {
         "primary_action_id": "original_answer",
         "primary_action_title": "File Discovery & Brady Exculpatory Evidence Request",
         "primary_template": "criminal_discovery",
+        "milestone_primary_label": "Arraignment / Discovery & Brady Request Filed",
+        "milestone_discovery_label": "Prosecution Discovery Production Open",
+        "milestone_judgment_label": "Verdict / Sentencing Judgment Entered",
         "exhibit_example": "[uploaded sealed record]",
     },
     "administrative": {
@@ -133,9 +148,31 @@ PROCEEDING_PROFILES: dict[str, dict[str, Any]] = {
         "primary_action_id": "original_answer",
         "primary_action_title": "File Written Hearing / Appeal Request & Administrative Record Index",
         "primary_template": "exhibit_list",
+        "milestone_primary_label": "Written Agency Hearing / Appeal Request Filed",
+        "milestone_discovery_label": "Agency Record & File Exchange Open",
+        "milestone_judgment_label": "Final Agency Decision / Order Issued",
         "exhibit_example": "[uploaded sealed record]",
     },
 }
+
+
+def validate_template_for_proceeding(proceeding_type: str, template_id: str) -> str | None:
+    """Return a clear blocking reason if `template_id` is procedurally invalid for `proceeding_type`, else None."""
+    proc = get_proceeding_profile(proceeding_type)
+    pid = proc["id"]
+    if template_id == "jury_demand" and not proc["jury_fee_applies"]:
+        return (
+            f"Civil Jury Demand (.docx) is blocked on the {proc['name']} track: {proc['jury_note']}"
+        )
+    if template_id == "criminal_discovery" and pid != "criminal_defense":
+        return (
+            f"Criminal Discovery / Brady Motion (.docx) is only valid on the Criminal Defense track (current track: {proc['name']})."
+        )
+    if template_id == "family_response" and pid != "family":
+        return (
+            f"Family Law Response (.docx) is only valid on the Family Law track (current track: {proc['name']})."
+        )
+    return None
 
 
 def get_proceeding_profile(proceeding_type: str) -> dict[str, Any]:

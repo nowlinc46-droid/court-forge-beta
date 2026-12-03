@@ -1517,6 +1517,7 @@ async function applyLanguage(nextLang: LanguageCode, persist = true): Promise<vo
   (document.getElementById('wiz-lang') as HTMLSelectElement).value = lang;
   renderWizard();
   render2DWorkbench();
+  renderWizardBorderGuide();
   if (activeRoom) openRoom(activeRoom, activeTab);
   if (persist && currentCase && currentCase.language !== lang) {
     currentCase = await patchCase(currentCase.id, { language: lang });

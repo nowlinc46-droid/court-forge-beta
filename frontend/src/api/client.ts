@@ -46,6 +46,9 @@ export interface ProceedingProfile {
   primary_action_id: string;
   primary_action_title: string;
   primary_template: DraftTemplateId;
+  milestone_primary_label?: string;
+  milestone_discovery_label?: string;
+  milestone_judgment_label?: string;
   exhibit_example: string;
 }
 

@@ -74,9 +74,16 @@ export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool'
       `;
     }
 
+    const discGateBanner = caseData.judgment_entered
+      ? `<div class="callout warn"><strong>CLOSED · POST-JUDGMENT:</strong> Final judgment has been entered. Pre-trial discovery is closed — proceed to <strong>Appeals</strong> for post-judgment review.</div>`
+      : !caseData.discovery_open
+        ? `<div class="callout warn"><strong>🔒 Discovery Prerequisite Gate (${esc(proc.short)}):</strong> Formal discovery is gated until opening filing/conference prerequisites are met (${esc(proc.milestone_primary_label || proc.primary_action_title)}). You can still organize read-only proposals below, then unlock when eligible.<div style="margin-top:8px"><button class="btn-ghost" data-toggle-flag="discovery_open">✓ Mark ${esc(proc.milestone_discovery_label || 'Discovery Window Open')}</button></div></div>`
+        : '';
+
     return `
       ${captionStrip}
       ${safetyHtml}
+      ${discGateBanner}
       ${
         !hasAnyReal
           ? `
@@ -502,6 +509,15 @@ export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool'
         <label class="field-label">Courtroom / Zoom Hearing Info</label>
         <input class="field" id="inp-courtroom" value="${esc(caseData.courtroom_info)}" />
         <button class="btn-brass" data-action="save-judge">Save Case &amp; Court Profile</button>
+      </div>
+      <div class="card">
+        <h4>Procedural Stage Milestones <span class="tag info">${esc(proc.short)}</span></h4>
+        <p style="font-size:11.5px;color:var(--muted);margin-bottom:8px">Toggle milestones only after you actually file or receive an official court order. These drive the Ripeness &amp; Post-Judgment Gates across all 11 rooms.</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn-ghost" data-toggle-flag="answer_filed">${caseData.answer_filed ? '✓ ' : ''}${esc(proc.milestone_primary_label || proc.primary_action_title)}</button>
+          <button class="btn-ghost" data-toggle-flag="discovery_open">${caseData.discovery_open ? '✓ ' : ''}${esc(proc.milestone_discovery_label || 'Discovery Window Open')}</button>
+          <button class="btn-ghost" data-toggle-flag="judgment_entered">${caseData.judgment_entered ? '✓ ' : ''}${esc(proc.milestone_judgment_label || 'Final Judgment Entered')}</button>
+        </div>
       </div>
       <div class="card">
         <h4>Local Standing Orders Verification</h4>

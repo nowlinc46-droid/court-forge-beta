@@ -7,6 +7,7 @@ import {
   THREE_OFFICIAL_STANDARDS,
   buildSpokenBriefingText,
   buildWizardGuideSteps,
+  getStepGateBadge,
   renderWizardBorderGuideHtml,
 } from '../ui/wizardBorderGuide';
 
@@ -241,5 +242,22 @@ describe('roomDrawer HTML rendering and security escaping', () => {
     const civilCase = makeMockCase({ proceeding_type: 'civil_defense' });
     const civilJuryHtml = renderRoomHtml(civilCase, 'jury', 'tool', 'en');
     expect(civilJuryHtml).toContain('data-draft="jury_demand"');
+  });
+
+  it('renders live gate badges and full Spanish ES Wizard Border Guide across all 11 steps', () => {
+    const preCase = makeMockCase({ discovery_open: false, answer_filed: false, judgment_entered: false });
+    expect(getStepGateBadge(preCase, 'podium_discovery')?.label).toBe('🔒 GATED');
+    expect(getStepGateBadge(preCase, 'clerk')?.label).toBe('REQUIRED');
+    expect(getStepGateBadge(preCase, 'appeals')?.label).toBe('🔒 GATED');
+
+    const postCase = makeMockCase({ judgment_entered: true });
+    expect(getStepGateBadge(postCase, 'podium_discovery')?.label).toBe('CLOSED · POST-JUDGMENT');
+    expect(getStepGateBadge(postCase, 'appeals')?.label).toBe('🔴 ONLY OPTION');
+
+    for (const roomId of COURTHOUSE_WIZARD_ORDER) {
+      const esHtml = renderWizardBorderGuideHtml(preCase, roomId, 'es', false, false, false);
+      expect(esHtml).toContain('GUÍA 1-A-1 DEL TRIBUNAL');
+      expect(esHtml).toContain('¿Necesitas asesoría legal?');
+    }
   });
 });

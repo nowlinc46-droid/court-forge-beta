@@ -501,10 +501,21 @@ def build_case_truth(
     open_deadlines = [d for d in deadlines if not d.completed]
     primary_deadline = open_deadlines[0] if open_deadlines else None
 
-    # 2. Canonical Ripeness Gate (strictly track-gated & provenance-backed!)
+    # 2. Canonical Ripeness Gate (strictly track-gated, post-judgment locked, & provenance-backed!)
     has_case_basis = (served_d is not None) or (len(case.evidence_items) > 0)
     ripeness_actions: list[RipenessActionOut] = []
-    if not case.answer_filed:
+    if case.judgment_entered:
+        ripeness_actions.append(
+            RipenessActionOut(
+                id="original_answer",
+                title=f"{proc['primary_action_title']} (Closed · Post-Judgment)",
+                status="BLOCKED",
+                reason="CLOSED · POST-JUDGMENT — Final judgment has been entered. Pre-trial pleadings are closed; proceed to Appeals or Post-Judgment remedies.",
+                rule_citation=answer_dl.rule_citation,
+                draft_template=None,
+            )
+        )
+    elif not case.answer_filed:
         primary_status: Literal["REQUIRED", "ONLY OPTION", "AVAILABLE", "BLOCKED", "UNRESOLVED"] = (
             "REQUIRED" if has_case_basis else "UNRESOLVED"
         )
@@ -526,11 +537,50 @@ def build_case_truth(
         ripeness_actions.append(
             RipenessActionOut(
                 id="original_answer",
-                title=f"Primary Filing Recorded ({proc['short']})",
+                title=f"{proc['milestone_primary_label']} ({proc['short']})",
                 status="AVAILABLE",
                 reason=f"{answer_dl.display_label}. You may prepare an amended or supplemental filing if new facts emerge.",
                 rule_citation=answer_dl.rule_citation,
                 draft_template=proc["primary_template"],
+            )
+        )
+
+    # Discovery Prerequisite Gate (track-authentic + post-judgment locked)
+    disc_rule = get_rule(cartridge, "discovery")
+    if case.judgment_entered:
+        ripeness_actions.append(
+            RipenessActionOut(
+                id="discovery_window",
+                title=f"{proc['milestone_discovery_label']} (Closed · Post-Judgment)",
+                status="BLOCKED",
+                reason="CLOSED · POST-JUDGMENT — Pre-trial discovery is closed once final judgment is entered.",
+                rule_citation=f"{disc_rule['citation']} — {disc_rule['text']}",
+                draft_template=None,
+            )
+        )
+    elif not case.discovery_open:
+        ripeness_actions.append(
+            RipenessActionOut(
+                id="discovery_window",
+                title=proc["milestone_discovery_label"],
+                status="BLOCKED",
+                reason=(
+                    f"Gated until opening filing/conference prerequisite is satisfied ({proc['milestone_primary_label']}). "
+                    "You may still organize proposals in Discovery & Conflicts, then mark Discovery Open once eligible."
+                ),
+                rule_citation=f"{disc_rule['citation']} — {disc_rule['text']}",
+                draft_template=None,
+            )
+        )
+    else:
+        ripeness_actions.append(
+            RipenessActionOut(
+                id="discovery_window",
+                title=proc["milestone_discovery_label"],
+                status="AVAILABLE",
+                reason="Discovery window is open. Track Date Served and statutory response clocks inside Discovery & Conflicts.",
+                rule_citation=f"{disc_rule['citation']} — {disc_rule['text']}",
+                draft_template=None,
             )
         )
 
@@ -555,30 +605,53 @@ def build_case_truth(
 
     # Civil Jury Fee Demand ONLY applies to civil/business/family tracks (NEVER Criminal or Administrative!)
     if proc["jury_fee_applies"]:
-        ripeness_actions.append(
-            RipenessActionOut(
-                id="jury_demand",
-                title="Written Jury Demand & Fee / Waiver",
-                status="AVAILABLE",
-                reason=(
-                    f"{jury_dl.display_label}. Civil cases default to bench trial unless a timely written Jury Demand is filed."
-                    if not case.jury_demand_filed
-                    else f"{jury_dl.display_label}. Jury Chambers 6-seat Voir Dire tracker is unlocked."
-                ),
-                rule_citation=f"{jury_rule['citation']} — {jury_rule['text']}",
-                draft_template="jury_demand",
+        if case.judgment_entered:
+            ripeness_actions.append(
+                RipenessActionOut(
+                    id="jury_demand",
+                    title="Written Jury Demand & Fee (Closed · Post-Judgment)",
+                    status="BLOCKED",
+                    reason="CLOSED · POST-JUDGMENT — Trial has concluded and judgment is entered.",
+                    rule_citation=f"{jury_rule['citation']} — {jury_rule['text']}",
+                    draft_template=None,
+                )
             )
-        )
+        else:
+            ripeness_actions.append(
+                RipenessActionOut(
+                    id="jury_demand",
+                    title="Written Jury Demand & Fee / Waiver",
+                    status="AVAILABLE",
+                    reason=(
+                        f"{jury_dl.display_label}. Civil cases default to bench trial unless a timely written Jury Demand is filed."
+                        if not case.jury_demand_filed
+                        else f"{jury_dl.display_label}. Jury Chambers 6-seat Voir Dire tracker is unlocked."
+                    ),
+                    rule_citation=f"{jury_rule['citation']} — {jury_rule['text']}",
+                    draft_template="jury_demand",
+                )
+            )
 
     # Civil Summary Judgment ONLY applies to civil/business/family tracks (NEVER Criminal or Administrative!)
     if is_civil_track:
-        if not case.answer_filed or not case.discovery_open:
+        if case.judgment_entered:
+            ripeness_actions.append(
+                RipenessActionOut(
+                    id="summary_judgment",
+                    title="Motion for Summary Judgment (Closed · Post-Judgment)",
+                    status="BLOCKED",
+                    reason="CLOSED · POST-JUDGMENT — Final judgment has already been entered.",
+                    rule_citation=f"{sj_rule['citation']} — {sj_rule['text']}",
+                    draft_template=None,
+                )
+            )
+        elif not case.answer_filed or not case.discovery_open:
             ripeness_actions.append(
                 RipenessActionOut(
                     id="summary_judgment",
                     title="Motion for Summary Judgment",
                     status="BLOCKED",
-                    reason="Blocked until Answer is filed AND discovery/disclosure window is open. Prevents premature defective motions.",
+                    reason=f"Blocked until {proc['milestone_primary_label']} AND {proc['milestone_discovery_label']} are complete. Prevents premature defective motions.",
                     rule_citation=f"{sj_rule['citation']} — {sj_rule['text']}",
                     draft_template=None,
                 )
@@ -784,10 +857,13 @@ def _verify_consistency_invariants(
                 )
     checks.append("Explicit calendar date shown beside every computed day count")
 
-    # Invariant 4: Milestone-to-Deadline & Ripeness parity
+    # Invariant 4: Milestone-to-Deadline & Ripeness parity (including Post-Judgment Lockdown)
     dl_map = {d.id: d for d in deadlines}
     rp_map = {a.id: a for a in ripeness_actions}
-    if case.answer_filed:
+    if case.judgment_entered:
+        if rp_map["original_answer"].status != "BLOCKED" or rp_map["notice_of_appeal"].status != "ONLY OPTION":
+            raise CaseConsistencyError("Post-judgment state must close pre-trial pleadings and mark Appeal ONLY OPTION.")
+    elif case.answer_filed:
         if not dl_map["original_answer"].completed or rp_map["original_answer"].status in ("REQUIRED", "UNRESOLVED"):
             raise CaseConsistencyError("Answer filed milestone contradicts open/REQUIRED Answer deadline.")
     else:

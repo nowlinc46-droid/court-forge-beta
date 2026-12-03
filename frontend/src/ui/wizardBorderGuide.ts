@@ -382,6 +382,158 @@ export const THREE_OFFICIAL_STANDARDS = [
   },
 ] as const;
 
+export interface StepGateBadge {
+  label: string;
+  labelEs: string;
+  tone: 'req' | 'blocked' | 'only' | 'ok' | 'info';
+}
+
+export function getStepGateBadge(caseData: CaseDetail, roomId: RoomId): StepGateBadge | null {
+  const proc = caseData.proceeding_profile;
+  if (roomId === 'podium_discovery') {
+    if (caseData.judgment_entered) {
+      return { label: 'CLOSED · POST-JUDGMENT', labelEs: 'CERRADO · POST-FALLO', tone: 'blocked' };
+    }
+    if (!caseData.discovery_open) {
+      return { label: '🔒 GATED', labelEs: '🔒 BLOQUEADO', tone: 'blocked' };
+    }
+    return { label: '✓ OPEN', labelEs: '✓ ABIERTO', tone: 'ok' };
+  }
+  if (roomId === 'clerk') {
+    if (caseData.judgment_entered) {
+      return { label: 'CLOSED · POST-JUDGMENT', labelEs: 'CERRADO · POST-FALLO', tone: 'blocked' };
+    }
+    if (!caseData.answer_filed) {
+      return { label: 'REQUIRED', labelEs: 'REQUERIDO', tone: 'req' };
+    }
+    return { label: '✓ FILED', labelEs: '✓ PRESENTADO', tone: 'ok' };
+  }
+  if (roomId === 'jury') {
+    if (caseData.judgment_entered) {
+      return { label: 'CLOSED · POST-JUDGMENT', labelEs: 'CERRADO · POST-FALLO', tone: 'blocked' };
+    }
+    if (!proc.jury_fee_applies) {
+      return { label: proc.id === 'administrative' ? 'ALJ / NO JURY' : '6TH AMEND.', labelEs: proc.id === 'administrative' ? 'SIN JURADO' : '6ª ENMIENDA', tone: 'info' };
+    }
+    if (!caseData.jury_demand_filed) {
+      return { label: '🔒 GATED', labelEs: '🔒 BLOQUEADO', tone: 'blocked' };
+    }
+    return { label: '✓ UNLOCKED', labelEs: '✓ ACTIVO', tone: 'ok' };
+  }
+  if (roomId === 'appeals') {
+    if (caseData.judgment_entered) {
+      return { label: '🔴 ONLY OPTION', labelEs: '🔴 ÚNICA OPCIÓN', tone: 'only' };
+    }
+    return { label: '🔒 GATED', labelEs: '🔒 BLOQUEADO', tone: 'blocked' };
+  }
+  return null;
+}
+
+const STEP_ES_COPY: Record<
+  RoomId,
+  { role: string; steps: string[]; trap: string }
+> = {
+  podium_vault: {
+    role: 'Los tribunales deciden los casos con pruebas verificadas y autenticadas, no solo de memoria. Este podio sella cada archivo con huella digital SHA-256 y le asigna un número de anexo (EX-001, EX-002...).',
+    steps: [
+      'Arrastra tus PDFs, recibos, cartas, fotos o grabaciones al panel derecho.',
+      'Revisa la tarjeta de confirmación: etiqueta si es Tu Prueba, Parte Contraria o Tribunal.',
+      'Marca si el documento es Borrador, Firmado o Copia Certificada y vincula transcripciones si tienes audio/video.',
+    ],
+    trap: 'Nunca edites ni renombres un archivo original después de sellarlo; usa siempre la copia sellada y redacta números privados antes de presentar.',
+  },
+  podium_discovery: {
+    role: 'El descubrimiento (Discovery) es el intercambio formal de documentos y pruebas entre las partes. Aquí revisas propuestas extraídas de tus archivos y registras fechas de notificación.',
+    steps: [
+      'Acepta o rechaza cada propuesta con un clic — nada entra a tu registro oficial sin tu aprobación.',
+      'En solicitudes civiles aceptadas, registra la Fecha de Notificación para calcular el reloj mecánico de respuesta.',
+      'Marca los artículos como Recibidos cuando la otra parte entregue la documentación.',
+    ],
+    trap: 'En muchos tribunales el descubrimiento formal está bloqueado hasta que se presenta la contestación o se abre la etapa inicial; verifica tu regla estatal.',
+  },
+  podium_timeline: {
+    role: 'Los jueces comprenden mejor un caso cuando los hechos se presentan en orden cronológico y cada evento apunta a un anexo sellado.',
+    steps: [
+      'Agrega las fechas clave de tu caso en orden cronológico.',
+      'Vincula cada evento a su anexo correspondiente (EX-###) de tu Bóveda.',
+      'Usa solo hechos verificables que puedas demostrar con tus pruebas.',
+    ],
+    trap: 'Evita fechas aproximadas sin señalar la fuente exacta del documento que las respalda.',
+  },
+  podium_deadlines: {
+    role: 'Los plazos judiciales son estrictos y perder una fecha límite puede causar un fallo en rebeldía o la pérdida del derecho a apelar.',
+    steps: [
+      'Verifica cada fecha calculada comparándola con tu citación u orden judicial oficial.',
+      'Agrega fechas personalizadas impresas en notificaciones de agencia u órdenes de calendario.',
+      'Exporta el archivo .ics para recibir recordatorios de 7 días, 3 días y 1 día en tu calendario.',
+    ],
+    trap: 'Si un plazo cae en sábado, domingo o feriado judicial, la regla de tu jurisdicción puede moverlo al siguiente día hábil — confirma siempre con el secretario.',
+  },
+  clerk: {
+    role: 'La Secretaría del Tribunal recibe todos los escritos oficiales, verifica requisitos de privacidad/formato y emite los recibos de presentación.',
+    steps: [
+      'Descarga borradores .docx marcados como BORRADOR — NO PRESENTADO y completa cada campo [MISSING: ...].',
+      'Ejecuta la verificación previa de E-File y descarga el sobre .zip con copias redactadas.',
+      'Registra tus comprobantes de correo certificado / notificación y tu número de sobre de presentación.',
+    ],
+    trap: 'Nunca envíes escritos directamente al Juez; todo escrito debe presentarse ante el Secretario y notificarse a la parte contraria.',
+  },
+  judge: {
+    role: 'El Juez preside las audiencias, aplica las reglas de evidencia y resuelve mociones presentadas por escrito ante la Secretaría.',
+    steps: [
+      'Guarda el encabezado exacto de tu caso (número de expediente, partes, tribunal, juez y sala/Zoom).',
+      'Actualiza los hitos procesales únicamente cuando presentes un documento real o recibas una orden judicial.',
+      'Revisa las órdenes locales del tribunal en el sitio oficial de tu condado.',
+    ],
+    trap: 'Regla estricta Ex Parte: nunca llames ni escribas directamente al Juez sobre el fondo de tu caso.',
+  },
+  jury: {
+    role: 'En casos civiles, el juicio suele ser solo ante el Juez a menos que solicites juicio por jurado por escrito antes del plazo legal (en casos penales es un derecho constitucional de la 6ª Enmienda; en audiencias administrativas no hay jurado).',
+    steps: [
+      'Verifica si tu tipo de caso admite jurado civil o si es ante Juez / Oficial Administrativo.',
+      'En casos civiles, presenta tu Solicitud de Jurado y paga la tarifa (o exención de cuotas) antes del plazo.',
+      'Usa el registro de 6 asientos para anotar tus observaciones y recusaciones durante el Voir Dire.',
+    ],
+    trap: 'Nunca se permite recusar a un jurado por raza, sexo o clase protegida (regla Batson).',
+  },
+  courtroom: {
+    role: 'Aquí preparas tu carpeta de audiencia: qué elementos debes probar, tus testigos, tu libro contable de gastos/pagos y las objeciones hechas en audiencia.',
+    steps: [
+      'Vincula cada elemento de tu reclamo o defensa a un anexo sellado (EX-###).',
+      'Registra tus testigos y el estado de sus citaciones (subpoena).',
+      'Anota cada objeción y resolución del Juez en audiencia para preservar el expediente de apelación.',
+    ],
+    trap: 'Si no presentas una objeción clara y obtienes una resolución en el acta, normalmente no podrás reclamar ese error en apelación.',
+  },
+  library: {
+    role: 'La Biblioteca Legal muestra las reglas procesales verificadas de tu jurisdicción y te permite buscar precedentes públicos en CourtListener.',
+    steps: [
+      'Revisa las reglas verificadas cargadas para tu jurisdicción actual.',
+      'Busca opiniones judiciales relevantes usando términos concretos en el buscador de CourtListener.',
+      'Verifica siempre cualquier regla marcada como [NOT SOURCED] en el sitio oficial del tribunal.',
+    ],
+    trap: 'Nunca cites un caso que no hayas leído y verificado directamente en una fuente oficial.',
+  },
+  appeals: {
+    role: 'La etapa de apelación revisa errores de derecho ocurridos en el juicio una vez que se dicta una sentencia final; los plazos de apelación son estrictamente jurisdiccionales.',
+    steps: [
+      'Registra la fecha exacta de la Sentencia Final en la Cámara del Juez para calcular tu ventana de apelación.',
+      'Revisa tus objeciones preservadas en audiencia (espejadas automáticamente desde la Sala).',
+      'Confirma de inmediato con el Secretario si aplica plazo de Tribunal de Paz, Distrito o Agencia.',
+    ],
+    trap: 'Un tribunal de apelación normalmente no acepta pruebas nuevas que no se presentaron primero en el juicio.',
+  },
+  binder: {
+    role: 'La Carpeta Central reúne todo tu caso verificado en un PDF de Juicio con índice interactivo, enlaces clicables y marcadores de barra lateral.',
+    steps: [
+      'Verifica que la Puerta de Consistencia marque 8/8 aprobados antes de compilar.',
+      'Compila tu Carpeta de Juicio PDF y ejecuta la Auditoría de Campos Faltantes.',
+      'Descarga tu Archivo Portable (.zip) para conservar copia íntegra de todos tus originales sellados.',
+    ],
+    trap: 'Todo archivo generado lleva sello DRAFT — NOT FILED; revisa cada página y cada redacción antes de presentar ante el tribunal.',
+  },
+};
+
 export function renderWizardBorderGuideHtml(
   caseData: CaseDetail,
   activeRoom: RoomId,
@@ -400,10 +552,12 @@ export function renderWizardBorderGuideHtml(
   const nextStep = currentIdx < steps.length - 1 ? steps[currentIdx + 1] : null;
   const aid = getLegalAidLink(caseData.jurisdiction_id);
   const es = lang === 'es';
+  const esCopy = STEP_ES_COPY[cur.roomId];
+  const curGate = getStepGateBadge(caseData, cur.roomId);
 
   if (collapsed) {
     return `
-      <button class="wg-reopen-btn" id="wg-toggle-collapse" title="Open 1-to-1 Courtroom Wizard Guide">
+      <button class="wg-reopen-btn" id="wg-toggle-collapse" title="${es ? 'Abrir Guía Paso a Paso' : 'Open 1-to-1 Courtroom Wizard Guide'}">
         <span class="wg-reopen-step">${cur.stepNumber}/${steps.length}</span>
         <span>${es ? 'Guía' : 'Edu Guide'} ▶</span>
       </button>
@@ -413,21 +567,34 @@ export function renderWizardBorderGuideHtml(
   return `
     <div class="wg-head">
       <div>
-        <div class="wg-kicker">1-TO-1 COURTROOM WIZARD · STEP ${cur.stepNumber} OF ${steps.length}</div>
-        <h3 class="wg-title">${esc(es ? cur.shortLabelEs : cur.shortLabel)}</h3>
+        <div class="wg-kicker">${es ? `GUÍA 1-A-1 DEL TRIBUNAL · PASO ${cur.stepNumber} DE ${steps.length}` : `1-TO-1 COURTROOM WIZARD · STEP ${cur.stepNumber} OF ${steps.length}`}</div>
+        <h3 class="wg-title">${esc(es ? cur.shortLabelEs : cur.shortLabel)}${curGate ? ` <span class="tag ${curGate.tone === 'only' ? 'req' : curGate.tone}" style="font-size:9px;vertical-align:middle">${esc(es ? curGate.labelEs : curGate.label)}</span>` : ''}</h3>
       </div>
       <div style="display:flex;gap:4px;align-items:center">
-        <button class="btn-ghost wg-mini-btn" id="wg-charter-btn" title="View the 3 Verbatim Court Self-Help Standards">${showStandardsCharter ? '← Room' : '📜 3 Std'}</button>
-        <button class="btn-ghost wg-mini-btn" id="wg-speak" title="Read this courtroom briefing aloud ($0 browser speech)">${isSpeaking ? '⏹' : '🔊'}</button>
-        <button class="btn-ghost wg-mini-btn" id="wg-toggle-collapse" title="Fold guide to border edge">◀</button>
+        <button class="btn-ghost wg-mini-btn" id="wg-charter-btn" title="${es ? 'Ver los 3 Estándares Oficiales de Autoayuda' : 'View the 3 Verbatim Court Self-Help Standards'}">${showStandardsCharter ? (es ? '← Sala' : '← Room') : (es ? '📜 3 Est.' : '📜 3 Std')}</button>
+        <button class="btn-ghost wg-mini-btn" id="wg-speak" title="${es ? 'Leer esta guía en voz alta' : 'Read this courtroom briefing aloud ($0 browser speech)'}">${isSpeaking ? '⏹' : '🔊'}</button>
+        <button class="btn-ghost wg-mini-btn" id="wg-toggle-collapse" title="${es ? 'Plegar guía al borde' : 'Fold guide to border edge'}">◀</button>
       </div>
     </div>
 
-    <div class="wg-progress-strip" role="list" aria-label="11-Step Courthouse Sequence">
+    <div class="wg-progress-strip" role="list" aria-label="${es ? 'Secuencia de 11 Pasos' : '11-Step Courthouse Sequence'}">
       ${steps
         .map((s) => {
-          const cls = s.roomId === cur.roomId ? 'active' : s.isComplete ? 'done' : '';
-          return `<button class="wg-pip ${cls}" data-wg-room="${s.roomId}" title="Step ${s.stepNumber}: ${esc(s.shortLabel)} (${esc(s.progressBadge)})">${s.stepNumber}</button>`;
+          const g = getStepGateBadge(caseData, s.roomId);
+          const cls =
+            s.roomId === cur.roomId
+              ? 'active'
+              : g?.tone === 'only'
+                ? 'only'
+                : g?.tone === 'req'
+                  ? 'req'
+                  : g?.tone === 'blocked'
+                    ? 'gated'
+                    : s.isComplete
+                      ? 'done'
+                      : '';
+          const gateTxt = g ? ` · ${es ? g.labelEs : g.label}` : '';
+          return `<button class="wg-pip ${cls}" data-wg-room="${s.roomId}" title="${es ? 'Paso' : 'Step'} ${s.stepNumber}: ${esc(es ? s.shortLabelEs : s.shortLabel)} (${esc(s.progressBadge)}${esc(gateTxt)})">${s.stepNumber}</button>`;
         })
         .join('')}
     </div>
@@ -437,8 +604,8 @@ export function renderWizardBorderGuideHtml(
         showStandardsCharter
           ? `
             <div class="wg-block wg-rule-block">
-              <div class="wg-lbl">Verbatim 3-Standard Self-Help Charter</div>
-              <p>Every educational guide in CourtForge is strictly governed by these three published national &amp; court standards verbatim:</p>
+              <div class="wg-lbl">${es ? 'Carta Oficial de 3 Estándares (Texto Textual)' : 'Verbatim 3-Standard Self-Help Charter'}</div>
+              <p>${es ? 'Cada guía educativa en CourtForge se rige estrictamente por estos tres estándares oficiales publicados (texto original en inglés para precisión jurídica):' : 'Every educational guide in CourtForge is strictly governed by these three published national &amp; court standards verbatim:'}</p>
             </div>
             ${THREE_OFFICIAL_STANDARDS.map(
               (st) => `
@@ -452,29 +619,29 @@ export function renderWizardBorderGuideHtml(
           `
           : `
             <div class="wg-block">
-              <div class="wg-lbl">1. What This Room Is in Real Court</div>
-              <p>${esc(cur.realCourtRole)}</p>
+              <div class="wg-lbl">${es ? '1. Qué es esta sala en un tribunal real' : '1. What This Room Is in Real Court'}</div>
+              <p>${esc(es ? esCopy.role : cur.realCourtRole)}</p>
             </div>
 
             <div class="wg-block wg-rule-block">
-              <div class="wg-lbl">2. ${esc(cur.ruleHeading)} <span class="tag info" style="font-size:9px">Legal Info Only</span></div>
+              <div class="wg-lbl">2. ${esc(cur.ruleHeading)} <span class="tag info" style="font-size:9px">${es ? 'Solo Info Legal' : 'Legal Info Only'}</span></div>
               <p>${esc(cur.ruleText)}</p>
             </div>
 
             <div class="wg-block">
-              <div class="wg-lbl">3. Your 1-to-1 Steps Here <span class="tag ${cur.isComplete ? 'ok' : 'req'}" style="font-size:9px">${esc(cur.progressBadge)}</span></div>
+              <div class="wg-lbl">${es ? '3. Tus pasos 1-a-1 aquí' : '3. Your 1-to-1 Steps Here'} <span class="tag ${cur.isComplete ? 'ok' : 'req'}" style="font-size:9px">${esc(cur.progressBadge)}</span></div>
               <ol class="wg-list">
-                ${cur.whatToDo.map((line) => `<li>${esc(line)}</li>`).join('')}
+                ${(es ? esCopy.steps : cur.whatToDo).map((line) => `<li>${esc(line)}</li>`).join('')}
               </ol>
             </div>
 
             <div class="wg-block wg-trap-block">
-              <div class="wg-lbl">4. Common Pro Se Watch-Out</div>
-              <p>${esc(cur.watchOutTrap)}</p>
+              <div class="wg-lbl">${es ? '4. Precaución común Pro Se' : '4. Common Pro Se Watch-Out'}</div>
+              <p>${esc(es ? esCopy.trap : cur.watchOutTrap)}</p>
             </div>
 
             <div class="wg-block">
-              <div class="wg-lbl">Plain-English Court Terms</div>
+              <div class="wg-lbl">${es ? 'Términos judiciales en lenguaje claro' : 'Plain-English Court Terms'}</div>
               ${cur.glossary
                 .map(
                   (g) => `<div class="wg-gloss"><strong>${esc(g.term)}:</strong> ${esc(g.plain)}</div>`,
@@ -483,25 +650,25 @@ export function renderWizardBorderGuideHtml(
             </div>
 
             <div class="wg-block" style="font-size:10.5px;color:var(--muted);padding:6px 8px">
-              <strong style="color:var(--brass-bright)">3-Standard Charter (Verbatim Basis):</strong>
+              <strong style="color:var(--brass-bright)">${es ? 'Base de 3 Estándares Oficiales:' : '3-Standard Charter (Verbatim Basis):'}</strong>
               Cal. R. Ct. 10.960(d) (<em>“neutral and unbiased, and services must be available to all sides of a case”</em>) ·
               Plain Writing Act § 3(3) (<em>“clear, concise, well-organized”</em>) ·
-              NCSC/SRLN Legal Information Only (no legal advice).
-              <button class="btn-ghost" style="padding:1px 6px;font-size:10px;margin-top:4px;display:block" id="wg-open-charter-inline">Read All 3 Verbatim Standards →</button>
+              NCSC/SRLN ${es ? 'Solo Información Legal (sin asesoría legal).' : 'Legal Information Only (no legal advice).'}
+              <button class="btn-ghost" style="padding:1px 6px;font-size:10px;margin-top:4px;display:block" id="wg-open-charter-inline">${es ? 'Leer los 3 Estándares Oficiales →' : 'Read All 3 Verbatim Standards →'}</button>
             </div>
           `
       }
 
       <div class="wg-aid">
-        <strong>Need legal advice?</strong> CourtForge gives general procedural education only.
+        <strong>${es ? '¿Necesitas asesoría legal?' : 'Need legal advice?'}</strong> ${es ? 'CourtForge ofrece únicamente educación procesal general.' : 'CourtForge gives general procedural education only.'}
         <a href="${esc(aid.url)}" target="_blank" rel="noopener noreferrer">${esc(aid.label)} ↗</a>
       </div>
     </div>
 
     <div class="wg-foot">
-      <button class="btn-ghost wg-nav-btn" id="wg-prev" ${prevStep ? '' : 'disabled'}>← Back</button>
+      <button class="btn-ghost wg-nav-btn" id="wg-prev" ${prevStep ? '' : 'disabled'}>${es ? '← Atrás' : '← Back'}</button>
       <span class="wg-step-counter">${cur.stepNumber} / ${steps.length}</span>
-      <button class="btn-brass wg-nav-btn" id="wg-next" ${nextStep ? '' : 'disabled'}>${nextStep ? `Next: ${esc(nextStep.shortLabel.split(' ')[0])} →` : '✓ All 11 Steps'}</button>
+      <button class="btn-brass wg-nav-btn" id="wg-next" ${nextStep ? '' : 'disabled'}>${nextStep ? `${es ? 'Siguiente' : 'Next'}: ${esc((es ? nextStep.shortLabelEs : nextStep.shortLabel).split(' ')[0])} →` : (es ? '✓ 11 Pasos' : '✓ All 11 Steps')}</button>
     </div>
   `;
 }
