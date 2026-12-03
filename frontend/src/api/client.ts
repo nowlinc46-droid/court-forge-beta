@@ -412,7 +412,9 @@ export interface AuthTokenResponse {
   user: { id: string; email: string; display_name: string };
 }
 
-const API_BASE = '';
+const API_BASE = (
+  ((import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE || '')
+).replace(/\/$/, '');
 const AUTH_TOKEN_KEY = 'courtforge_auth_token';
 
 export function getAuthToken(): string | null {

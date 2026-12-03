@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 from app.config import settings
-from app.db.database import init_db
+from app.db.database import init_db, normalize_database_url
 from app.main import app
 from app.services.cartridge_loader import REQUIRED_METADATA_FIELDS, list_cartridges
 from app.services.case_truth import roll_non_court_day
@@ -128,3 +128,14 @@ def test_cartridge_verification_metadata_and_public_roll_helper():
     assert was_rolled is True
     assert rolled_date == date(2026, 7, 6)
     assert "weekend" in note.lower() or "court day" in note.lower()
+
+    # Postgres URI normalization for Supabase / Neon / Render / Railway
+    assert (
+        normalize_database_url("postgres://user:pw@host:5432/db?sslmode=require")
+        == "postgresql+psycopg://user:pw@host:5432/db?sslmode=require"
+    )
+    assert (
+        normalize_database_url("postgresql://user:pw@host:5432/db")
+        == "postgresql+psycopg://user:pw@host:5432/db"
+    )
+    assert normalize_database_url("sqlite:///./local.db") == "sqlite:///./local.db"

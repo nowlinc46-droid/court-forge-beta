@@ -13,8 +13,18 @@ class Base(DeclarativeBase):
     pass
 
 
+def normalize_database_url(database_url: str) -> str:
+    """Normalize standard Postgres URIs (Supabase, Neon, Render, Railway) to SQLAlchemy psycopg3 dialect."""
+    url = (database_url or "").strip()
+    if url.startswith("postgres://"):
+        return "postgresql+psycopg://" + url[len("postgres://") :]
+    if url.startswith("postgresql://"):
+        return "postgresql+psycopg://" + url[len("postgresql://") :]
+    return url
+
+
 def build_engine(database_url: str | None = None):
-    url = database_url or settings.database_url
+    url = normalize_database_url(database_url or settings.database_url)
     connect_args: dict = {}
     if url.startswith("sqlite"):
         connect_args = {"check_same_thread": False}
@@ -41,10 +51,10 @@ def init_db() -> None:
             ("owner_user_id", "VARCHAR(64) DEFAULT 'local-dev'"),
             ("proceeding_type", "VARCHAR(40) DEFAULT 'civil_defense'"),
             ("judgment_date", "DATETIME"),
-            ("intake_completed", "BOOLEAN DEFAULT 0"),
-            ("byob_enabled", "BOOLEAN DEFAULT 0"),
+            ("intake_completed", "BOOLEAN DEFAULT FALSE"),
+            ("byob_enabled", "BOOLEAN DEFAULT FALSE"),
             ("byob_bot_choice", "VARCHAR(40) DEFAULT ''"),
-            ("byob_release_accepted", "BOOLEAN DEFAULT 0"),
+            ("byob_release_accepted", "BOOLEAN DEFAULT FALSE"),
             ("byob_release_accepted_at", "DATETIME"),
             ("byob_release_version", "VARCHAR(40) DEFAULT ''"),
         ]
