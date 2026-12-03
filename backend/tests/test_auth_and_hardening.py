@@ -206,3 +206,137 @@ def test_five_procedural_gates_and_409_template_blocking():
 
     # Clean up back to blank civil_defense
     client.post(f"/api/cases/{cid}/reset-blank")
+
+
+def test_wave1_beta_bug_fixes():
+    client = TestClient(app)
+    cid = client.get("/api/cases/default").json()["id"]
+    client.post(f"/api/cases/{cid}/reset-blank")
+
+    # 1. P0 #1: CA Unlimited Civil gets 60 days (Cal. R. Ct. 8.104), NOT 30 days ("limited" in "unlimited" bug)
+    c_ca_unlim = client.patch(
+        f"/api/cases/{cid}",
+        json={
+            "jurisdiction_id": "ca_ccp",
+            "proceeding_type": "civil_defense",
+            "court_name": "Superior Court of California, County of Los Angeles — Unlimited Civil",
+            "judgment_entered": True,
+            "judgment_date_iso": "2026-06-01",
+        },
+    ).json()
+    dl_unlim = {d["id"]: d for d in c_ca_unlim["truth"]["deadlines"]}["notice_of_appeal"]
+    assert "8.104" in dl_unlim["rule_citation"]
+    assert dl_unlim["due_date_iso"] == "2026-07-31"
+
+    # CA Limited Civil gets 30 days (Cal. R. Ct. 8.822)
+    c_ca_lim = client.patch(
+        f"/api/cases/{cid}",
+        json={"court_name": "Superior Court of California, County of San Diego — Limited Civil"},
+    ).json()
+    dl_lim = {d["id"]: d for d in c_ca_lim["truth"]["deadlines"]}["notice_of_appeal"]
+    assert "8.822" in dl_lim["rule_citation"]
+    assert dl_lim["due_date_iso"] == "2026-07-01"
+
+    # CA Family gets 60 days (Cal. R. Ct. 8.104)
+    c_ca_fam = client.patch(
+        f"/api/cases/{cid}",
+        json={
+            "proceeding_type": "family",
+            "court_name": "Superior Court of California, County of Alameda",
+        },
+    ).json()
+    dl_fam = {d["id"]: d for d in c_ca_fam["truth"]["deadlines"]}["notice_of_appeal"]
+    assert "8.104" in dl_fam["rule_citation"]
+
+    # 2. P0 #2: TX District Court gets TRCP 99(b) Monday-next-after-20-days, NOT 14d Justice Court
+    # Served 2026-05-04 (Mon) + 20d = 2026-05-24 (Sun) -> Monday next is 2026-05-25 (Memorial Day) -> rolls to Tue 2026-05-26!
+    client.post(f"/api/cases/{cid}/reset-blank")
+    c_tx_dist = client.patch(
+        f"/api/cases/{cid}",
+        json={
+            "jurisdiction_id": "tx_trcp",
+            "proceeding_type": "civil_defense",
+            "court_name": "201st District Court of Travis County, Texas",
+            "served_date_iso": "2026-05-04",
+        },
+    ).json()
+    dl_tx_dist = {d["id"]: d for d in c_tx_dist["truth"]["deadlines"]}["original_answer"]
+    assert "99(b)" in dl_tx_dist["rule_citation"]
+    assert dl_tx_dist["due_date_iso"] == "2026-05-26"
+
+    # 3. P0 #3: party_role auto-syncs on track switch & can be explicitly updated; title auto-derives
+    c_pl = client.patch(
+        f"/api/cases/{cid}",
+        json={
+            "proceeding_type": "civil_plaintiff",
+            "plaintiff_name": "Alice Carter",
+            "defendant_name": "Apex Roofing LLC",
+        },
+    ).json()
+    assert c_pl["party_role"] == "plaintiff"
+    assert c_pl["title"] == "Alice Carter v. Apex Roofing LLC"
+
+    # Explicit party_role override works
+    c_role = client.patch(f"/api/cases/{cid}", json={"party_role": "defendant"}).json()
+    assert c_role["party_role"] == "defendant"
+
+    # 4. P1: Post-judgment HTTP 409 POST_JUDGMENT_LOCKED on pre-judgment drafts
+    client.patch(
+        f"/api/cases/{cid}",
+        json={"proceeding_type": "civil_defense", "judgment_entered": True, "judgment_date_iso": "2026-10-01"},
+    )
+    r_pj = client.post(
+        f"/api/cases/{cid}/drafts/docx",
+        json={"template_id": "original_answer", "include_spanish_summary": False},
+    )
+    assert r_pj.status_code == 409
+    assert r_pj.json()["detail"]["code"] == "POST_JUDGMENT_LOCKED"
+
+    # 5. P1: Zero civil rule leakage on criminal_defense ripeness & deadlines
+    client.post(f"/api/cases/{cid}/reset-blank")
+    c_crim = client.patch(
+        f"/api/cases/{cid}",
+        json={"jurisdiction_id": "tx_trcp", "proceeding_type": "criminal_defense"},
+    ).json()
+    crim_actions = {a["id"]: a for a in c_crim["ripeness_actions"]}
+    assert "39.14" in crim_actions["discovery_window"]["rule_citation"]
+    assert "26.04" in crim_actions["fee_waiver"]["rule_citation"]
+    assert "26.2" in crim_actions["notice_of_appeal"]["rule_citation"]
+    assert "TRCP" not in crim_actions["discovery_window"]["rule_citation"]
+
+    # 6. P1: Federal colon case number & CA Superior Court regex + HASH_MISMATCH preflight blocker + room="podium_vault"
+    client.post(f"/api/cases/{cid}/reset-blank")
+    sample_txt = (
+        b"SUPERIOR COURT OF CALIFORNIA, COUNTY OF LOS ANGELES\n"
+        b"Case No. 3:26-cv-04119\n"
+        b"Dated: 2026-04-15\n"
+        b"Attached billing ledger and signed invoice attached.\n"
+    )
+    r_intake = client.post(
+        f"/api/cases/{cid}/evidence/intake",
+        files={"file": ("court_notice.txt", sample_txt, "text/plain")},
+        data={"sha256_client": "0" * 64},  # deliberate hash mismatch
+    )
+    assert r_intake.status_code == 201
+    intake_data = r_intake.json()
+    assert intake_data["proposal"]["case_number_hint"] == "3:26-cv-04119"
+    assert "SUPERIOR COURT OF CALIFORNIA" in intake_data["proposal"]["court_hint"].upper()
+    assert intake_data["evidence"]["hash_verified"] is False
+
+    # Preflight MUST emit BLOCKER HASH_MISMATCH
+    pf = client.get(f"/api/cases/{cid}/efile/preflight").json()
+    assert pf["verdict"] == "CLERK_BLOCKED"
+    assert any(i["code"] == "HASH_MISMATCH" and i["severity"] == "BLOCKER" for i in pf["issues"])
+
+    # Mid-case jurisdiction switch TX -> CA re-syncs existing discovery items
+    c_after_ca = client.patch(f"/api/cases/{cid}", json={"jurisdiction_id": "ca_ccp"}).json()
+    for d in c_after_ca["discovery_items"]:
+        assert "Tex. R. Civ. P." not in d["category"]
+        assert "Tex. R. Civ. P." not in d["reason_text"]
+
+    # Missing-fields audit uses room="podium_vault" (never "evidence")
+    audit = client.get(f"/api/cases/{cid}/ai/audit").json()
+    assert all(g["room"] != "evidence" for g in audit["gaps"])
+
+    # Clean up back to blank
+    client.post(f"/api/cases/{cid}/reset-blank")

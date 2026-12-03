@@ -216,7 +216,9 @@ export function buildWizardGuideSteps(caseData: CaseDetail): WizardGuideStep[] {
       ruleHeading: 'Local Standing Orders',
       ruleText: ruleCite('local_standing_orders'),
       whatToDo: [
-        'Enter your exact Case / Docket Number, Party Names, Court Name (include Justice vs. District or Limited vs. Unlimited), Judge Name, and Courtroom/Zoom info.',
+        c.id === 'fed_frcp'
+          ? 'Enter your exact Case / Docket Number, Party Names, Your Party Role, Court Name (e.g., U.S. District Court & Division), Judge Name, and Courtroom/Zoom info.'
+          : 'Enter your exact Case / Docket Number, Party Names, Your Party Role, Court Name (include Justice vs. District or Limited vs. Unlimited), Judge Name, and Courtroom/Zoom info.',
         'Click Save Case & Court Profile so every header and caption stays 100% consistent.',
       ],
       watchOutTrap:
@@ -341,8 +343,8 @@ export function buildWizardGuideSteps(caseData: CaseDetail): WizardGuideStep[] {
         'Your Readiness Meter (40–90) measures file organization only — it NEVER predicts how a judge or jury will rule.',
       whatToDo: [
         'Click Download Clickable Bates PDF to inspect your complete Trial Binder.',
-        'Download your Portable Case Archive (.zip) to keep an independent backup of all original files and logs.',
-        'Optional: If you choose to use an external AI bot outside CourtForge, review and sign the One-Way BYOB Liability Release here.',
+        'Run the deterministic Pre-Filing Completeness Audit (🔎 Audit Missing Fields) to catch any remaining [MISSING: ...] slots.',
+        'Download your Portable Case Archive (.zip) to keep an independent backup of all original sealed files and logs.',
       ],
       watchOutTrap:
         'Always review every single page of a DRAFT — NOT FILED document and replace every [MISSING: ...] placeholder before signing or submitting to a real court.',
@@ -517,7 +519,7 @@ const STEP_ES_COPY: Record<
   appeals: {
     role: 'La etapa de apelación revisa errores de derecho ocurridos en el juicio una vez que se dicta una sentencia final; los plazos de apelación son estrictamente jurisdiccionales.',
     steps: [
-      'Registra la fecha exacta de la Sentencia Final en la Cámara del Juez para calcular tu ventana de apelación.',
+      'Registra la fecha exacta de la Sentencia Final aquí en Apelaciones y Registros para calcular tu ventana de apelación.',
       'Revisa tus objeciones preservadas en audiencia (espejadas automáticamente desde la Sala).',
       'Confirma de inmediato con el Secretario si aplica plazo de Tribunal de Paz, Distrito o Agencia.',
     ],
@@ -673,9 +675,23 @@ export function renderWizardBorderGuideHtml(
   `;
 }
 
-export function buildSpokenBriefingText(caseData: CaseDetail, activeRoom: RoomId): string {
+export function buildSpokenBriefingText(
+  caseData: CaseDetail,
+  activeRoom: RoomId,
+  lang: LanguageCode = 'en',
+): string {
   const steps = buildWizardGuideSteps(caseData);
   const cur = steps.find((s) => s.roomId === activeRoom) || steps[0];
+  if (lang === 'es') {
+    const esCopy = STEP_ES_COPY[cur.roomId];
+    return [
+      `Paso ${cur.stepNumber} de ${steps.length}: ${cur.shortLabelEs}.`,
+      esCopy.role,
+      `Regla aplicable: ${cur.ruleText}`,
+      `Qué hacer aquí: ${esCopy.steps.join(' ')}`,
+      `Precaución común: ${esCopy.trap}`,
+    ].join(' ');
+  }
   return [
     `Step ${cur.stepNumber} of ${steps.length}: ${cur.shortLabel}.`,
     cur.realCourtRole,

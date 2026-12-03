@@ -142,17 +142,22 @@ def generate_draft_docx(
         p2 = c2.paragraphs[0]
         p2.add_run(f"IN THE {case.court_name.upper()}\n\n").bold = True
         p2.add_run(f"CAUSE NO. {case.case_number}\n")
-        p2.add_run(f"({cartridge.get('name', 'Texas Civil Court')})")
+        if proc["id"] != "criminal_defense":
+            p2.add_run(f"({cartridge.get('name', 'Texas Civil Court')})")
     else:
         cap = doc.add_paragraph()
         cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        crun = cap.add_run(f"CAUSE / CASE NO. {case.case_number}\n")
+        case_prefix = "CASE NO." if (is_california or juris_id == "fed_frcp") else "CAUSE / CASE NO."
+        crun = cap.add_run(f"{case_prefix} {case.case_number}\n")
         crun.bold = True
         crun.font.size = Pt(12)
 
         court_p = doc.add_paragraph()
         court_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        court_p.add_run(f"IN THE {case.court_name.upper()}\n({cartridge.get('name', 'Civil Court')})").bold = True
+        court_hdr = f"IN THE {case.court_name.upper()}"
+        if proc["id"] != "criminal_defense":
+            court_hdr += f"\n({cartridge.get('name', 'Civil Court')})"
+        court_p.add_run(court_hdr).bold = True
 
         parties = doc.add_paragraph()
         parties.add_run(f"{case.plaintiff_name}, {proc['party_a_label']}\n").bold = True
@@ -186,7 +191,12 @@ def generate_draft_docx(
     elif template_id == "family_response":
         intro_citation = "[NOT SOURCED FOR FAMILY CODE — verify applicable State Family Code & Local Rules]"
     elif template_id == "original_petition":
-        intro_citation = pleading_rule["citation"]
+        pet_rule_map = {
+            "tx_trcp": "Tex. R. Civ. P. 47 & 502.2 (Texas Original Petition / Justice Court Claim)",
+            "fed_frcp": "Fed. R. Civ. P. 8(a) (Federal Short & Plain Statement of Claim)",
+            "ca_ccp": "Cal. Civ. Proc. Code § 425.10 (California Civil Complaint)",
+        }
+        intro_citation = pet_rule_map.get(juris_id, "[NOT SOURCED FOR THIS STATE — verify State Pleading Rules]")
     else:
         intro_citation = rule["citation"]
 
@@ -221,7 +231,7 @@ def generate_draft_docx(
 
     elif template_id == "original_petition":
         doc.add_paragraph(
-            f"1. PROCEDURAL BASIS ({pleading_rule['citation']}): Verify jurisdiction, venue, and pleading requirements under your court's civil rules."
+            f"1. PROCEDURAL BASIS ({intro_citation}): Verify jurisdiction, venue, and pleading requirements under your court's civil rules."
         )
         doc.add_paragraph("2. FACTUAL ALLEGATIONS & RELIEF REQUESTED: [MISSING: STATEMENT_OF_FACTS_AND_RELIEF].")
 
@@ -304,16 +314,26 @@ def generate_draft_docx(
         "on the opposing party or counsel of record via [MISSING: SERVICE_METHOD] on [MISSING: SERVICE_DATE]."
     )
 
-    # Rule Verification Note (sourced from canonical CaseTruthRecord)
+    # Rule Verification Note (sourced from canonical CaseTruthRecord — strictly track-accurate!)
     ans_dl = next((d for d in truth.deadlines if d.id == "original_answer"), None)
+    footer_rule_cite = (
+        intro_citation
+        if template_id in ("criminal_discovery", "family_response", "original_petition")
+        else (ans_dl.rule_citation if (template_id == "original_answer" and ans_dl) else rule["citation"])
+    )
+    footer_rule_text = (
+        f"Track-verified authority for {proc['name']}."
+        if template_id in ("criminal_discovery", "family_response", "original_petition")
+        else rule["text"]
+    )
     note = doc.add_paragraph()
     nrun = note.add_run(
         f"\n[PROCEDURAL SOURCE NOTE — REMOVE BEFORE FILING]\n"
-        f"Jurisdiction Cartridge: {cartridge.get('name')} | Rule: {rule['citation']}\n"
-        f"Date Served: {truth.served_date_display} | Answer Deadline: {ans_dl.display_label if ans_dl else '[NOT SOURCED]'}\n"
+        f"Proceeding Track: {proc['name']} | Jurisdiction: {cartridge.get('short')} | Rule: {footer_rule_cite}\n"
+        f"Date Served: {truth.served_date_display} | Opening Clock: {ans_dl.display_label if ans_dl else '[NOT SOURCED]'}\n"
         f"Canonical Case Counts: {truth.counts.evidence_sealed} exhibits | {truth.counts.conflicts_summary_line} | "
         f"Truth Check {truth.consistency.checks_run}/{truth.consistency.checks_run} (#{truth.consistency.truth_hash})\n"
-        f"Text: {rule['text']}\n"
+        f"Text: {footer_rule_text}\n"
         f"Official Portal: {cartridge.get('efiling_portal')}\n"
         "Disclaimer: CourtForge is self-help organizational software, not a law firm. Review every line before filing."
     )
@@ -326,7 +346,7 @@ def generate_draft_docx(
         sp_p = doc.add_paragraph(meta["es_summary"])
         sp_p.add_run(
             f"\n\nPortal Oficial de Presentación: {cartridge.get('efiling_portal')}\n"
-            f"Regla Citada: {rule['citation']}"
+            f"Regla Citada: {footer_rule_cite}"
         )
 
     buf = io.BytesIO()

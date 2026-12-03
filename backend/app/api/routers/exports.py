@@ -38,6 +38,19 @@ def export_draft_docx(
             status_code=409,
             detail={"code": "TEMPLATE_BLOCKED_FOR_TRACK", "message": blocked_reason},
         )
+    if case.judgment_entered and payload.template_id in (
+        "original_answer",
+        "original_petition",
+        "family_response",
+        "jury_demand",
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "POST_JUDGMENT_LOCKED",
+                "message": "CLOSED · POST-JUDGMENT — Pre-trial pleadings are locked after final judgment is entered. Use Appeals, Fee Waiver, or Exhibit List.",
+            },
+        )
     cartridge = load_cartridge(case.jurisdiction_id)
     docx_bytes, filename = generate_draft_docx(
         case=case,
@@ -99,6 +112,19 @@ def export_efile_envelope(
         raise HTTPException(
             status_code=409,
             detail={"code": "TEMPLATE_BLOCKED_FOR_TRACK", "message": blocked_reason},
+        )
+    if case.judgment_entered and payload.template_id in (
+        "original_answer",
+        "original_petition",
+        "family_response",
+        "jury_demand",
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "POST_JUDGMENT_LOCKED",
+                "message": "CLOSED · POST-JUDGMENT — Pre-trial pleadings are locked after final judgment is entered. Use Appeals, Fee Waiver, or Exhibit List.",
+            },
         )
     cartridge = load_cartridge(case.jurisdiction_id)
     zip_bytes, zip_name, preflight = build_efile_envelope_zip(

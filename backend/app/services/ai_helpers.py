@@ -29,8 +29,16 @@ DATE_TEXT_RE = re.compile(
     re.IGNORECASE,
 )
 MONEY_RE = re.compile(r"\$\s?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{2})?\b")
-CASE_NO_RE = re.compile(r"(?i)\b(?:cause|case|docket|claim)\s*(?:no\.?|number|id|#)\s*[:#]?\s*([A-Z0-9-]{4,32})")
-COURT_LINE_RE = re.compile(r"(?i)\b(in\s+the\s+[^\n]{6,90}(?:court|tribunal|hearings)[^\n]{0,40})")
+CASE_NO_RE = re.compile(
+    r"\b(?:cause|case|docket|claim)(?:\s*/\s*(?:cause|case|docket|claim))?\s*(?:no\.?|number|id|#)?\s*[:#]\s*([A-Z0-9:.-]{4,36})"
+    r"|\b(?:cause|case|docket|claim)\s+(?:no\.?|number|#)\s+([A-Z0-9:.-]{4,36})",
+    re.IGNORECASE,
+)
+COURT_LINE_RE = re.compile(
+    r"\b((?:in\s+the\s+[^\n]{6,90}(?:court|tribunal|hearings)[^\n]{0,40})"
+    r"|(?:(?:superior|district|county|justice|circuit|municipal|u\.s\.\s+district|united\s+states\s+district)\s+court[^\n]{0,90}))",
+    re.IGNORECASE,
+)
 
 
 def _normalize_date_to_iso(raw: str) -> str | None:
@@ -174,14 +182,19 @@ def scan_exhibit_facts(item: EvidenceItem, gemini_api_key: str | None = None) ->
         else None
     )
 
-    low_all = (item.filename + " " + text[:1500]).lower()
-    if any(k in low_all for k in ("summons", "citation", "petition", "complaint", "indictment")):
+    low_name = (item.filename or "").lower()
+    low_all = (low_name + " " + text[:1500]).lower()
+    is_receipt_or_invoice = any(k in low_name for k in ("receipt", "invoice", "statement", "ledger", "bill", "photo"))
+    if any(k in low_all for k in ("notice of decision", "alj decision", "order of", "final judgment", "determination")):
+        doc_kind = "Court / Agency Decision Notice"
+        suggested_source = "court_clerk"
+    elif (not is_receipt_or_invoice) and any(k in low_all for k in ("summons", "citation", "petition", "complaint", "indictment")):
         doc_kind = "Court Summons / Opening Pleading"
         suggested_source = "court_clerk"
     elif any(k in low_all for k in ("file-stamped", "filed stamp", "envelope #", "original answer")):
         doc_kind = "Filed Court Pleading / Receipt"
         suggested_source = "court_clerk"
-    elif any(k in low_all for k in ("notice to vacate", "demand", "police report", "incident report", "determination")):
+    elif any(k in low_all for k in ("notice to vacate", "demand", "police report", "incident report")):
         doc_kind = "Opposing Notice / Official Report"
         suggested_source = "opposing_side"
     else:
@@ -189,6 +202,9 @@ def scan_exhibit_facts(item: EvidenceItem, gemini_api_key: str | None = None) ->
         suggested_source = "my_proof"
 
     case_no_match = CASE_NO_RE.search(text)
+    case_no_hint = ""
+    if case_no_match:
+        case_no_hint = (case_no_match.group(1) or case_no_match.group(2) or "").strip(" .,;:")
     court_match = COURT_LINE_RE.search(text)
 
     return {
@@ -197,7 +213,7 @@ def scan_exhibit_facts(item: EvidenceItem, gemini_api_key: str | None = None) ->
         "mode": "gemini_vision_ocr" if ocr_used else ("vision_ocr_needed" if needs_ocr else "deterministic_text_extract"),
         "doc_kind": doc_kind,
         "suggested_source": suggested_source,
-        "case_number_hint": case_no_match.group(1).strip() if case_no_match else "",
+        "case_number_hint": case_no_hint,
         "court_hint": re.sub(r"\s+", " ", court_match.group(1)).strip() if court_match else "",
         "extracted_dates": found_dates[:8],
         "extracted_amounts": amounts,
@@ -224,25 +240,42 @@ def audit_missing_fields(case: CaseRecord, cartridge: dict) -> dict[str, Any]:
         gaps.append({
             "room": "judge",
             "field": "Court Name",
-            "action": "Open Judge's Chambers and save the official Court Name.",
+            "action": "Open Judge's Chambers and save the official Court Name (include Justice vs. District or Limited vs. Unlimited if applicable).",
         })
-    if truth.served_date_iso is None:
+    if "[MISSING:" in (case.judge_name or ""):
         gaps.append({
-            "room": "clerk",
+            "room": "judge",
+            "field": "Assigned Presiding Judge",
+            "action": "Open Judge's Chambers and enter your assigned Judge (or Hearing Officer / ALJ) once assigned.",
+        })
+    # Only flag Date Served when the active track uses a pre-judgment civil Answer clock
+    if (
+        truth.served_date_iso is None
+        and not case.judgment_entered
+        and proc["id"] in ("civil_defense", "business_litigation")
+    ):
+        gaps.append({
+            "room": "podium_deadlines",
             "field": "Date Served / Notice Date",
-            "action": "Open Clerk's Office and set Date Served so statutory calendar deadlines compute automatically.",
+            "action": "Open Deadlines & Next Step (or Clerk's Office) and set Date Served so statutory calendar deadlines compute automatically.",
+        })
+    if case.judgment_entered and truth.judgment_date_iso is None:
+        gaps.append({
+            "room": "appeals",
+            "field": "Final Judgment Date",
+            "action": "Open Appeals & Records and record the exact date the Judgment / Decision was entered.",
         })
     if truth.counts.evidence_sealed == 0:
         gaps.append({
-            "room": "evidence",
-            "field": "Discovery Exhibits",
-            "action": "Drop your first PDF or photo into Evidence & Appeals to seal EX-001 with dual SHA-256 verification.",
+            "room": "podium_vault",
+            "field": "Case Exhibits",
+            "action": "Drop your first PDF or photo into My Case Vault to seal EX-001 with dual SHA-256 verification.",
         })
     if truth.counts.timeline_events == 0:
         gaps.append({
-            "room": "evidence",
+            "room": "podium_vault",
             "field": "Plotted Chronology",
-            "action": "Click 'Scan Exhibit' on any uploaded PDF to extract dates and approve your first timeline event.",
+            "action": "Open My Case Vault and click '🔍 Re-Read' on an exhibit (or open Timeline & Facts) to log your first dated event.",
         })
 
     return {

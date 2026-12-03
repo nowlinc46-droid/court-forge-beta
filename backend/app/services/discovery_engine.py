@@ -52,12 +52,25 @@ def _extract_full_safe_text(item: EvidenceItem, fallback_excerpt: str) -> str:
 REFERENCED_RECORD_PATTERNS: list[tuple[str, str]] = [
     (r"\bbodycam\b|\bdashcam\b|\bcctv\b", "Referenced Video / Bodycam Recording"),
     (r"\binspection\s+report\b|\bwork\s+order\b|\bmaintenance\s+log\b", "Referenced Inspection / Maintenance Record"),
-    (r"\bpayment\s+ledger\b|\baccount\s+ledger\b", "Referenced Account / Payment Ledger"),
+    (r"\bpayment\s+ledger\b|\baccount\s+ledger\b|\bbilling\s+ledger\b|\bsigned\s+invoice\b", "Referenced Account / Billing Ledger or Invoice"),
     (r"\bwitness\s+statement\b|\baffidavit\b", "Referenced Witness Statement / Affidavit"),
     (r"\blab\s+report\b|\bforensic\b|\bpolice\s+report\b|\bincident\s+report\b", "Referenced Official Incident / Lab Report"),
     (r"\bpaystub\b|\btax\s+return\b|\bfinancial\s+inventory\b", "Referenced Financial / Income Record"),
     (r"\bagency\s+file\b|\baudit\s+record\b", "Referenced Agency File / Audit Record"),
 ]
+
+
+def _track_discovery_citation(case: CaseRecord, cartridge: dict) -> str:
+    proc_id = getattr(case, "proceeding_type", "civil_defense") or "civil_defense"
+    if proc_id == "criminal_defense":
+        return {
+            "tx_trcp": "Tex. Code Crim. Proc. Art. 39.14 & Brady v. Maryland",
+            "fed_frcp": "Fed. R. Crim. P. 16 & Brady v. Maryland",
+            "ca_ccp": "Cal. Penal Code § 1054.1 & Brady v. Maryland",
+        }.get(case.jurisdiction_id, "Brady v. Maryland ([NOT SOURCED FOR THIS STATE])")
+    if proc_id == "administrative":
+        return "[NOT SOURCED — verify Agency Hearing Rules]"
+    return get_rule(cartridge, "discovery").get("citation", "[NOT SOURCED]")
 
 
 def generate_proposals_for_upload(
@@ -72,8 +85,7 @@ def generate_proposals_for_upload(
     full_safe = _extract_full_safe_text(new_item, excerpt)
     low = (new_item.filename + " " + full_safe).lower()
     cartridge = load_cartridge(case.jurisdiction_id)
-    disc_rule = get_rule(cartridge, "discovery")
-    rule_cite = disc_rule.get("citation", "[NOT SOURCED]")
+    rule_cite = _track_discovery_citation(case, cartridge)
 
     existing_disc_titles = {d.item_title.lower() for d in case.discovery_items if d.status != "rejected"}
     existing_cf_keys = {(c.linked_bates, c.category.lower()) for c in case.conflicts if c.status != "rejected"}

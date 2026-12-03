@@ -40,6 +40,7 @@ class CaseUpdateRequest(BaseModel):
     title: str | None = None
     plaintiff_name: str | None = None
     defendant_name: str | None = None
+    party_role: Literal["plaintiff", "defendant"] | None = None
     proceeding_type: ProceedingType | None = None
     jurisdiction_id: JurisdictionId | None = None
     court_name: str | None = None

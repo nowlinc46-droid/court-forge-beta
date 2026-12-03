@@ -141,6 +141,13 @@ def run_case_efile_preflight(case: CaseRecord, cartridge: dict) -> dict[str, Any
     total_pii_hits = 0
 
     # 1. Caption & Case Metadata Completeness Checks
+    proc_id = getattr(case, "proceeding_type", "civil_defense") or "civil_defense"
+    privacy_rule = str(profile["privacy_rule"])
+    if proc_id == "criminal_defense" and case.jurisdiction_id == "fed_frcp":
+        privacy_rule = "Fed. R. Crim. P. 49.1 (Criminal Privacy Protection)"
+    elif proc_id == "criminal_defense" and case.jurisdiction_id == "tx_trcp":
+        privacy_rule = "Tex. Code Crim. Proc. & Tex. R. App. P. 9.10 (Criminal Sensitive Data)"
+
     if "[MISSING:" in case.court_name or not case.court_name.strip():
         issues.append({
             "severity": "WARNING",
@@ -153,6 +160,14 @@ def run_case_efile_preflight(case: CaseRecord, cartridge: dict) -> dict[str, Any
             "code": "MISSING_PARTY_NAMES",
             "message": "Plaintiff or Defendant caption name is incomplete.",
         })
+    if proc_id == "business_litigation":
+        party_blob = f"{case.plaintiff_name or ''} {case.defendant_name or ''}".lower()
+        if any(tok in party_blob for tok in ("llc", "inc.", "corp.", "corporation", "l.l.c.", " lp")):
+            issues.append({
+                "severity": "WARNING",
+                "code": "ENTITY_COUNSEL_NOTICE",
+                "message": "Entity Representation Notice: Business entities (LLC/Corp/LP) generally must appear through a licensed attorney in state and federal courts (verify local small-claims exceptions).",
+            })
     if not case.evidence_items:
         issues.append({
             "severity": "WARNING",
@@ -262,6 +277,13 @@ def run_case_efile_preflight(case: CaseRecord, cartridge: dict) -> dict[str, Any
                 "message": f"{ev.bates_number} ({ev.filename}) is {size_mb} MB (exceeds {max_file_mb} MB cap) — will auto-split into {split_parts} parts in Envelope ZIP.",
             })
 
+        if not ev.hash_verified:
+            issues.append({
+                "severity": "BLOCKER",
+                "code": "HASH_MISMATCH",
+                "message": f"{ev.bates_number} ({ev.filename}) failed client-vs-server SHA-256 verification. Re-upload original file to preserve chain of custody.",
+            })
+
         inspected_files.append({
             "bates_number": ev.bates_number,
             "filename": ev.filename,
@@ -289,12 +311,20 @@ def run_case_efile_preflight(case: CaseRecord, cartridge: dict) -> dict[str, Any
     warnings = [i for i in issues if i["severity"] == "WARNING"]
     verdict = "CLERK_BLOCKED" if blockers else ("CLERK_WARNING" if warnings else "CLERK_READY")
 
+    from app.services.proceeding_profiles import get_proceeding_profile
+    proc = get_proceeding_profile(proc_id)
+    lead_cat = (
+        profile["lead_category"]
+        if proc_id == "civil_defense"
+        else f"{proc['primary_action_title']} / Motion / Exhibit List"
+    )
+
     return {
         "verdict": verdict,
         "jurisdiction_id": case.jurisdiction_id,
         "portal_name": profile["name"],
         "portal_url": profile["portal_url"],
-        "privacy_rule": profile["privacy_rule"],
+        "privacy_rule": privacy_rule,
         "max_file_mb": max_file_mb,
         "max_envelope_mb": max_env_mb,
         "total_envelope_mb": total_mb,
@@ -305,10 +335,10 @@ def run_case_efile_preflight(case: CaseRecord, cartridge: dict) -> dict[str, Any
         "files": inspected_files,
         "upload_checklist": [
             f"1. Log into official portal: {profile['name']}" + (f" ({profile['portal_url']})" if profile["portal_url"] else ""),
-            f"2. Choose Filing Code / Category: {profile['lead_category']}",
+            f"2. Choose Filing Code / Category: {lead_cat}",
             "3. Upload Lead Document FIRST (replace all [MISSING: ...] placeholders & remove DRAFT header after review).",
             "4. Upload Bates-stamped exhibits as separate Attachments (never exceeding per-file MB cap).",
-            f"5. Verify privacy redaction under {profile['privacy_rule']}.",
+            f"5. Verify privacy redaction under {privacy_rule}.",
             "6. Copy your official Clerk Envelope / Confirmation Number back into CourtForge to log proof of filing.",
         ],
     }

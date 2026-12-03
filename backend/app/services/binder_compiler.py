@@ -430,8 +430,25 @@ def compile_clickable_binder_pdf(
             color=RED_WATERMARK,
             after_gap=10.0,
         )
+    if proc["id"] == "criminal_defense":
+        crim_auths = {
+            "tx_trcp": ("CRIMINAL DISCOVERY -- Tex. Code Crim. Proc. Art. 39.14 & Brady v. Maryland", "Prosecution must disclose police reports, recordings, and exculpatory evidence (Michael Morton Act & Brady)."),
+            "fed_frcp": ("CRIMINAL DISCOVERY -- Fed. R. Crim. P. 16 & Brady v. Maryland", "Federal prosecutors must disclose required defense records and any exculpatory/impeachment evidence."),
+            "ca_ccp": ("CRIMINAL DISCOVERY -- Cal. Penal Code § 1054.1 & Brady v. Maryland", "Prosecution must disclose witness statements, reports, and exculpatory evidence."),
+        }
+        c_title, c_txt = crim_auths.get(case.jurisdiction_id, ("CRIMINAL DISCOVERY -- Brady v. Maryland ([NOT SOURCED FOR THIS STATE])", "Verify applicable state criminal discovery statute."))
+        toa_writer.write_wrapped(c_title, fontsize=9.5, color=LINK_BLUE, after_gap=2.0)
+        toa_writer.write_wrapped(c_txt, x=56.0, fontsize=8.6, color=MUTED_TEXT, after_gap=8.0)
     for key, spec in (cartridge.get("rules") or {}).items():
-        if proc["id"] in ("criminal_defense", "administrative") and key in ("summary_judgment", "jury_demand", "answer_deadline", "answer_pleading_rule"):
+        if proc["id"] in ("criminal_defense", "administrative") and key in (
+            "summary_judgment",
+            "jury_demand",
+            "answer_deadline",
+            "answer_pleading_rule",
+            "discovery",
+            "fee_waiver",
+            "appeal_deadline",
+        ):
             continue
         toa_writer.write_wrapped(
             f"{key.replace('_', ' ').upper()} -- {spec.get('citation', '[NOT SOURCED]')}",
@@ -640,6 +657,7 @@ def compile_clickable_binder_pdf(
                     "to": fitz.Point(0, 0),
                 }
             )
+            link_count += 1
 
     # Stamp consistent Bates & Page footers on every page
     for idx, page in enumerate(doc):

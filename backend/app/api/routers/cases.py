@@ -108,6 +108,23 @@ def update_case(
     judgment_iso = data.pop("judgment_date_iso", None)
     for k, v in data.items():
         setattr(case, k, v)
+    # Sync default party_role automatically when switching proceeding_type unless explicitly provided
+    if "proceeding_type" in data and "party_role" not in data:
+        pt = str(data["proceeding_type"] or "")
+        if pt in ("civil_plaintiff", "administrative"):
+            case.party_role = "plaintiff"
+        elif pt in ("civil_defense", "criminal_defense"):
+            case.party_role = "defendant"
+    # Auto-derive case.title from real party names when still holding the blank starter placeholder
+    if (
+        "title" not in data
+        and (case.title or "").startswith("Untitled Case Workspace")
+        and "[MISSING:" not in (case.plaintiff_name or "")
+        and "[MISSING:" not in (case.defendant_name or "")
+        and (case.plaintiff_name or "").strip()
+        and (case.defendant_name or "").strip()
+    ):
+        case.title = f"{case.plaintiff_name.strip()} v. {case.defendant_name.strip()}"
     if judgment_iso is not None:
         if judgment_iso.strip() == "":
             case.judgment_date = None
@@ -122,12 +139,28 @@ def update_case(
     elif data.get("judgment_entered") is False:
         case.judgment_date = None
 
-    # Re-sync cached discovery response_due_iso whenever jurisdiction or proceeding track changes
+    # Re-sync cached discovery due dates AND governing rule labels whenever jurisdiction or track changes
     if "jurisdiction_id" in data or "proceeding_type" in data:
         cartridge = load_cartridge(case.jurisdiction_id)
         days = (cartridge.get("deadline_rules") or {}).get("discovery_response_days")
         proc_id = getattr(case, "proceeding_type", "civil_defense") or "civil_defense"
+        crim_disc = {
+            "tx_trcp": "Tex. Code Crim. Proc. Art. 39.14 & Brady v. Maryland",
+            "fed_frcp": "Fed. R. Crim. P. 16 & Brady v. Maryland",
+            "ca_ccp": "Cal. Penal Code § 1054.1 & Brady v. Maryland",
+        }
+        if proc_id == "criminal_defense":
+            active_disc_cite = crim_disc.get(case.jurisdiction_id, "Brady v. Maryland ([NOT SOURCED FOR THIS STATE])")
+        elif proc_id == "administrative":
+            active_disc_cite = "[NOT SOURCED — verify Agency Hearing Rules]"
+        else:
+            active_disc_cite = ((cartridge.get("rules") or {}).get("discovery") or {}).get("citation", "[NOT SOURCED]")
         for di in case.discovery_items:
+            if (di.category or "").startswith("Discovery ("):
+                di.category = f"Discovery ({active_disc_cite})"
+            if di.reason_text and "Governing state rule:" in di.reason_text:
+                prefix = di.reason_text.split("Governing state rule:", 1)[0]
+                di.reason_text = f"{prefix}Governing state rule: {active_disc_cite}. Tap Accept to track this referenced item, or Reject to dismiss."
             s_iso = (getattr(di, "served_date_iso", "") or "").strip()
             if not s_iso:
                 continue

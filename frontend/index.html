@@ -6,7 +6,7 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='12' fill='%230d121a'/><text x='50%25' y='56%25' text-anchor='middle' dominant-baseline='middle' font-family='Georgia,serif' font-weight='bold' font-size='30' fill='%23d4a84f'>CF</text></svg>" />
   <title>CourtForge // Pro Se Virtual Courthouse</title>
 </head>
-<body class="wizard-open">
+<body>
   <div id="errbox"></div>
   <div id="scene"></div>
 
@@ -68,19 +68,19 @@
 
   <nav id="bottom-dock">
     <div class="room-pills">
-      <span class="dock-label">Prep</span>
+      <span class="dock-label" data-i18n="dock_prep">Prep</span>
       <button class="room-btn" data-room="binder"><span class="dot ok"></span><span data-i18n="r_binder">The Binder</span></button>
-      <button class="room-btn" data-room="podium_vault"><span class="dot ok"></span><span>Vault</span></button>
-      <button class="room-btn" data-room="podium_discovery"><span class="dot req" id="disc-dot"></span><span>Discovery &amp; Conflicts</span></button>
-      <button class="room-btn" data-room="podium_timeline"><span class="dot info"></span><span>Timeline</span></button>
-      <button class="room-btn" data-room="podium_deadlines"><span class="dot req" id="dl-dot"></span><span>Deadlines</span></button>
-      <span class="dock-label" style="margin-left:6px;padding-left:6px;border-left:1px solid var(--border)">Doors</span>
+      <button class="room-btn" data-room="podium_vault"><span class="dot ok"></span><span data-i18n="r_vault">Vault</span></button>
+      <button class="room-btn" data-room="podium_discovery"><span class="dot req" id="disc-dot"></span><span data-i18n="r_discovery">Discovery &amp; Conflicts</span></button>
+      <button class="room-btn" data-room="podium_timeline"><span class="dot info"></span><span data-i18n="r_timeline">Timeline</span></button>
+      <button class="room-btn" data-room="podium_deadlines"><span class="dot req" id="dl-dot"></span><span data-i18n="r_deadlines">Deadlines</span></button>
+      <span class="dock-label" style="margin-left:6px;padding-left:6px;border-left:1px solid var(--border)" data-i18n="dock_doors">Doors</span>
       <button class="room-btn" data-room="clerk"><span class="dot req" id="clerk-dot"></span><span data-i18n="r_clerk">Clerk</span></button>
       <button class="room-btn" data-room="judge"><span class="dot info"></span><span data-i18n="r_judge">Judge</span></button>
       <button class="room-btn" data-room="jury"><span class="dot gated" id="jury-dot"></span><span data-i18n="r_jury">Jury</span></button>
       <button class="room-btn" data-room="courtroom"><span class="dot ok"></span><span data-i18n="r_courtroom">Courtroom</span></button>
       <button class="room-btn" data-room="library"><span class="dot info"></span><span data-i18n="r_library">Library</span></button>
-      <button class="room-btn" data-room="appeals"><span class="dot gated" id="appeals-dot"></span><span>Appeals</span></button>
+      <button class="room-btn" data-room="appeals"><span class="dot gated" id="appeals-dot"></span><span data-i18n="r_appeals">Appeals</span></button>
     </div>
     <div class="dock-right">
       <span class="hint-mini" data-i18n="drag_hint">Drag to orbit · Drop any file</span>
@@ -124,7 +124,7 @@
     </div>
   </section>
 
-  <div id="wizard-backdrop">
+  <div id="wizard-backdrop" class="hidden">
     <div class="wizard-card">
       <div class="wiz-top">
         <div style="display:flex;align-items:center;gap:10px">

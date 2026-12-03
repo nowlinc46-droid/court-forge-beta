@@ -634,7 +634,7 @@ def test_all_11_deep_hardening_fixes(client: TestClient, monkeypatch: pytest.Mon
     case = client.get("/api/cases/default").json()
     cid = case["id"]
 
-    # 1. Federal case number with colon (:) + civil_plaintiff role check + judgment_date_iso Appeal Clock
+    # 1. Federal case number with colon (:) + civil_plaintiff role check
     client.patch(
         f"/api/cases/{cid}",
         json={
@@ -644,7 +644,6 @@ def test_all_11_deep_hardening_fixes(client: TestClient, monkeypatch: pytest.Mon
             "proceeding_type": "civil_plaintiff",
             "jurisdiction_id": "fed_frcp",
             "court_name": "U.S. District Court, Northern District of California",
-            "judgment_date_iso": "2026-11-20",
         },
     )
 
@@ -758,6 +757,7 @@ def test_all_11_deep_hardening_fixes(client: TestClient, monkeypatch: pytest.Mon
         assert "Audit Row" in btxt, "CSV exhibit content not rendered in Binder!"
 
     # Bug #9: Appeal Deadline computed from judgment_date_iso (2026-11-20 + 30d = Sun Dec 20 -> Mon Dec 21, 2026) AND exported in .ics!
+    client.patch(f"/api/cases/{cid}", json={"judgment_date_iso": "2026-11-20"})
     ics_r = client.get(f"/api/cases/{cid}/deadlines.ics")
     assert ics_r.status_code == 200
     assert ":" not in ics_r.headers["content-disposition"]

@@ -9,12 +9,19 @@ export interface UiDictionary {
   view_2d: string;
   replay_wiz: string;
   doors_lbl: string;
+  dock_prep: string;
+  dock_doors: string;
   r_binder: string;
+  r_vault: string;
+  r_discovery: string;
+  r_timeline: string;
+  r_deadlines: string;
   r_clerk: string;
   r_judge: string;
   r_jury: string;
   r_courtroom: string;
   r_library: string;
+  r_appeals: string;
   r_evidence: string;
   drag_hint: string;
   tab_tool: string;
@@ -43,12 +50,19 @@ export const I18N: Record<LanguageCode, UiDictionary> = {
     view_2d: '2D Workbench',
     replay_wiz: '▶ Guide',
     doors_lbl: 'Courthouse Rooms',
+    dock_prep: 'Prep',
+    dock_doors: 'Doors',
     r_binder: 'The Binder',
+    r_vault: 'Vault',
+    r_discovery: 'Discovery & Conflicts',
+    r_timeline: 'Timeline',
+    r_deadlines: 'Deadlines',
     r_clerk: "Clerk's Office",
     r_judge: "Judge's Chambers",
     r_jury: 'Jury Chambers',
     r_courtroom: 'Courtroom',
     r_library: 'Law Library',
+    r_appeals: 'Appeals',
     r_evidence: 'Evidence & Appeals',
     drag_hint: 'Drag to orbit · Drop any file to SHA-256 hash',
     tab_tool: '⚖️ Case Workspace',
@@ -58,7 +72,7 @@ export const I18N: Record<LanguageCode, UiDictionary> = {
     wb_add_file: '+ Hash & Add Evidence',
     wb_export: 'Compile Clickable Bates PDF',
     wb_doors_title: 'COURTHOUSE ROOMS (CLICK ANY DOOR TO OPEN WORKSPACE + EDUCATION)',
-    wiz_header: 'CourtForge · Post-Purchase Orientation & Setup',
+    wiz_header: 'CourtForge · Workspace Orientation & Setup',
     wiz_skip: 'Skip →',
     wiz_pick_state: 'Choose Your Court Jurisdiction',
     wiz_pick_lang: 'Interface & Caption Language',
@@ -75,12 +89,19 @@ export const I18N: Record<LanguageCode, UiDictionary> = {
     view_2d: 'Mesa 2D',
     replay_wiz: '▶ Guía',
     doors_lbl: 'Salas del Tribunal',
+    dock_prep: 'Prep.',
+    dock_doors: 'Salas',
     r_binder: 'La Carpeta',
+    r_vault: 'Bóveda',
+    r_discovery: 'Descubrimiento',
+    r_timeline: 'Cronología',
+    r_deadlines: 'Plazos',
     r_clerk: 'Secretaría',
     r_judge: 'Despacho del Juez',
     r_jury: 'Sala del Jurado',
     r_courtroom: 'Sala de Audiencias',
     r_library: 'Biblioteca Legal',
+    r_appeals: 'Apelaciones',
     r_evidence: 'Evidencia y Apelación',
     drag_hint: 'Arrastra para girar · Suelta archivos para sello SHA-256',
     tab_tool: '⚖️ Área del Caso',

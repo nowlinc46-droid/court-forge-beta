@@ -1,42 +1,56 @@
 /** Three.js Stone-Pillar Round Courthouse Rotunda (Pro Se Edition v1). */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { CaseDetail, RoomId } from '../api/client';
+import type { CaseDetail, LanguageCode, RoomId } from '../api/client';
 
 interface DoorEntry {
   glowMat: THREE.MeshStandardMaterial;
   angle: number;
+  group: THREE.Group;
+  label: THREE.Sprite;
+}
+
+interface InnerPodiumEntry {
+  pos: THREE.Vector3;
+  angle: number;
+  gemMat: THREE.MeshStandardMaterial;
+  group: THREE.Group;
+  label: THREE.Sprite;
 }
 
 const OUTER_DOORS: Array<{
   id: 'clerk' | 'judge' | 'jury' | 'courtroom' | 'library' | 'appeals';
   title: string;
+  titleEs: string;
   sub: string;
+  subEs: string;
   angle: number;
   color: number;
   hex: string;
 }> = [
-  { id: 'clerk', title: "CLERK'S OFFICE", sub: 'REQUIRED · FILINGS & E-FILE', angle: -Math.PI * 0.5, color: 0xd4a84f, hex: '#f0ca78' },
-  { id: 'judge', title: "JUDGE'S CHAMBERS", sub: 'CAPTION · DECORUM & RULES', angle: -Math.PI * 0.166, color: 0x58a6ff, hex: '#8cc4ff' },
-  { id: 'jury', title: 'JURY CHAMBERS', sub: 'GATED · VOIR DIRE & TRACKING', angle: Math.PI * 0.166, color: 0x64748b, hex: '#94a3b8' },
-  { id: 'courtroom', title: 'COURTROOM', sub: 'HEARING REHEARSAL & SCRIPT', angle: Math.PI * 0.5, color: 0x3fb950, hex: '#7ee787' },
-  { id: 'library', title: 'LAW LIBRARY', sub: 'VERBATIM RULES · CASE LAW', angle: Math.PI * 0.833, color: 0x58a6ff, hex: '#8cc4ff' },
-  { id: 'appeals', title: 'APPEALS & RECORDS', sub: 'POST-JUDGMENT & CHECKLIST', angle: -Math.PI * 0.833, color: 0x3fb950, hex: '#7ee787' },
+  { id: 'clerk', title: "CLERK'S OFFICE", titleEs: 'SECRETARÍA', sub: 'REQUIRED · FILINGS & E-FILE', subEs: 'REQUERIDO · ESCRITOS', angle: -Math.PI * 0.5, color: 0xd4a84f, hex: '#f0ca78' },
+  { id: 'judge', title: "JUDGE'S CHAMBERS", titleEs: 'DESPACHO DEL JUEZ', sub: 'CAPTION · DECORUM & RULES', subEs: 'ENCABEZADO · REGLAS', angle: -Math.PI * 0.166, color: 0x58a6ff, hex: '#8cc4ff' },
+  { id: 'jury', title: 'JURY CHAMBERS', titleEs: 'SALA DEL JURADO', sub: 'GATED · VOIR DIRE & TRACKING', subEs: 'BLOQUEADO · VOIR DIRE', angle: Math.PI * 0.166, color: 0x64748b, hex: '#94a3b8' },
+  { id: 'courtroom', title: 'COURTROOM', titleEs: 'SALA DE AUDIENCIAS', sub: 'HEARING REHEARSAL & SCRIPT', subEs: 'AUDIENCIA Y PRUEBAS', angle: Math.PI * 0.5, color: 0x3fb950, hex: '#7ee787' },
+  { id: 'library', title: 'LAW LIBRARY', titleEs: 'BIBLIOTECA LEGAL', sub: 'VERBATIM RULES · CASE LAW', subEs: 'REGLAS · JURISPRUDENCIA', angle: Math.PI * 0.833, color: 0x58a6ff, hex: '#8cc4ff' },
+  { id: 'appeals', title: 'APPEALS & RECORDS', titleEs: 'APELACIONES', sub: 'GATED · PRE-JUDGMENT', subEs: 'BLOQUEADO · PRE-FALLO', angle: -Math.PI * 0.833, color: 0x64748b, hex: '#94a3b8' },
 ];
 
 /* 4 Spacious Inner Prep Podiums — EACH opens ITS OWN dedicated view (ZERO teleports!) */
 const INNER_PODIUMS: Array<{
   id: 'podium_vault' | 'podium_discovery' | 'podium_timeline' | 'podium_deadlines';
   label: string;
+  labelEs: string;
   sub: string;
+  subEs: string;
   angle: number;
   color: number;
   hex: string;
 }> = [
-  { id: 'podium_vault', label: 'My Case Vault', sub: 'DROP & SEAL FILES', angle: -Math.PI * 0.75, color: 0x3fb950, hex: '#7ee787' },
-  { id: 'podium_timeline', label: 'Timeline & Facts', sub: 'CHRONOLOGY', angle: -Math.PI * 0.25, color: 0x58a6ff, hex: '#8cc4ff' },
-  { id: 'podium_discovery', label: 'Discovery & Conflicts', sub: 'ACCEPT / REJECT', angle: Math.PI * 0.25, color: 0xd4a84f, hex: '#f0ca78' },
-  { id: 'podium_deadlines', label: 'Deadlines & Next Step', sub: 'CALENDAR CLOCK', angle: Math.PI * 0.75, color: 0xf0ca78, hex: '#f0ca78' },
+  { id: 'podium_vault', label: 'My Case Vault', labelEs: 'Mi Bóveda', sub: 'DROP & SEAL FILES', subEs: 'SELLAR ARCHIVOS', angle: -Math.PI * 0.75, color: 0x3fb950, hex: '#7ee787' },
+  { id: 'podium_timeline', label: 'Timeline & Facts', labelEs: 'Cronología', sub: 'CHRONOLOGY', subEs: 'HECHOS EN ORDEN', angle: -Math.PI * 0.25, color: 0x58a6ff, hex: '#8cc4ff' },
+  { id: 'podium_discovery', label: 'Discovery & Conflicts', labelEs: 'Descubrimiento', sub: 'ACCEPT / REJECT', subEs: 'ACEPTAR / RECHAZAR', angle: Math.PI * 0.25, color: 0xd4a84f, hex: '#f0ca78' },
+  { id: 'podium_deadlines', label: 'Deadlines & Next Step', labelEs: 'Plazos Legales', sub: 'CALENDAR CLOCK', subEs: 'RELOJ JUDICIAL', angle: Math.PI * 0.75, color: 0xf0ca78, hex: '#f0ca78' },
 ];
 
 function makeLabelTexture(title: string, subtitle: string, accent: string): { tex: THREE.CanvasTexture; w: number; h: number } {
@@ -91,7 +105,9 @@ export class RotundaScene {
   private readonly pickables: THREE.Object3D[] = [];
   private readonly floatingGems: THREE.Mesh[] = [];
   private readonly doors: Record<string, DoorEntry> = {};
-  private readonly innerPodiums: Record<string, { pos: THREE.Vector3; angle: number; gemMat: THREE.MeshStandardMaterial }> = {};
+  private readonly innerPodiums: Record<string, InnerPodiumEntry> = {};
+  private lang: LanguageCode = 'en';
+  private lastCaseData: CaseDetail | null = null;
   private readonly binderMeshGrp: THREE.Group;
   private readonly halo: THREE.Mesh;
   private binderLabel: THREE.Sprite;
@@ -337,7 +353,7 @@ export class RotundaScene {
       g.add(lbl);
       this.scene.add(g);
 
-      this.innerPodiums[st.id] = { pos: new THREE.Vector3(px, 2.2, pz), angle: a, gemMat };
+      this.innerPodiums[st.id] = { pos: new THREE.Vector3(px, 2.2, pz), angle: a, gemMat, group: g, label: lbl };
     });
 
     // Outer Ring: 6 Real Courthouse Stone Archway Doors
@@ -392,7 +408,7 @@ export class RotundaScene {
       grp.add(lbl);
 
       this.scene.add(grp);
-      this.doors[d.id] = { glowMat, angle: d.angle };
+      this.doors[d.id] = { glowMat, angle: d.angle, group: grp, label: lbl };
     });
 
     // Raycasting pointer click handler
@@ -430,46 +446,134 @@ export class RotundaScene {
     this.onWizardFrame = cb;
   }
 
+  private replaceSprite(
+    parent: THREE.Group,
+    oldSprite: THREE.Sprite,
+    title: string,
+    sub: string,
+    accent: string,
+    scale: number,
+  ): THREE.Sprite {
+    const pos = oldSprite.position.clone();
+    parent.remove(oldSprite);
+    oldSprite.material.map?.dispose();
+    oldSprite.material.dispose();
+    const next = makeLabelSprite(title, sub, accent, scale);
+    next.position.copy(pos);
+    parent.add(next);
+    return next;
+  }
+
+  public setLanguage(lang: LanguageCode): void {
+    this.lang = lang;
+    if (this.lastCaseData) {
+      this.syncCaseVisuals(this.lastCaseData);
+    }
+  }
+
   public syncCaseVisuals(caseData: CaseDetail): void {
+    this.lastCaseData = caseData;
+    const es = this.lang === 'es';
+    const proc = caseData.proceeding_profile;
+
     // Update Center Binder Readiness sprite
-    this.podiumGrp.remove(this.binderLabel);
-    this.binderLabel.material.map?.dispose();
-    this.binderLabel.material.dispose();
-    this.binderLabel = makeLabelSprite(
-      'THE BINDER',
-      `LIVE CASE HUB · ${caseData.truth.counts.readiness_score}/90`,
+    this.binderLabel = this.replaceSprite(
+      this.podiumGrp,
+      this.binderLabel,
+      es ? 'LA CARPETA' : 'THE BINDER',
+      `${es ? 'CENTRO DEL CASO' : 'LIVE CASE HUB'} · ${caseData.truth.counts.readiness_score}/90`,
       '#f0ca78',
       0.0066,
     );
-    this.binderLabel.position.y = 5.05;
-    this.podiumGrp.add(this.binderLabel);
 
-    // Update Jury Chambers archway ripeness lighting
-    const juryDoor = this.doors.jury;
-    if (juryDoor) {
-      const col = caseData.jury_demand_filed ? 0xd4a84f : 0x64748b;
-      juryDoor.glowMat.color.setHex(col);
-      juryDoor.glowMat.emissive.setHex(col);
-      juryDoor.glowMat.emissiveIntensity = caseData.jury_demand_filed ? 1.2 : 0.25;
-    }
+    // Update Inner Podium plaques (EN/ES + Discovery Gate state)
+    INNER_PODIUMS.forEach((st) => {
+      const pod = this.innerPodiums[st.id];
+      if (!pod) return;
+      let sub = es ? st.subEs : st.sub;
+      let hex = st.hex;
+      if (st.id === 'podium_discovery') {
+        if (caseData.judgment_entered) {
+          sub = es ? 'CERRADO · POST-FALLO' : 'CLOSED · POST-JUDGMENT';
+          hex = '#94a3b8';
+        } else if (!caseData.discovery_open) {
+          sub = es ? 'BLOQUEADO · PRE-REQUISITO' : 'GATED · PREREQUISITE';
+          hex = '#94a3b8';
+        }
+      }
+      pod.label = this.replaceSprite(pod.group, pod.label, es ? st.labelEs : st.label, sub, hex, 0.0074);
+    });
 
-    // Update Clerk's Office archway lighting (gold REQUIRED vs emerald FILED)
-    const clerkDoor = this.doors.clerk;
-    if (clerkDoor) {
-      const col = caseData.answer_filed ? 0x3fb950 : 0xd4a84f;
-      clerkDoor.glowMat.color.setHex(col);
-      clerkDoor.glowMat.emissive.setHex(col);
-      clerkDoor.glowMat.emissiveIntensity = caseData.answer_filed ? 0.85 : 1.35;
-    }
+    // Update Outer Door plaques & ripeness lighting (EN/ES + Post-Judgment + Track Rules)
+    OUTER_DOORS.forEach((d) => {
+      const door = this.doors[d.id];
+      if (!door) return;
+      let col = d.color;
+      let hex = d.hex;
+      let sub = es ? d.subEs : d.sub;
+      let intensity = 0.75;
 
-    // Update Appeals & Records archway lighting (crimson ONLY OPTION when judgment entered vs muted slate pre-judgment)
-    const appealsDoor = this.doors.appeals;
-    if (appealsDoor) {
-      const col = caseData.judgment_entered ? 0xf85149 : 0x64748b;
-      appealsDoor.glowMat.color.setHex(col);
-      appealsDoor.glowMat.emissive.setHex(col);
-      appealsDoor.glowMat.emissiveIntensity = caseData.judgment_entered ? 1.35 : 0.25;
-    }
+      if (d.id === 'clerk') {
+        if (caseData.judgment_entered) {
+          col = 0x64748b;
+          hex = '#94a3b8';
+          sub = es ? 'CERRADO · POST-FALLO' : 'CLOSED · POST-JUDGMENT';
+          intensity = 0.25;
+        } else if (caseData.answer_filed) {
+          col = 0x3fb950;
+          hex = '#7ee787';
+          sub = es ? 'PRESENTADO · ESCRITOS' : 'FILED · FILINGS & E-FILE';
+          intensity = 0.85;
+        } else {
+          col = 0xd4a84f;
+          hex = '#f0ca78';
+          sub = es ? 'REQUERIDO · ESCRITOS' : 'REQUIRED · FILINGS & E-FILE';
+          intensity = 1.35;
+        }
+      } else if (d.id === 'jury') {
+        if (caseData.judgment_entered) {
+          col = 0x64748b;
+          hex = '#94a3b8';
+          sub = es ? 'CERRADO · POST-FALLO' : 'CLOSED · POST-JUDGMENT';
+          intensity = 0.25;
+        } else if (!proc.jury_fee_applies) {
+          col = 0x58a6ff;
+          hex = '#8cc4ff';
+          sub =
+            proc.id === 'administrative'
+              ? es ? 'ALJ · SIN JURADO' : 'ALJ · NO CIVIL JURY'
+              : es ? '6ª ENMIENDA · PENAL' : '6TH AMEND. · CRIMINAL';
+          intensity = 0.75;
+        } else if (caseData.jury_demand_filed) {
+          col = 0xd4a84f;
+          hex = '#f0ca78';
+          sub = es ? 'ACTIVO · VOIR DIRE' : 'UNLOCKED · VOIR DIRE';
+          intensity = 1.2;
+        } else {
+          col = 0x64748b;
+          hex = '#94a3b8';
+          sub = es ? 'BLOQUEADO · SOLO JUEZ' : 'GATED · BENCH MODE';
+          intensity = 0.25;
+        }
+      } else if (d.id === 'appeals') {
+        if (caseData.judgment_entered) {
+          col = 0xf85149;
+          hex = '#ff8c82';
+          sub = es ? 'ÚNICA OPCIÓN · APELACIÓN' : 'ONLY OPTION · APPEAL CLOCK';
+          intensity = 1.35;
+        } else {
+          col = 0x64748b;
+          hex = '#94a3b8';
+          sub = es ? 'BLOQUEADO · PRE-FALLO' : 'GATED · PRE-JUDGMENT';
+          intensity = 0.25;
+        }
+      }
+
+      door.glowMat.color.setHex(col);
+      door.glowMat.emissive.setHex(col);
+      door.glowMat.emissiveIntensity = intensity;
+      door.label = this.replaceSprite(door.group, door.label, es ? d.titleEs : d.title, sub, hex, 0.0092);
+    });
   }
 
   public focusRoom(roomId: RoomId): void {

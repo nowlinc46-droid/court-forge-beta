@@ -60,6 +60,7 @@ import { renderRoomHtml } from './ui/roomDrawer';
 import {
   COURTHOUSE_WIZARD_ORDER,
   buildSpokenBriefingText,
+  getStepGateBadge,
   renderWizardBorderGuideHtml,
 } from './ui/wizardBorderGuide';
 
@@ -157,6 +158,7 @@ async function ensureRotunda(): Promise<RotundaScene> {
       const instance = new SceneCtor(sceneContainer, (roomId) => openRoom(roomId, 'tool'));
       instance.setWizardFrameCallback(drawWizardCanvasFrame);
       rotunda = instance;
+      instance.setLanguage(lang);
       if (currentCase) instance.syncCaseVisuals(currentCase);
       return instance;
     });
@@ -181,16 +183,30 @@ function syncTopAndDots(): void {
   (document.getElementById('ready-fill') as HTMLElement).style.width = `${Math.round((score / 90) * 100)}%`;
 
   const juryDot = document.getElementById('jury-dot')!;
-  juryDot.className = currentCase.jury_demand_filed ? 'dot ok' : 'dot gated';
+  juryDot.className = currentCase.judgment_entered
+    ? 'dot gated'
+    : !currentCase.proceeding_profile.jury_fee_applies
+      ? 'dot info'
+      : currentCase.jury_demand_filed
+        ? 'dot ok'
+        : 'dot gated';
 
   const clerkDot = document.getElementById('clerk-dot')!;
-  clerkDot.className = currentCase.answer_filed ? 'dot ok' : 'dot req';
+  clerkDot.className = currentCase.judgment_entered ? 'dot gated' : currentCase.answer_filed ? 'dot ok' : 'dot req';
 
   const discDot = document.getElementById('disc-dot');
   if (discDot) {
     const pendingTotal = truth.counts.discovery_pending + truth.counts.conflicts_pending;
     const acceptedTotal = truth.counts.discovery_accepted + truth.counts.conflicts_logged;
-    discDot.className = pendingTotal > 0 ? 'dot req' : acceptedTotal > 0 ? 'dot ok' : 'dot info';
+    discDot.className = currentCase.judgment_entered
+      ? 'dot gated'
+      : pendingTotal > 0
+        ? 'dot req'
+        : !currentCase.discovery_open
+          ? 'dot gated'
+          : acceptedTotal > 0
+            ? 'dot ok'
+            : 'dot info';
   }
 
   const dlDot = document.getElementById('dl-dot');
@@ -277,8 +293,9 @@ function renderWizardBorderGuide(): void {
         return;
       }
       stopGuideSpeech();
-      const text = buildSpokenBriefingText(currentCase, targetRoom);
+      const text = buildSpokenBriefingText(currentCase, targetRoom, lang);
       const utt = new SpeechSynthesisUtterance(text);
+      utt.lang = lang === 'es' ? 'es-US' : 'en-US';
       utt.rate = 0.96;
       utt.onend = () => {
         guideSpeaking = false;
@@ -351,9 +368,13 @@ function render2DWorkbench(): void {
       <div class="card"><h4>Claim-to-Proof</h4><p>${counts.claim_elements_proven} of ${counts.claim_elements_total} elements backed by verified files.</p></div>
     </div>
     <div class="wb-col">
-      <h3><span>${es ? 'FUTURO · SIGUIENTE PASO' : 'FUTURE · NEXT PROCEDURAL MOVE'}</span><span class="tag ${currentCase.answer_filed ? 'ok' : 'req'}">${currentCase.answer_filed ? 'ON TRACK' : 'REQUIRED'}</span></h3>
+      <h3><span>${es ? 'FUTURO · SIGUIENTE PASO' : 'FUTURE · NEXT PROCEDURAL MOVE'}</span><span class="tag ${currentCase.judgment_entered ? 'only' : currentCase.answer_filed ? 'ok' : 'req'}">${currentCase.judgment_entered ? (es ? 'SOLO APELACIÓN' : 'APPEAL ONLY') : currentCase.answer_filed ? 'ON TRACK' : 'REQUIRED'}</span></h3>
       <div class="card"><h4>Ripeness Gate (Truth #${escHtml(truth.consistency.truth_hash)})</h4><p>${escHtml(truth.ripeness_actions[0]?.title || 'Review Clerk Desk')} — ${escHtml(truth.primary_deadline ? truth.primary_deadline.display_label : 'All deadlines satisfied')}</p></div>
-      <div class="card"><h4>Jury Chambers</h4><p>${escHtml(juryDl ? juryDl.display_label : '')} · ${currentCase.jury_demand_filed ? `Tracker Active (${counts.jurors_kept} kept / ${counts.jurors_struck} struck)` : 'Gated (Bench Mode)'}</p></div>
+      <div class="card"><h4>Jury Chambers</h4><p>${
+        !proc.jury_fee_applies
+          ? escHtml(proc.jury_note)
+          : `${escHtml(juryDl ? juryDl.display_label : '')} · ${currentCase.judgment_entered ? 'Closed · Post-Judgment' : currentCase.jury_demand_filed ? `Tracker Active (${counts.jurors_kept} kept / ${counts.jurors_struck} struck)` : 'Gated (Bench Mode)'}`
+      }</p></div>
     </div>
   `;
 
@@ -373,12 +394,10 @@ function render2DWorkbench(): void {
   document.getElementById('wb-rooms')!.innerHTML = rooms
     .map((id) => {
       const m = ROOM_META[id];
-      const badge =
-        id === 'clerk'
-          ? `<span class="tag ${currentCase!.answer_filed ? 'ok' : 'req'}">${currentCase!.answer_filed ? 'FILED' : 'REQUIRED'}</span>`
-          : id === 'jury'
-            ? `<span class="tag ${currentCase!.jury_demand_filed ? 'ok' : 'blocked'}">${currentCase!.jury_demand_filed ? 'ACTIVE' : 'GATED'}</span>`
-            : '<span class="tag info">OPEN</span>';
+      const gate = getStepGateBadge(currentCase!, id);
+      const badge = gate
+        ? `<span class="tag ${gate.tone === 'only' ? 'only' : gate.tone}">${escHtml(es ? gate.labelEs : gate.label)}</span>`
+        : `<span class="tag info">${es ? 'ABIERTO' : 'OPEN'}</span>`;
       return `
         <div class="wb-room-card" data-wb-room="${id}">
           <div class="drawer-kicker">${m.kicker}</div>
@@ -443,13 +462,25 @@ function wireDrawerInteractions(body: HTMLElement): void {
     };
   });
 
+  // Cross-room quick navigation buttons inside drawers (e.g. Post-Judgment -> Appeals Desk)
+  body.querySelectorAll<HTMLElement>('[data-open-room]').forEach((btn) => {
+    btn.onclick = () => {
+      const target = btn.dataset.openRoom as RoomId;
+      if (target) openRoom(target, 'tool');
+    };
+  });
+
   // Download DRAFT — NOT FILED .docx
   body.querySelectorAll<HTMLElement>('[data-draft]').forEach((btn) => {
     btn.onclick = async () => {
       const tpl = btn.dataset.draft as DraftTemplateId;
       showToast('Generating DRAFT — NOT FILED .docx...');
-      const fname = await downloadDraftDocx(cid, tpl, lang === 'es');
-      showToast(`Downloaded ${fname}`);
+      try {
+        const fname = await downloadDraftDocx(cid, tpl, lang === 'es');
+        showToast(`Downloaded ${fname}`);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Draft download blocked for current case stage.');
+      }
     };
   });
 
@@ -487,6 +518,7 @@ function wireDrawerInteractions(body: HTMLElement): void {
       const case_number = (document.getElementById('inp-case-number') as HTMLInputElement).value.trim();
       const plaintiff_name = (document.getElementById('inp-plaintiff') as HTMLInputElement).value.trim();
       const defendant_name = (document.getElementById('inp-defendant') as HTMLInputElement).value.trim();
+      const party_role = (document.getElementById('inp-party-role') as HTMLSelectElement | null)?.value || currentCase?.party_role || 'defendant';
       const court_name = (document.getElementById('inp-court-name') as HTMLInputElement).value.trim();
       const judge_name = (document.getElementById('inp-judge-name') as HTMLInputElement).value.trim();
       const courtroom_info = (document.getElementById('inp-courtroom') as HTMLInputElement).value.trim();
@@ -499,6 +531,7 @@ function wireDrawerInteractions(body: HTMLElement): void {
         title,
         plaintiff_name,
         defendant_name,
+        party_role,
         court_name,
         judge_name,
         courtroom_info,
@@ -587,7 +620,9 @@ function wireDrawerInteractions(body: HTMLElement): void {
         return;
       }
       currentCase = await resetBlankWorkspace(cid);
-      refreshAllViews();
+      closeDrawer();
+      refreshAllViews(false);
+      openWizard();
       showToast('Workspace cleared — ready for clean file-by-file discovery (starts at EX-001).');
     };
   }
@@ -655,9 +690,14 @@ function wireDrawerInteractions(body: HTMLElement): void {
   // Export RFC 5545 Calendar Alerts (.ics)
   body.querySelectorAll<HTMLElement>('[data-action="download-ics"]').forEach((icsBtn) => {
     icsBtn.onclick = async () => {
+      const datedOpenCount = (currentCase?.truth.deadlines || []).filter((d) => !d.completed && Boolean(d.due_date_iso)).length;
       showToast('Building Calendar Alerts (.ics with 7d/3d/1d reminders)...');
       const fname = await downloadDeadlinesIcs(cid);
-      showToast(`Downloaded ${fname} — double-click to import into Apple, Google, or Outlook Calendar.`);
+      if (datedOpenCount === 0) {
+        showToast(`Downloaded ${fname} (0 dated events — set Date Served or add a Document-Sourced Deadline first).`);
+      } else {
+        showToast(`Downloaded ${fname} (${datedOpenCount} dated reminder(s) — double-click to import into Apple, Google, or Outlook Calendar).`);
+      }
     };
   });
 
@@ -715,14 +755,18 @@ function wireDrawerInteractions(body: HTMLElement): void {
     envBtn.onclick = async () => {
       if (!currentCase) return;
       showToast('Packaging Ready-to-Upload E-File Envelope (.zip)...');
-      const { filename, verdict } = await downloadEfileEnvelopeZip(
-        cid,
-        currentCase.proceeding_profile.primary_template,
-        lang === 'es',
-      );
-      currentCase = await fetchDefaultCase();
-      refreshAllViews();
-      showToast(`Downloaded ${filename} (Preflight: ${verdict})`);
+      try {
+        const { filename, verdict } = await downloadEfileEnvelopeZip(
+          cid,
+          currentCase.proceeding_profile.primary_template,
+          lang === 'es',
+        );
+        currentCase = await fetchDefaultCase();
+        refreshAllViews();
+        showToast(`Downloaded ${filename} (Preflight: ${verdict})`);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'E-File envelope blocked for current case stage.');
+      }
     };
   }
 
@@ -1349,7 +1393,7 @@ document.getElementById('ic-apply-all')!.onclick = async () => {
     const src = i === 0 ? selectedIntakeSource : p.suggested_source || 'my_proof';
     // Strict Accept/Reject: ONLY apply Date Served if user explicitly selected one on current card (never guess on files 2..N!)
     const srv = i === 0 ? selectedServedDate : '';
-    const useCase = i === 0 ? firstUseCase : currentCase?.case_number === 'PRO-SE-001' && Boolean(p.case_number_hint);
+    const useCase = i === 0 ? firstUseCase : (currentCase?.case_number || '').startsWith('PRO-SE-') && Boolean(p.case_number_hint);
     const useCourt = i === 0 ? firstUseCourt : Boolean(currentCase?.court_name.includes('[MISSING:')) && Boolean(p.court_hint);
     const addTl = i === 0 ? firstAddTl : Boolean(p.suggested_timeline);
     await applyProposalToCase(cid, p, src, useCase, useCourt, srv, addTl);
@@ -1451,6 +1495,7 @@ async function applyLanguage(nextLang: LanguageCode, persist = true): Promise<vo
   renderWizard();
   render2DWorkbench();
   renderWizardBorderGuide();
+  rotunda?.setLanguage(lang);
   if (activeRoom) openRoom(activeRoom, activeTab);
   if (persist && currentCase && currentCase.language !== lang) {
     currentCase = await patchCase(currentCase.id, { language: lang });
@@ -1627,11 +1672,26 @@ function closeAuthModal(): void {
   document.getElementById('auth-backdrop')!.classList.add('hidden');
 }
 
+function clearAuthenticatedWorkspaceUi(): void {
+  stopGuideSpeech();
+  closeDrawer();
+  closeWizard();
+  closeIntakeModal(true);
+  currentCase = null;
+  document.getElementById('d-body')!.innerHTML = '';
+  document.getElementById('wb-ppf')!.innerHTML = '';
+  document.getElementById('wb-rooms')!.innerHTML = '';
+  document.getElementById('edu-border-guide')!.innerHTML = '';
+  document.getElementById('case-subtitle')!.textContent = 'Sign in to open your private CourtForge vault';
+  document.getElementById('ready-val')!.textContent = '--/90';
+}
+
 document.getElementById('btn-account')?.addEventListener('click', () => openAuthModal(false));
 document.getElementById('auth-close')?.addEventListener('click', closeAuthModal);
 document.getElementById('auth-toggle-mode')?.addEventListener('click', () => openAuthModal(!authRegisterMode));
 document.getElementById('auth-logout')?.addEventListener('click', () => {
   logoutAccount();
+  clearAuthenticatedWorkspaceUi();
   closeAuthModal();
   showToast('Signed out of private account.');
   void boot();
@@ -1664,6 +1724,7 @@ async function boot(): Promise<void> {
   authStatus = await fetchAuthStatus();
   syncAuthButton();
   if (authStatus.auth_enforced && !authStatus.authenticated) {
+    clearAuthenticatedWorkspaceUi();
     openAuthModal(false);
     return;
   }
