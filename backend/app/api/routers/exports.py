@@ -1,20 +1,18 @@
-"""Exports, E-File Preflight, Trial Binder PDF, BYOB Liability Firewall, Audit, and Law Library routes."""
+"""Exports, E-File Preflight, Trial Binder PDF, Completeness Audit, and Law Library routes."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
-from app.api.deps import load_owned_case_or_404, serialize_case
+from app.api.deps import load_owned_case_or_404
 from app.db.database import get_db
 from app.db.models import AuditEvent, FilingReceipt
-from app.schemas import ByobReleaseRequest, CaseDetailOut, DraftRequest, FilingReceiptCreate, FilingReceiptOut
-from app.services.ai_helpers import audit_missing_fields, build_redacted_byob_brief
+from app.schemas import DraftRequest, FilingReceiptCreate, FilingReceiptOut
+from app.services.ai_helpers import audit_missing_fields
 from app.services.archive_and_calendar import build_deadlines_ics, build_portable_case_archive_zip
 from app.services.auth_service import get_current_user_id
 from app.services.binder_compiler import compile_clickable_binder_pdf
 from app.services.cartridge_loader import load_cartridge
-from app.services.case_truth import build_case_truth
 from app.services.courtlistener import search_courtlistener_opinions
 from app.services.docx_generator import generate_draft_docx
 from app.services.efile_preflight import build_efile_envelope_zip, run_case_efile_preflight
@@ -183,76 +181,6 @@ def export_portable_case_archive(
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{fname}"'},
     )
-
-
-@router.post("/cases/{case_id}/byob/release", response_model=CaseDetailOut)
-def record_byob_release(
-    case_id: str,
-    payload: ByobReleaseRequest,
-    user_id: str = Depends(get_current_user_id),
-    db: Session = Depends(get_db),
-) -> CaseDetailOut:
-    """Record explicit One-Way BYOB Liability Release acceptance (or pure-CourtForge opt-out) and log audit trail."""
-    case = load_owned_case_or_404(db, case_id, user_id)
-    cartridge = load_cartridge(case.jurisdiction_id)
-    truth = build_case_truth(case, cartridge)
-
-    if payload.bot_choice == "none" or not payload.accepted:
-        case.byob_enabled = False
-        case.byob_bot_choice = "none"
-        case.byob_release_accepted = False
-        case.byob_release_accepted_at = None
-        case.byob_release_version = ""
-        case.intake_completed = True
-        db.add(
-            AuditEvent(
-                case_id=case.id,
-                action="byob_not_used",
-                detail=f"User chose standalone CourtForge (no external bot) | Truth #{truth.consistency.truth_hash}",
-            )
-        )
-    else:
-        now_utc = datetime.now(timezone.utc)
-        case.byob_enabled = True
-        case.byob_bot_choice = payload.bot_choice
-        case.byob_release_accepted = True
-        case.byob_release_accepted_at = now_utc
-        case.byob_release_version = payload.release_version or "BYOB-RELEASE-v1.0"
-        case.intake_completed = True
-        db.add(
-            AuditEvent(
-                case_id=case.id,
-                action="byob_release_accepted",
-                detail=(
-                    f"Accepted {case.byob_release_version} for external bot '{payload.bot_choice}' "
-                    f"at {now_utc.isoformat()} | Truth #{truth.consistency.truth_hash}"
-                ),
-            )
-        )
-
-    db.commit()
-    db.expire_all()
-    return serialize_case(load_owned_case_or_404(db, case.id, user_id))
-
-
-@router.get("/cases/{case_id}/ai/redacted-brief")
-def get_redacted_ai_brief(
-    case_id: str,
-    bot_choice: str | None = None,
-    user_id: str = Depends(get_current_user_id),
-    db: Session = Depends(get_db),
-) -> dict:
-    case = load_owned_case_or_404(db, case_id, user_id)
-    if not getattr(case, "byob_release_accepted", False):
-        raise HTTPException(
-            status_code=403,
-            detail={
-                "code": "BYOB_RELEASE_REQUIRED",
-                "message": "You must choose your external bot and accept the One-Way BYOB Liability Release before unlocking the Walk-the-Line Prompt Harness.",
-            },
-        )
-    cartridge = load_cartridge(case.jurisdiction_id)
-    return build_redacted_byob_brief(case, cartridge, bot_choice=bot_choice)
 
 
 @router.get("/cases/{case_id}/ai/audit")

@@ -978,36 +978,11 @@ export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool'
       </div>
     </div>
     <div class="card" style="border-color:var(--border-brass)">
-      <h4>One-Way BYOB Gate &amp; Liability Firewall <span class="tag ${caseData.byob_release_accepted ? 'ok' : 'req'}">${caseData.byob_release_accepted ? `RELEASE SIGNED · ${esc((caseData.byob_bot_choice || 'BOT').toUpperCase())}` : 'RELEASE REQUIRED'}</span></h4>
-      ${
-        caseData.byob_release_accepted
-          ? `
-            <p style="font-size:12px;color:var(--muted)">One-way export only (never writes back into CourtForge). Forces your chosen external bot to state the exact <strong>Responsibility &amp; Liability Notice</strong> verbatim and walk strictly within your uploaded files + verified state rules.</p>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-              <button class="btn-brass" data-action="copy-byob-brief">📋 Copy One-Way Walk-the-Line Harness</button>
-              <button class="btn-ghost" data-action="audit-missing">🔎 Audit Missing Fields</button>
-              <button class="btn-ghost" data-action="revoke-byob">Switch Bot / Disable BYOB</button>
-            </div>
-          `
-          : `
-            <p style="font-size:12px;color:var(--muted)">Using an outside AI bot is strictly optional. To unlock the PII-redacted One-Way Walk-the-Line Harness, choose your bot and accept the Release of Liability below:</p>
-            <select class="field" id="drawer-bot-choice" style="margin-top:6px">
-              <option value="chatgpt">ChatGPT (OpenAI)</option>
-              <option value="claude">Claude (Anthropic)</option>
-              <option value="gemini">Gemini (Google)</option>
-              <option value="ollama">Local Ollama (Private PC)</option>
-              <option value="other">Other External AI (e.g. Antigravity)</option>
-            </select>
-            <label style="display:flex;align-items:flex-start;gap:8px;font-size:11.5px;margin:6px 0 8px;color:#f0ca78;cursor:pointer">
-              <input type="checkbox" id="drawer-release-check" style="margin-top:2px" />
-              <span>I release CourtForge from all liability for external AI output and assume 100% personal responsibility for verifying anything my chosen bot says.</span>
-            </label>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button class="btn-brass" data-action="accept-byob-drawer">✓ Accept Release &amp; Unlock One-Way Harness</button>
-              <button class="btn-ghost" data-action="audit-missing">🔎 Audit Missing Fields</button>
-            </div>
-          `
-      }
+      <h4>Pre-Filing Completeness Audit <span class="tag ok">100% Deterministic</span></h4>
+      <p style="font-size:12px;color:var(--muted)">Scans your case caption, dates, exhibits, and milestones to flag every remaining <code>[MISSING: ...]</code> slot before you compile or file.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <button class="btn-brass" data-action="audit-missing">🔎 Audit Missing Fields</button>
+      </div>
       <div id="ai-helper-output" style="margin-top:10px"></div>
     </div>
     <div class="card" style="border-color:rgba(63,185,80,0.4)">

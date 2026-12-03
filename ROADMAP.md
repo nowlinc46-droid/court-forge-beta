@@ -22,7 +22,7 @@ Status: **v1 Launch-Ready (Sprints 1–6 Complete + Security, Modularization, CI
 - [x] **Exhibit Clerical Controls:** `Draft` / `Executed` / `Certified Copy` status, inline Exhibit Date edit, Audio/Video → Written Transcript pairing with clickable `LINK_GOTO` jump in Trial Binder PDF, and Audio/Video Timestamp Bookmarks
 - [x] **Document-Sourced Custom Deadlines & Mechanical 30-Day Discovery Clocks** (`✓ Mark Received` toggle, chronological open-dated sorting)
 - [x] **Courtroom & Appeals Logs:** Claim-to-Proof Checklist (auto-downgrades `proven → missing` on exhibit delete), Witness Directory + Subpoena Status, Penny-Exact Financial Ledger, Certified-Mail Service Proofs, and Hearing Objection/Ruling Log (mirrored into Appeals)
-- [x] **One-Way BYOB Liability Firewall:** External AI brief hard-locked behind `POST /api/cases/{id}/byob/release` (`HTTP 403 BYOB_RELEASE_REQUIRED` until signed)
+- [x] **Pure Deterministic Zero-AI Pipeline:** Stripped external-bot BYOB harness/picker completely — pure read-only Accept/Reject + SHA-256 chain of custody + verified state rules + deterministic Pre-Filing Missing-Fields Audit
 - [x] **1-to-1 Old-School Install-Wizard Left Border Guide (`STEP 1 OF 11` → `11 OF 11`):** Anchored verbatim to the **3 Official Court Self-Help Standards** (`NCSC/SRLN`, `Plain Writing Act § 3(3)`, `Cal. R. Ct. 10.960(d)`), with `\$0` browser Read-Aloud and full `EN`/`ES` parity
 
 ---

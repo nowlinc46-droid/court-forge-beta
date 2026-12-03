@@ -738,26 +738,6 @@ export async function scanExhibitFacts(caseId: string, evidenceId: string): Prom
   );
 }
 
-export async function submitByobRelease(
-  caseId: string,
-  payload: { bot_choice: ByobBotChoice; accepted: boolean; release_version?: string },
-): Promise<CaseDetail> {
-  return requestJson<CaseDetail>(`/api/cases/${encodeURIComponent(caseId)}/byob/release`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      bot_choice: payload.bot_choice,
-      accepted: payload.accepted,
-      release_version: payload.release_version || 'BYOB-RELEASE-v1.0',
-    }),
-  });
-}
-
-export async function fetchRedactedAiBrief(caseId: string, botChoice?: string): Promise<RedactedBriefResult> {
-  const qs = botChoice ? `?bot_choice=${encodeURIComponent(botChoice)}` : '';
-  return requestJson<RedactedBriefResult>(`/api/cases/${encodeURIComponent(caseId)}/ai/redacted-brief${qs}`);
-}
-
 export async function fetchMissingFieldsAudit(caseId: string): Promise<MissingFieldsAudit> {
   return requestJson<MissingFieldsAudit>(`/api/cases/${encodeURIComponent(caseId)}/ai/audit`);
 }

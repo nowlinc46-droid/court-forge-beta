@@ -293,7 +293,7 @@ def test_all_six_proceedings_and_hybrid_ai_helpers(client: TestClient):
     assert "123-45-6789" not in scan["excerpt"]
     assert scan["suggested_timeline"]["event_date"] == "2026-02-14"
 
-    # Log conflict with SSN to prove BYOB Brief scrubs it completely
+    # Log conflict + verify deterministic Missing-Fields Audit and PII preflight work without any AI harness
     client.post(
         f"/api/cases/{cid}/conflicts",
         json={
@@ -303,22 +303,9 @@ def test_all_six_proceedings_and_hybrid_ai_helpers(client: TestClient):
             "linked_bates": ev["bates_number"],
         },
     )
-    # Accept BYOB Liability Release before unlocking the One-Way Harness
-    rel = client.post(
-        f"/api/cases/{cid}/byob/release",
-        json={"bot_choice": "claude", "accepted": True, "release_version": "BYOB-RELEASE-v1.0"},
-    )
-    assert rel.status_code == 200
-    assert rel.json()["byob_release_accepted"] is True
-
-    brief = client.get(f"/api/cases/{cid}/ai/redacted-brief").json()
-    assert "123-45-6789" not in brief["brief_text"]
-    assert brief["redactions_applied"] >= 1
-    assert brief["truth_hash"] in brief["brief_text"]
-    assert "RESPONSIBILITY & LIABILITY NOTICE" in brief["brief_text"]
-
     audit = client.get(f"/api/cases/{cid}/ai/audit").json()
     assert audit["gap_count"] >= 1
+    assert client.get(f"/api/cases/{cid}/ai/redacted-brief").status_code == 404
 
 
 def test_sprint_2_5_and_sprint_3_hardening_and_autoread(client: TestClient):
@@ -349,11 +336,10 @@ def test_sprint_2_5_and_sprint_3_hardening_and_autoread(client: TestClient):
         == before_empty["truth"]["counts"]["free_binders_remaining"]
     )
 
-    # 3. Jurisdiction-aware PII privacy_rule on BYOB brief (CA -> Cal. R. Ct. 1.201)
+    # 3. Jurisdiction-aware PII privacy_rule on E-File Preflight (CA -> Cal. R. Ct. 1.201)
     client.patch(f"/api/cases/{cid}", json={"jurisdiction_id": "ca_ccp"})
-    client.post(f"/api/cases/{cid}/byob/release", json={"bot_choice": "chatgpt", "accepted": True})
-    ca_brief = client.get(f"/api/cases/{cid}/ai/redacted-brief").json()
-    assert "Cal. R. Ct. 1.201" in ca_brief["privacy_rule"]
+    ca_pf = client.get(f"/api/cases/{cid}/efile/preflight").json()
+    assert "Cal. R. Ct. 1.201" in ca_pf["privacy_rule"]
 
     # 4. U.S. Court Holiday Rolling: 2026-12-11 + 14 days (TX) = Fri 2026-12-25 (Christmas) -> rolls to Mon 2026-12-28!
     hol_case = client.patch(
@@ -570,17 +556,15 @@ def test_sprint_4_redacted_copy_media_toc_ics_and_archive(client: TestClient):
         assert hashlib.sha256(zf.read(orig_name)).hexdigest() == pii_sha
 
 
-def test_strict_provenance_and_byob_liability_release(client: TestClient):
+def test_strict_provenance_and_zero_ai_harness(client: TestClient):
     case = client.get("/api/cases/default").json()
     cid = case["id"]
 
-    # 1. Fresh blank case MUST start with intake_completed=False, UNRESOLVED primary action, and 403 on BYOB brief
+    # 1. Fresh blank case MUST start with intake_completed=False, UNRESOLVED primary action, and NO BYOB harness routes
     assert case["intake_completed"] is False
-    assert case["byob_release_accepted"] is False
     assert case["truth"]["ripeness_actions"][0]["status"] == "UNRESOLVED"
-    blocked = client.get(f"/api/cases/{cid}/ai/redacted-brief")
-    assert blocked.status_code == 403
-    assert blocked.json()["detail"]["code"] == "BYOB_RELEASE_REQUIRED"
+    assert client.get(f"/api/cases/{cid}/ai/redacted-brief").status_code == 404
+    assert client.post(f"/api/cases/{cid}/byob/release", json={"bot_choice": "chatgpt", "accepted": True}).status_code in (404, 405)
 
     # 2. Uploading an UNDATED file MUST NOT invent today's date as a suggested_timeline event!
     undated = _make_sample_pdf("Photo caption showing vehicle parked near fence with no date printed.")
@@ -636,22 +620,10 @@ def test_strict_provenance_and_byob_liability_release(client: TestClient):
     assert appeal_act["status"] == "ONLY OPTION"
     assert crim_2019["truth"]["consistency"]["checks_run"] == 8
 
-    # 6. Accept One-Way BYOB Liability Release for Ollama -> unlocks Walk-the-Line Harness with verbatim Step 0 notice!
-    signed = client.post(
-        f"/api/cases/{cid}/byob/release",
-        json={"bot_choice": "ollama", "accepted": True, "release_version": "BYOB-RELEASE-v1.0"},
-    )
-    assert signed.status_code == 200
-    assert signed.json()["intake_completed"] is True
-    assert signed.json()["byob_bot_choice"] == "ollama"
-
-    harness = client.get(f"/api/cases/{cid}/ai/redacted-brief").json()
-    assert "RESPONSIBILITY & LIABILITY NOTICE" in harness["brief_text"]
-    assert "CourtForge bears zero liability" in harness["brief_text"]
-    assert "<SOURCE_A_UPLOADED_USER_DATA>" in harness["brief_text"]
-    assert "<SOURCE_B_VERIFIED_STATE_REGULATIONS>" in harness["brief_text"]
-    assert "Tex. R. App. P. 26.1" in harness["brief_text"]
-    assert harness["bot_choice"] == "ollama"
+    # 6. Completing intake via PATCH marks intake_completed=True cleanly without any external bot harness
+    done_intake = client.patch(f"/api/cases/{cid}", json={"intake_completed": True})
+    assert done_intake.status_code == 200
+    assert done_intake.json()["intake_completed"] is True
 
 
 def test_all_11_deep_hardening_fixes(client: TestClient, monkeypatch: pytest.MonkeyPatch):

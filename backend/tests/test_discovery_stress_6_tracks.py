@@ -125,7 +125,7 @@ def test_track_1_civil_defense_tx_pii_landscape_and_weekend_roll(stress_env):
     assert "LANDSCAPE_PAGE" in codes
     assert "IMAGE_VISUAL_PII_CHECK" in codes
 
-    # Log conflict + verify BYOB brief scrubs SSN/card + compiles Binder & Envelope ZIP
+    # Log conflict + verify E-File preflight catches SSN PII + compiles Binder & Envelope ZIP
     client.post(
         f"/api/cases/{cid}/conflicts",
         json={
@@ -135,10 +135,8 @@ def test_track_1_civil_defense_tx_pii_landscape_and_weekend_roll(stress_env):
             "linked_bates": "EX-002",
         },
     )
-    client.post(f"/api/cases/{cid}/byob/release", json={"bot_choice": "chatgpt", "accepted": True})
-    brief = client.get(f"/api/cases/{cid}/ai/redacted-brief").json()
-    assert "123-45-6789" not in brief["brief_text"]
-    assert brief["redactions_applied"] >= 1
+    pf_after = client.get(f"/api/cases/{cid}/efile/preflight").json()
+    assert pf_after["total_pii_hits"] >= 1
 
     cover, _ = _assert_binder_and_zip(client, cid, "original_answer", 4)
     assert "Mon, Dec 7, 2026" in cover

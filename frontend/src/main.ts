@@ -26,7 +26,6 @@ import {
   fetchDefaultCase,
   fetchEfilePreflight,
   fetchMissingFieldsAudit,
-  fetchRedactedAiBrief,
   intakeAndAutoReadFile,
   logFilingReceipt,
   loginAccount,
@@ -39,7 +38,6 @@ import {
   scanExhibitFacts,
   sealLargeMediaReceipt,
   searchCourtListener,
-  submitByobRelease,
   toggleCustomDeadline,
   toggleDiscoveryReceived,
   updateClaimElement,
@@ -48,7 +46,6 @@ import {
   updateServiceProof,
   updateWitness,
   type AuthStatus,
-  type ByobBotChoice,
   type CaseDetail,
   type DraftTemplateId,
   type IntakeAutoReadResponse,
@@ -546,55 +543,7 @@ function wireDrawerInteractions(body: HTMLElement): void {
     };
   });
 
-  // One-Way BYOB Gate: Accept Release inside The Binder drawer
-  const acceptByobDrawer = body.querySelector<HTMLElement>('[data-action="accept-byob-drawer"]');
-  if (acceptByobDrawer) {
-    acceptByobDrawer.onclick = async () => {
-      const chk = document.getElementById('drawer-release-check') as HTMLInputElement | null;
-      const botSel = document.getElementById('drawer-bot-choice') as HTMLSelectElement | null;
-      if (!chk?.checked) {
-        showToast('Check the Liability Release box first to unlock the One-Way BYOB Harness.');
-        return;
-      }
-      const botChoice = (botSel?.value || 'other') as ByobBotChoice;
-      currentCase = await submitByobRelease(cid, { bot_choice: botChoice, accepted: true });
-      refreshAllViews();
-      showToast(`Signed One-Way BYOB Liability Release for ${botChoice.toUpperCase()} — harness unlocked.`);
-    };
-  }
-
-  // One-Way BYOB Gate: Revoke / Switch Bot
-  const revokeByob = body.querySelector<HTMLElement>('[data-action="revoke-byob"]');
-  if (revokeByob) {
-    revokeByob.onclick = async () => {
-      currentCase = await submitByobRelease(cid, { bot_choice: 'none', accepted: false });
-      refreshAllViews();
-      showToast('BYOB disabled (Standalone mode). Accept Release again to select another bot.');
-    };
-  }
-
-  // One-Way BYOB Helper: Copy Locked Walk-the-Line Harness (only available after Release signed)
-  const byobBtn = body.querySelector<HTMLElement>('[data-action="copy-byob-brief"]');
-  if (byobBtn) {
-    byobBtn.onclick = async () => {
-      const res = await fetchRedactedAiBrief(cid);
-      try {
-        await navigator.clipboard.writeText(res.brief_text);
-        showToast(`Copied One-Way BYOB Harness (${res.bot_label} · ${res.redactions_applied} redactions · Truth #${res.truth_hash})`);
-      } catch {
-        showToast(`Generated One-Way BYOB Harness below (${res.redactions_applied} redactions)`);
-      }
-      const out = document.getElementById('ai-helper-output');
-      if (out) {
-        out.innerHTML = `
-          <div style="font-size:11px;color:#7ee787;margin-bottom:4px">✓ Locked One-Way Harness (${res.bot_label} · ${res.release_version} · ${res.privacy_rule} · ${res.redactions_applied} redactions):</div>
-          <textarea class="field mono" rows="9" readonly style="font-size:10.5px">${res.brief_text.replace(/</g, '&lt;')}</textarea>
-        `;
-      }
-    };
-  }
-
-  // Hybrid AI Helper: Deterministic Missing-Fields Audit
+  // Deterministic Pre-Filing Missing-Fields Audit
   const auditBtn = body.querySelector<HTMLElement>('[data-action="audit-missing"]');
   if (auditBtn) {
     auditBtn.onclick = async () => {
@@ -1449,8 +1398,6 @@ async function handleFileUploads(files: FileList): Promise<void> {
   }
 }
 
-let wizUsingByob = false;
-
 function renderWizard(): void {
   const stepCopy = WIZARD_STEPS[lang][wizardStep];
   const dict = I18N[lang];
@@ -1460,33 +1407,19 @@ function renderWizard(): void {
   document.getElementById('wiz-cc')!.textContent = stepCopy.cc;
   document.getElementById('wiz-cc-lang')!.textContent = lang === 'en' ? 'ES' : 'EN';
   (document.getElementById('wiz-step2-controls') as HTMLElement).style.display = wizardStep === 1 ? 'grid' : 'none';
-  (document.getElementById('wiz-step3-byob') as HTMLElement).style.display = wizardStep === 2 ? 'block' : 'none';
-  (document.getElementById('wiz-step4-ready') as HTMLElement).style.display = wizardStep === 3 ? 'block' : 'none';
-  (document.getElementById('wiz-skip') as HTMLElement).style.visibility = wizardStep === 2 ? 'hidden' : 'visible';
+  (document.getElementById('wiz-step3-ready') as HTMLElement).style.display = wizardStep === 2 ? 'block' : 'none';
+  (document.getElementById('wiz-skip') as HTMLElement).style.visibility = 'visible';
   (document.getElementById('wiz-prev') as HTMLElement).style.visibility = wizardStep === 0 ? 'hidden' : 'visible';
-  document.getElementById('wiz-next')!.textContent =
-    wizardStep === 2
-      ? wizUsingByob
-        ? 'Accept Release & Continue →'
-        : 'Continue Without Bot →'
-      : wizardStep === 3
-        ? dict.wiz_enter
-        : dict.wiz_next;
+  document.getElementById('wiz-next')!.textContent = wizardStep === 2 ? dict.wiz_enter : dict.wiz_next;
 
-  if (wizardStep === 3 && currentCase) {
-    const modeTxt = currentCase.byob_release_accepted
-      ? `One-Way BYOB Active (${currentCase.byob_bot_choice.toUpperCase()} · ${currentCase.byob_release_version} signed & audit-logged)`
-      : 'Standalone Mode (No external AI bot — pure uploaded data + state regulations)';
+  if (wizardStep === 2 && currentCase) {
     document.getElementById('wiz-ready-summary')!.innerHTML =
-      `<strong>Track:</strong> ${currentCase.proceeding_profile.name} · <strong>State Rules:</strong> ${currentCase.cartridge.name}<br>` +
-      `<strong>BYOB Status:</strong> ${modeTxt}<br>` +
+      `<strong>Track:</strong> ${escHtml(currentCase.proceeding_profile.name)} · <strong>State Rules:</strong> ${escHtml(currentCase.cartridge.name)}<br>` +
+      `<strong>Mode:</strong> 100% Deterministic Read-Only Clerical Workspace (Zero AI Chatbot · 3 Official Court Self-Help Standards)<br>` +
       `<strong>Vault Status:</strong> ${currentCase.truth.counts.evidence_sealed} files sealed · Truth Gate ${currentCase.truth.consistency.checks_run}/${currentCase.truth.consistency.checks_run} Passed`;
-    (document.getElementById('wiz-harness-wrap') as HTMLElement).style.display = currentCase.byob_release_accepted
-      ? 'block'
-      : 'none';
   }
 
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 3; i++) {
     const pip = document.getElementById(`pip-${i}`);
     if (pip) pip.className = 'wiz-pip' + (i < wizardStep ? ' done' : i === wizardStep ? ' active' : '');
   }
@@ -1567,30 +1500,6 @@ document.getElementById('wiz-cc-lang')!.onclick = () => void applyLanguage(lang 
 (document.getElementById('wiz-proc') as HTMLSelectElement).onchange = (e) =>
   void applyProceeding((e.target as HTMLSelectElement).value as ProceedingType);
 
-function setWizByobToggle(enabled: boolean): void {
-  wizUsingByob = enabled;
-  document.getElementById('wiz-byob-no')!.classList.toggle('active', !enabled);
-  document.getElementById('wiz-byob-yes')!.classList.toggle('active', enabled);
-  (document.getElementById('wiz-byob-none-note') as HTMLElement).style.display = enabled ? 'none' : 'block';
-  (document.getElementById('wiz-byob-release-box') as HTMLElement).style.display = enabled ? 'block' : 'none';
-  renderWizard();
-}
-document.getElementById('wiz-byob-no')!.onclick = () => setWizByobToggle(false);
-document.getElementById('wiz-byob-yes')!.onclick = () => setWizByobToggle(true);
-
-document.getElementById('wiz-copy-harness')!.onclick = async () => {
-  if (!currentCase) return;
-  const res = await fetchRedactedAiBrief(currentCase.id);
-  try {
-    await navigator.clipboard.writeText(res.brief_text);
-    showToast(`Copied One-Way Walk-the-Line Harness (${res.bot_label} · Truth #${res.truth_hash})`);
-  } catch {
-    showToast('Opened The Binder so you can copy the One-Way Harness.');
-    closeWizard();
-    openRoom('binder', 'tool');
-  }
-};
-
 document.getElementById('mode-3d')!.onclick = () => setViewMode('3d');
 document.getElementById('mode-2d')!.onclick = () => setViewMode('2d');
 document.getElementById('btn-open-wizard')!.onclick = openWizard;
@@ -1615,7 +1524,7 @@ document.querySelectorAll<HTMLElement>('.room-btn').forEach((btn) => {
 
 document.getElementById('wiz-skip')!.onclick = async () => {
   if (currentCase && !currentCase.intake_completed) {
-    currentCase = await submitByobRelease(currentCase.id, { bot_choice: 'none', accepted: false });
+    currentCase = await patchCase(currentCase.id, { intake_completed: true });
     refreshAllViews(false);
   }
   closeWizard();
@@ -1627,28 +1536,14 @@ document.getElementById('wiz-prev')!.onclick = () => {
   }
 };
 document.getElementById('wiz-next')!.onclick = async () => {
-  if (wizardStep === 2 && currentCase) {
-    if (wizUsingByob) {
-      const chk = document.getElementById('wiz-release-check') as HTMLInputElement;
-      if (!chk.checked) {
-        showToast('Please check the Liability Release box before continuing with BYOB (or select Standalone Only).');
-        return;
-      }
-      const bot = (document.getElementById('wiz-bot-choice') as HTMLSelectElement).value as ByobBotChoice;
-      currentCase = await submitByobRelease(currentCase.id, { bot_choice: bot, accepted: true });
-      refreshAllViews(false);
-    } else {
-      currentCase = await submitByobRelease(currentCase.id, { bot_choice: 'none', accepted: false });
-      refreshAllViews(false);
-    }
-    wizardStep = 3;
-    renderWizard();
-    return;
-  }
-  if (wizardStep < 3) {
+  if (wizardStep < 2) {
     wizardStep++;
     renderWizard();
   } else {
+    if (currentCase && !currentCase.intake_completed) {
+      currentCase = await patchCase(currentCase.id, { intake_completed: true });
+      refreshAllViews(false);
+    }
     closeWizard();
   }
 };
@@ -1774,13 +1669,6 @@ async function boot(): Promise<void> {
   }
 
   currentCase = await fetchDefaultCase();
-  if (currentCase.byob_release_accepted) {
-    wizUsingByob = true;
-    const botSel = document.getElementById('wiz-bot-choice') as HTMLSelectElement | null;
-    if (botSel && currentCase.byob_bot_choice) botSel.value = currentCase.byob_bot_choice;
-    const chk = document.getElementById('wiz-release-check') as HTMLInputElement | null;
-    if (chk) chk.checked = true;
-  }
   await applyLanguage(currentCase.language, false);
   syncTopAndDots();
   render2DWorkbench();

@@ -136,7 +136,6 @@
             <div class="wiz-pip active" id="pip-0"></div>
             <div class="wiz-pip" id="pip-1"></div>
             <div class="wiz-pip" id="pip-2"></div>
-            <div class="wiz-pip" id="pip-3"></div>
           </div>
           <button class="btn-ghost" id="wiz-skip" style="padding:4px 10px;font-size:11px" data-i18n="wiz_skip">Skip →</button>
         </div>
@@ -145,7 +144,7 @@
       <div class="wiz-stage">
         <canvas id="wiz-canvas" width="720" height="220"></canvas>
         <div class="wiz-stage-content">
-          <div class="wiz-badge" id="wiz-step-badge">STEP 1 OF 4 · WORKSPACE ORIENTATION</div>
+          <div class="wiz-badge" id="wiz-step-badge">STEP 1 OF 3 · WORKSPACE ORIENTATION</div>
           <h2 id="wiz-step-title">What CourtForge Is — and Isn't</h2>
           <p id="wiz-step-desc"></p>
         </div>
@@ -186,43 +185,8 @@
           </div>
         </div>
 
-        <div id="wiz-step3-byob" style="display:none;margin-bottom:12px">
-          <div class="chip-row" style="margin-bottom:10px">
-            <button type="button" class="chip active" id="wiz-byob-no">Standalone Only (No External Bot)</button>
-            <button type="button" class="chip" id="wiz-byob-yes">Yes — Bringing My Own Bot (One-Way BYOB)</button>
-          </div>
-          <div id="wiz-byob-none-note" style="font-size:12px;color:var(--muted);padding:10px;border:1px solid var(--border);border-radius:8px">
-            No external AI bot selected. CourtForge will run 100% deterministically using only your uploaded files and verified state procedural rules. You can still unlock BYOB later inside The Binder if you accept the Liability Release.
-          </div>
-          <div id="wiz-byob-release-box" style="display:none;padding:12px;border:1px solid var(--border-brass);border-radius:8px;background:rgba(212,168,79,0.06)">
-            <div style="display:flex;gap:10px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
-              <label for="wiz-bot-choice" style="font-size:11.5px;font-weight:700;color:var(--brass-bright)">Choose Your External Bot (One-Way):</label>
-              <select id="wiz-bot-choice" class="field" style="margin:0;width:auto;min-width:220px">
-                <option value="chatgpt">ChatGPT (OpenAI)</option>
-                <option value="claude">Claude (Anthropic)</option>
-                <option value="gemini">Gemini (Google)</option>
-                <option value="ollama">Local Ollama (Private PC)</option>
-                <option value="other">Other External AI (e.g. Antigravity)</option>
-              </select>
-            </div>
-            <div style="font-size:11.5px;line-height:1.45;color:#dbe7f4;margin-bottom:8px;padding:8px;border-radius:6px;background:rgba(0,0,0,0.3);border:1px solid var(--border)">
-              <strong>ONE-WAY BYOB LIABILITY RELEASE &amp; RESPONSIBILITY TRANSFER (v1.0):</strong><br>
-              1. CourtForge does not own, operate, endorse, or verify your external AI bot.<br>
-              2. By exporting a one-way prompt harness to your chosen bot, you <strong>release CourtForge and its operators from all liability</strong> for any errors, omissions, missed deadlines, or legal outcomes arising from external AI output.<br>
-              3. <strong>100% of responsibility</strong> rests strictly with you and your chosen external bot. The harness forces your bot to state this exact liability notice verbatim and walk strictly within your uploaded files and verified state rules.
-            </div>
-            <label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;cursor:pointer;color:#f0ca78">
-              <input type="checkbox" id="wiz-release-check" style="margin-top:3px" />
-              <span><strong>I Accept Responsibility &amp; Release CourtForge</strong> — lock my bot choice and generate my one-way Walk-the-Line Harness.</span>
-            </label>
-          </div>
-        </div>
-
-        <div id="wiz-step4-ready" style="display:none;margin-bottom:12px">
+        <div id="wiz-step3-ready" style="display:none;margin-bottom:12px">
           <div id="wiz-ready-summary" style="font-size:12px;color:#dbe7f4;padding:10px;border:1px solid rgba(63,185,80,0.4);border-radius:8px;background:rgba(63,185,80,0.08)"></div>
-          <div id="wiz-harness-wrap" style="display:none;margin-top:8px">
-            <button type="button" class="btn-brass" id="wiz-copy-harness">📋 Copy One-Way Walk-the-Line Harness for My Bot</button>
-          </div>
         </div>
 
         <div class="wiz-foot">

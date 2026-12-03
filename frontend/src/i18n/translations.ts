@@ -111,25 +111,19 @@ export interface WizardStepCopy {
 export const WIZARD_STEPS: Record<LanguageCode, WizardStepCopy[]> = {
   en: [
     {
-      badge: 'STEP 1 OF 4 · POST-PURCHASE INTAKE',
+      badge: 'STEP 1 OF 3 · WORKSPACE ORIENTATION',
       title: "Strict Provenance: What CourtForge Is — and Isn't",
-      desc: 'CourtForge ONLY surfaces facts extracted from your uploaded files and verified state procedural regulations. It is NOT a law firm, never invents dates or law, marks unverified rules [NOT SOURCED], and stamps every draft DRAFT — NOT FILED.',
+      desc: 'CourtForge ONLY surfaces facts extracted from your uploaded files and verified state procedural regulations. It is NOT a law firm, runs 100% deterministically with zero AI chatbot, marks unverified rules [NOT SOURCED], and stamps every draft DRAFT — NOT FILED.',
       cc: 'CC [EN]: "Welcome to your fresh workspace. Nothing enters your case record unless inferred from your uploaded files and verified state rules."',
     },
     {
-      badge: 'STEP 2 OF 4 · STATE REGULATIONS & TRACK',
+      badge: 'STEP 2 OF 3 · STATE REGULATIONS & TRACK',
       title: 'Choose Your State Rules, Proceeding Track & Language',
       desc: 'Select your governing state cartridge and proceeding track below. Deadlines and procedural checks strictly follow only the verified rules for that track and jurisdiction — anything unverified stays [NOT SOURCED].',
       cc: 'CC [EN]: "Pick your state rules and proceeding track so CourtForge loads only verified procedures."',
     },
     {
-      badge: 'STEP 3 OF 4 · ONE-WAY BYOB GUARD & LIABILITY RELEASE',
-      title: 'Bringing Your Own AI Bot? (Mandatory Firewall)',
-      desc: 'If you do not use an outside AI bot, select Standalone and skip BYOB completely. If you bring an external bot (ChatGPT, Claude, Gemini, Ollama, etc.), you must accept the Liability Release so your bot receives the locked One-Way Walk-the-Line Harness.',
-      cc: 'CC [EN]: "One-way only: external AI never writes into CourtForge, and your bot must state the Liability & Responsibility Notice verbatim."',
-    },
-    {
-      badge: 'STEP 4 OF 4 · FRESH WORKSPACE READY',
+      badge: 'STEP 3 OF 3 · FRESH WORKSPACE READY',
       title: 'Enter Your Blank 3-Ring Virtual Courthouse',
       desc: 'Your Case Vault starts completely clean (0 files, 0 invented dates, 0 fake conflicts). Drop your first real court document anywhere on screen to SHA-256 seal it as EX-001 and walk your case all the way through Trial Binder and Appeals.',
       cc: 'CC [EN]: "You are ready. Step inside the courthouse and drop your first real case file."',
@@ -137,25 +131,19 @@ export const WIZARD_STEPS: Record<LanguageCode, WizardStepCopy[]> = {
   ],
   es: [
     {
-      badge: 'PASO 1 DE 4 · INGRESO INICIAL',
+      badge: 'PASO 1 DE 3 · ORIENTACIÓN INICIAL',
       title: 'Qué es CourtForge — y qué NO es',
-      desc: 'CourtForge SOLO muestra hechos extraídos de tus archivos subidos y reglas procesales verificadas de tu estado. NO es un bufete legal, nunca inventa fechas ni leyes y marca cada borrador DRAFT — NOT FILED.',
+      desc: 'CourtForge SOLO muestra hechos extraídos de tus archivos subidos y reglas procesales verificadas de tu estado. NO es un bufete legal, funciona 100% de forma determinista sin bots de IA, y marca cada borrador DRAFT — NOT FILED.',
       cc: 'CC [ES]: "Bienvenido a tu espacio limpio. Nada entra a tu expediente sin respaldo de tus archivos y reglas estatales."',
     },
     {
-      badge: 'PASO 2 DE 4 · REGLAS ESTATALES Y TIPO DE CASO',
+      badge: 'PASO 2 DE 3 · REGLAS ESTATALES Y TIPO DE CASO',
       title: 'Elige tu Estado, Tipo de Proceso e Idioma',
       desc: 'Selecciona tu jurisdicción y tipo de proceso abajo. Los plazos y controles siguen estrictamente solo reglas verificadas — todo lo no verificado aparece como [NOT SOURCED].',
       cc: 'CC [ES]: "Elige tu estado y tipo de proceso para cargar únicamente reglas verificadas."',
     },
     {
-      badge: 'PASO 3 DE 4 · GUARDIA BYOB Y DESLINDE DE RESPONSABILIDAD',
-      title: '¿Traes tu Propio Bot de IA? (Barrera Obligatoria)',
-      desc: 'Si no usas un bot externo, elige Modo Independiente. Si traes tu propio bot (ChatGPT, Claude, Gemini, Ollama), debes aceptar el Deslinde de Responsabilidad para desbloquear el arnés unidireccional.',
-      cc: 'CC [ES]: "Exportación unidireccional: ningún bot externo modifica tu expediente y debe declarar la responsabilidad al inicio."',
-    },
-    {
-      badge: 'PASO 4 DE 4 · TRIBUNAL LISTO',
+      badge: 'PASO 3 DE 3 · TRIBUNAL LISTO',
       title: 'Entra a tu Tribunal Virtual en Blanco',
       desc: 'Tu bóveda comienza completamente limpia (0 archivos, 0 fechas inventadas, 0 conflictos falsos). Arrastra tu primer documento real para sellarlo con SHA-256 como EX-001.',
       cc: 'CC [ES]: "Todo listo. Entra a la rotonda y sube tu primer documento real."',
