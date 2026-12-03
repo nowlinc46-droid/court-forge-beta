@@ -84,7 +84,7 @@ def us_court_holidays(year: int) -> dict[date, str]:
     }
 
 
-def _roll_non_court_day(d: date) -> tuple[date, bool, str]:
+def roll_non_court_day(d: date) -> tuple[date, bool, str]:
     """Roll Saturday, Sunday, and U.S. court holidays forward to the next open court day."""
     cur = d
     rolled = False
@@ -236,7 +236,7 @@ def _build_statutory_deadline(
         )
 
     raw_due = served_d + timedelta(days=offset_days)
-    due_d, rolled, roll_note = _roll_non_court_day(raw_due)
+    due_d, rolled, roll_note = roll_non_court_day(raw_due)
     due_disp = _fmt_calendar_date(due_d)
     delta = (due_d - as_of_d).days
     weekend_note = roll_note

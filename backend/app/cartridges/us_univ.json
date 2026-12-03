@@ -1,5 +1,12 @@
 {
   "id": "us_univ",
+  "version": "2026.1",
+  "verified_date": "2026-12-03",
+  "review_cadence": "Semi-annual (Non-state fallback — never asserts unverified state day counts)",
+  "official_source_urls": [
+    "https://www.ncsc.org/",
+    "https://www.lawhelp.org/"
+  ],
   "name": "Universal U.S. Fallback",
   "short": "US · Universal",
   "default_court": "State Civil Trial Court (General Fallback)",

@@ -38,6 +38,7 @@ def init_db() -> None:
     if "cases" in tables:
         cols = {c["name"] for c in insp.get_columns("cases")}
         add_case_cols = [
+            ("owner_user_id", "VARCHAR(64) DEFAULT 'local-dev'"),
             ("proceeding_type", "VARCHAR(40) DEFAULT 'civil_defense'"),
             ("judgment_date", "DATETIME"),
             ("intake_completed", "BOOLEAN DEFAULT 0"),

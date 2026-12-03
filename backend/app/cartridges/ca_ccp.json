@@ -1,5 +1,12 @@
 {
   "id": "ca_ccp",
+  "version": "2026.1",
+  "verified_date": "2026-12-03",
+  "review_cadence": "Semi-annual (January 1 & July 1 California Judicial Council updates)",
+  "official_source_urls": [
+    "https://www.courts.ca.gov/rules.htm",
+    "https://leginfo.legislature.ca.gov/faces/codesTOCSelected.xhtml?tocCode=CCP"
+  ],
   "name": "California Superior Court (CCP)",
   "short": "CA · CCP",
   "default_court": "Superior Court of the State of California (Civil)",

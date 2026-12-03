@@ -1,5 +1,11 @@
 {
   "id": "fed_frcp",
+  "version": "2026.1",
+  "verified_date": "2026-12-03",
+  "review_cadence": "Annual (December 1 Federal Rules Amendments)",
+  "official_source_urls": [
+    "https://www.uscourts.gov/rules-policies/current-rules-practice-procedure"
+  ],
   "name": "Federal District Court (FRCP)",
   "short": "FED · FRCP",
   "default_court": "United States District Court (Civil Division)",

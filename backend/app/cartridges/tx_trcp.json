@@ -1,5 +1,12 @@
 {
   "id": "tx_trcp",
+  "version": "2026.1",
+  "verified_date": "2026-12-03",
+  "review_cadence": "Semi-annual (January & September Texas Supreme Court rule updates)",
+  "official_source_urls": [
+    "https://www.txcourts.gov/rules-forms/rules-standards/",
+    "https://statutes.capitol.texas.gov/"
+  ],
   "name": "Texas Civil Courts (TRCP)",
   "short": "TX · TRCP",
   "default_court": "Justice Court / County Civil Court at Law (Texas)",

@@ -8,16 +8,34 @@ from app.db.models import CaseRecord, JurorSeat
 
 
 DEFAULT_CASE_NUMBER = "PRO-SE-001"
+LOCAL_DEV_USER_ID = "local-dev"
 
 
-def ensure_sample_case(db: Session) -> CaseRecord:
-    """Ensure one clean, blank active Pro Se workspace exists (no pre-seeded demo files)."""
-    existing = db.scalar(select(CaseRecord).order_by(CaseRecord.created_at.asc()))
+def default_case_number_for_owner(owner_user_id: str) -> str:
+    if not owner_user_id or owner_user_id == LOCAL_DEV_USER_ID:
+        return DEFAULT_CASE_NUMBER
+    return f"PRO-SE-{owner_user_id[:6].upper()}"
+
+
+def ensure_sample_case(db: Session, owner_user_id: str = LOCAL_DEV_USER_ID) -> CaseRecord:
+    """Ensure one clean, blank active Pro Se workspace exists for this owner (no pre-seeded demo files)."""
+    owner = owner_user_id or LOCAL_DEV_USER_ID
+    existing = db.scalar(
+        select(CaseRecord)
+        .where(CaseRecord.owner_user_id == owner)
+        .order_by(CaseRecord.created_at.asc())
+    )
     if existing:
         return existing
 
+    case_num = default_case_number_for_owner(owner)
+    # Guard against unlikely case_number collision across users
+    if db.scalar(select(CaseRecord).where(CaseRecord.case_number == case_num)):
+        case_num = f"PRO-SE-{owner[:10].upper()}"
+
     case = CaseRecord(
-        case_number=DEFAULT_CASE_NUMBER,
+        owner_user_id=owner,
+        case_number=case_num,
         title="Untitled Case Workspace (Upload First Document)",
         plaintiff_name="[MISSING: PLAINTIFF_NAME]",
         defendant_name="[MISSING: DEFENDANT_NAME]",
@@ -63,7 +81,12 @@ def ensure_sample_case(db: Session) -> CaseRecord:
 
 def reset_case_to_blank(db: Session, case: CaseRecord) -> CaseRecord:
     """Clear all uploaded evidence, conflicts, timeline events, claims, receipts, docket number, and milestones."""
-    case.case_number = DEFAULT_CASE_NUMBER
+    owner = getattr(case, "owner_user_id", LOCAL_DEV_USER_ID) or LOCAL_DEV_USER_ID
+    default_num = default_case_number_for_owner(owner)
+    other = db.scalar(
+        select(CaseRecord).where(CaseRecord.case_number == default_num, CaseRecord.id != case.id)
+    )
+    case.case_number = default_num if not other else f"{default_num}-{case.id[:4].upper()}"
     case.title = "Untitled Case Workspace (Upload First Document)"
     case.proceeding_type = "civil_defense"
     case.plaintiff_name = "[MISSING: PLAINTIFF_NAME]"

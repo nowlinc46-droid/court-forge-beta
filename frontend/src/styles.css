@@ -425,6 +425,12 @@ body.edu-guide-open #workbench2d { padding-left: 322px; }
   display: flex; align-items: center; justify-content: center; padding: 16px;
 }
 #intake-backdrop.hidden { display: none; }
+#auth-backdrop {
+  position: fixed; inset: 0; z-index: 115;
+  background: rgba(6, 10, 16, 0.84); backdrop-filter: blur(8px);
+  display: flex; align-items: center; justify-content: center; padding: 18px;
+}
+#auth-backdrop.hidden { display: none; }
 .intake-card {
   width: 580px; max-width: 100%; max-height: 88vh; display: flex; flex-direction: column;
   background: #101722; border: 1px solid var(--border-brass); border-radius: 14px;

@@ -422,3 +422,36 @@ class FilingReceiptOut(BaseModel):
     milestone_flag: str
     notes: str
     filed_at: datetime
+
+
+class AuthRegisterRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=200)
+    password: str = Field(..., min_length=8, max_length=128)
+    display_name: str = Field(default="", max_length=120)
+
+
+class AuthLoginRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=200)
+    password: str = Field(..., min_length=1, max_length=128)
+
+
+class AuthUserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    email: str
+    display_name: str
+
+
+class AuthTokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: AuthUserOut
+
+
+class AuthStatusOut(BaseModel):
+    auth_enforced: bool
+    authenticated: bool
+    user_id: str
+    email: str = ""
+    display_name: str = ""

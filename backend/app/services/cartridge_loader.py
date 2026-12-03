@@ -9,12 +9,19 @@ CARTRIDGES_DIR = Path(__file__).resolve().parents[1] / "cartridges"
 SUPPORTED_CARTRIDGES = ("tx_trcp", "fed_frcp", "ca_ccp", "us_univ")
 
 
+REQUIRED_METADATA_FIELDS = ("version", "verified_date", "review_cadence", "official_source_urls")
+
+
 @lru_cache(maxsize=16)
 def load_cartridge(jurisdiction_id: str) -> dict:
     cid = jurisdiction_id if jurisdiction_id in SUPPORTED_CARTRIDGES else "us_univ"
     path = CARTRIDGES_DIR / f"{cid}.json"
     with path.open("r", encoding="utf-8") as fh:
-        return json.load(fh)
+        data = json.load(fh)
+    for field in REQUIRED_METADATA_FIELDS:
+        if not data.get(field):
+            raise ValueError(f"Cartridge '{cid}' is missing required verification metadata field '{field}'.")
+    return data
 
 
 def list_cartridges() -> list[dict]:

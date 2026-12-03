@@ -398,15 +398,94 @@ export interface CaseDetail {
   truth: CaseTruthRecord;
 }
 
+export interface AuthStatus {
+  auth_enforced: boolean;
+  authenticated: boolean;
+  user_id: string;
+  email: string;
+  display_name: string;
+}
+
+export interface AuthTokenResponse {
+  access_token: string;
+  token_type: string;
+  user: { id: string; email: string; display_name: string };
+}
+
 const API_BASE = '';
+const AUTH_TOKEN_KEY = 'courtforge_auth_token';
+
+export function getAuthToken(): string | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(AUTH_TOKEN_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthToken(token: string | null): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (token) localStorage.setItem(AUTH_TOKEN_KEY, token);
+    else localStorage.removeItem(AUTH_TOKEN_KEY);
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
+}
+
+function withAuthHeaders(init?: RequestInit): RequestInit {
+  const token = getAuthToken();
+  if (!token) return init ?? {};
+  const headers = new Headers(init?.headers ?? {});
+  if (!headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  return { ...init, headers };
+}
+
+async function apiFetch(url: string, init?: RequestInit): Promise<Response> {
+  return fetch(`${API_BASE}${url}`, withAuthHeaders(init));
+}
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${url}`, init);
+  const res = await apiFetch(url, init);
   if (!res.ok) {
     const body = await res.text();
     throw new Error(`API ${res.status}: ${body || res.statusText}`);
   }
   return (await res.json()) as T;
+}
+
+export async function fetchAuthStatus(): Promise<AuthStatus> {
+  return requestJson<AuthStatus>('/api/auth/status');
+}
+
+export async function registerAccount(
+  email: string,
+  password: string,
+  displayName = '',
+): Promise<AuthTokenResponse> {
+  const res = await requestJson<AuthTokenResponse>('/api/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password, display_name: displayName }),
+  });
+  setAuthToken(res.access_token);
+  return res;
+}
+
+export async function loginAccount(email: string, password: string): Promise<AuthTokenResponse> {
+  const res = await requestJson<AuthTokenResponse>('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  setAuthToken(res.access_token);
+  return res;
+}
+
+export function logoutAccount(): void {
+  setAuthToken(null);
 }
 
 export async function fetchDefaultCase(): Promise<CaseDetail> {
@@ -453,7 +532,7 @@ export async function intakeAndAutoReadFile(
   const fd = new FormData();
   fd.append('file', file);
   if (clientHash) fd.append('sha256_client', clientHash);
-  const res = await fetch(`/api/cases/${encodeURIComponent(caseId)}/evidence/intake`, {
+  const res = await apiFetch(`/api/cases/${encodeURIComponent(caseId)}/evidence/intake`, {
     method: 'POST',
     body: fd,
   });
@@ -560,7 +639,7 @@ export async function downloadDraftDocx(
   templateId: DraftTemplateId,
   includeSpanishSummary: boolean,
 ): Promise<string> {
-  const res = await fetch(`/api/cases/${encodeURIComponent(caseId)}/drafts/docx`, {
+  const res = await apiFetch(`/api/cases/${encodeURIComponent(caseId)}/drafts/docx`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -576,7 +655,7 @@ export async function downloadDraftDocx(
 export async function downloadClickableBinderPdf(
   caseId: string,
 ): Promise<{ filename: string; linkCount: number; sha256: string }> {
-  const res = await fetch(`/api/cases/${encodeURIComponent(caseId)}/binder/pdf`, {
+  const res = await apiFetch(`/api/cases/${encodeURIComponent(caseId)}/binder/pdf`, {
     method: 'POST',
   });
   if (!res.ok) throw new Error(`Binder compile failed (${res.status})`);
@@ -596,7 +675,7 @@ export async function downloadEfileEnvelopeZip(
   templateId: DraftTemplateId,
   includeSpanishSummary: boolean,
 ): Promise<{ filename: string; verdict: string }> {
-  const res = await fetch(`/api/cases/${encodeURIComponent(caseId)}/efile/envelope.zip`, {
+  const res = await apiFetch(`/api/cases/${encodeURIComponent(caseId)}/efile/envelope.zip`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -688,7 +767,7 @@ export async function sealLargeMediaReceipt(
       'Local browser SHA-256 sealing requires HTTPS or localhost. Open CourtForge over HTTPS/localhost to seal >25 MB media files locally.',
     );
   }
-  const res = await fetch(`/api/cases/${encodeURIComponent(caseId)}/evidence/media-manifest`, {
+  const res = await apiFetch(`/api/cases/${encodeURIComponent(caseId)}/evidence/media-manifest`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -712,14 +791,14 @@ export async function sealLargeMediaReceipt(
 }
 
 export async function downloadDeadlinesIcs(caseId: string): Promise<string> {
-  const res = await fetch(`/api/cases/${encodeURIComponent(caseId)}/deadlines.ics`);
+  const res = await apiFetch(`/api/cases/${encodeURIComponent(caseId)}/deadlines.ics`);
   if (!res.ok) throw new Error(`Calendar export failed (${res.status})`);
   const blob = await res.blob();
   return triggerBlobDownload(blob, 'CourtForge_Deadlines.ics', res.headers.get('Content-Disposition'));
 }
 
 export async function downloadPortableArchiveZip(caseId: string): Promise<string> {
-  const res = await fetch(`/api/cases/${encodeURIComponent(caseId)}/archive.zip`);
+  const res = await apiFetch(`/api/cases/${encodeURIComponent(caseId)}/archive.zip`);
   if (!res.ok) throw new Error(`Portable archive export failed (${res.status})`);
   const blob = await res.blob();
   return triggerBlobDownload(blob, 'CourtForge_Case_Archive.zip', res.headers.get('Content-Disposition'));

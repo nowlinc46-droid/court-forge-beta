@@ -22,15 +22,19 @@ import {
   downloadDraftDocx,
   downloadEfileEnvelopeZip,
   downloadPortableArchiveZip,
+  fetchAuthStatus,
   fetchDefaultCase,
   fetchEfilePreflight,
   fetchMissingFieldsAudit,
   fetchRedactedAiBrief,
   intakeAndAutoReadFile,
   logFilingReceipt,
+  loginAccount,
+  logoutAccount,
   markDiscoveryServed,
   patchCase,
   patchJurorSeat,
+  registerAccount,
   resetBlankWorkspace,
   scanExhibitFacts,
   sealLargeMediaReceipt,
@@ -43,6 +47,7 @@ import {
   updateObjectionLog,
   updateServiceProof,
   updateWitness,
+  type AuthStatus,
   type ByobBotChoice,
   type CaseDetail,
   type DraftTemplateId,
@@ -53,7 +58,7 @@ import {
   type RoomId,
 } from './api/client';
 import { I18N, ROOM_META, WIZARD_STEPS } from './i18n/translations';
-import { RotundaScene } from './scene/rotundaScene';
+import type { RotundaScene } from './scene/rotundaScene';
 import { renderRoomHtml } from './ui/roomDrawer';
 import {
   COURTHOUSE_WIZARD_ORDER,
@@ -118,14 +123,14 @@ function showToast(msg: string): void {
   }, 4000);
 }
 
-// Initialize 3D Stone-Pillar Round Courthouse
+// Lazy-loaded 3D Stone-Pillar Round Courthouse (code-split Three.js chunk)
 const sceneContainer = document.getElementById('scene')!;
-const rotunda = new RotundaScene(sceneContainer, (roomId) => openRoom(roomId, 'tool'));
-
-// Wizard background motion-graphic canvas
 const wCanvas = document.getElementById('wiz-canvas') as HTMLCanvasElement;
 const wCtx = wCanvas.getContext('2d')!;
-rotunda.setWizardFrameCallback((t) => {
+let rotunda: RotundaScene | null = null;
+let rotundaLoadPromise: Promise<RotundaScene> | null = null;
+
+function drawWizardCanvasFrame(t: number): void {
   wCtx.clearRect(0, 0, wCanvas.width, wCanvas.height);
   const cx = wCanvas.width / 2;
   const cy = wCanvas.height / 2 + 20;
@@ -146,7 +151,21 @@ rotunda.setWizardFrameCallback((t) => {
     wCtx.arc(x, y, 3.2, 0, Math.PI * 2);
     wCtx.fill();
   }
-});
+}
+
+async function ensureRotunda(): Promise<RotundaScene> {
+  if (rotunda) return rotunda;
+  if (!rotundaLoadPromise) {
+    rotundaLoadPromise = import('./scene/rotundaScene').then(({ RotundaScene: SceneCtor }) => {
+      const instance = new SceneCtor(sceneContainer, (roomId) => openRoom(roomId, 'tool'));
+      instance.setWizardFrameCallback(drawWizardCanvasFrame);
+      rotunda = instance;
+      if (currentCase) instance.syncCaseVisuals(currentCase);
+      return instance;
+    });
+  }
+  return rotundaLoadPromise;
+}
 
 function syncTopAndDots(): void {
   if (!currentCase) return;
@@ -187,7 +206,7 @@ function syncTopAndDots(): void {
     appealsDot.className = currentCase.judgment_entered ? 'dot req' : 'dot gated';
   }
 
-  rotunda.syncCaseVisuals(currentCase);
+  rotunda?.syncCaseVisuals(currentCase);
 }
 
 /** Single unified UI sync: Top Bar + 3D Rotunda Hub + 2D Workbench + Left Wizard Border Guide + Open Drawer ALWAYS agree! */
@@ -400,7 +419,7 @@ function openRoom(roomId: RoomId, tab: 'tool' | 'edu' = 'tool', moveCamera = tru
     b.classList.toggle('active', b.dataset.room === roomId);
   });
 
-  if (moveCamera && viewMode === '3d') rotunda.focusRoom(roomId);
+  if (moveCamera && viewMode === '3d') rotunda?.focusRoom(roomId);
   wireDrawerInteractions(body);
 }
 
@@ -408,7 +427,7 @@ function closeDrawer(): void {
   activeRoom = null;
   document.getElementById('drawer')!.classList.remove('open');
   document.querySelectorAll('.room-btn').forEach((b) => b.classList.remove('active'));
-  if (viewMode === '3d') rotunda.resetHeroView();
+  if (viewMode === '3d') rotunda?.resetHeroView();
 }
 
 function wireDrawerInteractions(body: HTMLElement): void {
@@ -1476,7 +1495,7 @@ function renderWizard(): void {
 function closeWizard(): void {
   document.getElementById('wizard-backdrop')!.classList.add('hidden');
   document.body.classList.remove('wizard-open');
-  rotunda.resetHeroView();
+  rotunda?.resetHeroView();
 }
 
 function openWizard(): void {
@@ -1523,6 +1542,8 @@ function setViewMode(mode: '3d' | '2d'): void {
   if (mode === '2d') {
     activeRoom = null;
     document.getElementById('drawer')!.classList.remove('open');
+  } else {
+    void ensureRotunda();
   }
   document.getElementById('mode-3d')!.classList.toggle('active', mode === '3d');
   document.getElementById('mode-2d')!.classList.toggle('active', mode === '2d');
@@ -1663,8 +1684,94 @@ window.addEventListener('drop', (e) => {
   input.value = '';
 });
 
+// Account Auth Modal (Private Per-User Vault Isolation)
+let authStatus: AuthStatus | null = null;
+let authRegisterMode = false;
+
+function syncAuthButton(): void {
+  const btn = document.getElementById('btn-account');
+  if (!btn || !authStatus) return;
+  if (authStatus.authenticated) {
+    const label = authStatus.display_name || authStatus.email || 'Signed In';
+    btn.textContent = `👤 ${label.slice(0, 18)}`;
+    btn.title = `Signed in as ${authStatus.email || authStatus.user_id} — click to manage account or sign out`;
+  } else {
+    btn.textContent = authStatus.auth_enforced ? '🔒 Sign In' : '👤 Sign In';
+    btn.title = authStatus.auth_enforced
+      ? 'Sign in required to access your private case vault'
+      : 'Local workspace active — sign in or register for isolated per-user vaults';
+  }
+}
+
+function openAuthModal(forceRegister = false): void {
+  authRegisterMode = forceRegister;
+  const bd = document.getElementById('auth-backdrop')!;
+  const title = document.getElementById('auth-modal-title')!;
+  const displayIn = document.getElementById('auth-display') as HTMLInputElement;
+  const submitBtn = document.getElementById('auth-submit')!;
+  const toggleBtn = document.getElementById('auth-toggle-mode')!;
+  const logoutBtn = document.getElementById('auth-logout')!;
+  const closeBtn = document.getElementById('auth-close')!;
+  const errBox = document.getElementById('auth-err')!;
+
+  errBox.style.display = 'none';
+  errBox.textContent = '';
+  const mustAuth = Boolean(authStatus?.auth_enforced && !authStatus?.authenticated);
+  closeBtn.style.display = mustAuth ? 'none' : 'inline-flex';
+  logoutBtn.style.display = authStatus?.authenticated ? 'inline-flex' : 'none';
+  title.textContent = authRegisterMode ? '🔒 Create Private Vault Account' : '🔒 Private Vault Sign In';
+  displayIn.style.display = authRegisterMode ? 'block' : 'none';
+  submitBtn.textContent = authRegisterMode ? 'Create Account' : 'Sign In';
+  toggleBtn.textContent = authRegisterMode ? 'Already have an account? Sign In' : 'Need an account? Register';
+  bd.classList.remove('hidden');
+}
+
+function closeAuthModal(): void {
+  if (authStatus?.auth_enforced && !authStatus?.authenticated) return;
+  document.getElementById('auth-backdrop')!.classList.add('hidden');
+}
+
+document.getElementById('btn-account')?.addEventListener('click', () => openAuthModal(false));
+document.getElementById('auth-close')?.addEventListener('click', closeAuthModal);
+document.getElementById('auth-toggle-mode')?.addEventListener('click', () => openAuthModal(!authRegisterMode));
+document.getElementById('auth-logout')?.addEventListener('click', () => {
+  logoutAccount();
+  closeAuthModal();
+  showToast('Signed out of private account.');
+  void boot();
+});
+document.getElementById('auth-submit')?.addEventListener('click', async () => {
+  const email = (document.getElementById('auth-email') as HTMLInputElement).value.trim();
+  const password = (document.getElementById('auth-password') as HTMLInputElement).value;
+  const display = (document.getElementById('auth-display') as HTMLInputElement).value.trim();
+  const errBox = document.getElementById('auth-err')!;
+  errBox.style.display = 'none';
+  try {
+    if (authRegisterMode) {
+      await registerAccount(email, password, display);
+      showToast('Private account created — isolated vault ready.');
+    } else {
+      await loginAccount(email, password);
+      showToast('Signed in to your private vault.');
+    }
+    (document.getElementById('auth-password') as HTMLInputElement).value = '';
+    document.getElementById('auth-backdrop')!.classList.add('hidden');
+    await boot();
+  } catch (err) {
+    errBox.textContent = (err as Error).message;
+    errBox.style.display = 'block';
+  }
+});
+
 // Boot from live FastAPI backend
 async function boot(): Promise<void> {
+  authStatus = await fetchAuthStatus();
+  syncAuthButton();
+  if (authStatus.auth_enforced && !authStatus.authenticated) {
+    openAuthModal(false);
+    return;
+  }
+
   currentCase = await fetchDefaultCase();
   if (currentCase.byob_release_accepted) {
     wizUsingByob = true;
@@ -1677,6 +1784,9 @@ async function boot(): Promise<void> {
   syncTopAndDots();
   render2DWorkbench();
   renderWizardBorderGuide();
+  if (viewMode === '3d') {
+    void ensureRotunda();
+  }
   if (currentCase.intake_completed) {
     closeWizard();
   } else {

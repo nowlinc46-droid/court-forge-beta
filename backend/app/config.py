@@ -18,8 +18,11 @@ class Settings(BaseSettings):
     )
 
     courtforge_env: str = "development"
+    require_auth: bool | None = None  # Defaults to True in production, False in local dev unless overridden
     database_url: str = f"sqlite:///{DEFAULT_DB_PATH.as_posix()}"
     jwt_secret_key: str = "dev-only-change-in-production-min-32-chars-secret"
+    jwt_expire_minutes: int = 60 * 24 * 7  # 7 days
+    supabase_jwt_secret: str = ""  # Optional: accept Supabase Auth HS256 JWTs when deployed with Supabase
     cors_origins: str = "http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:8780,http://localhost:8780"
     storage_backend: str = "local"  # local | r2
     local_storage_dir: str = str(DEFAULT_VAULT_PATH)
@@ -33,6 +36,12 @@ class Settings(BaseSettings):
     max_upload_bytes: int = 25 * 1024 * 1024  # 25 MB per file in v1
 
     @property
+    def auth_enforced(self) -> bool:
+        if self.require_auth is not None:
+            return bool(self.require_auth)
+        return self.courtforge_env.lower() == "production"
+
+    @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
@@ -40,6 +49,8 @@ class Settings(BaseSettings):
         if self.courtforge_env.lower() == "production":
             if "dev-only" in self.jwt_secret_key or len(self.jwt_secret_key) < 32:
                 raise RuntimeError("JWT_SECRET_KEY must be set to a 32+ char secret in production.")
+            if self.require_auth is False:
+                raise RuntimeError("REQUIRE_AUTH cannot be disabled in production.")
 
 
 settings = Settings()
