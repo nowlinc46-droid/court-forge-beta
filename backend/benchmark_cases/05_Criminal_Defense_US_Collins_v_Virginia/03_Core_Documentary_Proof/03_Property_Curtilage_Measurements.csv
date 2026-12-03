@@ -1,0 +1,5 @@
+Date,Measurement_Point,Distance_Feet,Enclosure_Feature,Curtilage_Factor
+2013-09-10,Public Street Curb to Tarp Location,48.0,Past Front House Line,Proximity to Home
+2013-09-10,Brick Wall Side Enclosure,6.0,Brick Wall Two Sides + House Third Side,Enclosed Area
+2013-09-10,Side Door of Residence to Motorcycle,12.0,Direct Residential Access,Intimate Home Use
+2013-09-10,White Tarp Visibility,0.0,Completely Covered From Street View,Privacy Protection

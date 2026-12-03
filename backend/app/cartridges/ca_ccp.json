@@ -1,0 +1,56 @@
+{
+  "id": "ca_ccp",
+  "name": "California Superior Court (CCP)",
+  "short": "CA · CCP",
+  "default_court": "Superior Court of the State of California (Civil)",
+  "efiling_portal": "County Approved Electronic Filing Service Provider (EFSP)",
+  "deadline_rules": {
+    "answer_days_from_service": 30,
+    "answer_basis_label": "30 calendar days after service (Cal. Civ. Proc. Code § 412.20; 5 court days if unlawful detainer § 1167)",
+    "jury_days_from_service": null,
+    "jury_basis_label": "Tied to Case Management Conference date, not service date — demand & advance fee due on or before initial CMC (Cal. Civ. Proc. Code § 631)",
+    "appeal_days_from_judgment": 60,
+    "appeal_basis_label": "60 calendar days after notice of entry of judgment (Cal. R. Ct. 8.104 unlimited civil; 30 days limited civil Rule 8.822)",
+    "discovery_response_days": 30,
+    "discovery_response_citation": "Cal. Civ. Proc. Code § 2031.260(a) (30 days after service of demand)",
+    "weekend_roll_rule": "Cal. Civ. Proc. Code § 12a (rolls Saturday/Sunday/holiday due date to next court day)"
+  },
+  "rules": {
+    "answer_deadline": {
+      "citation": "Cal. Civ. Proc. Code § 412.20",
+      "text": "A defendant has 30 days after service of the summons and complaint to file a written response (5 court days in unlawful detainer cases under CCP § 1167)."
+    },
+    "answer_pleading_rule": {
+      "citation": "Cal. Civ. Proc. Code § 431.30",
+      "text": "A general denial is sufficient only if the complaint is unverified (or in certain limited civil cases); if the complaint is verified, denials must be made positively or according to information and belief paragraph by paragraph (§ 431.30(d))."
+    },
+    "discovery": {
+      "citation": "Cal. Civ. Proc. Code § 2017.010 & § 2031.010",
+      "text": "California Civil Discovery Act governs inspection demands for documents and electronically stored information (§ 2031.010) and scope of discovery (§ 2017.010)."
+    },
+    "fee_waiver": {
+      "citation": "Cal. Gov. Code § 68630 et seq. (Form FW-001)",
+      "text": "Request to Waive Court Fees (Judicial Council Form FW-001) submitted with your initial filing."
+    },
+    "jury_demand": {
+      "citation": "Cal. Civ. Proc. Code § 631",
+      "text": "Civil jury trial requires timely demand and payment of the nonrefundable advance jury fee ($150) on or before the date scheduled for the initial Case Management Conference (unless waived)."
+    },
+    "evidence_auth": {
+      "citation": "Cal. Evid. Code § 1401",
+      "text": "Authentication of a writing is required before it may be received in evidence."
+    },
+    "summary_judgment": {
+      "citation": "Cal. Civ. Proc. Code § 437c",
+      "text": "Motion for summary judgment may be made after 60 days have elapsed since the general appearance of the opposing party, with strict statutory notice and Separate Statement of Undisputed Material Facts."
+    },
+    "appeal_deadline": {
+      "citation": "Cal. R. Ct. 8.104",
+      "text": "Notice of appeal must generally be filed on or before the earliest of 60 days after notice of entry of judgment or 180 days after entry of judgment (unlimited civil; 30/90 days limited civil under Rule 8.822)."
+    },
+    "local_standing_orders": {
+      "citation": "[NOT SOURCED]",
+      "text": "[NOT SOURCED] — Verify your County Superior Court Local Rules and Department courtroom rules."
+    }
+  }
+}

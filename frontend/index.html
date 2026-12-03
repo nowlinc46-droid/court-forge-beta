@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='12' fill='%230d121a'/><text x='50%25' y='56%25' text-anchor='middle' dominant-baseline='middle' font-family='Georgia,serif' font-weight='bold' font-size='30' fill='%23d4a84f'>CF</text></svg>" />
+  <title>CourtForge // Pro Se Virtual Courthouse</title>
+</head>
+<body class="wizard-open">
+  <div id="errbox"></div>
+  <div id="scene"></div>
+
+  <header id="topbar">
+    <div class="brand">
+      <div class="crest">CF</div>
+      <div class="brand-text">
+        <h1>
+          <span>CourtForge</span>
+          <span class="badge-prose" data-i18n="prose_badge">Pro Se Edition</span>
+        </h1>
+        <div class="brand-sub" id="case-subtitle">Loading case from CourtForge API...</div>
+      </div>
+    </div>
+
+    <div class="top-controls">
+      <div class="pill" title="Active Judicial Proceeding Track">
+        <span style="color:var(--muted)">Track:</span>
+        <select id="proceeding-select" aria-label="Proceeding Type">
+          <option value="civil_defense">Civil Defense</option>
+          <option value="civil_plaintiff">Civil Plaintiff</option>
+          <option value="business_litigation">Business / Commercial</option>
+          <option value="family">Family Law</option>
+          <option value="criminal_defense">Criminal Defense</option>
+          <option value="administrative">Administrative / Other</option>
+        </select>
+      </div>
+
+      <div class="pill" title="Active Jurisdiction Cartridge">
+        <span style="color:var(--muted)" data-i18n="juris_lbl">State:</span>
+        <select id="juris-select" aria-label="Jurisdiction">
+          <option value="tx_trcp">Texas (TRCP)</option>
+          <option value="fed_frcp">Federal (FRCP)</option>
+          <option value="ca_ccp">California (CCP)</option>
+          <option value="us_univ">Universal U.S.</option>
+        </select>
+      </div>
+
+      <div class="readiness-pill" id="btn-readiness" title="Display-only Evidence Readiness (capped 40–90; never predicts legal outcomes)">
+        <span style="color:var(--muted)" data-i18n="ready_lbl">Readiness</span>
+        <div class="readiness-bar"><div class="readiness-fill" id="ready-fill" style="width:72%"></div></div>
+        <span class="readiness-val" id="ready-val">--/90</span>
+      </div>
+
+      <div class="seg" role="group" aria-label="Language">
+        <button id="lang-en" class="active">EN</button>
+        <button id="lang-es">ES</button>
+      </div>
+
+      <div class="seg" role="group" aria-label="View Mode">
+        <button id="mode-3d" class="active" data-i18n="view_3d">3D Rotunda</button>
+        <button id="mode-2d" data-i18n="view_2d">2D Workbench</button>
+      </div>
+
+      <button class="btn-ghost" id="btn-open-wizard" data-i18n="replay_wiz">▶ Guide</button>
+    </div>
+  </header>
+
+  <nav id="bottom-dock">
+    <div class="room-pills">
+      <span class="dock-label">Prep</span>
+      <button class="room-btn" data-room="binder"><span class="dot ok"></span><span data-i18n="r_binder">The Binder</span></button>
+      <button class="room-btn" data-room="podium_vault"><span class="dot ok"></span><span>Vault</span></button>
+      <button class="room-btn" data-room="podium_discovery"><span class="dot req" id="disc-dot"></span><span>Discovery &amp; Conflicts</span></button>
+      <button class="room-btn" data-room="podium_timeline"><span class="dot info"></span><span>Timeline</span></button>
+      <button class="room-btn" data-room="podium_deadlines"><span class="dot req" id="dl-dot"></span><span>Deadlines</span></button>
+      <span class="dock-label" style="margin-left:6px;padding-left:6px;border-left:1px solid var(--border)">Doors</span>
+      <button class="room-btn" data-room="clerk"><span class="dot req" id="clerk-dot"></span><span data-i18n="r_clerk">Clerk</span></button>
+      <button class="room-btn" data-room="judge"><span class="dot info"></span><span data-i18n="r_judge">Judge</span></button>
+      <button class="room-btn" data-room="jury"><span class="dot gated" id="jury-dot"></span><span data-i18n="r_jury">Jury</span></button>
+      <button class="room-btn" data-room="courtroom"><span class="dot ok"></span><span data-i18n="r_courtroom">Courtroom</span></button>
+      <button class="room-btn" data-room="library"><span class="dot info"></span><span data-i18n="r_library">Library</span></button>
+      <button class="room-btn" data-room="appeals"><span class="dot gated" id="appeals-dot"></span><span>Appeals</span></button>
+    </div>
+    <div class="dock-right">
+      <span class="hint-mini" data-i18n="drag_hint">Drag to orbit · Drop any file</span>
+    </div>
+  </nav>
+
+  <aside id="edu-border-guide" aria-label="1-to-1 Courtroom Wizard Guide"></aside>
+
+  <aside id="drawer" aria-label="Room Workspace">
+    <div class="drawer-head">
+      <div>
+        <div class="drawer-kicker" id="d-kicker">OUTER ARCHWAY</div>
+        <h2 id="d-title">Clerk's Office</h2>
+      </div>
+      <button class="drawer-close" id="d-close" title="Close">&times;</button>
+    </div>
+    <div class="drawer-tabs">
+      <button class="dtab active" id="tab-tool" data-i18n="tab_tool">⚖️ Case Workspace</button>
+      <button class="dtab" id="tab-edu" data-i18n="tab_edu">📖 How This Room Works</button>
+    </div>
+    <div class="drawer-body" id="d-body"></div>
+  </aside>
+
+  <section id="workbench2d">
+    <div class="wb-wrap">
+      <div class="wb-banner">
+        <div>
+          <div class="drawer-kicker" data-i18n="wb_kicker">LOW-ANXIETY 2D WORKBENCH · PAST / PRESENT / FUTURE</div>
+          <h2 style="margin:2px 0 4px;font-family:var(--font-serif);font-size:20px" id="wb-title">Pro Se Case Command Center</h2>
+          <div style="font-size:12.5px;color:var(--muted)" data-i18n="wb_sub">Same live database state as the 3D Stone Rotunda — optimized for fast typing, mobile screens, and screen readers.</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn-ghost" id="wb-upload-btn" data-i18n="wb_add_file">+ Hash &amp; Add Evidence</button>
+          <button class="btn-brass" id="wb-export-btn" data-i18n="wb_export">Compile Clickable Bates PDF</button>
+        </div>
+      </div>
+
+      <div class="wb-cols" id="wb-ppf"></div>
+      <div class="drawer-kicker" style="margin-bottom:8px" data-i18n="wb_doors_title">COURTHOUSE ROOMS (CLICK ANY DOOR TO OPEN WORKSPACE + EDUCATION)</div>
+      <div class="wb-rooms" id="wb-rooms"></div>
+    </div>
+  </section>
+
+  <div id="wizard-backdrop">
+    <div class="wizard-card">
+      <div class="wiz-top">
+        <div style="display:flex;align-items:center;gap:10px">
+          <div class="crest" style="width:28px;height:28px;font-size:13px">CF</div>
+          <strong style="font-size:13px" data-i18n="wiz_header">CourtForge · Workspace Orientation &amp; Setup</strong>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <div class="wiz-steps">
+            <div class="wiz-pip active" id="pip-0"></div>
+            <div class="wiz-pip" id="pip-1"></div>
+            <div class="wiz-pip" id="pip-2"></div>
+            <div class="wiz-pip" id="pip-3"></div>
+          </div>
+          <button class="btn-ghost" id="wiz-skip" style="padding:4px 10px;font-size:11px" data-i18n="wiz_skip">Skip →</button>
+        </div>
+      </div>
+
+      <div class="wiz-stage">
+        <canvas id="wiz-canvas" width="720" height="220"></canvas>
+        <div class="wiz-stage-content">
+          <div class="wiz-badge" id="wiz-step-badge">STEP 1 OF 4 · WORKSPACE ORIENTATION</div>
+          <h2 id="wiz-step-title">What CourtForge Is — and Isn't</h2>
+          <p id="wiz-step-desc"></p>
+        </div>
+        <div class="wiz-captions">
+          <span id="wiz-cc"></span>
+          <button class="btn-ghost" id="wiz-cc-lang" style="padding:2px 8px;font-size:11px">ES</button>
+        </div>
+      </div>
+
+      <div class="wiz-body">
+        <div class="wiz-pickers" id="wiz-step2-controls" style="display:none;grid-template-columns:repeat(3,1fr)">
+          <div class="wiz-box">
+            <label for="wiz-juris" data-i18n="wiz_pick_state">State Regulations</label>
+            <select id="wiz-juris">
+              <option value="tx_trcp">Texas (TRCP)</option>
+              <option value="fed_frcp">Federal (FRCP)</option>
+              <option value="ca_ccp">California (CCP)</option>
+              <option value="us_univ">Other State (Universal [NOT SOURCED])</option>
+            </select>
+          </div>
+          <div class="wiz-box">
+            <label for="wiz-proc">Proceeding Track</label>
+            <select id="wiz-proc">
+              <option value="civil_defense">Civil Defense</option>
+              <option value="civil_plaintiff">Civil Plaintiff</option>
+              <option value="business_litigation">Business / Commercial</option>
+              <option value="family">Family Law</option>
+              <option value="criminal_defense">Criminal Defense</option>
+              <option value="administrative">Administrative / Other</option>
+            </select>
+          </div>
+          <div class="wiz-box">
+            <label for="wiz-lang" data-i18n="wiz_pick_lang">Language</label>
+            <select id="wiz-lang">
+              <option value="en">English (Court Drafts in EN)</option>
+              <option value="es">Español (EN Drafts + ES Guide)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="wiz-step3-byob" style="display:none;margin-bottom:12px">
+          <div class="chip-row" style="margin-bottom:10px">
+            <button type="button" class="chip active" id="wiz-byob-no">Standalone Only (No External Bot)</button>
+            <button type="button" class="chip" id="wiz-byob-yes">Yes — Bringing My Own Bot (One-Way BYOB)</button>
+          </div>
+          <div id="wiz-byob-none-note" style="font-size:12px;color:var(--muted);padding:10px;border:1px solid var(--border);border-radius:8px">
+            No external AI bot selected. CourtForge will run 100% deterministically using only your uploaded files and verified state procedural rules. You can still unlock BYOB later inside The Binder if you accept the Liability Release.
+          </div>
+          <div id="wiz-byob-release-box" style="display:none;padding:12px;border:1px solid var(--border-brass);border-radius:8px;background:rgba(212,168,79,0.06)">
+            <div style="display:flex;gap:10px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
+              <label for="wiz-bot-choice" style="font-size:11.5px;font-weight:700;color:var(--brass-bright)">Choose Your External Bot (One-Way):</label>
+              <select id="wiz-bot-choice" class="field" style="margin:0;width:auto;min-width:220px">
+                <option value="chatgpt">ChatGPT (OpenAI)</option>
+                <option value="claude">Claude (Anthropic)</option>
+                <option value="gemini">Gemini (Google)</option>
+                <option value="ollama">Local Ollama (Private PC)</option>
+                <option value="other">Other External AI (e.g. Antigravity)</option>
+              </select>
+            </div>
+            <div style="font-size:11.5px;line-height:1.45;color:#dbe7f4;margin-bottom:8px;padding:8px;border-radius:6px;background:rgba(0,0,0,0.3);border:1px solid var(--border)">
+              <strong>ONE-WAY BYOB LIABILITY RELEASE &amp; RESPONSIBILITY TRANSFER (v1.0):</strong><br>
+              1. CourtForge does not own, operate, endorse, or verify your external AI bot.<br>
+              2. By exporting a one-way prompt harness to your chosen bot, you <strong>release CourtForge and its operators from all liability</strong> for any errors, omissions, missed deadlines, or legal outcomes arising from external AI output.<br>
+              3. <strong>100% of responsibility</strong> rests strictly with you and your chosen external bot. The harness forces your bot to state this exact liability notice verbatim and walk strictly within your uploaded files and verified state rules.
+            </div>
+            <label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;cursor:pointer;color:#f0ca78">
+              <input type="checkbox" id="wiz-release-check" style="margin-top:3px" />
+              <span><strong>I Accept Responsibility &amp; Release CourtForge</strong> — lock my bot choice and generate my one-way Walk-the-Line Harness.</span>
+            </label>
+          </div>
+        </div>
+
+        <div id="wiz-step4-ready" style="display:none;margin-bottom:12px">
+          <div id="wiz-ready-summary" style="font-size:12px;color:#dbe7f4;padding:10px;border:1px solid rgba(63,185,80,0.4);border-radius:8px;background:rgba(63,185,80,0.08)"></div>
+          <div id="wiz-harness-wrap" style="display:none;margin-top:8px">
+            <button type="button" class="btn-brass" id="wiz-copy-harness">📋 Copy One-Way Walk-the-Line Harness for My Bot</button>
+          </div>
+        </div>
+
+        <div class="wiz-foot">
+          <button class="btn-ghost" id="wiz-prev" style="visibility:hidden" data-i18n="wiz_back">← Back</button>
+          <div style="font-size:11.5px;color:var(--muted)" data-i18n="wiz_free_note">Strict Provenance: Uploaded Data + State Regulations Only</div>
+          <button class="btn-brass" id="wiz-next" data-i18n="wiz_next">Next Step →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="drop-overlay">
+    <div>
+      <div style="font-size:36px;margin-bottom:8px">⚖️</div>
+      <h2 style="margin:0 0 6px;font-family:var(--font-serif);color:#7ee787">Drop File to Read &amp; Seal in Your Case Vault</h2>
+      <div style="font-size:13px;color:#c9d1d9">Instant cryptographic seal · Auto-reads dates, amounts &amp; court info for 1-click confirmation</div>
+    </div>
+  </div>
+
+  <div id="intake-backdrop" class="hidden">
+    <div class="intake-card">
+      <div class="wiz-top">
+        <div style="display:flex;align-items:center;gap:10px">
+          <div class="crest" style="width:28px;height:28px;font-size:13px">CF</div>
+          <div>
+            <strong style="font-size:13.5px" id="ic-header">Document Read — Confirm Updates</strong>
+            <div style="font-size:11px;color:var(--muted)" id="ic-sub"></div>
+          </div>
+        </div>
+        <button class="drawer-close" id="ic-close" title="Keep file only">&times;</button>
+      </div>
+      <div class="intake-body" id="ic-body"></div>
+      <div class="wiz-top" style="border-top:1px solid var(--border);border-bottom:none;gap:8px;flex-wrap:wrap">
+        <button class="btn-ghost" id="ic-skip">Keep File Only</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn-ghost" id="ic-apply-all" style="display:none">✓ Confirm All Remaining</button>
+          <button class="btn-brass" id="ic-apply">✓ Confirm &amp; Apply</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <input type="file" id="hidden-file" style="display:none" multiple />
+  <div id="toast"></div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

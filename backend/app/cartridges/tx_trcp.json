@@ -1,0 +1,56 @@
+{
+  "id": "tx_trcp",
+  "name": "Texas Civil Courts (TRCP)",
+  "short": "TX · TRCP",
+  "default_court": "Justice Court / County Civil Court at Law (Texas)",
+  "efiling_portal": "eFileTexas.gov (Official State Portal)",
+  "deadline_rules": {
+    "answer_days_from_service": 14,
+    "answer_basis_label": "14 calendar days after service (Texas Justice Court TRCP 502.5; verify if District/County Monday-after-20-days TRCP 99(b) applies)",
+    "jury_days_from_service": null,
+    "jury_basis_label": "Tied to trial setting, not service date — at least 30 days before trial in District/County (TRCP 216) or 14 days before trial in Justice Court (TRCP 504.1)",
+    "appeal_days_from_judgment": 30,
+    "appeal_basis_label": "30 calendar days after judgment in District/County Court (Tex. R. App. P. 26.1; verify 21 days in Justice Court TRCP 506.1 or 5 days in eviction TRCP 510.9)",
+    "discovery_response_days": 30,
+    "discovery_response_citation": "Tex. R. Civ. P. 196.2(a) (30 days after service of request)",
+    "weekend_roll_rule": "Tex. R. Civ. P. 4 (rolls Saturday/Sunday/legal holiday due date to next court day)"
+  },
+  "rules": {
+    "answer_deadline": {
+      "citation": "Tex. R. Civ. P. 99(b) & 502.5",
+      "text": "Justice Court: 14 days after service (TRCP 502.5). District/County Court: 10:00 a.m. on the Monday next after the expiration of 20 days after service (TRCP 99(b))."
+    },
+    "answer_pleading_rule": {
+      "citation": "Tex. R. Civ. P. 92 & 94",
+      "text": "Texas civil procedure permits a general denial of matters pleaded by the adverse party (TRCP 92), except specific verified denials (TRCP 93) and affirmative defenses (TRCP 94) that must be expressly pleaded."
+    },
+    "discovery": {
+      "citation": "Tex. R. Civ. P. 192–196 & 500.9",
+      "text": "District/County civil discovery includes required initial disclosures (TRCP 194) and requests for production (TRCP 196). Justice Court discovery requires court approval as reasonable and necessary (TRCP 500.9)."
+    },
+    "fee_waiver": {
+      "citation": "Tex. R. Civ. P. 145",
+      "text": "Statement of Inability to Afford Payment of Court Costs or an Appeal Bond. A party who files a sworn Statement under Rule 145 cannot be required to pay court costs unless the court holds a noticed oral evidentiary hearing and issues detailed written findings."
+    },
+    "jury_demand": {
+      "citation": "Tex. R. Civ. P. 216 & 504.1",
+      "text": "A written request for a jury trial and payment of the jury fee (or sworn Rule 145 Statement) must be filed before the statutory deadline (at least 30 days before trial in District/County under TRCP 216; at least 14 days before trial in Justice Court under TRCP 504.1)."
+    },
+    "evidence_auth": {
+      "citation": "Tex. R. Evid. 901(a)",
+      "text": "To satisfy the requirement of authenticating or identifying an item of evidence, the proponent must produce evidence sufficient to support a finding that the item is what the proponent claims it is."
+    },
+    "summary_judgment": {
+      "citation": "Tex. R. Civ. P. 166a",
+      "text": "Requires at least 21 days notice before hearing and is premature before an Answer is on file and adequate time for discovery has passed (for no-evidence motions under 166a(i))."
+    },
+    "appeal_deadline": {
+      "citation": "Tex. R. Civ. P. 506.1 & Tex. R. App. P. 26.1",
+      "text": "Justice Court civil appeal: 21 days after judgment (5 days in eviction cases under TRCP 510.9). District/County Court: 30 days after judgment under TRAP 26.1 (90 days if timely post-judgment motion filed)."
+    },
+    "local_standing_orders": {
+      "citation": "[NOT SOURCED]",
+      "text": "[NOT SOURCED] — Individual county and judge standing orders (exhibit pre-exchange windows, Zoom links, courtesy copies) vary by court. Verify directly on your county court website."
+    }
+  }
+}
