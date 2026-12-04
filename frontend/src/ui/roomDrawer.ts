@@ -1200,6 +1200,15 @@ export function renderRoomHtml(
                 .map((e) => {
                   const isAv = e.mime_type.startsWith('audio/') || e.mime_type.startsWith('video/');
                   const isImg = e.mime_type.startsWith('image/');
+                  const isTxt = e.mime_type.startsWith('text/') || e.filename.toLowerCase().endsWith('.txt');
+                  const pairedTxItem =
+                    isAv && e.linked_transcript_bates
+                      ? caseData.evidence_items.find(
+                          (o) =>
+                            o.bates_number === e.linked_transcript_bates &&
+                            (o.mime_type.startsWith('text/') || o.filename.toLowerCase().endsWith('.txt')),
+                        )
+                      : undefined;
                   return `
                 <div class="ev-item" style="${e.hash_verified ? '' : 'border-color:var(--red);background:rgba(248,81,73,0.08)'}">
                   <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
@@ -1210,7 +1219,17 @@ export function renderRoomHtml(
                       <button class="btn-ghost" style="padding:2px 7px;font-size:11px;white-space:nowrap" data-view-original="${esc(e.id)}" title="${es ? 'Abrir archivo original sin cambios' : 'Open untouched original sealed file'}">👁 ${es ? 'Ver Original' : 'View Original'}</button>
                       ${
                         isAv
-                          ? `<button class="btn-brass" style="padding:2px 8px;font-size:11px;white-space:nowrap" data-auto-transcribe="${esc(e.id)}" title="${es ? 'Transcribir audio/video 100% en tu navegador y conectar a La Carpeta' : 'Transcribe audio/video 100% locally in your browser & feed Trial Binder'}">📝 ${es ? 'Auto-Transcribir' : 'Auto-Transcribe'}</button>`
+                          ? `<button class="btn-brass" style="padding:2px 8px;font-size:11px;white-space:nowrap" data-auto-transcribe="${esc(e.id)}" title="${es ? 'Transcribir audio/video 100% en tu navegador y conectar a La Carpeta' : 'Transcribe audio/video locally with voice enhancement & feed Trial Binder'}">📝 ${es ? 'Auto-Transcribir' : 'Auto-Transcribe'}</button>`
+                          : ''
+                      }
+                      ${
+                        pairedTxItem
+                          ? `<button class="btn-ghost" style="padding:2px 8px;font-size:11px;white-space:nowrap" data-edit-transcript="${esc(pairedTxItem.id)}" data-media-parent="${esc(e.id)}" title="${es ? 'Revisar y corregir la transcripción junto al video' : 'Review & fix transcript alongside your audio/video'}">✏ ${es ? 'Revisar Texto' : 'Review / Edit'}</button>`
+                          : ''
+                      }
+                      ${
+                        isTxt
+                          ? `<button class="btn-ghost" style="padding:2px 8px;font-size:11px;white-space:nowrap" data-edit-transcript="${esc(e.id)}" title="${es ? 'Revisar y corregir texto sellado' : 'Review & correct this text transcript before court'}">✏ ${es ? 'Revisar / Editar' : 'Review / Edit'}</button>`
                           : ''
                       }
                       ${
@@ -1234,7 +1253,12 @@ export function renderRoomHtml(
                     <input class="field" type="date" style="margin:0;width:auto;padding:2px 6px;font-size:11px" data-ev-date="${esc(e.id)}" value="${esc(/^\d{4}-\d{2}-\d{2}$/.test(e.event_date || '') ? e.event_date : '')}" title="Set/Edit Exhibit Date" />
                     ${
                       isAv
-                        ? `<select class="field" style="margin:0;width:auto;padding:2px 6px;font-size:11px" data-ev-transcript="${esc(e.id)}" title="Pair Written Transcript Exhibit">
+                        ? `<select class="field" style="margin:0;width:auto;padding:2px 6px;font-size:11px" id="tx-qual-${esc(e.id)}" title="Local Whisper Accuracy Model (Voice Boost + WebGPU/WASM)">
+                            <option value="small" selected>Accuracy: High (Whisper Small · Best)</option>
+                            <option value="base">Accuracy: Balanced (Whisper Base · Faster)</option>
+                            <option value="tiny">Accuracy: Quick Draft (Whisper Tiny)</option>
+                          </select>
+                          <select class="field" style="margin:0;width:auto;padding:2px 6px;font-size:11px" data-ev-transcript="${esc(e.id)}" title="Pair Written Transcript Exhibit">
                             <option value="">Pair Transcript: None</option>
                             ${caseData.evidence_items
                               .filter((o) => o.id !== e.id && !o.mime_type.startsWith('audio/') && !o.mime_type.startsWith('video/'))

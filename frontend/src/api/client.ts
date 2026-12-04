@@ -634,6 +634,22 @@ export async function attachAutoTranscript(
   );
 }
 
+export async function updateTranscriptTextExhibit(
+  caseId: string,
+  evidenceId: string,
+  text: string,
+  markReviewed = false,
+): Promise<CaseDetail> {
+  return requestJson<CaseDetail>(
+    `/api/cases/${encodeURIComponent(caseId)}/evidence/${encodeURIComponent(evidenceId)}/text`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, mark_reviewed: markReviewed }),
+    },
+  );
+}
+
 export async function fetchOriginalEvidenceBlob(caseId: string, evidenceId: string): Promise<Blob> {
   const res = await apiFetch(
     `/api/cases/${encodeURIComponent(caseId)}/evidence/${encodeURIComponent(evidenceId)}/original`,

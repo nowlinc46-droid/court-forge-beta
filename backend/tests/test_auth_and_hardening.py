@@ -627,6 +627,27 @@ def test_email_attachment_extractor_transcript_pairing_and_exhibit_matrix():
     assert b"UNVERIFIED AUTO-TRANSCRIPT" in r_tx_orig.content
     assert b"HUMAN REVIEW REQUIRED BEFORE COURT" in r_tx_orig.content
 
+    # Verify inline Review & Edit endpoint saves corrected text, re-seals SHA-256, and refuses binary exhibits!
+    r_bad_edit = client.put(
+        f"/api/cases/{cid}/evidence/{email_ev['id']}/text",
+        json={"text": "trying to alter an eml", "mark_reviewed": True},
+    )
+    assert r_bad_edit.status_code == 400
+    r_tx_edit = client.put(
+        f"/api/cases/{cid}/evidence/{tx_ev['id']}/text",
+        json={
+            "text": "UNVERIFIED AUTO-TRANSCRIPT (HUMAN REVIEWED)\n[00:05] We notified management on 2026-07-14 about the roof leak.\n[01:12] They acknowledged $625.00 in repairs.",
+            "mark_reviewed": True,
+        },
+    )
+    assert r_tx_edit.status_code == 200, r_tx_edit.text
+    updated_tx = [e for e in r_tx_edit.json()["evidence_items"] if e["id"] == tx_ev["id"]][0]
+    assert updated_tx["doc_status"] == "executed"
+    assert updated_tx["hash_verified"] is True
+    assert updated_tx["sha256_server"] != tx_ev["sha256_server"]
+    r_tx_after = client.get(f"/api/cases/{cid}/evidence/{tx_ev['id']}/original")
+    assert b"roof leak" in r_tx_after.content
+
     # 4. Compiled Trial Binder PDF contains EXHIBIT CROSS-REFERENCE MATRIX + linked transcript jump!
     r_pdf = client.post(f"/api/cases/{cid}/binder/pdf")
     assert r_pdf.status_code == 200, r_pdf.text

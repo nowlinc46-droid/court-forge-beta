@@ -49,6 +49,7 @@ import {
   updateEvidenceMetadata,
   updateObjectionLog,
   updateServiceProof,
+  updateTranscriptTextExhibit,
   updateWitness,
   type AuthStatus,
   type CaseDetail,
@@ -694,8 +695,14 @@ function wireDrawerInteractions(body: HTMLElement): void {
           }
         }
 
+        const qualSel = document.getElementById(`tx-qual-${evId}`) as HTMLSelectElement | null;
+        const quality = (qualSel?.value === 'base' || qualSel?.value === 'tiny' ? qualSel.value : 'small') as
+          | 'small'
+          | 'base'
+          | 'tiny';
+
         const { runLocalAudioVideoTranscribe } = await import('./services/localMediaAi');
-        const result = await runLocalAudioVideoTranscribe(sourceBlob, lang, (msg) => setStatus(msg));
+        const result = await runLocalAudioVideoTranscribe(sourceBlob, lang, (msg) => setStatus(msg), quality);
         setStatus('Sealing UNVERIFIED DRAFT transcript & pairing into your Trial Binder...');
         const saved = await attachAutoTranscript(cid, evId, {
           transcript_text: result.text,
@@ -706,7 +713,7 @@ function wireDrawerInteractions(body: HTMLElement): void {
         currentCase = saved.case;
         refreshAllViews();
         showToast(
-          `Paired auto-transcript ${saved.evidence.bates_number} to ${saved.parent_bates} (${result.timestamps.length} timestamps) — ready for your Trial Binder!`,
+          `Paired auto-transcript ${saved.evidence.bates_number} to ${saved.parent_bates} (${result.timestamps.length} timestamps) — click Review / Edit to verify & polish!`,
         );
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -714,6 +721,173 @@ function wireDrawerInteractions(body: HTMLElement): void {
         showToast(msg);
       } finally {
         btn.disabled = false;
+      }
+    };
+  });
+
+  // Inline Transcript Review & Edit (with optional local audio/video player & clickable [MM:SS] timestamp jump!)
+  body.querySelectorAll<HTMLButtonElement>('[data-edit-transcript]').forEach((btn) => {
+    btn.onclick = async () => {
+      if (!currentCase) return;
+      const txId = btn.dataset.editTranscript!;
+      const mediaParentId = btn.dataset.mediaParent || '';
+      const hostId = mediaParentId || txId;
+      const txEv = currentCase.evidence_items.find((x) => x.id === txId);
+      const mediaParent =
+        (mediaParentId
+          ? currentCase.evidence_items.find((x) => x.id === mediaParentId)
+          : currentCase.evidence_items.find(
+              (x) => txEv && x.linked_transcript_bates === txEv.bates_number,
+            )) || null;
+      const outBox = document.getElementById(`media-ai-out-${hostId}`);
+      if (!outBox || !txEv) return;
+
+      outBox.innerHTML = '<div class="mono" style="font-size:11px;color:var(--muted)">Loading transcript text for review...</div>';
+      try {
+        const txtBlob = await fetchOriginalEvidenceBlob(cid, txId);
+        const rawText = await txtBlob.text();
+
+        // Parse up to 24 [MM:SS] / [HH:MM:SS] markers for 1-click player seek
+        const tsMatches: Array<{ label: string; sec: number }> = [];
+        const seenStamps = new Set<string>();
+        const tsRe = /\[(\d{1,2}:\d{2}(?::\d{2})?)\]/g;
+        let m: RegExpExecArray | null;
+        while ((m = tsRe.exec(rawText)) !== null && tsMatches.length < 24) {
+          const lbl = m[1];
+          if (seenStamps.has(lbl)) continue;
+          seenStamps.add(lbl);
+          const parts = lbl.split(':').map(Number);
+          const sec = parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : parts[0] * 60 + parts[1];
+          if (Number.isFinite(sec)) tsMatches.push({ label: lbl, sec });
+        }
+
+        let mediaUrl = '';
+        if (mediaParent) {
+          const cached = sessionLocalFiles.get(mediaParent.id);
+          if (cached) {
+            mediaUrl = URL.createObjectURL(cached);
+          } else if (mediaParent.size_bytes <= LARGE_MEDIA_THRESHOLD_BYTES) {
+            try {
+              const mBlob = await fetchOriginalEvidenceBlob(cid, mediaParent.id);
+              mediaUrl = URL.createObjectURL(mBlob);
+            } catch {
+              mediaUrl = '';
+            }
+          }
+        }
+
+        const isVideo = Boolean(mediaParent?.mime_type.startsWith('video/'));
+        const playerId = `tx-player-${txId}`;
+        const areaId = `tx-area-${txId}`;
+        const revChkId = `tx-rev-${txId}`;
+
+        outBox.innerHTML = `
+          <div style="padding:10px;border-radius:8px;background:rgba(10,16,24,0.88);border:1px solid var(--border-brass)">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px">
+              <strong style="font-size:12px;color:var(--brass-bright)">✏ Review &amp; Edit ${escHtml(txEv.bates_number)} (${escHtml(txEv.filename)})</strong>
+              <button class="btn-ghost" style="padding:1px 7px;font-size:11px" id="tx-close-${escHtml(txId)}">&times;</button>
+            </div>
+            ${
+              mediaParent
+                ? `<div id="tx-player-wrap-${escHtml(txId)}" style="margin-bottom:8px">
+                    ${
+                      mediaUrl
+                        ? isVideo
+                          ? `<video id="${escHtml(playerId)}" src="${mediaUrl}" controls style="width:100%;max-height:180px;border-radius:6px;background:#000"></video>`
+                          : `<audio id="${escHtml(playerId)}" src="${mediaUrl}" controls style="width:100%"></audio>`
+                        : `<button class="btn-ghost" style="padding:3px 9px;font-size:11px" id="tx-load-media-${escHtml(txId)}">▶ Load Local "${escHtml(mediaParent.filename)}" to Listen Along</button>`
+                    }
+                  </div>`
+                : ''
+            }
+            ${
+              tsMatches.length && mediaParent
+                ? `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px">
+                    <span style="font-size:10.5px;color:var(--muted);align-self:center">Jump:</span>
+                    ${tsMatches
+                      .map(
+                        (t) =>
+                          `<button class="chip" style="padding:1px 6px;font-size:10.5px" data-tx-seek="${t.sec}">[${escHtml(t.label)}]</button>`,
+                      )
+                      .join('')}
+                  </div>`
+                : ''
+            }
+            <textarea class="field" id="${escHtml(areaId)}" rows="10" style="font-family:var(--font-mono,monospace);font-size:11.5px;line-height:1.45;resize:vertical;margin-bottom:8px">${escHtml(rawText)}</textarea>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <label style="font-size:11.5px;display:flex;align-items:center;gap:5px;cursor:pointer">
+                <input type="checkbox" id="${escHtml(revChkId)}" ${txEv.doc_status === 'executed' ? 'checked' : ''} />
+                Mark as Human-Reviewed (verified against original)
+              </label>
+              <button class="btn-brass" style="padding:4px 12px;font-size:11.5px" id="tx-save-${escHtml(txId)}">💾 Save Reviewed Transcript</button>
+            </div>
+          </div>
+        `;
+
+        const wireSeekButtons = () => {
+          outBox.querySelectorAll<HTMLElement>('[data-tx-seek]').forEach((chip) => {
+            chip.onclick = () => {
+              const el = document.getElementById(playerId) as HTMLMediaElement | null;
+              if (!el) {
+                showToast('Click "Load Local..." above first to listen & jump to timestamps.');
+                return;
+              }
+              el.currentTime = Number(chip.dataset.txSeek || 0);
+              void el.play().catch(() => {});
+            };
+          });
+        };
+        wireSeekButtons();
+
+        const loadMediaBtn = document.getElementById(`tx-load-media-${txId}`);
+        if (loadMediaBtn && mediaParent) {
+          loadMediaBtn.onclick = async () => {
+            const picked = await pickLocalFileOnce('video/*,audio/*');
+            if (!picked) return;
+            sessionLocalFiles.set(mediaParent.id, picked);
+            const url = URL.createObjectURL(picked);
+            const wrap = document.getElementById(`tx-player-wrap-${txId}`);
+            if (wrap) {
+              wrap.innerHTML = isVideo
+                ? `<video id="${escHtml(playerId)}" src="${url}" controls style="width:100%;max-height:180px;border-radius:6px;background:#000"></video>`
+                : `<audio id="${escHtml(playerId)}" src="${url}" controls style="width:100%"></audio>`;
+            }
+            wireSeekButtons();
+          };
+        }
+
+        const closeBtn = document.getElementById(`tx-close-${txId}`);
+        if (closeBtn) {
+          closeBtn.onclick = () => {
+            if (mediaUrl) URL.revokeObjectURL(mediaUrl);
+            outBox.innerHTML = '';
+          };
+        }
+
+        const saveBtn = document.getElementById(`tx-save-${txId}`) as HTMLButtonElement | null;
+        if (saveBtn) {
+          saveBtn.onclick = async () => {
+            const area = document.getElementById(areaId) as HTMLTextAreaElement | null;
+            const chk = document.getElementById(revChkId) as HTMLInputElement | null;
+            const updatedText = area?.value.trim() || '';
+            if (updatedText.length < 2) {
+              showToast('Transcript text cannot be empty.');
+              return;
+            }
+            saveBtn.disabled = true;
+            try {
+              currentCase = await updateTranscriptTextExhibit(cid, txId, updatedText, Boolean(chk?.checked));
+              if (mediaUrl) URL.revokeObjectURL(mediaUrl);
+              refreshAllViews();
+              showToast(`Saved & re-sealed ${txEv.bates_number} — updated straight into your Trial Binder!`);
+            } catch (err) {
+              showToast(`Could not save transcript: ${err instanceof Error ? err.message : String(err)}`);
+              saveBtn.disabled = false;
+            }
+          };
+        }
+      } catch (err) {
+        outBox.innerHTML = `<div class="mono" style="font-size:11px;color:#ff8c82">${escHtml(err instanceof Error ? err.message : String(err))}</div>`;
       }
     };
   });

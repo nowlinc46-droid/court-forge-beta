@@ -103,6 +103,11 @@ class AttachTranscriptRequest(BaseModel):
     timestamps: list[MediaTimestampItem] = Field(default_factory=list)
 
 
+class UpdateTranscriptTextRequest(BaseModel):
+    text: str = Field(..., min_length=2, max_length=250_000)
+    mark_reviewed: bool = False
+
+
 class TimelineEventCreate(BaseModel):
     event_date: str = Field(..., min_length=4, max_length=32)
     title: str = Field(..., min_length=2, max_length=200)

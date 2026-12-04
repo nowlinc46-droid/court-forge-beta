@@ -19,6 +19,7 @@ from app.schemas import (
     EvidenceItemOut,
     EvidenceUpdateRequest,
     MediaReceiptCreate,
+    UpdateTranscriptTextRequest,
 )
 from app.services.ai_helpers import scan_exhibit_facts
 from app.services.auth_service import get_current_user_id
@@ -608,6 +609,54 @@ def attach_auto_transcript(
         "proposal": proposal,
         "case": fresh_case.model_dump(),
     }
+
+
+@router.put("/cases/{case_id}/evidence/{evidence_id}/text", response_model=CaseDetailOut)
+def update_transcript_text_exhibit(
+    case_id: str,
+    evidence_id: str,
+    payload: UpdateTranscriptTextRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+) -> CaseDetailOut:
+    """Save human-reviewed edits to a plain-text transcript/OCR exhibit and re-seal its SHA-256 hash cleanly."""
+    import hashlib
+
+    case = load_owned_case_or_404(db, case_id, user_id)
+    item = db.scalar(
+        select(EvidenceItem).where(EvidenceItem.id == evidence_id, EvidenceItem.case_id == case.id)
+    )
+    if not item:
+        raise HTTPException(status_code=404, detail="Evidence item not found.")
+    if not (item.mime_type.startswith("text/") or item.filename.lower().endswith(".txt")):
+        raise HTTPException(
+            status_code=400,
+            detail="Inline text editing is only allowed on plain-text transcript/OCR exhibits. Original PDFs, photos, emails, and media remain untouched.",
+        )
+
+    raw_bytes = (payload.text.rstrip() + "\n").encode("utf-8")
+    if len(raw_bytes) > settings.max_upload_bytes:
+        raise HTTPException(status_code=413, detail="Updated transcript exceeds maximum file size.")
+
+    storage = get_vault_storage()
+    storage.put_bytes(item.storage_key, raw_bytes, content_type="text/plain; charset=utf-8")
+    digest = hashlib.sha256(raw_bytes).hexdigest()
+    item.sha256_server = digest
+    item.sha256_client = digest
+    item.hash_verified = True
+    item.size_bytes = len(raw_bytes)
+    if payload.mark_reviewed:
+        item.doc_status = "executed"
+    db.commit()
+    db.refresh(item)
+
+    priv_rule = privacy_rule_for_case(case)
+    proposal = scan_exhibit_facts(item, privacy_rule=priv_rule)
+    db.expire_all()
+    reloaded = load_owned_case_or_404(db, case.id, user_id)
+    generate_proposals_for_upload(db, reloaded, item, proposal)
+    db.expire_all()
+    return serialize_case(load_owned_case_or_404(db, case.id, user_id))
 
 
 @router.delete("/cases/{case_id}/evidence/{evidence_id}", response_model=CaseDetailOut)
