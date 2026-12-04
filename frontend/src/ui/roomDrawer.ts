@@ -1020,8 +1020,8 @@ export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool'
       ${captionStrip}
       ${safetyHtml}
       <div class="dropzone" id="drawer-drop">
-        <div style="font-weight:700;color:var(--brass-bright);margin-bottom:3px">${es ? '+ Arrastra Cualquier Archivo Aquí (o Haz Clic para Subir)' : '+ Drop Any File Here (or Click to Upload)'}</div>
-        <div style="font-size:11.5px;color:var(--muted)">PDFs, photos, spreadsheets, audio, or video · Seals with SHA-256 &amp; auto-reads dates, amounts, and PII (files &gt;25 MB seal locally via SHA-256 without uploading)</div>
+        <div style="font-weight:700;color:var(--brass-bright);margin-bottom:3px">${es ? '+ Arrastra Archivos o un .zip Aquí (Se Separan Automáticamente)' : '+ Drop Files or a .zip Bundle Here (Auto-Separates Multiple Files)'}</div>
+        <div style="font-size:11.5px;color:var(--muted)">PDFs, photos, screenshots, .zip bundles, spreadsheets, audio, or video · Seals each file with a digital fingerprint &amp; reads dates, EXIF photo metadata, amounts, and private numbers</div>
       </div>
       <div style="margin-bottom:8px;font-size:11px;text-transform:uppercase;letter-spacing:0.7px;color:var(--muted);font-weight:700">
         ${es ? 'Tus Archivos Sellados' : 'Your Sealed Case Files'} (${counts.evidence_sealed})
@@ -1036,8 +1036,9 @@ export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool'
                     <div style="font-weight:700;font-size:12.5px;min-width:0;overflow-wrap:anywhere">
                       ${esc(e.filename)} <span class="tag ok" style="margin-left:4px">${esc(e.bates_number)}</span>${e.hash_verified ? '' : ' <span class="tag only" style="margin-left:4px">⚠ HASH MISMATCH</span>'}
                     </div>
-                    <div style="display:flex;gap:4px;flex-shrink:0">
-                      <button class="btn-ghost" style="padding:2px 7px;font-size:11px;white-space:nowrap" data-scan-evidence="${esc(e.id)}" title="Re-read dates, amounts & PII">🔍 ${es ? 'Releer' : 'Re-Read'}</button>
+                    <div style="display:flex;gap:4px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end">
+                      <button class="btn-ghost" style="padding:2px 7px;font-size:11px;white-space:nowrap" data-view-original="${esc(e.id)}" title="${es ? 'Abrir archivo original sin cambios' : 'Open untouched original sealed file'}">👁 ${es ? 'Ver Original' : 'View Original'}</button>
+                      <button class="btn-ghost" style="padding:2px 7px;font-size:11px;white-space:nowrap" data-scan-evidence="${esc(e.id)}" title="Re-read dates, EXIF metadata, amounts & PII">🔍 ${es ? 'Releer' : 'Re-Read'}</button>
                       <button class="btn-ghost" style="padding:2px 7px;font-size:11px;white-space:nowrap" data-delete-evidence="${esc(e.id)}" title="Remove file">&times;</button>
                     </div>
                   </div>

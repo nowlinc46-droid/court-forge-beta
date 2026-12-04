@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime
 import re
+import struct
 from typing import Any
 
 import pymupdf as fitz
@@ -58,6 +59,86 @@ def _normalize_date_to_iso(raw: str) -> str | None:
     return None
 
 
+EXIF_DT_RE = re.compile(rb"\b((?:19|20)\d{2}):(0[1-9]|1[0-2]):(0[1-9]|[12]\d|3[01]) ([01]\d|2[0-3]):([0-5]\d):([0-5]\d)\b")
+EXIF_TZ_RE = re.compile(rb"([+-](?:0\d|1[0-4]):[0-5]\d)")
+FNAME_SCREENSHOT_DT_RE = re.compile(r"(?:^|[^0-9])((?:19|20)\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])[-_T ]([01]\d|2[0-3])([0-5]\d)([0-5]\d)")
+
+
+def extract_image_exif_metadata(raw: bytes, mime_type: str, filename: str = "") -> dict[str, str]:
+    """Deterministic zero-dependency EXIF metadata reader for PNG (eXIf/tEXt/iTXt) & JPEG (APP1).
+
+    Extracts ONLY capture timestamp + optional device string — NEVER invents dates and NEVER
+    treats a screenshot capture date as the date a text message inside the image was sent.
+    """
+    exif_blob = b""
+    try:
+        if mime_type == "image/png" or raw.startswith(b"\x89PNG\r\n\x1a\n"):
+            pos = 8
+            while pos + 8 <= len(raw):
+                length, ctype = struct.unpack(">I4s", raw[pos:pos + 8])
+                if pos + 12 + length > len(raw):
+                    break
+                if ctype in (b"eXIf", b"tEXt", b"iTXt"):
+                    exif_blob += b"\n" + raw[pos + 8:pos + 8 + length]
+                pos += 12 + length
+                if ctype == b"IEND":
+                    break
+        elif mime_type == "image/jpeg" or raw.startswith(b"\xff\xd8"):
+            pos = 2
+            while pos + 4 <= len(raw) and raw[pos] == 0xFF:
+                marker = raw[pos + 1]
+                if marker == 0xDA:  # Start of Scan (image data)
+                    break
+                if marker in (0xD8, 0xD9, 0x01) or (0xD0 <= marker <= 0xD7):
+                    pos += 2
+                    continue
+                seg_len = struct.unpack(">H", raw[pos + 2:pos + 4])[0]
+                if seg_len < 2 or pos + 2 + seg_len > len(raw):
+                    break
+                if marker == 0xE1:  # APP1 (Exif / XMP)
+                    exif_blob += b"\n" + raw[pos + 4:pos + 2 + seg_len]
+                pos += 2 + seg_len
+    except Exception:
+        exif_blob = b""
+
+    captured_at = ""
+    date_iso = ""
+    device = ""
+    source = ""
+
+    if exif_blob:
+        m_dt = EXIF_DT_RE.search(exif_blob)
+        if m_dt:
+            yr, mo, dy, hr, mn, sc = [p.decode("ascii") for p in m_dt.groups()]
+            date_iso = f"{yr}-{mo}-{dy}"
+            tz_m = EXIF_TZ_RE.search(exif_blob)
+            tz_str = f" {tz_m.group(1).decode('ascii')}" if tz_m else ""
+            captured_at = f"{date_iso} {hr}:{mn}:{sc}{tz_str}"
+            source = "exif"
+        # Extract recognizable OS / phone / camera tag (e.g. Android, Apple, iPhone, Samsung, Pixel, Canon)
+        for token in re.findall(rb"[A-Za-z][A-Za-z0-9 _.-]{3,32}", exif_blob):
+            s_tok = token.decode("ascii", errors="ignore").strip()
+            low_t = s_tok.lower()
+            if any(k in low_t for k in ("android", "iphone", "apple", "samsung", "pixel", "motorola", "oneplus", "canon", "nikon", "sony", "ios")):
+                device = s_tok
+                break
+
+    if not captured_at and filename:
+        fm = FNAME_SCREENSHOT_DT_RE.search(filename)
+        if fm:
+            yr, mo, dy, hr, mn, sc = fm.groups()
+            date_iso = f"{yr}-{mo}-{dy}"
+            captured_at = f"{date_iso} {hr}:{mn}:{sc}"
+            source = "filename"
+
+    return {
+        "exif_captured_at": captured_at,
+        "exif_date_iso": date_iso,
+        "exif_device": device,
+        "exif_source": source,
+    }
+
+
 def scan_exhibit_facts(
     item: EvidenceItem,
     gemini_api_key: str | None = None,
@@ -99,6 +180,7 @@ def scan_exhibit_facts(
     text = ""
     needs_ocr = False
     ocr_used = False
+    exif_meta: dict[str, str] = {"exif_captured_at": "", "exif_date_iso": "", "exif_device": "", "exif_source": ""}
     if item.mime_type == "application/pdf":
         try:
             doc = fitz.open(stream=raw, filetype="pdf")
@@ -146,6 +228,7 @@ def scan_exhibit_facts(
         text = raw.decode("utf-8", errors="ignore")
     elif item.mime_type.startswith("image/"):
         needs_ocr = True
+        exif_meta = extract_image_exif_metadata(raw, item.mime_type, item.filename)
     elif item.mime_type.startswith(("audio/", "video/")):
         return {
             "bates_number": item.bates_number,
@@ -215,7 +298,15 @@ def scan_exhibit_facts(
     safe_text, _ = redact_sensitive_text(text, privacy_rule=privacy_rule)
     excerpt = re.sub(r"\s+", " ", safe_text).strip()[:320]
     if needs_ocr and not excerpt:
-        excerpt = "Photo or scanned image detected with no selectable text. Add the document date and a short note manually if needed."
+        if exif_meta["exif_captured_at"]:
+            src_lbl = "EXIF metadata" if exif_meta["exif_source"] == "exif" else "filename timestamp"
+            dev_part = f" ({exif_meta['exif_device']})" if exif_meta["exif_device"] else ""
+            excerpt = (
+                f"Image captured {exif_meta['exif_captured_at']}{dev_part} per {src_lbl}. "
+                "No selectable text layer — for screenshots of text messages, verify the actual message date separately."
+            )
+        else:
+            excerpt = "Photo or scanned image detected with no selectable text. Add the document date and a short note manually if needed."
 
     # Strict Provenance: NEVER invent today's upload date when the file itself contains no date!
     best_date = ordered_dates[0] if ordered_dates else (item.event_date or "")
@@ -290,6 +381,10 @@ def scan_exhibit_facts(
         "pii_total": pii_total,
         "excerpt": excerpt,
         "needs_vision_ocr": needs_ocr,
+        "exif_captured_at": exif_meta["exif_captured_at"],
+        "exif_date_iso": exif_meta["exif_date_iso"],
+        "exif_device": exif_meta["exif_device"],
+        "exif_source": exif_meta["exif_source"],
         "suggested_timeline": suggested,
     }
 

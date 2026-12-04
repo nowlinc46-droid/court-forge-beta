@@ -27,10 +27,12 @@ import {
   fetchEfilePreflight,
   fetchMissingFieldsAudit,
   intakeAndAutoReadFile,
+  intakeZipArchive,
   logFilingReceipt,
   loginAccount,
   logoutAccount,
   markDiscoveryServed,
+  openOriginalEvidenceInNewTab,
   patchCase,
   patchJurorSeat,
   registerAccount,
@@ -562,25 +564,49 @@ function wireDrawerInteractions(body: HTMLElement): void {
     };
   }
 
-  // Scan Exhibit (Hybrid Native Extractor: dates, amounts, PII, proposed Timeline event)
+  // View untouched original sealed file in a new browser tab
+  body.querySelectorAll<HTMLElement>('[data-view-original]').forEach((btn) => {
+    btn.onclick = async () => {
+      const evId = btn.dataset.viewOriginal!;
+      showToast('Opening untouched original file...');
+      try {
+        await openOriginalEvidenceInNewTab(cid, evId);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Could not open original file.');
+      }
+    };
+  });
+
+  // Scan Exhibit (Hybrid Native Extractor: dates, EXIF photo metadata, amounts, PII, proposed Timeline event)
   body.querySelectorAll<HTMLElement>('[data-scan-evidence]').forEach((btn) => {
     btn.onclick = async () => {
       const evId = btn.dataset.scanEvidence!;
       const box = document.getElementById(`scan-out-${evId}`);
-      if (box) box.innerHTML = '<div class="mono" style="color:var(--muted)">Scanning exhibit text for dates, amounts &amp; PII...</div>';
+      if (box) box.innerHTML = '<div class="mono" style="color:var(--muted)">Scanning exhibit text &amp; photo metadata for dates, amounts &amp; private numbers...</div>';
       const scan = await scanExhibitFacts(cid, evId);
       if (box) {
         const datesStr = scan.extracted_dates.length ? escHtml(scan.extracted_dates.join(', ')) : 'None found';
         const amtStr = scan.extracted_amounts.length ? escHtml(scan.extracted_amounts.join(', ')) : 'None found';
+        const exifLine = scan.exif_captured_at
+          ? `<div style="margin-top:4px;color:var(--brass-bright)"><strong>📸 Photo / Screenshot Metadata (${scan.exif_source === 'exif' ? 'EXIF' : 'Filename'}):</strong> <span class="mono">${escHtml(scan.exif_captured_at)}</span>${scan.exif_device ? ` · ${escHtml(scan.exif_device)}` : ''}</div>`
+          : '';
         box.innerHTML = `
           <div style="padding:8px;border-radius:7px;background:rgba(212,168,79,0.08);border:1px solid var(--border-brass);font-size:11.5px">
             <div><strong>Scan Result (${escHtml(scan.bates_number)}):</strong> Dates: <span class="mono">${datesStr}</span> · Amounts: <span class="mono">${amtStr}</span> · PII Alerts: <span class="mono" style="color:${scan.pii_total > 0 ? '#ff8c82' : '#7ee787'}">${scan.pii_total}</span></div>
+            ${exifLine}
             <div style="color:#c7d2df;margin-top:4px">${escHtml(scan.excerpt)}</div>
-            ${
-              scan.suggested_timeline
-                ? `<button class="btn-brass" style="margin-top:6px;padding:4px 10px;font-size:11px" id="approve-tl-${escHtml(evId)}">+ Approve to Timeline (${escHtml(scan.suggested_timeline.event_date)})</button>`
-                : ''
-            }
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+              ${
+                scan.suggested_timeline
+                  ? `<button class="btn-brass" style="padding:4px 10px;font-size:11px" id="approve-tl-${escHtml(evId)}">+ Approve to Timeline (${escHtml(scan.suggested_timeline.event_date)})</button>`
+                  : ''
+              }
+              ${
+                scan.exif_date_iso
+                  ? `<button class="btn-ghost" style="padding:4px 10px;font-size:11px" id="use-exif-dt-${escHtml(evId)}">📸 Stamp Capture Date (${escHtml(scan.exif_date_iso)})</button>`
+                  : ''
+              }
+            </div>
           </div>
         `;
         const approveBtn = document.getElementById(`approve-tl-${evId}`);
@@ -591,6 +617,15 @@ function wireDrawerInteractions(body: HTMLElement): void {
             currentCase = await fetchDefaultCase();
             refreshAllViews();
             showToast(`Added ${proposal.title} (${proposal.event_date}) to Plotted Timeline.`);
+          };
+        }
+        const exifBtn = document.getElementById(`use-exif-dt-${evId}`);
+        if (exifBtn && scan.exif_date_iso) {
+          const dtIso = scan.exif_date_iso;
+          exifBtn.onclick = async () => {
+            currentCase = await updateEvidenceMetadata(cid, evId, { event_date: dtIso });
+            refreshAllViews();
+            showToast(`Stamped EXIF capture date (${dtIso}) onto ${scan.bates_number}.`);
           };
         }
       }
@@ -1334,18 +1369,46 @@ function showAutoReadConfirmCard(resp: IntakeAutoReadResponse): void {
       </div>
     </div>
     <div class="card">
-      <h4>Timeline &amp; Extracted Summary</h4>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+        <h4 style="margin:0">Timeline &amp; Extracted Summary</h4>
+        <button class="btn-ghost" style="padding:2px 8px;font-size:11px" id="ic-view-orig">👁 View Original</button>
+      </div>
+      ${
+        p.exif_captured_at
+          ? `<div style="margin-bottom:8px;padding:7px 9px;border-radius:6px;background:rgba(212,168,79,0.08);border:1px solid var(--border-brass);font-size:11.5px">
+              <div style="color:var(--brass-bright);font-weight:700">📸 Photo / Screenshot Metadata (${p.exif_source === 'exif' ? 'EXIF' : 'Filename'}): <span class="mono">${escHtml(p.exif_captured_at)}</span>${p.exif_device ? ` · ${escHtml(p.exif_device)}` : ''}</div>
+              ${
+                p.exif_date_iso
+                  ? `<label style="display:block;margin-top:4px"><input type="checkbox" id="ic-use-exif-date" /> Stamp capture date (<strong>${escHtml(p.exif_date_iso)}</strong>) on this exhibit <span style="color:var(--muted)">(for screenshots of text messages, leave unchecked and type the actual message date later)</span></label>`
+                  : ''
+              }
+            </div>`
+          : ''
+      }
       ${
         p.suggested_timeline
           ? `<label style="display:block;margin-bottom:6px">
               <input type="checkbox" id="ic-add-tl" checked /> Add extracted date <strong>${escHtml(p.suggested_timeline.event_date)}</strong> — "${escHtml(resp.evidence.filename)}" to Plotted Timeline
             </label>`
-          : `<div style="font-size:11.5px;color:var(--muted);margin-bottom:6px">No date found inside this uploaded file — no timeline date inferred.</div>`
+          : `<div style="font-size:11.5px;color:var(--muted);margin-bottom:6px">No document text date found inside this uploaded file — no timeline date inferred.</div>`
       }
       <div style="font-size:11.5px;color:#c7d2df">${escHtml(p.excerpt)}</div>
       ${p.extracted_amounts.length ? `<div class="mono" style="color:var(--brass-bright);margin-top:5px">Amounts detected: ${escHtml(p.extracted_amounts.join(', '))}</div>` : ''}
     </div>
   `;
+
+  const icViewBtn = body.querySelector<HTMLElement>('#ic-view-orig');
+  if (icViewBtn && currentCase) {
+    const cidNow = currentCase.id;
+    const evIdNow = resp.evidence.id;
+    icViewBtn.onclick = async () => {
+      try {
+        await openOriginalEvidenceInNewTab(cidNow, evIdNow);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Could not open original file.');
+      }
+    };
+  }
 
   body.querySelectorAll<HTMLElement>('#ic-source-chips .chip').forEach((btn) => {
     btn.onclick = () => {
@@ -1399,11 +1462,15 @@ async function applyProposalToCase(
 
 document.getElementById('ic-apply')!.onclick = async () => {
   if (!pendingIntake || !currentCase) return;
-  const { proposal } = pendingIntake;
+  const { proposal, evidence } = pendingIntake;
   const cid = currentCase.id;
   const useCase = (document.getElementById('ic-use-case') as HTMLInputElement | null)?.checked ?? false;
   const useCourt = (document.getElementById('ic-use-court') as HTMLInputElement | null)?.checked ?? false;
   const addTl = (document.getElementById('ic-add-tl') as HTMLInputElement | null)?.checked ?? false;
+  const useExifDate = (document.getElementById('ic-use-exif-date') as HTMLInputElement | null)?.checked ?? false;
+  if (useExifDate && proposal.exif_date_iso) {
+    await updateEvidenceMetadata(cid, evidence.id, { event_date: proposal.exif_date_iso });
+  }
   await applyProposalToCase(cid, proposal, selectedIntakeSource, useCase, useCourt, selectedServedDate, addTl);
 
   currentCase = await fetchDefaultCase();
@@ -1447,6 +1514,21 @@ async function handleFileUploads(files: FileList): Promise<void> {
   const batch: IntakeAutoReadResponse[] = [];
   for (const file of Array.from(files)) {
     try {
+      const isZip =
+        file.name.toLowerCase().endsWith('.zip') ||
+        file.type === 'application/zip' ||
+        file.type === 'application/x-zip-compressed';
+      if (isZip) {
+        showToast(`Auto-separating files inside ${file.name}...`);
+        const zipRes = await intakeZipArchive(currentCase.id, file);
+        currentCase = zipRes.case;
+        for (const entry of zipRes.items) {
+          batch.push({ evidence: entry.evidence, proposal: entry.proposal, case: zipRes.case });
+        }
+        const skipNote = zipRes.skipped_count > 0 ? ` (${zipRes.skipped_count} skipped)` : '';
+        showToast(`Auto-separated ${zipRes.separated_count} file(s) from ${file.name}${skipNote}.`);
+        continue;
+      }
       const isMedia =
         file.type.startsWith('audio/') || file.type.startsWith('video/') || MEDIA_EXT_RE.test(file.name);
       if (isMedia && file.size > LARGE_MEDIA_THRESHOLD_BYTES) {

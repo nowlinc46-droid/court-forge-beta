@@ -439,3 +439,70 @@ def test_waves_2_and_3_consolidated_fixes():
     wiped = client.post(f"/api/cases/{cid}/reset-blank").json()
     assert wiped["proceeding_type"] == "civil_defense"
     assert wiped["party_role"] == "defendant"
+
+
+def test_exif_view_original_and_zip_auto_separation():
+    import io
+    import struct
+    import zipfile
+    import zlib
+
+    client = TestClient(app)
+    cid = client.get("/api/cases/default").json()["id"]
+    client.post(f"/api/cases/{cid}/reset-blank")
+
+    def _png_chunk(ctype: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(ctype + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", crc)
+
+    # Build a tiny valid 1x1 PNG containing a real Android-style eXIf chunk (2026:08:31 15:07:28 -05:00)
+    ihdr = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
+    idat = zlib.compress(b"\x00\xff\x00\x00")
+    exif_payload = b"MM\x00*\x00\x00Android 4JFC\x002026:08:31 15:07:28\x00-05:00\x00"
+    png_with_exif = (
+        b"\x89PNG\r\n\x1a\n"
+        + _png_chunk(b"IHDR", ihdr)
+        + _png_chunk(b"eXIf", exif_payload)
+        + _png_chunk(b"IDAT", idat)
+        + _png_chunk(b"IEND", b"")
+    )
+
+    # Pack a ZIP with 2 distinct files + 1 macOS junk entry + 1 exact duplicate to verify auto-separation
+    zbuf = io.BytesIO()
+    with zipfile.ZipFile(zbuf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("__MACOSX/._junk.png", b"junk")
+        zf.writestr("folder/Screenshot_20260831-150728.png", png_with_exif)
+        zf.writestr("folder/dup_copy.png", png_with_exif)  # same SHA-256 -> skipped cleanly
+        zf.writestr("folder/receipt_note.txt", b"Date: 2026-04-25\nPaid $150.00 cash\n")
+
+    r_zip = client.post(
+        f"/api/cases/{cid}/evidence/intake-zip",
+        files={"file": ("Photos-1-001.zip", zbuf.getvalue(), "application/zip")},
+    )
+    assert r_zip.status_code == 201
+    zdata = r_zip.json()
+    assert zdata["separated_count"] == 2
+    assert zdata["skipped_count"] == 1  # exact duplicate skipped
+    assert zdata["case"]["truth"]["consistency"]["passed"] is True
+
+    # Verify PNG EXIF metadata extracted accurately without silently stamping event_date
+    png_entry = [it for it in zdata["items"] if it["evidence"]["filename"].endswith(".png")][0]
+    assert png_entry["proposal"]["exif_captured_at"] == "2026-08-31 15:07:28 -05:00"
+    assert png_entry["proposal"]["exif_date_iso"] == "2026-08-31"
+    assert "Android" in png_entry["proposal"]["exif_device"]
+    assert png_entry["proposal"]["exif_source"] == "exif"
+    assert png_entry["evidence"]["event_date"] == ""  # opt-in only!
+
+    # Verify View Original returns byte-identical sealed file with inline Content-Disposition & nosniff
+    ev_id = png_entry["evidence"]["id"]
+    r_orig = client.get(f"/api/cases/{cid}/evidence/{ev_id}/original")
+    assert r_orig.status_code == 200
+    assert r_orig.content == png_with_exif
+    assert r_orig.headers["content-type"].startswith("image/png")
+    assert "inline;" in r_orig.headers["content-disposition"]
+    assert r_orig.headers["x-content-type-options"] == "nosniff"
+
+    # Nonexistent exhibit returns 404
+    assert client.get(f"/api/cases/{cid}/evidence/does-not-exist/original").status_code == 404
+
+    client.post(f"/api/cases/{cid}/reset-blank")

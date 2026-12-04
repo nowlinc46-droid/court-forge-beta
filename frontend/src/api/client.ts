@@ -67,6 +67,10 @@ export interface ExhibitScanResult {
   pii_total: number;
   excerpt: string;
   needs_vision_ocr: boolean;
+  exif_captured_at?: string;
+  exif_date_iso?: string;
+  exif_device?: string;
+  exif_source?: string;
   suggested_timeline: {
     event_date: string;
     title: string;
@@ -78,6 +82,15 @@ export interface ExhibitScanResult {
 export interface IntakeAutoReadResponse {
   evidence: EvidenceItem;
   proposal: ExhibitScanResult;
+  case: CaseDetail;
+}
+
+export interface IntakeZipResponse {
+  archive_filename: string;
+  separated_count: number;
+  skipped_count: number;
+  items: Array<{ evidence: EvidenceItem; proposal: ExhibitScanResult }>;
+  skipped: Array<{ filename: string; reason: string }>;
   case: CaseDetail;
 }
 
@@ -552,6 +565,44 @@ export async function intakeAndAutoReadFile(
     throw new Error(`Upload failed (${res.status}): ${body || res.statusText}`);
   }
   return { duplicate: false, data: (await res.json()) as IntakeAutoReadResponse };
+}
+
+export async function intakeZipArchive(caseId: string, file: File): Promise<IntakeZipResponse> {
+  const fd = new FormData();
+  fd.append('file', file);
+  const res = await apiFetch(`/api/cases/${encodeURIComponent(caseId)}/evidence/intake-zip`, {
+    method: 'POST',
+    body: fd,
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`ZIP separation failed (${res.status}): ${body || res.statusText}`);
+  }
+  return (await res.json()) as IntakeZipResponse;
+}
+
+export async function openOriginalEvidenceInNewTab(caseId: string, evidenceId: string): Promise<void> {
+  const res = await apiFetch(
+    `/api/cases/${encodeURIComponent(caseId)}/evidence/${encodeURIComponent(evidenceId)}/original`,
+  );
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`Could not open original file (${res.status}): ${body || res.statusText}`);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const win = window.open(url, '_blank', 'noopener');
+  if (!win) {
+    // Popup blocker fallback: trigger safe download/open via anchor
+    const a = document.createElement('a');
+    a.href = url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 export async function deleteEvidenceItem(caseId: string, evidenceId: string): Promise<CaseDetail> {
