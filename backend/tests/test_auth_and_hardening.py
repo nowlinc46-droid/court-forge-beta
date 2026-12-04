@@ -506,3 +506,149 @@ def test_exif_view_original_and_zip_auto_separation():
     assert client.get(f"/api/cases/{cid}/evidence/does-not-exist/original").status_code == 404
 
     client.post(f"/api/cases/{cid}/reset-blank")
+
+
+def test_email_attachment_extractor_transcript_pairing_and_exhibit_matrix():
+    """Verify .eml attachment extraction (direct + inside .zip), local auto-transcript pairing, and Exhibit Matrix in PDF + DOCX."""
+    from email.message import EmailMessage
+    import io
+    import struct
+    import zipfile
+    import zlib
+    from docx import Document
+    import fitz
+
+    client = TestClient(app)
+    cid = client.get("/api/cases/default").json()["id"]
+    client.post(f"/api/cases/{cid}/reset-blank")
+
+    # Build a tiny valid 1x1 PNG + tiny valid PDF for attachments
+    def _png_chunk(ctype: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(ctype + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", crc)
+
+    tiny_png = (
+        b"\x89PNG\r\n\x1a\n"
+        + _png_chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+        + _png_chunk(b"IDAT", zlib.compress(b"\x00\x11\x22\x33"))
+        + _png_chunk(b"IEND", b"")
+    )
+    pdf_doc = fitz.open()
+    pg = pdf_doc.new_page()
+    pg.insert_text((72, 72), "Attached Repair Invoice dated 2026-07-14 for $625.00.")
+    tiny_pdf = pdf_doc.tobytes()
+    pdf_doc.close()
+
+    msg = EmailMessage()
+    msg["From"] = "landlord@example.com"
+    msg["To"] = "tenant@example.com"
+    msg["Subject"] = "Final Notice & Repair Invoice"
+    msg["Date"] = "Tue, 14 Jul 2026 10:30:00 -0500"
+    msg.set_content("Hello,\nPlease see the attached repair invoice and roof photo dated 2026-07-14.\n")
+    msg.add_attachment(tiny_pdf, maintype="application", subtype="pdf", filename="Repair_Invoice.pdf")
+    msg.add_attachment(tiny_png, maintype="image", subtype="png", filename="Roof_Damage.png")
+    eml_bytes = msg.as_bytes()
+
+    # 1. Direct .eml drop seals the email in Tab 6 AND extracts both attachments as separate exhibits
+    r_eml = client.post(
+        f"/api/cases/{cid}/evidence/intake-email",
+        files={"file": ("landlord_notice.eml", eml_bytes, "message/rfc822")},
+    )
+    assert r_eml.status_code == 201, r_eml.text
+    edata = r_eml.json()
+    assert edata["extracted_attachments"] == 2
+    assert edata["email_subject"] == "Final Notice & Repair Invoice"
+    assert edata["email_date_iso"] == "2026-07-14"
+    assert len(edata["items"]) == 3
+    email_ev = edata["items"][0]["evidence"]
+    assert "Correspondence" in email_ev["binder_tab"]
+    assert email_ev["event_date"] == "2026-07-14"
+    att_names = {it["evidence"]["filename"] for it in edata["items"][1:]}
+    assert att_names == {"Repair_Invoice.pdf", "Roof_Damage.png"}
+
+    # 2. Dropping a .zip containing an .eml ALSO auto-extracts the email's inner attachment!
+    msg2 = EmailMessage()
+    msg2["From"] = "adjuster@example.com"
+    msg2["To"] = "tenant@example.com"
+    msg2["Subject"] = "Claim Inspection Note"
+    msg2["Date"] = "Wed, 15 Jul 2026 14:00:00 -0500"
+    msg2.set_content("Attached is our inspection memo.")
+    msg2.add_attachment(b"Inspection confirmed roof leak on 2026-07-15.\n", maintype="text", subtype="plain", filename="inspection_memo.txt")
+    zbuf = io.BytesIO()
+    with zipfile.ZipFile(zbuf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("emails/adjuster.eml", msg2.as_bytes())
+    r_zip = client.post(
+        f"/api/cases/{cid}/evidence/intake-zip",
+        files={"file": ("email_bundle.zip", zbuf.getvalue(), "application/zip")},
+    )
+    assert r_zip.status_code == 201, r_zip.text
+    zdata = r_zip.json()
+    assert zdata["separated_count"] == 2
+    zip_names = {it["evidence"]["filename"] for it in zdata["items"]}
+    assert "adjuster.eml" in zip_names and "inspection_memo.txt" in zip_names
+
+    # 3. Seal a large >25 MB local video manifest & attach an opt-in local auto-transcript -> auto-pairs & feeds Binder!
+    r_vid = client.post(
+        f"/api/cases/{cid}/evidence/media-manifest",
+        json={
+            "filename": "hearing_clip.mp4",
+            "mime_type": "video/mp4",
+            "size_bytes": 55_000_000,
+            "sha256_client": "a" * 64,
+            "event_date": "2026-07-16",
+        },
+    )
+    assert r_vid.status_code == 201, r_vid.text
+    vid_ev = r_vid.json()["evidence"]
+    r_tx = client.post(
+        f"/api/cases/{cid}/evidence/{vid_ev['id']}/attach-transcript",
+        json={
+            "transcript_text": "[00:05] We notified management on 2026-07-14 about the leak.\n[01:12] They acknowledged $625.00 in repairs.",
+            "source_kind": "audio_video",
+            "model_label": "Whisper Local (test)",
+            "timestamps": [
+                {"time": "00:05", "note": "Notified management about leak"},
+                {"time": "01:12", "note": "Acknowledged $625.00 repairs"},
+            ],
+        },
+    )
+    assert r_tx.status_code == 201, r_tx.text
+    tx_data = r_tx.json()
+    tx_ev = tx_data["evidence"]
+    assert tx_ev["doc_status"] == "draft"
+    assert tx_data["parent_bates"] == vid_ev["bates_number"]
+    # Verify parent media exhibit now links directly to the new transcript Bates number & has timestamps
+    updated_vid = [e for e in tx_data["case"]["evidence_items"] if e["id"] == vid_ev["id"]][0]
+    assert updated_vid["linked_transcript_bates"] == tx_ev["bates_number"]
+    assert "01:12" in updated_vid["media_timestamps_json"]
+    # Verify the sealed transcript file carries the mandatory UNVERIFIED DRAFT stamp
+    r_tx_orig = client.get(f"/api/cases/{cid}/evidence/{tx_ev['id']}/original")
+    assert r_tx_orig.status_code == 200
+    assert b"UNVERIFIED AUTO-TRANSCRIPT" in r_tx_orig.content
+    assert b"HUMAN REVIEW REQUIRED BEFORE COURT" in r_tx_orig.content
+
+    # 4. Compiled Trial Binder PDF contains EXHIBIT CROSS-REFERENCE MATRIX + linked transcript jump!
+    r_pdf = client.post(f"/api/cases/{cid}/binder/pdf")
+    assert r_pdf.status_code == 200, r_pdf.text
+    bdoc = fitz.open(stream=r_pdf.content, filetype="pdf")
+    full_pdf_text = "\n".join(p.get_text("text") for p in bdoc)
+    bdoc.close()
+    assert "EXHIBIT CROSS-REFERENCE MATRIX" in full_pdf_text
+    assert f"Transcript:{tx_ev['bates_number']}" in full_pdf_text
+    assert "UNVERIFIED AUTO-TRANSCRIPT" in full_pdf_text
+
+    # 5. exhibit_list.docx renders the 6-column Exhibit Matrix table cleanly
+    r_docx = client.post(
+        f"/api/cases/{cid}/drafts/docx",
+        json={"template_id": "exhibit_list", "include_spanish_summary": False},
+    )
+    assert r_docx.status_code == 200, r_docx.text
+    doc = Document(io.BytesIO(r_docx.content))
+    assert len(doc.tables) >= 2
+    matrix_tbl = doc.tables[-1]
+    header_cells = [c.text.strip() for c in matrix_tbl.rows[0].cells]
+    assert header_cells == ["Exhibit", "File & Tab", "Date", "Status", "Linked In Case", "SHA-256 Prefix"]
+    table_text = "\n".join(c.text for row in matrix_tbl.rows for c in row.cells)
+    assert f"Transcript:{tx_ev['bates_number']}" in table_text
+
+    client.post(f"/api/cases/{cid}/reset-blank")

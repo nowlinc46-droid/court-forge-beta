@@ -56,6 +56,8 @@ def sniff_and_route_tab(filename: str, head_bytes: bytes) -> tuple[str, str]:
         mime = "video/mp4"
     elif lower.endswith(".webm"):
         mime = "video/webm"
+    elif lower.endswith(".eml"):
+        mime = "message/rfc822"
     elif lower.endswith((".txt", ".md", ".csv")):
         mime = "text/plain"
     else:
@@ -64,6 +66,8 @@ def sniff_and_route_tab(filename: str, head_bytes: bytes) -> tuple[str, str]:
     # 9-Tab Trial Binder Auto-Routing
     if mime.startswith(("audio/", "video/")):
         tab = "Tab 4 · Exhibits Vault (Media)"
+    elif mime == "message/rfc822" or lower.endswith(".eml"):
+        tab = "Tab 6 · Correspondence"
     elif any(k in lower for k in ("petition", "complaint", "answer", "summons", "pleading", "lease", "contract")):
         tab = "Tab 1 · Pleadings & Contracts"
     elif any(k in lower for k in ("timeline", "chronology", "calendar", "log")):

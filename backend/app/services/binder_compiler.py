@@ -260,6 +260,60 @@ def compile_clickable_binder_pdf(
                 color=MUTED_TEXT,
             )
 
+    # ---------- Exhibit Cross-Reference Matrix (auto multi-page) ----------
+    if case.evidence_items:
+        toc.append([1, "Exhibit Cross-Reference Matrix", len(doc) + 1])
+        mx_writer = _FlowWriter(doc, f"EXHIBIT CROSS-REFERENCE MATRIX ({len(case.evidence_items)} EXHIBITS)")
+        tl_set = {(t.linked_bates or "").strip() for t in case.timeline_events if t.linked_bates}
+        cl_set = {(c.linked_bates or "").strip() for c in case.claim_elements if c.linked_bates}
+        wit_set = {(w.linked_bates or "").strip() for w in (getattr(case, "witnesses", []) or []) if w.linked_bates}
+        cf_set = {
+            (c.linked_bates or "").strip()
+            for c in case.conflicts
+            if (getattr(c, "status", "accepted") or "accepted") == "accepted" and c.linked_bates
+        }
+        sp_set = {(s.linked_bates or "").strip() for s in (getattr(case, "service_proofs", []) or []) if s.linked_bates}
+        obj_set = {(o.linked_bates or "").strip() for o in (getattr(case, "objection_logs", []) or []) if o.linked_bates}
+        led_set = {(l.linked_bates or "").strip() for l in (getattr(case, "ledger_entries", []) or []) if l.linked_bates}
+        for ev in case.evidence_items:
+            b = ev.bates_number
+            links = []
+            if b in tl_set:
+                links.append("Timeline")
+            if b in cl_set:
+                links.append("Claim-Proof")
+            if b in wit_set:
+                links.append("Witness")
+            if b in cf_set:
+                links.append("Conflict")
+            if b in sp_set:
+                links.append("Service")
+            if b in obj_set:
+                links.append("Objection")
+            if b in led_set:
+                links.append("Ledger")
+            tr_ref = (getattr(ev, "linked_transcript_bates", "") or "").strip()
+            if tr_ref:
+                links.append(f"Transcript:{tr_ref}")
+            link_str = ", ".join(links) if links else "Unlinked (Vault Only)"
+            status_lbl = (getattr(ev, "doc_status", "unclassified") or "unclassified").replace("_", " ").upper()
+            hash_lbl = "SHA-256 OK" if ev.hash_verified else "HASH MISMATCH"
+            mx_writer.write_wrapped(
+                _scrub_str(
+                    f"{b} | {ev.filename} | Date: {ev.event_date or '[NO DATE]'} | Status: {status_lbl} | {hash_lbl}"
+                ),
+                fontsize=9.3,
+                color=DARK_TEXT,
+                after_gap=1.5,
+            )
+            mx_writer.write_wrapped(
+                _scrub_str(f"   Tab: {ev.binder_tab} | Used In: {link_str}"),
+                x=54.0,
+                fontsize=8.4,
+                color=MUTED_TEXT,
+                after_gap=6.0,
+            )
+
     # ---------- Plotted Chronology (Timeline — auto multi-page) ----------
     toc.append([1, "Plotted Chronology (Timeline)", len(doc) + 1])
     tl_writer = _FlowWriter(doc, f"PLOTTED CHRONOLOGY ({counts.timeline_events} EVENTS)")

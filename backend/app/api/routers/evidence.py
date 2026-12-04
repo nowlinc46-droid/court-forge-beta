@@ -13,11 +13,18 @@ from app.api.deps import load_owned_case_or_404, serialize_case, validate_linked
 from app.config import settings
 from app.db.database import get_db
 from app.db.models import EvidenceItem
-from app.schemas import CaseDetailOut, EvidenceItemOut, EvidenceUpdateRequest, MediaReceiptCreate
+from app.schemas import (
+    AttachTranscriptRequest,
+    CaseDetailOut,
+    EvidenceItemOut,
+    EvidenceUpdateRequest,
+    MediaReceiptCreate,
+)
 from app.services.ai_helpers import scan_exhibit_facts
 from app.services.auth_service import get_current_user_id
 from app.services.discovery_engine import generate_proposals_for_upload
 from app.services.efile_preflight import privacy_rule_for_case
+from app.services.email_extractor import parse_eml_bytes
 from app.services.evidence_vault import (
     DuplicateEvidenceError,
     InvalidEvidenceFileError,
@@ -353,6 +360,48 @@ async def intake_and_split_zip(
                 "proposal": proposal,
             })
 
+            # If an .eml email was inside the ZIP, auto-extract its attachments too!
+            if base_name.lower().endswith(".eml"):
+                try:
+                    parsed_inner_eml = parse_eml_bytes(inner_bytes)
+                    for att in parsed_inner_eml.get("attachments", [])[:25]:
+                        att_bytes = att["payload"]
+                        att_name = att["filename"]
+                        if len(att_bytes) > settings.max_upload_bytes or att_name.lower().endswith(".zip"):
+                            skipped.append({"filename": att_name, "reason": "Email attachment skipped (size/nested zip)."})
+                            continue
+                        try:
+                            att_item = store_evidence_file(
+                                db=db,
+                                case=case,
+                                filename=att_name,
+                                payload=att_bytes,
+                                sha256_client=None,
+                                event_date=parsed_inner_eml.get("date_iso") or "",
+                                summary=f"Attachment extracted from {item.bates_number} ({item.filename}).",
+                                allow_duplicate=False,
+                            )
+                        except DuplicateEvidenceError as dup:
+                            skipped.append({"filename": att_name, "reason": str(dup)})
+                            continue
+                        except (InvalidEvidenceFileError, ValueError) as exc:
+                            skipped.append({"filename": att_name, "reason": str(exc)})
+                            continue
+                        att_prop = scan_exhibit_facts(att_item, gemini_api_key=x_gemini_api_key, privacy_rule=priv_rule)
+                        if not att_item.event_date and att_prop.get("extracted_dates"):
+                            att_item.event_date = str(att_prop["extracted_dates"][0])
+                            db.commit()
+                            db.refresh(att_item)
+                        db.expire_all()
+                        reloaded_att = load_owned_case_or_404(db, case.id, user_id)
+                        generate_proposals_for_upload(db, reloaded_att, att_item, att_prop)
+                        items_out.append({
+                            "evidence": EvidenceItemOut.model_validate(att_item).model_dump(),
+                            "proposal": att_prop,
+                        })
+                except Exception:
+                    pass
+
     db.expire_all()
     fresh_case = serialize_case(load_owned_case_or_404(db, case.id, user_id))
     return {
@@ -361,6 +410,202 @@ async def intake_and_split_zip(
         "skipped_count": len(skipped),
         "items": items_out,
         "skipped": skipped,
+        "case": fresh_case.model_dump(),
+    }
+
+
+@router.post("/cases/{case_id}/evidence/intake-email", status_code=201)
+async def intake_email_and_extract_attachments(
+    case_id: str,
+    file: UploadFile = File(...),
+    sha256_client: str | None = Form(default=None),
+    x_gemini_api_key: str | None = Header(default=None),
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Seal an .eml email AND automatically extract every attachment into its own SHA-256 sealed exhibit."""
+    case = load_owned_case_or_404(db, case_id, user_id)
+    raw_eml = await file.read()
+    if len(raw_eml) > settings.max_upload_bytes:
+        raise HTTPException(status_code=413, detail="Email file exceeds maximum allowed size (25 MB).")
+
+    parsed = parse_eml_bytes(raw_eml)
+    priv_rule = privacy_rule_for_case(case)
+    email_summary = (
+        f"Email: {parsed['subject'] or '(No Subject)'} | From: {parsed['from'] or 'Unknown'} | "
+        f"{len(parsed['attachments'])} attachment(s) extracted."
+    )
+    try:
+        email_item = store_evidence_file(
+            db=db,
+            case=case,
+            filename=file.filename or "email_message.eml",
+            payload=raw_eml,
+            sha256_client=sha256_client,
+            event_date=parsed.get("date_iso") or "",
+            summary=email_summary,
+            allow_duplicate=False,
+        )
+    except DuplicateEvidenceError as dup:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "DUPLICATE_EXHIBIT",
+                "message": str(dup),
+                "existing_bates": dup.existing_bates,
+                "existing_filename": dup.existing_filename,
+            },
+        ) from dup
+    except ValueError as exc:
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
+
+    email_prop = scan_exhibit_facts(email_item, gemini_api_key=x_gemini_api_key, privacy_rule=priv_rule)
+    db.expire_all()
+    reloaded = load_owned_case_or_404(db, case.id, user_id)
+    generate_proposals_for_upload(db, reloaded, email_item, email_prop)
+
+    items_out: list[dict] = [{
+        "evidence": EvidenceItemOut.model_validate(email_item).model_dump(),
+        "proposal": email_prop,
+    }]
+    skipped: list[dict[str, str]] = []
+
+    for att in parsed.get("attachments", [])[:40]:
+        att_bytes = att["payload"]
+        att_name = att["filename"]
+        if not att_bytes:
+            skipped.append({"filename": att_name, "reason": "Empty 0-byte attachment skipped."})
+            continue
+        if len(att_bytes) > settings.max_upload_bytes:
+            skipped.append({"filename": att_name, "reason": "Exceeds 25 MB per-file limit."})
+            continue
+        try:
+            att_item = store_evidence_file(
+                db=db,
+                case=case,
+                filename=att_name,
+                payload=att_bytes,
+                sha256_client=None,
+                event_date="",
+                summary=f"Attachment extracted from {email_item.bates_number} ({email_item.filename}).",
+                allow_duplicate=False,
+            )
+        except DuplicateEvidenceError as dup:
+            skipped.append({"filename": att_name, "reason": str(dup)})
+            continue
+        except (InvalidEvidenceFileError, ValueError) as exc:
+            skipped.append({"filename": att_name, "reason": str(exc)})
+            continue
+
+        att_prop = scan_exhibit_facts(att_item, gemini_api_key=x_gemini_api_key, privacy_rule=priv_rule)
+        if not att_item.event_date and att_prop.get("extracted_dates"):
+            att_item.event_date = str(att_prop["extracted_dates"][0])
+            db.commit()
+            db.refresh(att_item)
+        db.expire_all()
+        reloaded_a = load_owned_case_or_404(db, case.id, user_id)
+        generate_proposals_for_upload(db, reloaded_a, att_item, att_prop)
+        items_out.append({
+            "evidence": EvidenceItemOut.model_validate(att_item).model_dump(),
+            "proposal": att_prop,
+        })
+
+    db.expire_all()
+    fresh_case = serialize_case(load_owned_case_or_404(db, case.id, user_id))
+    return {
+        "email_filename": email_item.filename,
+        "email_subject": parsed.get("subject") or "",
+        "email_from": parsed.get("from") or "",
+        "email_date_iso": parsed.get("date_iso") or "",
+        "extracted_attachments": max(0, len(items_out) - 1),
+        "skipped_count": len(skipped),
+        "items": items_out,
+        "skipped": skipped,
+        "case": fresh_case.model_dump(),
+    }
+
+
+@router.post("/cases/{case_id}/evidence/{evidence_id}/attach-transcript", status_code=201)
+def attach_auto_transcript(
+    case_id: str,
+    evidence_id: str,
+    payload: AttachTranscriptRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Seal an opt-in auto-generated transcript / OCR text copy as a paired exhibit that feeds the Binder Compiler."""
+    case = load_owned_case_or_404(db, case_id, user_id)
+    parent = db.scalar(
+        select(EvidenceItem).where(EvidenceItem.id == evidence_id, EvidenceItem.case_id == case.id)
+    )
+    if not parent:
+        raise HTTPException(status_code=404, detail="Parent evidence item not found.")
+
+    kind_title = (
+        "UNVERIFIED AUTO-TRANSCRIPT (AUDIO / VIDEO)"
+        if payload.source_kind == "audio_video"
+        else "UNVERIFIED OCR TEXT EXTRACT (IMAGE / SCREENSHOT)"
+    )
+    header = (
+        f"{kind_title} — DRAFT, HUMAN REVIEW REQUIRED BEFORE COURT\n"
+        f"Source Exhibit: {parent.bates_number} ({parent.filename})\n"
+        f"Source SHA-256: {parent.sha256_server}\n"
+        f"Generated Locally By: {payload.model_label}\n"
+        "Notice: Review every word against the original recording or image before relying on it in court.\n"
+        + ("-" * 72)
+        + "\n\n"
+    )
+    full_txt = (header + payload.transcript_text.strip() + "\n").encode("utf-8")
+    stem = Path(parent.filename).stem[:60] or parent.bates_number
+    suffix = "_AutoTranscript.txt" if payload.source_kind == "audio_video" else "_OCR_Text.txt"
+    tx_name = f"{parent.bates_number}_{stem}{suffix}"
+
+    try:
+        tx_item = store_evidence_file(
+            db=db,
+            case=case,
+            filename=tx_name,
+            payload=full_txt,
+            sha256_client=None,
+            event_date=parent.event_date or "",
+            summary=(
+                f"Auto-generated {'transcript' if payload.source_kind == 'audio_video' else 'OCR text'} "
+                f"paired to {parent.bates_number} ({parent.filename}). Human review required."
+            ),
+            allow_duplicate=True,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
+
+    tx_item.doc_status = "draft"
+    parent.linked_transcript_bates = tx_item.bates_number
+    if payload.timestamps:
+        try:
+            existing_ts = json.loads(parent.media_timestamps_json or "[]")
+        except Exception:
+            existing_ts = []
+        if not existing_ts:
+            parent.media_timestamps_json = json.dumps(
+                [t.model_dump() for t in payload.timestamps[:20]]
+            )
+    db.commit()
+    db.refresh(tx_item)
+
+    priv_rule = privacy_rule_for_case(case)
+    proposal = scan_exhibit_facts(tx_item, privacy_rule=priv_rule)
+    if not tx_item.event_date and proposal.get("extracted_dates"):
+        tx_item.event_date = str(proposal["extracted_dates"][0])
+        db.commit()
+        db.refresh(tx_item)
+    db.expire_all()
+    reloaded = load_owned_case_or_404(db, case.id, user_id)
+    generate_proposals_for_upload(db, reloaded, tx_item, proposal)
+    db.expire_all()
+    fresh_case = serialize_case(load_owned_case_or_404(db, case.id, user_id))
+    return {
+        "parent_bates": parent.bates_number,
+        "evidence": EvidenceItemOut.model_validate(tx_item).model_dump(),
+        "proposal": proposal,
         "case": fresh_case.model_dump(),
     }
 

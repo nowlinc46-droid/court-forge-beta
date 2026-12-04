@@ -96,6 +96,13 @@ class EvidenceUpdateRequest(BaseModel):
     media_timestamps: list[MediaTimestampItem] | None = None
 
 
+class AttachTranscriptRequest(BaseModel):
+    transcript_text: str = Field(..., min_length=2, max_length=250_000)
+    source_kind: Literal["audio_video", "image_ocr"] = "audio_video"
+    model_label: str = Field(default="In-Browser Local Engine", max_length=120)
+    timestamps: list[MediaTimestampItem] = Field(default_factory=list)
+
+
 class TimelineEventCreate(BaseModel):
     event_date: str = Field(..., min_length=4, max_length=32)
     title: str = Field(..., min_length=2, max_length=200)

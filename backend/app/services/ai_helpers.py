@@ -224,6 +224,11 @@ def scan_exhibit_facts(
                 needs_ocr = True
         finally:
             doc.close()
+    elif item.mime_type == "message/rfc822" or item.filename.lower().endswith(".eml"):
+        from app.services.email_extractor import parse_eml_bytes
+
+        parsed_eml = parse_eml_bytes(raw)
+        text = parsed_eml.get("readable_text") or ""
     elif item.mime_type.startswith("text/") or item.filename.lower().endswith((".txt", ".csv", ".md")):
         text = raw.decode("utf-8", errors="ignore")
     elif item.mime_type.startswith("image/"):

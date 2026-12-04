@@ -8,6 +8,7 @@ import {
   addServiceProof,
   addTimelineEvent,
   addWitness,
+  attachAutoTranscript,
   decideConflictProposal,
   decideDiscoveryProposal,
   deleteClaimElement,
@@ -26,7 +27,9 @@ import {
   fetchDefaultCase,
   fetchEfilePreflight,
   fetchMissingFieldsAudit,
+  fetchOriginalEvidenceBlob,
   intakeAndAutoReadFile,
+  intakeEmailFile,
   intakeZipArchive,
   logFilingReceipt,
   loginAccount,
@@ -58,7 +61,12 @@ import {
 } from './api/client';
 import { I18N, ROOM_META, WIZARD_STEPS } from './i18n/translations';
 import type { RotundaScene } from './scene/rotundaScene';
-import { renderRoomHtml } from './ui/roomDrawer';
+import {
+  renderExhibitMatrixHtml,
+  renderRoomHtml,
+  type VaultFilter,
+  type VaultViewMode,
+} from './ui/roomDrawer';
 import {
   COURTHOUSE_WIZARD_ORDER,
   buildSpokenBriefingText,
@@ -110,8 +118,31 @@ let lang: LanguageCode = 'en';
 let viewMode: '3d' | '2d' = '3d';
 let activeRoom: RoomId | null = null;
 let activeTab: 'tool' | 'edu' = 'tool';
+let vaultViewMode: VaultViewMode = 'cards';
+let vaultFilter: VaultFilter = 'all';
+const sessionLocalFiles = new Map<string, File>();
 let wizardStep = 0;
 let toastTimer: number | undefined;
+
+function pickLocalFileOnce(accept: string): Promise<File | null> {
+  return new Promise((resolve) => {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = accept;
+    inp.style.display = 'none';
+    document.body.appendChild(inp);
+    let settled = false;
+    const finish = (f: File | null) => {
+      if (settled) return;
+      settled = true;
+      inp.remove();
+      resolve(f);
+    };
+    inp.onchange = () => finish(inp.files?.[0] ?? null);
+    inp.addEventListener('cancel', () => finish(null));
+    inp.click();
+  });
+}
 
 function showToast(msg: string): void {
   const t = document.getElementById('toast')!;
@@ -380,6 +411,40 @@ function render2DWorkbench(): void {
     </div>
   `;
 
+  const wbMatrixEl = document.getElementById('wb-matrix');
+  if (wbMatrixEl) {
+    if (currentCase.evidence_items.length > 0) {
+      wbMatrixEl.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <div class="drawer-kicker" style="margin:0">${es ? `MATRIZ MAESTRA DE PRUEBAS (${counts.evidence_sealed} ARCHIVOS)` : `MASTER EXHIBIT CROSS-REFERENCE MATRIX (${counts.evidence_sealed} FILES)`}</div>
+          <button class="btn-ghost" style="padding:4px 10px;font-size:11.5px" id="wb-matrix-docx">${es ? 'Descargar Matriz (.docx)' : 'Download Exhibit Matrix (.docx)'}</button>
+        </div>
+        ${renderExhibitMatrixHtml(currentCase, lang, 'all', true)}
+      `;
+      const cidNow = currentCase.id;
+      wbMatrixEl.querySelectorAll<HTMLElement>('[data-view-original]').forEach((btn) => {
+        btn.onclick = async () => {
+          showToast('Opening untouched original file...');
+          try {
+            await openOriginalEvidenceInNewTab(cidNow, btn.dataset.viewOriginal!);
+          } catch (err) {
+            showToast(err instanceof Error ? err.message : 'Could not open original file.');
+          }
+        };
+      });
+      const mxDocxBtn = wbMatrixEl.querySelector<HTMLElement>('#wb-matrix-docx');
+      if (mxDocxBtn) {
+        mxDocxBtn.onclick = async () => {
+          showToast('Generating Exhibit Matrix (.docx)...');
+          const fname = await downloadDraftDocx(cidNow, 'exhibit_list', lang === 'es');
+          showToast(`Downloaded ${fname}`);
+        };
+      }
+    } else {
+      wbMatrixEl.innerHTML = '';
+    }
+  }
+
   const rooms: RoomId[] = [
     'binder',
     'podium_vault',
@@ -429,7 +494,10 @@ function openRoom(roomId: RoomId, tab: 'tool' | 'edu' = 'tool', moveCamera = tru
   document.getElementById('tab-edu')!.classList.toggle('active', tab === 'edu');
 
   const body = document.getElementById('d-body')!;
-  body.innerHTML = renderRoomHtml(currentCase, roomId, tab, lang);
+  body.innerHTML = renderRoomHtml(currentCase, roomId, tab, lang, {
+    viewMode: vaultViewMode,
+    filter: vaultFilter,
+  });
   document.getElementById('drawer')!.classList.add('open');
   renderWizardBorderGuide();
 
@@ -564,6 +632,20 @@ function wireDrawerInteractions(body: HTMLElement): void {
     };
   }
 
+  // Vault: Cards | Exhibit Matrix toggle & quick filter chips
+  body.querySelectorAll<HTMLElement>('[data-vault-view]').forEach((btn) => {
+    btn.onclick = () => {
+      vaultViewMode = btn.dataset.vaultView === 'matrix' ? 'matrix' : 'cards';
+      if (activeRoom === 'podium_vault') openRoom('podium_vault', 'tool', false);
+    };
+  });
+  body.querySelectorAll<HTMLElement>('[data-vault-filter]').forEach((btn) => {
+    btn.onclick = () => {
+      vaultFilter = (btn.dataset.vaultFilter as VaultFilter) || 'all';
+      if (activeRoom === 'podium_vault') openRoom('podium_vault', 'tool', false);
+    };
+  });
+
   // View untouched original sealed file in a new browser tab
   body.querySelectorAll<HTMLElement>('[data-view-original]').forEach((btn) => {
     btn.onclick = async () => {
@@ -573,6 +655,106 @@ function wireDrawerInteractions(body: HTMLElement): void {
         await openOriginalEvidenceInNewTab(cid, evId);
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Could not open original file.');
+      }
+    };
+  });
+
+  // 100% In-Browser Opt-In Auto-Transcribe (Audio/Video via lazy-loaded Whisper) -> feeds Binder Compiler
+  body.querySelectorAll<HTMLButtonElement>('[data-auto-transcribe]').forEach((btn) => {
+    btn.onclick = async () => {
+      if (!currentCase) return;
+      const evId = btn.dataset.autoTranscribe!;
+      const ev = currentCase.evidence_items.find((x) => x.id === evId);
+      if (!ev) return;
+      const outBox = document.getElementById(`media-ai-out-${evId}`);
+      const setStatus = (msg: string, isErr = false) => {
+        if (outBox) {
+          outBox.innerHTML = `<div class="mono" style="padding:7px;border-radius:6px;font-size:11px;background:${isErr ? 'rgba(248,81,73,0.12)' : 'rgba(212,168,79,0.10)'};border:1px solid ${isErr ? 'var(--red)' : 'var(--border-brass)'};color:${isErr ? '#ff8c82' : 'var(--brass-bright)'}">${escHtml(msg)}</div>`;
+        }
+      };
+
+      btn.disabled = true;
+      try {
+        let sourceBlob: Blob | null = sessionLocalFiles.get(evId) ?? null;
+        if (!sourceBlob) {
+          try {
+            setStatus('Loading audio/video file from vault...');
+            sourceBlob = await fetchOriginalEvidenceBlob(cid, evId);
+          } catch {
+            // Large >25 MB video sealed locally in an earlier session — prompt user to select their local file (never uploaded!)
+            showToast(`Pick your local copy of ${ev.filename} — it stays 100% on your device.`);
+            setStatus(`Select your local copy of "${ev.filename}" to transcribe locally (never uploaded to server)...`);
+            const picked = await pickLocalFileOnce('video/*,audio/*');
+            if (!picked) {
+              setStatus('Cancelled local file selection.');
+              return;
+            }
+            sessionLocalFiles.set(evId, picked);
+            sourceBlob = picked;
+          }
+        }
+
+        const { runLocalAudioVideoTranscribe } = await import('./services/localMediaAi');
+        const result = await runLocalAudioVideoTranscribe(sourceBlob, lang, (msg) => setStatus(msg));
+        setStatus('Sealing UNVERIFIED DRAFT transcript & pairing into your Trial Binder...');
+        const saved = await attachAutoTranscript(cid, evId, {
+          transcript_text: result.text,
+          source_kind: 'audio_video',
+          model_label: result.modelLabel,
+          timestamps: result.timestamps,
+        });
+        currentCase = saved.case;
+        refreshAllViews();
+        showToast(
+          `Paired auto-transcript ${saved.evidence.bates_number} to ${saved.parent_bates} (${result.timestamps.length} timestamps) — ready for your Trial Binder!`,
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setStatus(`Auto-Transcribe notice: ${msg}`, true);
+        showToast(msg);
+      } finally {
+        btn.disabled = false;
+      }
+    };
+  });
+
+  // 100% In-Browser Opt-In Screenshot / Image Text Reader (lazy-loaded Tesseract.js OCR) -> feeds Binder Compiler
+  body.querySelectorAll<HTMLButtonElement>('[data-auto-ocr]').forEach((btn) => {
+    btn.onclick = async () => {
+      if (!currentCase) return;
+      const evId = btn.dataset.autoOcr!;
+      const ev = currentCase.evidence_items.find((x) => x.id === evId);
+      if (!ev) return;
+      const outBox = document.getElementById(`media-ai-out-${evId}`);
+      const setStatus = (msg: string, isErr = false) => {
+        if (outBox) {
+          outBox.innerHTML = `<div class="mono" style="padding:7px;border-radius:6px;font-size:11px;background:${isErr ? 'rgba(248,81,73,0.12)' : 'rgba(212,168,79,0.10)'};border:1px solid ${isErr ? 'var(--red)' : 'var(--border-brass)'};color:${isErr ? '#ff8c82' : 'var(--brass-bright)'}">${escHtml(msg)}</div>`;
+        }
+      };
+
+      btn.disabled = true;
+      try {
+        setStatus('Loading screenshot/photo for local OCR...');
+        const sourceBlob: Blob = sessionLocalFiles.get(evId) ?? (await fetchOriginalEvidenceBlob(cid, evId));
+        const { runLocalImageOcr } = await import('./services/localMediaAi');
+        const result = await runLocalImageOcr(sourceBlob, lang, (msg) => setStatus(msg));
+        setStatus('Sealing OCR text copy & pairing into your Trial Binder...');
+        const saved = await attachAutoTranscript(cid, evId, {
+          transcript_text: result.text,
+          source_kind: 'image_ocr',
+          model_label: result.modelLabel,
+        });
+        currentCase = saved.case;
+        refreshAllViews();
+        showToast(
+          `Read screenshot text → sealed ${saved.evidence.bates_number} & paired to ${saved.parent_bates} — feeds your Trial Binder!`,
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setStatus(`OCR notice: ${msg}`, true);
+        showToast(msg);
+      } finally {
+        btn.disabled = false;
       }
     };
   });
@@ -1529,6 +1711,20 @@ async function handleFileUploads(files: FileList): Promise<void> {
         showToast(`Auto-separated ${zipRes.separated_count} file(s) from ${file.name}${skipNote}.`);
         continue;
       }
+      const isEml = file.name.toLowerCase().endsWith('.eml') || file.type === 'message/rfc822';
+      if (isEml) {
+        showToast(`Sealing email & extracting attachments from ${file.name}...`);
+        const emlRes = await intakeEmailFile(currentCase.id, file);
+        currentCase = emlRes.case;
+        for (const entry of emlRes.items) {
+          batch.push({ evidence: entry.evidence, proposal: entry.proposal, case: emlRes.case });
+        }
+        const skipNote = emlRes.skipped_count > 0 ? ` (${emlRes.skipped_count} skipped)` : '';
+        showToast(
+          `Sealed email & extracted ${emlRes.extracted_attachments} attachment(s) from ${file.name}${skipNote}.`,
+        );
+        continue;
+      }
       const isMedia =
         file.type.startsWith('audio/') || file.type.startsWith('video/') || MEDIA_EXT_RE.test(file.name);
       if (isMedia && file.size > LARGE_MEDIA_THRESHOLD_BYTES) {
@@ -1538,6 +1734,7 @@ async function handleFileUploads(files: FileList): Promise<void> {
           showToast(`Skipped duplicate: ${result.message}`);
           continue;
         }
+        sessionLocalFiles.set(result.data.evidence.id, file);
         currentCase = result.data.case;
         batch.push(result.data);
         continue;
@@ -1548,6 +1745,7 @@ async function handleFileUploads(files: FileList): Promise<void> {
         showToast(`Skipped duplicate: ${result.message}`);
         continue;
       }
+      sessionLocalFiles.set(result.data.evidence.id, file);
       currentCase = result.data.case;
       batch.push(result.data);
     } catch (err) {
@@ -1803,7 +2001,10 @@ function clearAuthenticatedWorkspaceUi(): void {
   document.getElementById('d-title')!.textContent = '';
   document.getElementById('d-kicker')!.textContent = '';
   document.getElementById('wb-title')!.textContent = 'Pro Se Case Command Center';
+  sessionLocalFiles.clear();
   document.getElementById('wb-ppf')!.innerHTML = '';
+  const wbMx = document.getElementById('wb-matrix');
+  if (wbMx) wbMx.innerHTML = '';
   document.getElementById('wb-rooms')!.innerHTML = '';
   document.getElementById('edu-border-guide')!.innerHTML = '';
   document.getElementById('case-subtitle')!.textContent = 'Sign in to open your private CourtForge vault';

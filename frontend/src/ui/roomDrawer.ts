@@ -17,7 +17,137 @@ function statusTagClass(status: string): string {
   return 'info';
 }
 
-export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool' | 'edu', lang: LanguageCode): string {
+export type VaultViewMode = 'cards' | 'matrix';
+export type VaultFilter = 'all' | 'no_date' | 'unlinked' | 'media' | 'hash_issue';
+
+function buildExhibitUsageMap(caseData: CaseDetail): Map<string, string[]> {
+  const map = new Map<string, string[]>();
+  const add = (bates: string | undefined | null, tag: string) => {
+    const key = (bates || '').trim().toUpperCase();
+    if (!key) return;
+    const arr = map.get(key) || [];
+    if (!arr.includes(tag)) arr.push(tag);
+    map.set(key, arr);
+  };
+  for (const t of caseData.timeline_events) add(t.linked_bates, 'Timeline');
+  for (const cl of caseData.claim_elements) add(cl.linked_bates, 'Claim-Proof');
+  for (const w of caseData.witnesses) add(w.linked_bates, 'Witness');
+  for (const cf of caseData.conflicts) {
+    if (cf.status === 'accepted') add(cf.linked_bates, 'Conflict');
+  }
+  for (const sp of caseData.service_proofs) add(sp.linked_bates, 'Service');
+  for (const ob of caseData.objection_logs) add(ob.linked_bates, 'Objection');
+  for (const le of caseData.ledger_entries) add(le.linked_bates, 'Ledger');
+  for (const ev of caseData.evidence_items) {
+    if (ev.linked_transcript_bates) {
+      add(ev.bates_number, `Transcript:${ev.linked_transcript_bates}`);
+      add(ev.linked_transcript_bates, `For:${ev.bates_number}`);
+    }
+  }
+  return map;
+}
+
+function filterExhibits(
+  caseData: CaseDetail,
+  usageMap: Map<string, string[]>,
+  filter: VaultFilter,
+) {
+  return caseData.evidence_items.filter((e) => {
+    if (filter === 'no_date') return !(e.event_date || '').trim();
+    if (filter === 'unlinked') return (usageMap.get(e.bates_number.toUpperCase()) || []).length === 0;
+    if (filter === 'media') {
+      return e.mime_type.startsWith('audio/') || e.mime_type.startsWith('video/') || e.mime_type.startsWith('image/');
+    }
+    if (filter === 'hash_issue') return !e.hash_verified;
+    return true;
+  });
+}
+
+export function renderExhibitMatrixHtml(
+  caseData: CaseDetail,
+  lang: LanguageCode,
+  filter: VaultFilter = 'all',
+  wide = false,
+): string {
+  const es = lang === 'es';
+  const usageMap = buildExhibitUsageMap(caseData);
+  const rows = filterExhibits(caseData, usageMap, filter);
+  if (!caseData.evidence_items.length) {
+    return `<div class="card"><p style="color:var(--muted)">${es ? '0 archivos sellados aún. Suelta PDFs, fotos, correos (.eml), videos o un .zip para llenar tu Matriz de Pruebas.' : '0 files sealed yet. Drop PDFs, photos, emails (.eml), videos, or a .zip bundle to populate your Exhibit Matrix.'}</p></div>`;
+  }
+  if (!rows.length) {
+    return `<div class="card"><p style="color:var(--muted)">${es ? 'Ningún archivo coincide con este filtro.' : 'No exhibits match this filter.'}</p></div>`;
+  }
+
+  const statusShort = (s: string) => {
+    if (s === 'executed') return 'Signed';
+    if (s === 'certified_copy') return 'Certified';
+    if (s === 'draft') return 'Draft';
+    return 'Unclassified';
+  };
+
+  return `
+    <div style="overflow-x:auto;border:1px solid var(--border);border-radius:10px;background:rgba(10,16,24,0.72)">
+      <table style="width:100%;border-collapse:collapse;font-size:${wide ? '12px' : '11.5px'};text-align:left">
+        <thead>
+          <tr style="border-bottom:1px solid var(--border-brass);background:rgba(212,168,79,0.10);color:var(--brass-bright);font-size:10.5px;text-transform:uppercase;letter-spacing:0.5px">
+            <th style="padding:7px 8px;white-space:nowrap">Tag</th>
+            <th style="padding:7px 8px">${es ? 'Archivo y Pestaña' : 'File &amp; Tab'}</th>
+            <th style="padding:7px 8px;white-space:nowrap">${es ? 'Fecha' : 'Date'}</th>
+            ${wide ? `<th style="padding:7px 8px;white-space:nowrap">${es ? 'Estado' : 'Status'}</th>` : ''}
+            <th style="padding:7px 8px">${es ? 'Usado En' : 'Used In'}</th>
+            <th style="padding:7px 8px;white-space:nowrap">Hash</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows
+            .map((e) => {
+              const uses = usageMap.get(e.bates_number.toUpperCase()) || [];
+              const usesHtml = uses.length
+                ? uses.map((u) => `<span class="tag info" style="margin:1px 3px 1px 0;font-size:10px">${esc(u)}</span>`).join('')
+                : `<span style="color:var(--muted);font-size:10.5px">${es ? 'Sin vincular' : 'Unlinked'}</span>`;
+              const dt = (e.event_date || '').trim();
+              return `
+                <tr style="border-bottom:1px solid rgba(255,255,255,0.06);${e.hash_verified ? '' : 'background:rgba(248,81,73,0.09)'}">
+                  <td style="padding:7px 8px;white-space:nowrap;vertical-align:top">
+                    <span class="tag ok">${esc(e.bates_number)}</span>
+                  </td>
+                  <td style="padding:7px 8px;vertical-align:top;max-width:${wide ? '300px' : '170px'}">
+                    <div style="font-weight:700;overflow-wrap:anywhere">${esc(e.filename)}</div>
+                    <div style="font-size:10.5px;color:var(--muted);margin-top:2px">
+                      ${esc(e.binder_tab)} · ${(e.size_bytes / 1024).toFixed(1)} KB
+                      <button class="btn-ghost" style="padding:1px 6px;font-size:10px;margin-left:4px" data-view-original="${esc(e.id)}" title="${es ? 'Ver original' : 'View untouched original'}">👁</button>
+                    </div>
+                  </td>
+                  <td style="padding:7px 8px;white-space:nowrap;vertical-align:top" class="mono">
+                    ${dt ? esc(dt) : `<span style="color:#f0b849">${es ? 'Sin fecha' : 'Missing'}</span>`}
+                  </td>
+                  ${
+                    wide
+                      ? `<td style="padding:7px 8px;white-space:nowrap;vertical-align:top">${esc(statusShort(e.doc_status))}</td>`
+                      : ''
+                  }
+                  <td style="padding:7px 8px;vertical-align:top">${usesHtml}</td>
+                  <td style="padding:7px 8px;white-space:nowrap;vertical-align:top">
+                    ${e.hash_verified ? '<span style="color:#7ee787;font-weight:700">✓ OK</span>' : '<span style="color:#ff8c82;font-weight:700">⚠ FAIL</span>'}
+                  </td>
+                </tr>
+              `;
+            })
+            .join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+export function renderRoomHtml(
+  caseData: CaseDetail,
+  roomId: RoomId,
+  tab: 'tool' | 'edu',
+  lang: LanguageCode,
+  vaultOpts: { viewMode: VaultViewMode; filter: VaultFilter } = { viewMode: 'cards', filter: 'all' },
+): string {
   const c = caseData.cartridge;
   const proc = caseData.proceeding_profile;
   const rules = c.rules || {};
@@ -1004,33 +1134,73 @@ export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool'
           ? '<strong>Doble Huella Digital (Navegador + Servidor):</strong> Cada archivo que sueltas recibe una huella digital (SHA-256) en tu dispositivo antes de subirlo y otra en el servidor — si algo cambia aunque sea una letra, salta la alerta de inmediato.'
           : '<strong>Double Digital Fingerprint (Plain English):</strong> Every file you drop gets a unique math fingerprint (SHA-256) right inside your browser AND again on the server. Think of it like a tamper-evident seal — if a single byte changes, you know instantly.'}</div>
         <div class="card">
+          <h4>${es ? 'Correos (.eml), Carpetas .zip y Matriz de Pruebas' : 'Emails (.eml), .zip Auto-Split &amp; Exhibit Matrix'}</h4>
+          <p>${es
+            ? 'Suelta un correo <code>.eml</code> para sellar el mensaje y extraer cada archivo adjunto por separado. Usa el botón <strong>📊 Matriz</strong> para ver en una tabla qué anexos tienen fecha, a qué salas están conectados y cuáles faltan.'
+            : 'Drop an <code>.eml</code> email to seal the message AND automatically pull out every PDF or photo attachment into its own Exhibit Tag. Switch to <strong>📊 Exhibit Matrix</strong> anytime to spot missing dates or unlinked files in one glance.'}</p>
+        </div>
+        <div class="card">
+          <h4>${es ? 'Transcripción y Lectura de Capturas 100% Local ($0)' : '100% In-Browser Auto-Transcribe &amp; Screenshot Reader'}</h4>
+          <p>${es
+            ? 'Toca <strong>📝 Transcribir</strong> en videos/audios o <strong>🔤 Leer Texto (OCR)</strong> en capturas. Todo corre dentro de tu propio navegador sin subir videos gigantes a la nube. El borrador se vincula automáticamente a tu Carpeta de Juicio para que lo revises palabra por palabra.'
+            : 'Click <strong>📝 Auto-Transcribe</strong> on any audio/video or <strong>🔤 Read Text (OCR)</strong> on any screenshot. It runs 100% inside your own browser (works even on big 10-minute videos!), seals a clearly marked DRAFT copy, and links it straight into your Trial Binder.'}</p>
+        </div>
+        <div class="card">
           <h4>${es ? 'Etiquetas Automáticas para tu Carpeta' : 'Automatic Exhibit Tags (EX-001, EX-002...)'}</h4>
           <p>${es
             ? 'Sube tus archivos con sus nombres normales. Al compilar tu Carpeta de Juicio, CourtForge agrega etiquetas ordenadas (llamadas números Bates) en cada página para que el Juez salte directo a cualquier prueba.'
             : 'Drop files with normal everyday names. When you compile your Trial Binder, CourtForge automatically stamps clean page tags (courts call them "Bates numbers") so the Judge can flip straight to any proof.'}</p>
         </div>
-        <div class="card">
-          <h4>${es ? 'Regla de Apelación' : 'Appeal Window'} (${esc(c.short)})</h4>
-          <p>${trackAppealRuleHtml()}</p>
-        </div>
       `;
     }
+
+    const usageMap = buildExhibitUsageMap(caseData);
+    const activeView = vaultOpts.viewMode;
+    const activeFilter = vaultOpts.filter;
+    const filteredItems = filterExhibits(caseData, usageMap, activeFilter);
+    const noDateCnt = caseData.evidence_items.filter((e) => !(e.event_date || '').trim()).length;
+    const unlinkedCnt = caseData.evidence_items.filter((e) => (usageMap.get(e.bates_number.toUpperCase()) || []).length === 0).length;
+    const mediaCnt = caseData.evidence_items.filter(
+      (e) => e.mime_type.startsWith('audio/') || e.mime_type.startsWith('video/') || e.mime_type.startsWith('image/'),
+    ).length;
+    const hashBadCnt = caseData.evidence_items.filter((e) => !e.hash_verified).length;
 
     return `
       ${captionStrip}
       ${safetyHtml}
       <div class="dropzone" id="drawer-drop">
-        <div style="font-weight:700;color:var(--brass-bright);margin-bottom:3px">${es ? '+ Arrastra Archivos o un .zip Aquí (Se Separan Automáticamente)' : '+ Drop Files or a .zip Bundle Here (Auto-Separates Multiple Files)'}</div>
-        <div style="font-size:11.5px;color:var(--muted)">PDFs, photos, screenshots, .zip bundles, spreadsheets, audio, or video · Seals each file with a digital fingerprint &amp; reads dates, EXIF photo metadata, amounts, and private numbers</div>
+        <div style="font-weight:700;color:var(--brass-bright);margin-bottom:3px">${es ? '+ Arrastra Archivos, Correos (.eml) o un .zip Aquí' : '+ Drop Files, Emails (.eml), or a .zip Bundle Here'}</div>
+        <div style="font-size:11.5px;color:var(--muted)">PDFs, photos, screenshots, <strong>.eml emails (auto-extracts attachments)</strong>, <strong>.zip bundles (auto-separates)</strong>, audio &amp; video · Seals every file with SHA-256</div>
       </div>
-      <div style="margin-bottom:8px;font-size:11px;text-transform:uppercase;letter-spacing:0.7px;color:var(--muted);font-weight:700">
-        ${es ? 'Tus Archivos Sellados' : 'Your Sealed Case Files'} (${counts.evidence_sealed})
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.7px;color:var(--muted);font-weight:700">
+          ${es ? 'Tus Archivos Sellados' : 'Your Sealed Case Files'} (${counts.evidence_sealed})
+        </div>
+        <div style="display:flex;gap:4px">
+          <button class="${activeView === 'cards' ? 'btn-brass' : 'btn-ghost'}" style="padding:3px 9px;font-size:11px" data-vault-view="cards">📋 ${es ? 'Tarjetas' : 'Cards'}</button>
+          <button class="${activeView === 'matrix' ? 'btn-brass' : 'btn-ghost'}" style="padding:3px 9px;font-size:11px" data-vault-view="matrix">📊 ${es ? 'Matriz de Pruebas' : 'Exhibit Matrix'}</button>
+        </div>
       </div>
       ${
         caseData.evidence_items.length
-          ? caseData.evidence_items
-              .map(
-                (e) => `
+          ? `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px">
+              <button class="chip ${activeFilter === 'all' ? 'active' : ''}" data-vault-filter="all">${es ? 'Todos' : 'All'} (${counts.evidence_sealed})</button>
+              <button class="chip ${activeFilter === 'no_date' ? 'active' : ''}" data-vault-filter="no_date">${es ? 'Sin Fecha' : 'No Date'} (${noDateCnt})</button>
+              <button class="chip ${activeFilter === 'unlinked' ? 'active' : ''}" data-vault-filter="unlinked">${es ? 'Sin Vincular' : 'Unlinked'} (${unlinkedCnt})</button>
+              <button class="chip ${activeFilter === 'media' ? 'active' : ''}" data-vault-filter="media">${es ? 'Fotos/Video' : 'Media'} (${mediaCnt})</button>
+              ${hashBadCnt > 0 ? `<button class="chip ${activeFilter === 'hash_issue' ? 'active' : ''}" data-vault-filter="hash_issue">⚠ Hash (${hashBadCnt})</button>` : ''}
+            </div>`
+          : ''
+      }
+      ${
+        activeView === 'matrix'
+          ? renderExhibitMatrixHtml(caseData, lang, activeFilter, false)
+          : filteredItems.length
+            ? filteredItems
+                .map((e) => {
+                  const isAv = e.mime_type.startsWith('audio/') || e.mime_type.startsWith('video/');
+                  const isImg = e.mime_type.startsWith('image/');
+                  return `
                 <div class="ev-item" style="${e.hash_verified ? '' : 'border-color:var(--red);background:rgba(248,81,73,0.08)'}">
                   <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
                     <div style="font-weight:700;font-size:12.5px;min-width:0;overflow-wrap:anywhere">
@@ -1038,6 +1208,16 @@ export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool'
                     </div>
                     <div style="display:flex;gap:4px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end">
                       <button class="btn-ghost" style="padding:2px 7px;font-size:11px;white-space:nowrap" data-view-original="${esc(e.id)}" title="${es ? 'Abrir archivo original sin cambios' : 'Open untouched original sealed file'}">👁 ${es ? 'Ver Original' : 'View Original'}</button>
+                      ${
+                        isAv
+                          ? `<button class="btn-brass" style="padding:2px 8px;font-size:11px;white-space:nowrap" data-auto-transcribe="${esc(e.id)}" title="${es ? 'Transcribir audio/video 100% en tu navegador y conectar a La Carpeta' : 'Transcribe audio/video 100% locally in your browser & feed Trial Binder'}">📝 ${es ? 'Auto-Transcribir' : 'Auto-Transcribe'}</button>`
+                          : ''
+                      }
+                      ${
+                        isImg
+                          ? `<button class="btn-brass" style="padding:2px 8px;font-size:11px;white-space:nowrap" data-auto-ocr="${esc(e.id)}" title="${es ? 'Leer texto de captura/foto 100% en tu navegador y conectar a La Carpeta' : 'Read screenshot/image text locally in your browser & feed Trial Binder'}">🔤 ${es ? 'Leer Texto (OCR)' : 'Read Text (OCR)'}</button>`
+                          : ''
+                      }
                       <button class="btn-ghost" style="padding:2px 7px;font-size:11px;white-space:nowrap" data-scan-evidence="${esc(e.id)}" title="Re-read dates, EXIF metadata, amounts & PII">🔍 ${es ? 'Releer' : 'Re-Read'}</button>
                       <button class="btn-ghost" style="padding:2px 7px;font-size:11px;white-space:nowrap" data-delete-evidence="${esc(e.id)}" title="Remove file">&times;</button>
                     </div>
@@ -1053,7 +1233,7 @@ export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool'
                     </select>
                     <input class="field" type="date" style="margin:0;width:auto;padding:2px 6px;font-size:11px" data-ev-date="${esc(e.id)}" value="${esc(/^\d{4}-\d{2}-\d{2}$/.test(e.event_date || '') ? e.event_date : '')}" title="Set/Edit Exhibit Date" />
                     ${
-                      e.mime_type.startsWith('audio/') || e.mime_type.startsWith('video/')
+                      isAv
                         ? `<select class="field" style="margin:0;width:auto;padding:2px 6px;font-size:11px" data-ev-transcript="${esc(e.id)}" title="Pair Written Transcript Exhibit">
                             <option value="">Pair Transcript: None</option>
                             ${caseData.evidence_items
@@ -1068,7 +1248,7 @@ export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool'
                     }
                   </div>
                   ${(() => {
-                    if (!e.mime_type.startsWith('audio/') && !e.mime_type.startsWith('video/')) return '';
+                    if (!isAv) return '';
                     let tsArr: Array<{ time: string; note: string }> = [];
                     try {
                       tsArr = JSON.parse(e.media_timestamps_json || '[]');
@@ -1087,17 +1267,24 @@ export function renderRoomHtml(caseData: CaseDetail, roomId: RoomId, tab: 'tool'
                       </div>
                     `;
                   })()}
+                  <div id="media-ai-out-${esc(e.id)}" style="margin-top:6px"></div>
                   <div id="scan-out-${esc(e.id)}" style="margin-top:6px"></div>
                 </div>
-              `,
-              )
-              .join('')
-          : '<div class="card"><p style="color:var(--muted)">0 files added yet. Drop your first summons, receipt, contract, or photo above — CourtForge will read it automatically and suggest updates with 1 click.</p></div>'
+              `;
+                })
+                .join('')
+            : `<div class="card"><p style="color:var(--muted)">${
+                caseData.evidence_items.length
+                  ? es
+                    ? 'Ningún archivo coincide con este filtro.'
+                    : 'No exhibits match this filter.'
+                  : '0 files added yet. Drop your first summons, receipt, email (.eml), photo, video, or .zip bundle above — CourtForge will read it automatically and suggest updates with 1 click.'
+              }</p></div>`
       }
       <div class="card" style="margin-top:10px">
-        <h4>Exhibit Index &amp; Workspace Reset</h4>
+        <h4>Exhibit Matrix &amp; Workspace Reset</h4>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn-ghost" data-draft="exhibit_list">Download Exhibit List (.docx)</button>
+          <button class="btn-ghost" data-draft="exhibit_list">Download Exhibit Matrix (.docx)</button>
           <button class="btn-ghost" data-action="reset-blank">Clear &amp; Reset Blank Workspace</button>
         </div>
       </div>

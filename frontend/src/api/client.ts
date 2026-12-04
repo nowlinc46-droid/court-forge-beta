@@ -581,15 +581,72 @@ export async function intakeZipArchive(caseId: string, file: File): Promise<Inta
   return (await res.json()) as IntakeZipResponse;
 }
 
-export async function openOriginalEvidenceInNewTab(caseId: string, evidenceId: string): Promise<void> {
+export interface IntakeEmailResponse {
+  email_filename: string;
+  email_subject: string;
+  email_from: string;
+  email_date_iso: string;
+  extracted_attachments: number;
+  skipped_count: number;
+  items: Array<{ evidence: EvidenceItem; proposal: ExhibitScanResult }>;
+  skipped: Array<{ filename: string; reason: string }>;
+  case: CaseDetail;
+}
+
+export async function intakeEmailFile(caseId: string, file: File): Promise<IntakeEmailResponse> {
+  const fd = new FormData();
+  fd.append('file', file);
+  const res = await apiFetch(`/api/cases/${encodeURIComponent(caseId)}/evidence/intake-email`, {
+    method: 'POST',
+    body: fd,
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`Email attachment extraction failed (${res.status}): ${body || res.statusText}`);
+  }
+  return (await res.json()) as IntakeEmailResponse;
+}
+
+export interface AttachTranscriptResponse {
+  parent_bates: string;
+  evidence: EvidenceItem;
+  proposal: ExhibitScanResult;
+  case: CaseDetail;
+}
+
+export async function attachAutoTranscript(
+  caseId: string,
+  evidenceId: string,
+  payload: {
+    transcript_text: string;
+    source_kind: 'audio_video' | 'image_ocr';
+    model_label: string;
+    timestamps?: MediaTimestampItem[];
+  },
+): Promise<AttachTranscriptResponse> {
+  return requestJson<AttachTranscriptResponse>(
+    `/api/cases/${encodeURIComponent(caseId)}/evidence/${encodeURIComponent(evidenceId)}/attach-transcript`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function fetchOriginalEvidenceBlob(caseId: string, evidenceId: string): Promise<Blob> {
   const res = await apiFetch(
     `/api/cases/${encodeURIComponent(caseId)}/evidence/${encodeURIComponent(evidenceId)}/original`,
   );
   if (!res.ok) {
     const body = await res.text();
-    throw new Error(`Could not open original file (${res.status}): ${body || res.statusText}`);
+    throw new Error(`Could not load original file (${res.status}): ${body || res.statusText}`);
   }
-  const blob = await res.blob();
+  return res.blob();
+}
+
+export async function openOriginalEvidenceInNewTab(caseId: string, evidenceId: string): Promise<void> {
+  const blob = await fetchOriginalEvidenceBlob(caseId, evidenceId);
   const url = URL.createObjectURL(blob);
   const win = window.open(url, '_blank', 'noopener');
   if (!win) {

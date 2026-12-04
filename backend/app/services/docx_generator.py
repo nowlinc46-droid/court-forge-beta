@@ -378,13 +378,48 @@ def generate_draft_docx(
             "notice of the following Bates-numbered exhibits verified by SHA-256 cryptographic hashes:"
         )
 
-    # Attached Exhibits Section
-    doc.add_heading("Verified Trial Binder Exhibits Referenced", level=2)
+    # Attached Exhibits Section (Court-Ready Exhibit Matrix Table for exhibit_list, concise list for other pleadings)
+    doc.add_heading("Verified Trial Binder Exhibit Matrix", level=2)
     if case.evidence_items:
-        for ev in case.evidence_items:
-            p = doc.add_paragraph(style="List Bullet")
-            p.add_run(f"{ev.bates_number} — {ev.filename} ").bold = True
-            p.add_run(f"[{ev.binder_tab}] | Date: {ev.event_date or 'N/A'} | SHA-256: {ev.sha256_server[:16]}...")
+        if template_id == "exhibit_list":
+            tl_set = {(t.linked_bates or "").strip() for t in case.timeline_events if t.linked_bates}
+            cl_set = {(c.linked_bates or "").strip() for c in case.claim_elements if c.linked_bates}
+            wit_set = {(w.linked_bates or "").strip() for w in (getattr(case, "witnesses", []) or []) if w.linked_bates}
+            cf_set = {
+                (c.linked_bates or "").strip()
+                for c in case.conflicts
+                if (getattr(c, "status", "accepted") or "accepted") == "accepted" and c.linked_bates
+            }
+            etbl = doc.add_table(rows=1, cols=6)
+            etbl.style = "Table Grid"
+            hdr_cells = etbl.rows[0].cells
+            for idx, col_title in enumerate(("Exhibit", "File & Tab", "Date", "Status", "Linked In Case", "SHA-256 Prefix")):
+                hdr_cells[idx].paragraphs[0].add_run(col_title).bold = True
+            for ev in case.evidence_items:
+                b = ev.bates_number
+                used = []
+                if b in tl_set:
+                    used.append("Timeline")
+                if b in cl_set:
+                    used.append("Claim")
+                if b in wit_set:
+                    used.append("Witness")
+                if b in cf_set:
+                    used.append("Conflict")
+                if getattr(ev, "linked_transcript_bates", ""):
+                    used.append(f"Transcript:{ev.linked_transcript_bates}")
+                row_c = etbl.add_row().cells
+                row_c[0].text = b
+                row_c[1].text = f"{ev.filename}\n({ev.binder_tab})"
+                row_c[2].text = ev.event_date or "N/A"
+                row_c[3].text = (getattr(ev, "doc_status", "unclassified") or "unclassified").replace("_", " ").title()
+                row_c[4].text = ", ".join(used) if used else "Vault Only"
+                row_c[5].text = f"{ev.sha256_server[:14]}... ({'OK' if ev.hash_verified else 'MISMATCH'})"
+        else:
+            for ev in case.evidence_items:
+                p = doc.add_paragraph(style="List Bullet")
+                p.add_run(f"{ev.bates_number} — {ev.filename} ").bold = True
+                p.add_run(f"[{ev.binder_tab}] | Date: {ev.event_date or 'N/A'} | SHA-256: {ev.sha256_server[:16]}...")
     else:
         doc.add_paragraph("[MISSING: ATTACH_OR_UPLOAD_EXHIBITS]")
 

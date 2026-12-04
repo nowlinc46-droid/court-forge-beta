@@ -149,8 +149,8 @@ def test_docx_and_clickable_bates_pdf_with_embedded_discovery(client: TestClient
     assert br.status_code == 200
     assert int(br.headers["x-courtforge-binder-links"]) == 2
     pdf = fitz.open(stream=br.content, filetype="pdf")
-    # 6 front pages (Cover, Index, Timeline, Conflicts/Claims, Authorities, Manifest) + 2*(1 divider + 1 real PDF page) = 10 pages
-    assert len(pdf) == 10
+    # 7 front pages (Cover, Index, Exhibit Matrix, Timeline, Conflicts/Claims, Authorities, Manifest) + 2*(1 divider + 1 real PDF page) = 11 pages
+    assert len(pdf) == 11
     goto_links = [lk for lk in pdf[1].get_links() if lk.get("kind") == fitz.LINK_GOTO]
     assert len(goto_links) == 2
     toc = pdf.get_toc()
