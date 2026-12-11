@@ -64,13 +64,9 @@ REFERENCED_RECORD_PATTERNS: list[tuple[str, str]] = [
 def _track_discovery_citation(case: CaseRecord, cartridge: dict) -> str:
     proc_id = getattr(case, "proceeding_type", "civil_defense") or "civil_defense"
     if proc_id == "criminal_defense":
-        return {
-            "tx_trcp": "Tex. Code Crim. Proc. Art. 39.14 & Brady v. Maryland",
-            "fed_frcp": "Fed. R. Crim. P. 16 & Brady v. Maryland",
-            "ca_ccp": "Cal. Penal Code § 1054.1 & Brady v. Maryland",
-        }.get(case.jurisdiction_id, "Brady v. Maryland ([NOT SOURCED FOR THIS STATE])")
+        return "Tex. Code Crim. Proc. Art. 39.14 & Brady v. Maryland"
     if proc_id == "administrative":
-        return "[NOT SOURCED — verify Agency Hearing Rules]"
+        return "[NOT SOURCED — verify Texas Agency Hearing Rules]"
     return get_rule(cartridge, "discovery").get("citation", "[NOT SOURCED]")
 
 

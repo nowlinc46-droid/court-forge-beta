@@ -94,8 +94,8 @@ PROCEEDING_PROFILES: dict[str, dict[str, Any]] = {
         "jury_note": "Most family hearings are bench trials before a Judge; verify state-specific jury rights.",
         "jury_fee_applies": True,
         "safety_banner": (
-            "Family Privacy Shield Active: NEVER include full names or birthdates of minor children in public filings — "
-            "use initials only (e.g., 'A.B.') and redact account numbers under TRCP 21c / FRCP 5.2 / CRC 1.201."
+            "Texas Family Privacy Shield Active: NEVER include full names or birthdates of minor children in public filings — "
+            "use initials only (e.g., 'A.B.') and redact account numbers under Tex. R. Civ. P. 21c."
         ),
         "strict_minor_privacy": True,
         "primary_action_id": "original_answer",

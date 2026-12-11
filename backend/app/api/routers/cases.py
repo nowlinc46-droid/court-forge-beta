@@ -14,6 +14,7 @@ from app.services.auth_service import get_current_user_id
 from app.services.cartridge_loader import list_cartridges, load_cartridge
 from app.services.case_truth import roll_non_court_day
 from app.services.proceeding_profiles import list_proceeding_profiles
+from app.services.case_index_fts import delete_case_from_fts
 from app.services.seed_service import ensure_sample_case, reset_case_to_blank
 from app.services.storage_adapter import get_vault_storage
 
@@ -108,13 +109,52 @@ def update_case(
     judgment_iso = data.pop("judgment_date_iso", None)
     for k, v in data.items():
         setattr(case, k, v)
-    # Sync default party_role automatically when switching proceeding_type unless explicitly provided
+    # Keep posture <-> pre_suit <-> served_date strictly consistent
+    if "posture" in data and data["posture"]:
+        p_norm = str(data["posture"]).strip().lower()
+        if p_norm in ("pre_suit", "filed", "served", "answered", "judgment"):
+            case.posture = p_norm
+            case.pre_suit = p_norm == "pre_suit"
+            if p_norm == "pre_suit":
+                case.served_date = None
+    elif "pre_suit" in data:
+        if case.pre_suit:
+            case.posture = "pre_suit"
+            case.served_date = None
+        elif (getattr(case, "posture", "") or "pre_suit") == "pre_suit":
+            case.posture = "served" if case.served_date else "filed"
+    elif served_iso and case.served_date is not None and (getattr(case, "posture", "") or "pre_suit") in ("pre_suit", "filed"):
+        case.pre_suit = False
+        case.posture = "served"
+
+    # Auto-infer court_tier from court_name if court_name updated and court_tier wasn't explicitly passed
+    if "court_name" in data and "court_tier" not in data:
+        cn_low = (case.court_name or "").lower()
+        if "justice" in cn_low or "small claims" in cn_low or "jp" in cn_low:
+            case.court_tier = "jp_small_claims"
+        elif "county court" in cn_low or "county civil" in cn_low:
+            case.court_tier = "county"
+        elif "district court" in cn_low:
+            case.court_tier = "district"
+
+    # Advance pipeline_stage cleanly on seat pick
+    if "party_role" in data and (getattr(case, "pipeline_stage", "seat") or "seat") == "seat":
+        case.pipeline_stage = "intake"
+
+    # Sync default party_role <-> proceeding_type automatically so seat selection and rooms never drift
     if "proceeding_type" in data and "party_role" not in data:
         pt = str(data["proceeding_type"] or "")
         if pt in ("civil_plaintiff", "administrative"):
             case.party_role = "plaintiff"
         elif pt in ("civil_defense", "criminal_defense"):
             case.party_role = "defendant"
+    elif "party_role" in data and "proceeding_type" not in data:
+        pr = str(data["party_role"] or "").strip().lower()
+        cur_pt = getattr(case, "proceeding_type", "civil_defense") or "civil_defense"
+        if pr == "plaintiff" and cur_pt == "civil_defense":
+            case.proceeding_type = "civil_plaintiff"
+        elif pr == "defendant" and cur_pt == "civil_plaintiff":
+            case.proceeding_type = "civil_defense"
     # Auto-derive case.title from real party names when still holding the blank starter placeholder
     if (
         "title" not in data
@@ -139,20 +179,15 @@ def update_case(
     elif data.get("judgment_entered") is False:
         case.judgment_date = None
 
-    # Re-sync cached discovery due dates AND governing rule labels whenever jurisdiction or track changes
-    if "jurisdiction_id" in data or "proceeding_type" in data:
+    # Re-sync cached discovery due dates AND governing rule labels whenever jurisdiction, track, or seat role changes
+    if "jurisdiction_id" in data or "proceeding_type" in data or "party_role" in data:
         cartridge = load_cartridge(case.jurisdiction_id)
         days = (cartridge.get("deadline_rules") or {}).get("discovery_response_days")
         proc_id = getattr(case, "proceeding_type", "civil_defense") or "civil_defense"
-        crim_disc = {
-            "tx_trcp": "Tex. Code Crim. Proc. Art. 39.14 & Brady v. Maryland",
-            "fed_frcp": "Fed. R. Crim. P. 16 & Brady v. Maryland",
-            "ca_ccp": "Cal. Penal Code § 1054.1 & Brady v. Maryland",
-        }
         if proc_id == "criminal_defense":
-            active_disc_cite = crim_disc.get(case.jurisdiction_id, "Brady v. Maryland ([NOT SOURCED FOR THIS STATE])")
+            active_disc_cite = "Tex. Code Crim. Proc. Art. 39.14 & Brady v. Maryland"
         elif proc_id == "administrative":
-            active_disc_cite = "[NOT SOURCED — verify Agency Hearing Rules]"
+            active_disc_cite = "[NOT SOURCED — verify Texas Agency Hearing Rules]"
         else:
             active_disc_cite = ((cartridge.get("rules") or {}).get("discovery") or {}).get("citation", "[NOT SOURCED]")
         for di in case.discovery_items:
@@ -190,6 +225,7 @@ def reset_blank_workspace(
     for ev in list(case.evidence_items):
         if ev.storage_key:
             storage.delete_key(ev.storage_key)
+    delete_case_from_fts(db, case.id)
     reset_case_to_blank(db, case)
     db.expire_all()
     return serialize_case(load_owned_case_or_404(db, case.id, user_id))

@@ -16,10 +16,6 @@ COURTLISTENER_SEARCH_URL = "https://www.courtlistener.com/api/rest/v4/search/"
 
 JURISDICTION_COURT_FILTERS: dict[str, str] = {
     "tx_trcp": "tex texapp texcrimapp",
-    # Cover all federal courts cleanly (SCOTUS, all federal circuits including CAFC, and all U.S. District Courts)
-    "fed_frcp": "",
-    "ca_ccp": "cal calctapp",
-    "us_univ": "",
 }
 
 HTML_TAG_RE = re.compile(r"<[^>]+>")

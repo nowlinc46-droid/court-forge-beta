@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import uuid
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.database import Base
@@ -41,11 +41,22 @@ class CaseRecord(Base):
     proceeding_type: Mapped[str] = mapped_column(String(40), default="civil_defense")
     jurisdiction_id: Mapped[str] = mapped_column(String(32), default="tx_trcp")
     court_name: Mapped[str] = mapped_column(String(200), default="[MISSING: COURT_NAME]")
+    county_name: Mapped[str] = mapped_column(String(120), default="")
+    court_tier: Mapped[str] = mapped_column(String(32), default="")  # jp_small_claims | county | district | ""
     judge_name: Mapped[str] = mapped_column(String(160), default="[MISSING: ASSIGNED_JUDGE_NAME]")
     courtroom_info: Mapped[str] = mapped_column(String(160), default="[MISSING: COURTROOM_OR_ZOOM]")
     language: Mapped[str] = mapped_column(String(8), default="en")
 
+    # Canonical pipeline spine & TRCP 57 filer signature contact fields
+    posture: Mapped[str] = mapped_column(String(24), default="pre_suit")  # pre_suit | filed | served | answered | judgment
+    pipeline_stage: Mapped[str] = mapped_column(String(24), default="seat")  # seat | intake | confirm | vault | library | final | clerk | free_roam
+    filer_address: Mapped[str] = mapped_column(String(240), default="")
+    filer_phone: Mapped[str] = mapped_column(String(64), default="")
+    filer_email: Mapped[str] = mapped_column(String(160), default="")
+
     # Procedural milestones driving the Anti-Rocket-Lawyer Ripeness Gate
+    pre_suit: Mapped[bool] = mapped_column(Boolean, default=False)
+    relief_band: Mapped[str] = mapped_column(String(120), default="")
     served_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     answer_filed: Mapped[bool] = mapped_column(Boolean, default=False)
     fee_waiver_filed: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -107,6 +118,18 @@ class CaseRecord(Base):
     ledger_entries: Mapped[list["LedgerEntry"]] = relationship(
         back_populates="case", cascade="all, delete-orphan", order_by="LedgerEntry.created_at"
     )
+    extracted_facts: Mapped[list["ExtractedFact"]] = relationship(
+        back_populates="case", cascade="all, delete-orphan", order_by="ExtractedFact.created_at"
+    )
+    unlocked_templates: Mapped[list["UnlockedTemplate"]] = relationship(
+        back_populates="case", cascade="all, delete-orphan", order_by="UnlockedTemplate.unlocked_at"
+    )
+    declared_evidence: Mapped[list["DeclaredEvidence"]] = relationship(
+        back_populates="case", cascade="all, delete-orphan", order_by="DeclaredEvidence.created_at"
+    )
+    draft_filings: Mapped[list["DraftFiling"]] = relationship(
+        back_populates="case", cascade="all, delete-orphan", order_by="DraftFiling.reviewed_at"
+    )
 
 
 class EvidenceItem(Base):
@@ -129,6 +152,13 @@ class EvidenceItem(Base):
     doc_status: Mapped[str] = mapped_column(String(32), default="unclassified")  # unclassified | draft | executed | certified_copy
     linked_transcript_bates: Mapped[str] = mapped_column(String(64), default="")
     media_timestamps_json: Mapped[str] = mapped_column(Text, default="[]")
+    # Phase 1 M1 Courtroom & Core Engine Fields
+    trial_exhibit_label: Mapped[str] = mapped_column(String(24), default="")  # e.g. D-1, P-1
+    page_count: Mapped[int] = mapped_column(Integer, default=1)
+    source_origin: Mapped[str] = mapped_column(String(24), default="my_proof")  # my_proof | opposing_side | court_clerk
+    foundation_basis: Mapped[str] = mapped_column(String(160), default="")
+    admission_status: Mapped[str] = mapped_column(String(24), default="pending")  # pending | stipulated | marked_id | offered | admitted | excluded
+    pii_flag_count: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
     case: Mapped[CaseRecord] = relationship(back_populates="evidence_items")
@@ -312,3 +342,75 @@ class LedgerEntry(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
     case: Mapped[CaseRecord] = relationship(back_populates="ledger_entries")
+
+
+class ExtractedFact(Base):
+    """Persisted deterministic & local-Encoder facts extracted once from M1 exhibits (no re-typing)."""
+    __tablename__ = "extracted_facts"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id", ondelete="CASCADE"), index=True)
+    evidence_id: Mapped[str] = mapped_column(ForeignKey("evidence_items.id", ondelete="CASCADE"), index=True)
+    bates_number: Mapped[str] = mapped_column(String(32), index=True)
+    fact_type: Mapped[str] = mapped_column(String(24), index=True)  # date | amount | keyphrase | statement
+    value_text: Mapped[str] = mapped_column(Text, default="")
+    context_snippet: Mapped[str] = mapped_column(Text, default="")
+    numeric_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    page_number: Mapped[int] = mapped_column(Integer, default=1)
+    confidence: Mapped[float] = mapped_column(Float, default=1.0)
+    status: Mapped[str] = mapped_column(String(24), default="proposed")  # proposed | confirmed | dismissed
+    embedding_json: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+    case: Mapped[CaseRecord] = relationship(back_populates="extracted_facts")
+
+
+class UnlockedTemplate(Base):
+    """Filing templates explicitly read and unlocked by the user in Law Library for Clerk's Office."""
+    __tablename__ = "unlocked_templates"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id", ondelete="CASCADE"), index=True)
+    template_id: Mapped[str] = mapped_column(String(64), index=True)
+    title: Mapped[str] = mapped_column(String(200), default="")
+    rule_citation: Mapped[str] = mapped_column(String(200), default="")
+    source_url: Mapped[str] = mapped_column(String(320), default="")
+    unlocked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+    case: Mapped[CaseRecord] = relationship(back_populates="unlocked_templates")
+
+
+class DeclaredEvidence(Base):
+    """Evidence items declared during Intake Gate A (server-persisted; auto-sealed when uploaded to Vault)."""
+    __tablename__ = "declared_evidence"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id", ondelete="CASCADE"), index=True)
+    label: Mapped[str] = mapped_column(String(220))
+    status: Mapped[str] = mapped_column(String(24), default="pending")  # pending | sealed | rejected
+    matched_bates: Mapped[str] = mapped_column(String(32), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+    case: Mapped[CaseRecord] = relationship(back_populates="declared_evidence")
+
+
+class DraftFiling(Base):
+    """Unified server-persisted DRAFT / FINAL filing (replaces browser-only Law Library notebooks)."""
+    __tablename__ = "draft_filings"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id", ondelete="CASCADE"), index=True)
+    option_id: Mapped[str] = mapped_column(String(64), index=True)
+    backend_template_id: Mapped[str] = mapped_column(String(64), default="")
+    title: Mapped[str] = mapped_column(String(200), default="")
+    rule_citation: Mapped[str] = mapped_column(String(200), default="")
+    status: Mapped[str] = mapped_column(String(24), default="draft")  # draft | final | filed
+    fact_bullets_json: Mapped[str] = mapped_column(Text, default="[]")
+    selected_exhibit_bates_json: Mapped[str] = mapped_column(Text, default="[]")
+    include_certificate_of_service: Mapped[bool] = mapped_column(Boolean, default=True)
+    include_unsworn_declaration: Mapped[bool] = mapped_column(Boolean, default=False)
+    confirmed_separate_pdf_rule: Mapped[bool] = mapped_column(Boolean, default=False)
+    reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    promoted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    case: Mapped[CaseRecord] = relationship(back_populates="draft_filings")

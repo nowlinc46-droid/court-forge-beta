@@ -1,7 +1,7 @@
-"""Clerk E-File Preflight, FRCP 5.2 / TRCP 21c PII Redaction Shield, Auto-PDF Splitter & Envelope ZIP.
+"""Clerk E-File Preflight, TRCP 21c PII Redaction Shield, Auto-PDF Splitter & Envelope ZIP.
 
-Level-1 E-File Provisions ($0/mo, zero state EFSP certification required):
-- Portal-specific rejection checks for Texas (eFileTexas/Odyssey), Federal (CM/ECF), California (EFSP), and Universal U.S.
+Level-1 Texas E-File Provisions ($0/mo, zero EFSP certification required):
+- Portal-specific rejection checks for Texas (eFileTexas / Tyler Odyssey).
 - Scans text drafts and uploaded PDFs/files for unredacted SSNs, 13-16 digit bank/card numbers, and DOBs.
 - Flags encrypted PDFs, non-searchable image-only PDFs, and oversized files/envelopes.
 - Automatically splits oversized PDFs with PyMuPDF and packages a Ready-to-Upload E-File Envelope (.zip).
@@ -32,36 +32,6 @@ PORTAL_PROFILES: dict[str, dict[str, Any]] = {
         "requires_bookmarks": True,
         "privacy_rule": "Tex. R. Civ. P. 21c (Sensitive Data Protection)",
         "lead_category": "Answer / Motion / Pleading (or Statement of Inability TRCP 145)",
-    },
-    "fed_frcp": {
-        "name": "Federal PACER / CM-ECF",
-        "portal_url": "https://pacer.uscourts.gov/",
-        "max_file_mb": 35.0,
-        "max_envelope_mb": 50.0,
-        "requires_searchable_pdf": True,
-        "requires_bookmarks": True,
-        "privacy_rule": "Fed. R. Civ. P. 5.2 (Privacy Protection For Filings)",
-        "lead_category": "Main Document + Numbered Exhibit Attachments",
-    },
-    "ca_ccp": {
-        "name": "California Superior Court EFSP (CRC 2.100 / 3.1110)",
-        "portal_url": "https://www.courts.ca.gov/42512.htm",
-        "max_file_mb": 25.0,
-        "max_envelope_mb": 35.0,
-        "requires_searchable_pdf": True,
-        "requires_bookmarks": True,
-        "privacy_rule": "Cal. R. Ct. 1.201 (Protection of Privacy)",
-        "lead_category": "Lead Pleading (28-Line Format) + Electronic Bookmarked Exhibits",
-    },
-    "us_univ": {
-        "name": "State Court Clerk / Official e-Filing Portal",
-        "portal_url": "",
-        "max_file_mb": 25.0,
-        "max_envelope_mb": 35.0,
-        "requires_searchable_pdf": True,
-        "requires_bookmarks": False,
-        "privacy_rule": "General U.S. Court Privacy Rules (Redact SSN, DOB, Bank/Card Numbers)",
-        "lead_category": "Lead Pleading + Separate Numbered Exhibits",
     },
 }
 
@@ -103,11 +73,9 @@ def _find_card_acct_tokens(text: str) -> list[str]:
 
 
 def privacy_rule_for_case(case: CaseRecord) -> str:
-    profile = PORTAL_PROFILES.get(case.jurisdiction_id, PORTAL_PROFILES["us_univ"])
+    profile = PORTAL_PROFILES["tx_trcp"]
     proc_id = getattr(case, "proceeding_type", "civil_defense") or "civil_defense"
-    if proc_id == "criminal_defense" and case.jurisdiction_id == "fed_frcp":
-        return "Fed. R. Crim. P. 49.1 (Criminal Privacy Protection)"
-    if proc_id == "criminal_defense" and case.jurisdiction_id == "tx_trcp":
+    if proc_id == "criminal_defense":
         return "Tex. Code Crim. Proc. & Tex. R. App. P. 9.10 (Criminal Sensitive Data)"
     return str(profile["privacy_rule"])
 
@@ -175,7 +143,7 @@ def _inspect_pdf_bytes(raw: bytes) -> dict[str, Any]:
 
 
 def run_case_efile_preflight(case: CaseRecord, cartridge: dict) -> dict[str, Any]:
-    profile = PORTAL_PROFILES.get(case.jurisdiction_id, PORTAL_PROFILES["us_univ"])
+    profile = PORTAL_PROFILES["tx_trcp"]
     max_file_mb = float(profile["max_file_mb"])
     max_env_mb = float(profile["max_envelope_mb"])
 
@@ -192,7 +160,7 @@ def run_case_efile_preflight(case: CaseRecord, cartridge: dict) -> dict[str, Any
         issues.append({
             "severity": "WARNING",
             "code": "MISSING_COURT_NAME",
-            "message": "Court Name still has a [MISSING] placeholder — update in Judge's Chambers before filing.",
+            "message": "Court Name still has a [MISSING] placeholder — update in the User Recess Office before filing.",
         })
     if "[MISSING:" in case.plaintiff_name or "[MISSING:" in case.defendant_name:
         issues.append({
@@ -206,7 +174,7 @@ def run_case_efile_preflight(case: CaseRecord, cartridge: dict) -> dict[str, Any
             issues.append({
                 "severity": "WARNING",
                 "code": "ENTITY_COUNSEL_NOTICE",
-                "message": "Entity Representation Notice: Business entities (LLC/Corp/LP) generally must appear through a licensed attorney in state and federal courts (verify local small-claims exceptions).",
+                "message": "Entity Representation Notice: Business entities (LLC/Corp/LP) generally must appear through a licensed attorney in Texas courts (verify Justice Court small-claims exceptions under Tex. Gov't Code § 27.031).",
             })
     if not case.evidence_items:
         issues.append({
@@ -472,7 +440,7 @@ def build_efile_envelope_zip(
     docx_bytes, docx_name = generate_draft_docx(case, cartridge, template_id, include_spanish_summary)
     # CRITICAL: E-File Envelope Binder copy MUST apply permanent PII redactions so zero SSN/account leaks enter public filings!
     binder_bytes, binder_name, link_count, binder_sha = compile_clickable_binder_pdf(
-        db, case, cartridge, redact_for_filing=True
+        db, case, cartridge, redact_for_filing=True, count_usage=False
     )
 
     buf = io.BytesIO()

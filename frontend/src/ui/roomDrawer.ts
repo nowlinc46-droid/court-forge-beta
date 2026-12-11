@@ -1,5 +1,21 @@
 /** Room Drawer renderer for all 6 outer courthouse archways + Center Binder Podium. */
 import type { CaseDetail, LanguageCode, RoomId } from '../api/client';
+import {
+  renderBinderRole5AuditCard,
+  renderCaptionAutoHydrateBanner,
+  renderClerkCounterCard,
+  renderDiscoveryWordGroupsCard,
+  renderLawLibraryRulePackCard,
+  renderTimelineAutoFactsCard,
+  renderVaultM1Strip,
+} from './matrixPanels';
+import { renderTxRuleChip } from './texasRuleChips';
+import { renderCourthouseMapGraph } from './courthouseMapGraph';
+import {
+  evaluateEvidenceIntakePlan,
+  loadSavedEvidenceIntakeRaw,
+  renderEvidenceIntakePlanHtml,
+} from './evidenceIntakePlan';
 
 function esc(str: string): string {
   return String(str || '')
@@ -96,7 +112,7 @@ export function renderExhibitMatrixHtml(
             <th style="padding:7px 8px;white-space:nowrap">${es ? 'Fecha' : 'Date'}</th>
             ${wide ? `<th style="padding:7px 8px;white-space:nowrap">${es ? 'Estado' : 'Status'}</th>` : ''}
             <th style="padding:7px 8px">${es ? 'Usado En' : 'Used In'}</th>
-            <th style="padding:7px 8px;white-space:nowrap">Hash</th>
+            <th style="padding:7px 8px;white-space:nowrap">${es ? 'Sello' : 'Seal'}</th>
           </tr>
         </thead>
         <tbody>
@@ -146,7 +162,11 @@ export function renderRoomHtml(
   roomId: RoomId,
   tab: 'tool' | 'edu',
   lang: LanguageCode,
-  vaultOpts: { viewMode: VaultViewMode; filter: VaultFilter } = { viewMode: 'cards', filter: 'all' },
+  vaultOpts: { viewMode: VaultViewMode; filter: VaultFilter; admissibilityIndex?: number } = {
+    viewMode: 'cards',
+    filter: 'all',
+    admissibilityIndex: 0,
+  },
 ): string {
   const c = caseData.cartridge;
   const proc = caseData.proceeding_profile;
@@ -154,57 +174,84 @@ export function renderRoomHtml(
   const es = lang === 'es';
   const truth = caseData.truth;
   const counts = truth.counts;
-  const r = truth.readiness;
-  const juryDl = truth.deadlines.find((d) => d.id === 'jury_demand');
+  const isPreSuit = Boolean(caseData.pre_suit);
   const usesDefendantServedClock =
-    c.id !== 'us_univ' &&
-    (proc.id === 'civil_defense' || (proc.id === 'business_litigation' && caseData.party_role !== 'plaintiff'));
+    !isPreSuit && (proc.id === 'civil_defense' || (proc.id === 'business_litigation' && caseData.party_role !== 'plaintiff'));
   const safetyHtml = proc?.safety_banner
     ? `<div class="callout warn"><strong>${esc(proc.short)} Guardrail:</strong> ${esc(proc.safety_banner)}</div>`
     : '';
+  const postureBits: string[] = [];
+  if (isPreSuit) postureBits.push('<span class="tag ok" style="font-size:10px">PRE-SUIT · NOT YET FILED</span>');
+  if (caseData.relief_band) postureBits.push(`<span class="tag info" style="font-size:10px">${esc(caseData.relief_band)}</span>`);
+  if (caseData.jury_demand_filed) postureBits.push('<span class="tag info" style="font-size:10px">JURY DEMANDED</span>');
+  const rawOppCaption = caseData.party_role === 'defendant' ? caseData.plaintiff_name : caseData.defendant_name;
+  const cleanOppCaption = rawOppCaption && !rawOppCaption.includes('[MISSING:') ? rawOppCaption.trim() : '';
+  const showPermanentOppEdit = Boolean(cleanOppCaption || caseData.intake_completed);
   const captionStrip = `
     <div class="caption-strip">
-      <strong>${esc(caseData.case_number)}</strong> · ${esc(caseData.plaintiff_name)} (${esc(proc.party_a_label)}) v. ${esc(caseData.defendant_name)} (${esc(proc.party_b_label)})<br>
-      <span style="color:var(--muted)">Court: ${esc(caseData.court_name)} · Judge: ${esc(caseData.judge_name)}</span>
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
+        <div>
+          <strong>${esc(caseData.case_number)}</strong> · ${esc(caseData.plaintiff_name)} (${esc(proc.party_a_label)}) v. ${esc(caseData.defendant_name)} (${esc(proc.party_b_label)}) ${postureBits.join(' ')}<br>
+          <span style="color:var(--muted)">Court: ${esc(caseData.court_name)} · Judge: ${esc(isPreSuit && caseData.judge_name.includes('[MISSING:') ? 'Pre-Suit (Assigned upon filing)' : caseData.judge_name)}</span>
+        </div>
+        ${
+          showPermanentOppEdit
+            ? `<button type="button" class="btn-ghost" data-caption-edit-opposing="1" style="padding:2px 8px;font-size:10.5px;white-space:nowrap" title="${es ? 'Editar el nombre legal exacto de la otra parte en todo el caso' : 'Permanently edit exact legal name of opposing party across all rooms'}">✎ ${es ? 'Editar Otra Parte' : 'Edit Opposing'}</button>`
+            : ''
+        }
+      </div>
+      ${
+        showPermanentOppEdit
+          ? `<div id="cap-opp-editor" style="display:none;margin-top:7px;padding-top:7px;border-top:1px solid rgba(255,255,255,0.10)">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <input type="text" class="field" id="cap-opp-input" style="margin:0;flex:1;min-width:190px;font-size:11.5px;padding:4px 8px" value="${esc(cleanOppCaption)}" placeholder="${es ? 'Nombre legal exacto de la otra parte...' : 'Exact legal name of opposing party...'}" />
+          <button type="button" class="btn-ghost" id="cap-opp-mic" style="padding:3px 8px;font-size:11px">🎙️</button>
+          <button type="button" class="btn-brass" id="cap-opp-save" style="padding:3px 10px;font-size:11px">✓ ${es ? 'Guardar' : 'Save'}</button>
+        </div>
+      </div>`
+          : ''
+      }
     </div>
   `;
 
   const ruleText = (key: string) => {
     const item = rules[key];
-    return item ? `<strong>${esc(item.citation)}</strong> — ${esc(item.text)}` : '[NOT SOURCED]';
+    if (!item) return '[NOT SOURCED]';
+    const cleaned = item.text.replace(/^\[NOT SOURCED\]\s*[—–-]\s*/i, '');
+    return `<strong>${esc(item.citation)}</strong> — ${esc(cleaned)}`;
   };
+  const missingInputAttrs = (val: string, fallbackPlaceholder: string): string => {
+    const v = (val || '').trim();
+    if (!v || v.includes('[MISSING:')) {
+      return `value="" placeholder="${esc(fallbackPlaceholder)}"`;
+    }
+    return `value="${esc(v)}" placeholder="${esc(fallbackPlaceholder)}"`;
+  };
+  const fmtMoney = (cents: number) =>
+    '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const isCrim = proc.id === 'criminal_defense';
   const isAdmin = proc.id === 'administrative';
   const trackDiscoveryRuleHtml = (): string => {
     if (isCrim) {
-      if (c.id === 'tx_trcp') return '<strong>Tex. Code Crim. Proc. Art. 39.14 (Michael Morton Act) &amp; Brady v. Maryland</strong> — Prosecutors must disclose police reports, recordings, witness statements, and exculpatory evidence.';
-      if (c.id === 'fed_frcp') return '<strong>Fed. R. Crim. P. 16 &amp; Brady v. Maryland</strong> — Federal prosecutors must disclose required defense records and any exculpatory evidence.';
-      if (c.id === 'ca_ccp') return '<strong>Cal. Penal Code § 1054.1 &amp; Brady v. Maryland</strong> — Prosecutors must disclose reports, witness statements, and exculpatory evidence.';
-      return '<strong>Brady v. Maryland (U.S. Const.)</strong> — [NOT SOURCED FOR THIS STATE] Verify your state criminal discovery statute.';
+      return '<strong>Tex. Code Crim. Proc. Art. 39.14 (Michael Morton Act) &amp; Brady v. Maryland</strong> — Prosecutors must disclose police reports, recordings, witness statements, and exculpatory evidence.';
     }
     if (isAdmin) {
-      return '<strong>[NOT SOURCED FOR AGENCY]</strong> — Request the complete official Administrative Record in writing under your agency’s rules.';
+      return '<strong>[NOT SOURCED FOR AGENCY]</strong> — Request the complete official Administrative Record in writing under your Texas agency’s rules.';
     }
     return ruleText('discovery');
   };
   const trackAppealRuleHtml = (): string => {
     if (isCrim) {
-      if (c.id === 'tx_trcp') return '<strong>Tex. R. App. P. 26.2</strong> — Criminal Notice of Appeal deadline (typically 30 days after sentence imposed or suspended in open court; verify with clerk/counsel).';
-      if (c.id === 'fed_frcp') return '<strong>Fed. R. App. P. 4(b)(1)(A)</strong> — Federal criminal Notice of Appeal deadline (strictly 14 days from entry of judgment; verify with counsel immediately).';
-      if (c.id === 'ca_ccp') return '<strong>Cal. R. Ct. 8.308 / 8.853</strong> — California criminal Notice of Appeal deadline (60 days felony / 30 days misdemeanor; verify exact tier immediately).';
-      return '<strong>[NOT SOURCED]</strong> — Criminal appeal deadlines are strictly jurisdictional; check your sentencing order immediately.';
+      return '<strong>Tex. R. App. P. 26.2</strong> — Texas criminal Notice of Appeal deadline (typically 30 days after sentence imposed or suspended in open court; verify with clerk/counsel).';
     }
     if (isAdmin) {
-      return '<strong>[NOT SOURCED FOR AGENCY]</strong> — Administrative review / appeal deadlines vary strictly by agency (SSA, VA, EEOC, state board). Check the exact deadline printed on your Agency Decision Notice.';
+      return '<strong>[NOT SOURCED FOR AGENCY]</strong> — Texas administrative review / appeal deadlines vary strictly by agency. Check the exact deadline printed on your Agency Decision Notice.';
     }
     return ruleText('appeal_deadline');
   };
   const trackFeeRuleHtml = (): string => {
     if (isCrim) {
-      if (c.id === 'tx_trcp') return '<strong>Tex. Code Crim. Proc. Art. 26.04</strong> — Indigent defendants may request court-appointed defense counsel and waiver of court costs.';
-      if (c.id === 'fed_frcp') return '<strong>18 U.S.C. § 3006A (Criminal Justice Act)</strong> — Financially eligible federal defendants may request CJA appointed counsel.';
-      if (c.id === 'ca_ccp') return '<strong>Cal. Penal Code § 987 / Gov. Code § 68632</strong> — Indigent defendants may request a Public Defender or court-appointed counsel.';
-      return '<strong>U.S. Const. Amend. VI (Gideon v. Wainwright)</strong> — Request a Public Defender or court-appointed counsel if you cannot afford an attorney.';
+      return '<strong>Tex. Code Crim. Proc. Art. 26.04</strong> — Indigent defendants may request court-appointed defense counsel and waiver of court costs.';
     }
     return ruleText('fee_waiver');
   };
@@ -253,6 +300,7 @@ export function renderRoomHtml(
     return `
       ${captionStrip}
       ${safetyHtml}
+      ${renderDiscoveryWordGroupsCard(caseData)}
       ${discGateBanner}
       ${
         !hasAnyReal
@@ -267,6 +315,7 @@ export function renderRoomHtml(
       }
       <div class="card" style="border-color:var(--border-brass)">
         <h4>Discovery Matrix (Read-Only) <span class="tag ${discProposed.length ? 'req' : 'ok'}">${discProposed.length} Pending · ${discAccepted.length} Accepted</span></h4>
+        ${renderTxRuleChip(caseData, 'discovery')}
         ${
           discProposed.length
             ? discProposed
@@ -290,7 +339,7 @@ export function renderRoomHtml(
           discAccepted.length
             ? discAccepted
                 .map((d) => {
-                  const has30dClock = c.id !== 'us_univ' && proc.id !== 'criminal_defense' && proc.id !== 'administrative';
+                  const has30dClock = proc.id !== 'criminal_defense' && proc.id !== 'administrative';
                   return `
                   <div class="ev-item">
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
@@ -318,6 +367,7 @@ export function renderRoomHtml(
       </div>
       <div class="card">
         <h4>Conflict Matrix (Read-Only) <span class="tag ${cfProposed.length ? 'req' : 'info'}">${cfProposed.length} Pending · ${esc(counts.conflicts_summary_line)}</span></h4>
+        ${renderTxRuleChip(caseData, 'conflicts')}
         ${
           cfProposed.length
             ? cfProposed
@@ -368,8 +418,13 @@ export function renderRoomHtml(
     }
     return `
       ${captionStrip}
+      ${renderTimelineAutoFactsCard(caseData)}
       <div class="card">
-        <h4>Plotted Chronology (Read-Only) <span class="tag info">${counts.timeline_events} Events</span></h4>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+          <h4 style="margin:0">Plotted Chronology (Synced Directly to Calendar) <span class="tag info">${counts.timeline_events} Events</span></h4>
+          <button class="btn-brass" style="padding:4px 10px;font-size:11.5px" data-open-calendar-month="1">📅 ${es ? 'Abrir Calendario y Grafo' : 'Open Interactive Calendar & Graph'}</button>
+        </div>
+        ${renderTxRuleChip(caseData, 'timeline')}
         ${
           caseData.timeline_events.length
             ? caseData.timeline_events
@@ -403,6 +458,7 @@ export function renderRoomHtml(
       ${safetyHtml}
       <div class="card" style="border-color:var(--border-brass)">
         <h4>${es ? 'Reloj Oficial de Plazos' : 'Canonical Calendar Clock'} (${esc(c.short)}${usesDefendantServedClock ? ` · ${es ? 'Notificado' : 'Served'} ${esc(truth.served_date_display)}` : ''})</h4>
+        ${renderTxRuleChip(caseData, 'deadlines')}
         ${
           usesDefendantServedClock
             ? `<div style="display:flex;gap:6px;align-items:center;margin:6px 0 10px;padding-bottom:8px;border-bottom:1px solid var(--border);flex-wrap:wrap">
@@ -411,7 +467,15 @@ export function renderRoomHtml(
                 <button class="btn-ghost" style="padding:3px 8px;font-size:11px;white-space:nowrap" data-action="save-dl-served">${es ? 'Guardar' : 'Update'}</button>
                 ${truth.served_date_iso ? `<button class="btn-ghost" style="padding:3px 8px;font-size:11px;white-space:nowrap" data-action="clear-dl-served">${es ? 'Limpiar' : 'Clear'}</button>` : ''}
               </div>`
-            : `<p style="font-size:11.5px;color:var(--muted);margin-bottom:8px">${es ? 'Para este tipo de caso, agrega las fechas impresas en tu orden o carta oficial abajo en Plazos de Documentos.' : 'For this case track, add exact due dates printed on your Court Order, Agency Notice, or Right-to-Sue letter below.'}</p>`
+            : `<p style="font-size:11.5px;color:var(--muted);margin-bottom:8px">${
+                isPreSuit
+                  ? es
+                    ? 'Postura Pre-Demanda (aún no presentada ni notificada). Los relojes estatutarios previos a la demanda (como el aviso DTPA de 60 días) aparecen abajo.'
+                    : 'Pre-Suit Posture (not yet filed, nothing served). Pre-suit statutory notice clocks (such as a Texas DTPA 60-day waiting period) appear below.'
+                  : es
+                    ? 'Para este tipo de caso, agrega las fechas impresas en tu orden o carta oficial abajo en Plazos de Documentos.'
+                    : 'For this case track, add exact due dates printed on your Court Order, Agency Notice, or Right-to-Sue letter below.'
+              }</p>`
         }
         ${truth.deadlines
           .map((d) => {
@@ -482,6 +546,7 @@ export function renderRoomHtml(
       ${safetyHtml}
       <div class="card" style="border-color:${caseData.judgment_entered ? 'var(--red)' : 'var(--border)'}">
         <h4>${es ? 'Estado de Apelación' : 'Appeal Ripeness Status'} <span class="tag ${caseData.judgment_entered ? 'only' : 'blocked'}">${caseData.judgment_entered ? (es ? 'ÚNICA OPCIÓN · SENTENCIA DICTADA' : 'ONLY OPTION · JUDGMENT ENTERED') : (es ? 'BLOQUEADO · PRE-SENTENCIA' : 'GATED · PRE-JUDGMENT')}</span></h4>
+        ${renderTxRuleChip(caseData, 'appeals_window')}
         ${appealDl ? `<p class="mono" style="color:var(--brass-bright);margin-bottom:6px">${esc(appealDl.display_label)}</p>` : ''}
         <p>${trackAppealRuleHtml()}</p>
         <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
@@ -501,6 +566,7 @@ export function renderRoomHtml(
       </div>
       <div class="card">
         <h4>Preserved Hearing Objections &amp; Rulings <span class="tag info">${caseData.objection_logs.length} Logged</span></h4>
+        ${renderTxRuleChip(caseData, 'appeals_preservation')}
         ${
           caseData.objection_logs.length
             ? caseData.objection_logs
@@ -521,7 +587,7 @@ export function renderRoomHtml(
         <p>• Preserve all evidentiary objections on the record during your hearing<br>
         • Request the official Clerk's Record &amp; Reporter's Record (transcript)<br>
         • Confirm Fee Waiver / Appeal Bond or Statement of Inability (${esc(c.short)})<br>
-        • Compile your final SHA-256 verified Trial Binder PDF from The Binder podium</p>
+        • Compile your final Sealed Trial Binder PDF from The Binder podium</p>
       </div>
     `;
   }
@@ -530,19 +596,24 @@ export function renderRoomHtml(
     if (tab === 'edu') {
       return `
         <div class="callout">${es
-          ? '<strong>Qué hace la Secretaría:</strong> Recibe y sella mociones, emite citaciones, tramita exenciones de cuotas y mantiene el expediente oficial. <em>Los secretarios no pueden dar asesoría legal.</em>'
-          : "<strong>What the Clerk's Office Does:</strong> Receives and file-stamps pleadings &amp; motions, issues citations/summons, processes fee waivers, and maintains the docket. <em>Clerks cannot give legal advice.</em>"}</div>
+          ? '<strong>Qué Pasa en Esta Ventanilla (En Palabras Simples):</strong> El secretario recibe tus papeles, los sella con fecha oficial y te da comprobante. <em>Los secretarios explican pasos y formularios, nunca dan asesoría legal (Estándar NCSC / SRLN).</em>'
+          : "<strong>What Happens Here (Plain English):</strong> The Clerk stamps your papers into the official court file and gives you a receipt. <em>Clerks share process info &amp; forms, never legal advice (NCSC / SRLN &amp; PlainLanguage.gov standard).</em>"}</div>
         <div class="card">
-          <h4>Filing vs. Serving <span class="tag info">Key Concept</span></h4>
-          <p><strong>Filing</strong> delivers your document to the Court Clerk. <strong>Serving</strong> delivers a copy to the opposing party. Most filings require BOTH plus a signed Certificate of Service.</p>
+          <h4>4 Simple Steps on This Desk</h4>
+          <p style="line-height:1.55">
+            <strong>1. File Your Paper:</strong> Put your written reply or claim together and send it to the court.<br>
+            <strong>2. Hide Private Info:</strong> Automatically black out SSNs, bank numbers, and child birthdates before sending.<br>
+            <strong>3. Send Their Copy:</strong> Deliver a copy to the other side and keep proof you sent it.<br>
+            <strong>4. Fee Help &amp; Receipt:</strong> Ask to waive fees if money is tight, then save your official Clerk Envelope #.
+          </p>
         </div>
         <div class="card">
-          <h4>${isCrim ? 'Appointed Counsel / Indigency' : 'Fee Waiver'} (${esc(c.short)})</h4>
+          <h4>${isCrim ? 'Appointed Counsel / Indigency' : 'Fee Help'} (${esc(c.short)})</h4>
           <p>${trackFeeRuleHtml()}</p>
         </div>
         <div class="card">
-          <h4>Official e-Filing Portal</h4>
-          <p>CourtForge builds clean <code>DRAFT — NOT FILED</code> documents locally and never pretends to file for you. Submit reviewed PDFs at: <strong>${esc(c.efiling_portal)}</strong>.</p>
+          <h4>Where Your Finished Files Go</h4>
+          <p>CourtForge prepares clean <code>DRAFT — NOT FILED</code> copies locally. Submit your reviewed PDFs at <strong>${esc(c.efiling_portal)}</strong> (or print 3 copies for the clerk counter).</p>
         </div>
       `;
     }
@@ -582,6 +653,7 @@ export function renderRoomHtml(
       ${captionStrip}
       ${safetyHtml}
       ${postJudgmentBanner}
+      ${renderClerkCounterCard(caseData)}
       <div class="callout"><strong>${es ? 'Próximo Plazo Activo' : 'Next Active Deadline'} (${esc(proc.short)} · ${esc(c.short)} · ${es ? 'al' : 'as of'} ${esc(truth.as_of_date_display)}):</strong><br>
         ${topDeadline ? `<strong>${esc(topDeadline.title)}: ${esc(topDeadline.display_label)}</strong>` : (es ? 'Todos los plazos cubiertos' : 'All statutory deadlines satisfied')}
       </div>
@@ -589,15 +661,23 @@ export function renderRoomHtml(
         usesDefendantServedClock
           ? `<div class="card">
               <h4>${es ? 'Fecha de Notificación (Reloj Único)' : 'Date Served (Single Source of Truth)'} <span class="tag info">${esc(truth.served_date_display)}</span></h4>
-              <p style="font-size:12px;color:var(--muted)">${es ? 'Cada plazo en todas las salas se calcula desde esta fecha oficial.' : `Every statutory clock across Clerk's Office, Jury Chambers, The Binder, and exports calculates from this one date + ${esc(c.short)}.`}</p>
+              <p style="font-size:12px;color:var(--muted)">${es ? 'Cada plazo en todas las salas se calcula desde esta fecha oficial.' : `Every statutory clock across Clerk's Office, Deadlines, The Binder, and exports calculates from this one date + ${esc(c.short)}.`}</p>
               <div style="display:flex;gap:8px;align-items:center;margin-top:6px">
                 <input class="field" type="date" id="inp-served-date" style="margin:0;flex:1" value="${esc(truth.served_date_iso || '')}" />
                 <button class="btn-ghost" data-action="save-served-date">${es ? 'Actualizar Fecha' : 'Update Date'}</button>
               </div>
             </div>`
           : `<div class="card">
-              <h4>${es ? 'Fechas de Orden o Carta Oficial' : 'Court Order &amp; Notice Dates'}</h4>
-              <p style="font-size:12px;color:var(--muted)">${es ? 'Este tipo de caso usa las fechas impresas en tu citación, orden judicial o carta de agencia.' : 'This case track uses the exact deadlines printed on your Court Order, Agency Letter, or Hearing Notice.'}</p>
+              <h4>${isPreSuit ? (es ? 'Postura Pre-Demanda (Sin Notificación Aún)' : 'Pre-Suit Posture (Not Filed · Nothing Served)') : es ? 'Fechas de Orden o Carta Oficial' : 'Court Order &amp; Notice Dates'}</h4>
+              <p style="font-size:12px;color:var(--muted)">${
+                isPreSuit
+                  ? es
+                    ? 'Tu caso está en preparación previa a la demanda. No se requiere Fecha de Notificación hasta después de presentar la demanda; tus relojes pre-demanda (como DTPA 60 días) se rastrean en Plazos.'
+                    : 'Your case is in pre-suit preparation — no Date Served is needed until after filing. Pre-suit statutory notice clocks (like DTPA 60-day waiting periods) are tracked in Deadlines & Clocks.'
+                  : es
+                    ? 'Este tipo de caso usa las fechas impresas en tu citación, orden judicial o carta de agencia.'
+                    : 'This case track uses the exact deadlines printed on your Court Order, Agency Letter, or Hearing Notice.'
+              }</p>
               <button class="btn-ghost" data-open-room="podium_deadlines">${es ? 'Ir a Plazos y Relojes →' : 'Open Deadlines &amp; Clocks →'}</button>
             </div>`
       }
@@ -625,6 +705,7 @@ export function renderRoomHtml(
         .join('')}
       <div class="card" style="border-color:var(--border-brass)">
         <h4>${es ? 'Revisión E-File y Escudo de Privacidad' : 'E-File Preflight &amp; PII Redaction Shield'} <span class="tag info">${esc(c.short)}</span></h4>
+        ${renderTxRuleChip(caseData, 'clerk_pii')}
         <p>${es ? 'Revisa límites de tamaño, PDFs legibles, archivos dañados y números privados antes de subir al portal oficial:' : 'Checks portal file size caps, readable PDFs, damaged files, and private SSN / bank / child DOB leaks before you upload to'} <strong>${esc(c.efiling_portal)}</strong>.</p>
         <div style="margin-top:8px">
           <label class="field-label">${es ? 'Documento Principal para el Sobre (.zip):' : 'Lead Draft Included in Envelope (.zip):'}</label>
@@ -637,6 +718,14 @@ export function renderRoomHtml(
           <button class="btn-ghost" data-action="download-envelope">${es ? 'Descargar Sobre E-File (.zip)' : 'Download E-File Envelope (.zip)'}</button>
         </div>
         <div id="preflight-results" style="margin-top:10px"></div>
+      </div>
+      <div class="card" style="border-color:var(--border-brass)">
+        <h4>${es ? 'Auditoría de Campos Faltantes (Pre-Presentación)' : 'Pre-Filing Completeness Audit'} <span class="tag ok">100% Deterministic</span></h4>
+        <p style="font-size:12px;color:var(--muted)">${es ? 'Revisa tu encabezado, fechas, pruebas y pasos pendientes para detectar cualquier campo <code>[MISSING: ...]</code> antes de presentar.' : 'Scans your Texas case caption, served date, exhibits, and milestones to flag every remaining <code>[MISSING: ...]</code> slot before you e-file.'}</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+          <button class="btn-brass" data-action="audit-missing">🔎 ${es ? 'Revisar Campos Faltantes' : 'Audit Missing Fields'}</button>
+        </div>
+        <div id="ai-helper-output" style="margin-top:10px"></div>
       </div>
       <div class="card">
         <h4>Clerk Filing Receipt &amp; Envelope # Tracker <span class="tag ok">${counts.filing_receipts_logged} Logged</span></h4>
@@ -657,13 +746,13 @@ export function renderRoomHtml(
             <option value="">Log receipt only (no milestone change)</option>
             <option value="answer_filed">Mark ${esc(proc.milestone_primary_label || proc.primary_action_title)} (Advance Ripeness Gate)</option>
             <option value="fee_waiver_filed">${isCrim ? 'Mark Indigency / Appointed Counsel Motion Filed' : 'Mark Fee Waiver Filed'}</option>
-            ${proc.jury_fee_applies ? '<option value="jury_demand_filed">Mark Jury Demand Filed (Unlock Jury Chambers)</option>' : ''}
           </select>
           <button class="btn-ghost" data-action="log-receipt">+ Save Clerk Envelope Receipt</button>
         </div>
       </div>
       <div class="card">
         <h4>Certified-Mail &amp; Service Proof Tracker <span class="tag ok">${caseData.service_proofs.length} Logged</span></h4>
+        ${renderTxRuleChip(caseData, 'clerk_service')}
         ${
           caseData.service_proofs.length
             ? caseData.service_proofs
@@ -715,13 +804,13 @@ export function renderRoomHtml(
   if (roomId === 'judge') {
     if (tab === 'edu') {
       return `
-        <div class="callout warn"><strong>Strict <em>Ex Parte</em> Rule:</strong> Never call, email, or write the Judge directly about your case. Every request to the Judge MUST be filed through the <strong>Clerk's Office</strong> and served on the opposing party.</div>
         <div class="card">
-          <h4>What the Judge Does</h4>
-          <p>The Judge rules on written motions, enforces Rules of Evidence, manages courtroom procedure, and decides the case in a bench trial (or instructs the jury in a jury trial).</p>
+          <h4>Your Private Recess Office</h4>
+          <p>A quiet private prep space in the courthouse to organize your Case ID Card (court caption, tier, and presiding judge), check off procedural milestones, and calm your notes before stepping into the Courtroom.</p>
         </div>
+        <div class="callout warn"><strong>Why You Meet Here (Not the Judge's Chambers):</strong> Under the strict <em>Ex Parte</em> rule, parties may never walk into chambers or contact the Judge privately. Every request must be filed through the <strong>Clerk's Window</strong> with a copy sent to the other side.</div>
         <div class="card">
-          <h4>Courtroom Decorum Checklist</h4>
+          <h4>Before You Step Into the Courtroom</h4>
           <p>• Stand when the Judge enters and when speaking to the bench.<br>
           • Address the Judge as <strong>"Your Honor."</strong><br>
           • Speak to the Judge—never argue directly with the opposing party.<br>
@@ -732,53 +821,40 @@ export function renderRoomHtml(
 
     return `
       ${safetyHtml}
-      <div class="callout"><strong>Public Court &amp; Case Caption (${esc(proc.name)}):</strong> Save your case caption and court details here so they flow cleanly into every <code>.docx</code> and PDF Binder.</div>
+      <div class="callout"><strong>User Recess Office · Case Profile &amp; Caption (${esc(proc.name)}):</strong> Save your case caption, court tier, and hearing details here so they flow cleanly into every <code>.docx</code> draft and PDF Binder.</div>
       <div class="card">
         <h4>Case Caption &amp; Court Details <span class="tag info">${esc(proc.short)} · ${esc(c.short)}</span></h4>
+        ${renderTxRuleChip(caseData, 'judge_decorum')}
         <label class="field-label">Case / Cause / Docket Number</label>
-        <input class="field" id="inp-case-number" value="${esc(caseData.case_number)}" />
+        <input class="field" id="inp-case-number" ${missingInputAttrs(caseData.case_number, 'e.g., JP5-26-04189')} />
         <label class="field-label">${esc(proc.party_a_label)}</label>
-        <input class="field" id="inp-plaintiff" value="${esc(caseData.plaintiff_name)}" />
+        <input class="field" id="inp-plaintiff" ${missingInputAttrs(caseData.plaintiff_name, `Enter ${proc.party_a_label} full name`)} />
         <label class="field-label">${esc(proc.party_b_label)}</label>
-        <input class="field" id="inp-defendant" value="${esc(caseData.defendant_name)}" />
+        <input class="field" id="inp-defendant" ${missingInputAttrs(caseData.defendant_name, `Enter ${proc.party_b_label} full name`)} />
         <label class="field-label">${es ? 'Tu Rol en Este Caso (¿Quién Firma los Borradores?)' : 'Your Party Role (Who Signs Generated Drafts?)'}</label>
         <select class="field" id="inp-party-role">
           <option value="plaintiff" ${caseData.party_role === 'plaintiff' ? 'selected' : ''}>${esc(proc.party_a_label)} (Party A — Pro Se)</option>
           <option value="defendant" ${caseData.party_role !== 'plaintiff' ? 'selected' : ''}>${esc(proc.party_b_label)} (Party B — Pro Se)</option>
         </select>
-        ${
-          c.id === 'tx_trcp'
-            ? `<label class="field-label">${es ? 'Nivel de Tribunal en Texas (Ajusta los Relojes Automáticamente)' : 'Quick Texas Court Tier (Sets Exact Answer &amp; Appeal Clocks)'}</label>
-               <select class="field" id="inp-court-tier">
-                 <option value="">-- Pick Texas Court Tier (Optional Shortcut) --</option>
-                 <option value="Justice Court">Justice Court (Small Claims / Debt · 14d Answer · 21d Appeal)</option>
-                 <option value="Justice Court — Eviction (TRCP 510)">Justice Court — Eviction / Forcible Detainer (TRCP 510 · 5-Day Appeal!)</option>
-                 <option value="County Court at Law">County Court at Law (TRCP 99(b) Mon-after-20d · 30d Appeal)</option>
-                 <option value="District Court">District Court (TRCP 99(b) Mon-after-20d · 30d Appeal)</option>
-               </select>`
-            : c.id === 'ca_ccp'
-              ? `<label class="field-label">${es ? 'Nivel de Tribunal en California (Ajusta los Relojes Automáticamente)' : 'Quick California Court Tier (Sets Exact Appeal &amp; Jury Rules)'}</label>
-                 <select class="field" id="inp-court-tier">
-                   <option value="">-- Pick California Court Tier (Optional Shortcut) --</option>
-                   <option value="Small Claims">Small Claims (≤$12,500 · No Civil Jury / No Discovery)</option>
-                   <option value="Limited Civil">Limited Civil (≤$35,000 · 30-Day Appeal CRC 8.822)</option>
-                   <option value="Unlimited Civil">Unlimited Civil (&gt;$35,000 · 60-Day Appeal CRC 8.104)</option>
-                   <option value="Criminal Misdemeanor">Criminal Misdemeanor (30-Day Appeal CRC 8.853)</option>
-                   <option value="Criminal Felony">Criminal Felony (60-Day Appeal CRC 8.308)</option>
-                 </select>`
-              : ''
-        }
+        <label class="field-label">${es ? 'Nivel de Tribunal en Texas (Ajusta los Relojes Automáticamente)' : 'Quick Texas Court Tier (Sets Exact Answer &amp; Appeal Clocks)'}</label>
+        <select class="field" id="inp-court-tier">
+          <option value="">-- Pick Texas Court Tier (Optional Shortcut) --</option>
+          <option value="Justice Court">Justice Court (Small Claims / Debt · 14d Answer · 21d Appeal)</option>
+          <option value="Justice Court — Eviction (TRCP 510)">Justice Court — Eviction / Forcible Detainer (TRCP 510 · 5-Day Appeal!)</option>
+          <option value="County Court at Law">County Court at Law (TRCP 99(b) Mon-after-20d · 30d Appeal)</option>
+          <option value="District Court">District Court (TRCP 99(b) Mon-after-20d · 30d Appeal)</option>
+        </select>
         <label class="field-label">${es ? 'Nombre del Tribunal' : 'Court Name'}</label>
-        <input class="field" id="inp-court-name" value="${esc(caseData.court_name)}" />
+        <input class="field" id="inp-court-name" ${missingInputAttrs(caseData.court_name, 'e.g., Justice Court, Precinct 5, Travis County, Texas')} />
         <label class="field-label">Assigned Presiding Judge</label>
-        <input class="field" id="inp-judge-name" value="${esc(caseData.judge_name)}" />
+        <input class="field" id="inp-judge-name" ${missingInputAttrs(caseData.judge_name, 'Enter presiding judge name (optional)')} />
         <label class="field-label">Courtroom / Zoom Hearing Info</label>
-        <input class="field" id="inp-courtroom" value="${esc(caseData.courtroom_info)}" />
+        <input class="field" id="inp-courtroom" ${missingInputAttrs(caseData.courtroom_info, 'e.g., Courtroom 2B or Zoom ID')} />
         <button class="btn-brass" data-action="save-judge">Save Case &amp; Court Profile</button>
       </div>
       <div class="card">
         <h4>Procedural Stage Milestones <span class="tag info">${esc(proc.short)}</span></h4>
-        <p style="font-size:11.5px;color:var(--muted);margin-bottom:8px">Toggle milestones only after you actually file or receive an official court order. These drive the Ripeness &amp; Post-Judgment Gates across all 11 rooms.</p>
+        <p style="font-size:11.5px;color:var(--muted);margin-bottom:8px">Toggle milestones only after you actually file or receive an official court order. These drive the Ripeness &amp; Post-Judgment Gates across all 10 rooms.</p>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
           <button class="btn-ghost" data-toggle-flag="answer_filed">${caseData.answer_filed ? '✓ ' : ''}${esc(proc.milestone_primary_label || proc.primary_action_title)}</button>
           <button class="btn-ghost" data-toggle-flag="discovery_open">${caseData.discovery_open ? '✓ ' : ''}${esc(proc.milestone_discovery_label || 'Discovery Window Open')}</button>
@@ -787,86 +863,8 @@ export function renderRoomHtml(
       </div>
       <div class="card">
         <h4>Local Standing Orders Verification</h4>
+        ${renderTxRuleChip(caseData, 'judge_orders')}
         <p>${ruleText('local_standing_orders')}</p>
-      </div>
-    `;
-  }
-
-  if (roomId === 'jury') {
-    if (tab === 'edu') {
-      return `
-        <div class="callout">${
-          !proc.jury_fee_applies
-            ? es
-              ? `<strong>Regla de Jurado (${esc(proc.short)}):</strong> ${esc(proc.jury_note)}`
-              : `<strong>Jury Rule (${esc(proc.short)}):</strong> ${esc(proc.jury_note)}`
-            : es
-              ? '<strong>Juez vs. Jurado (En Palabras Simples):</strong> En la mayoría de los casos civiles decide solo el Juez, a menos que pidas jurado por escrito y pagues la cuota (o presentes exención de pago) a tiempo.'
-              : '<strong>Judge vs. Jury (Plain English):</strong> Most civil cases go to a Judge alone (a Bench Trial) unless someone asks for a jury in writing and pays the jury fee (or files a Fee Waiver) before the deadline.'
-        }</div>
-        <div class="card">
-          <h4>${es ? 'Regla Aplicable' : 'Rule for'} ${esc(c.short)}</h4>
-          <p>${proc.jury_fee_applies ? ruleText('jury_demand') : esc(proc.jury_note)}</p>
-        </div>
-        ${
-          proc.jury_fee_applies
-            ? `<div class="card">
-                <h4>${es ? 'Conceptos Básicos de Selección (Voir Dire)' : 'Jury Picking Basics (Voir Dire)'}</h4>
-                <p>• <strong>Voir Dire:</strong> Asking possible jurors fair questions to spot bias.<br>
-                • <strong>Strike for Cause:</strong> Unlimited when a juror admits they cannot be fair.<br>
-                • <strong>Peremptory Strike:</strong> Limited strikes with no reason needed — but NEVER based on race, sex, or a protected group (<em>Batson</em> rule).</p>
-              </div>`
-            : ''
-        }
-      `;
-    }
-
-    if (!proc.jury_fee_applies) {
-      return `
-        ${captionStrip}
-        ${safetyHtml}
-        <div class="callout">${
-          proc.id === 'administrative'
-            ? '<strong>Administrative Track (No Civil Jury):</strong> Administrative agency hearings (VA, SSA, EEOC, licensing boards) are decided by a hearing officer or ALJ — civil jury demands and fees do not apply.'
-            : '<strong>Criminal Defense Track (Sixth Amendment Right):</strong> Your right to a jury trial in a criminal prosecution is constitutional (U.S. Const. Amend. VI), not governed by civil jury demand fees or civil deadlines. Confirm with defense counsel / public defender.'
-        }</div>
-        <div class="card">
-          <h4>Track Jury Rule <span class="tag info">${esc(proc.short)}</span></h4>
-          <p>${esc(proc.jury_note)}</p>
-        </div>
-      `;
-    }
-
-    return `
-      ${captionStrip}
-      ${safetyHtml}
-      <div class="card" style="border-color:${caseData.judgment_entered ? 'var(--border)' : caseData.jury_demand_filed ? 'var(--emerald)' : 'var(--border)'}">
-        <h4>Jury Demand Ripeness Gate <span class="tag ${caseData.judgment_entered ? 'blocked' : caseData.jury_demand_filed ? 'ok' : 'blocked'}">${caseData.judgment_entered ? 'CLOSED · POST-JUDGMENT' : caseData.jury_demand_filed ? 'ACTIVE · JURY DEMANDED' : 'GATED · BENCH MODE'}</span></h4>
-        <p class="mono" style="color:var(--brass-bright)">${juryDl ? esc(juryDl.display_label) : '[NOT SOURCED]'}</p>
-        <p>${ruleText('jury_demand')}</p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-          <button class="btn-ghost" data-toggle-flag="jury_demand_filed">
-            ${caseData.jury_demand_filed ? 'Return to Bench Mode (Gate Tracker)' : 'Mark Jury Demand Filed (Unlock Tracker)'}
-          </button>
-          ${caseData.judgment_entered ? '<button class="btn-brass" data-open-room="appeals">Open Appeals Desk →</button>' : '<button class="btn-brass" data-draft="jury_demand">Draft Jury Demand (.docx)</button>'}
-        </div>
-      </div>
-      <div class="card" style="opacity:${caseData.jury_demand_filed ? 1 : 0.58}">
-        <h4>${counts.jurors_total}-Seat Juror Tracker <span class="tag info">Kept: ${counts.jurors_kept} · Struck: ${counts.jurors_struck}</span></h4>
-        <p style="font-size:11.5px;color:var(--muted)">${caseData.jury_demand_filed ? 'Click any seat to cycle Neutral → Keep (Green) → Strike (Red). Persists immediately to database.' : 'Educational preview — unlock above once your Jury Demand is filed.'}</p>
-        <div class="juror-grid">
-          ${caseData.jurors
-            .map(
-              (j) => `
-              <div class="seat ${esc(j.status)}" data-juror-id="${esc(j.id)}" data-juror-status="${esc(j.status)}">
-                <div class="s-num">SEAT ${j.seat_number}</div>
-                <div class="s-name">${esc(j.label)}</div>
-                <div class="s-note">${esc(j.notes || 'Click to score')}</div>
-              </div>
-            `,
-            )
-            .join('')}
-        </div>
       </div>
     `;
   }
@@ -875,7 +873,15 @@ export function renderRoomHtml(
     if (tab === 'edu') {
       return `
         ${captionStrip}
+        <div class="callout warn"><strong>Strict <em>Ex Parte</em> Rule:</strong> Never call, email, or message the Judge privately. Every request to the Court MUST be filed through the <strong>Clerk's Window</strong> with a copy sent to the opposing party.</div>
         <div class="callout"><strong>Order of a Hearing (${esc(proc.short)}):</strong> 1) Appearances → 2) Opening → 3) ${esc(proc.party_a_label)} Proof → 4) ${esc(proc.party_b_label)} Proof → 5) Closing → 6) Order/Judgment.</div>
+        <div class="card">
+          <h4>Courtroom Decorum Checklist</h4>
+          <p>• Stand when the Judge enters and when speaking to the bench.<br>
+          • Address the Judge as <strong>"Your Honor."</strong><br>
+          • Speak to the Judge—never argue directly with the opposing party.<br>
+          • Support every factual point with a Bates-stamped exhibit.</p>
+        </div>
         <div class="card">
           <h4>Exhibit Authentication Rule (${esc(c.short)})</h4>
           <p>${ruleText('evidence_auth')}</p>
@@ -892,6 +898,66 @@ export function renderRoomHtml(
     return `
       ${captionStrip}
       ${safetyHtml}
+      <div class="card" style="border-color:var(--border-brass)">
+        <h4>Court, Presiding Judge &amp; Case Caption <span class="tag info">${esc(proc.short)} · ${esc(c.short)}</span></h4>
+        ${renderTxRuleChip(caseData, 'judge_decorum')}
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label">Case / Cause / Docket Number</label>
+            <input class="field" id="inp-case-number" ${missingInputAttrs(caseData.case_number, 'e.g., JP5-26-04189')} />
+          </div>
+          <div>
+            <label class="field-label">${es ? 'Tu Rol (¿Quién Firma?)' : 'Your Party Role (Signer)'}</label>
+            <select class="field" id="inp-party-role">
+              <option value="plaintiff" ${caseData.party_role === 'plaintiff' ? 'selected' : ''}>${esc(proc.party_a_label)} (Party A — Pro Se)</option>
+              <option value="defendant" ${caseData.party_role !== 'plaintiff' ? 'selected' : ''}>${esc(proc.party_b_label)} (Party B — Pro Se)</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label">${esc(proc.party_a_label)}</label>
+            <input class="field" id="inp-plaintiff" ${missingInputAttrs(caseData.plaintiff_name, `Enter ${proc.party_a_label} full name`)} />
+          </div>
+          <div>
+            <label class="field-label">${esc(proc.party_b_label)}</label>
+            <input class="field" id="inp-defendant" ${missingInputAttrs(caseData.defendant_name, `Enter ${proc.party_b_label} full name`)} />
+          </div>
+        </div>
+        <label class="field-label">${es ? 'Nivel de Tribunal en Texas (Ajusta los Relojes Automáticamente)' : 'Quick Texas Court Tier (Sets Exact Answer &amp; Appeal Clocks)'}</label>
+        <select class="field" id="inp-court-tier">
+          <option value="">-- Pick Texas Court Tier (Optional Shortcut) --</option>
+          <option value="Justice Court">Justice Court (Small Claims / Debt · 14d Answer · 21d Appeal)</option>
+          <option value="Justice Court — Eviction (TRCP 510)">Justice Court — Eviction / Forcible Detainer (TRCP 510 · 5-Day Appeal!)</option>
+          <option value="County Court at Law">County Court at Law (TRCP 99(b) Mon-after-20d · 30d Appeal)</option>
+          <option value="District Court">District Court (TRCP 99(b) Mon-after-20d · 30d Appeal)</option>
+        </select>
+        <label class="field-label">${es ? 'Nombre del Tribunal' : 'Court Name'}</label>
+        <input class="field" id="inp-court-name" ${missingInputAttrs(caseData.court_name, 'e.g., Justice Court, Precinct 5, Travis County, Texas')} />
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label">Assigned Presiding Judge</label>
+            <input class="field" id="inp-judge-name" ${missingInputAttrs(caseData.judge_name, 'Enter presiding judge name (optional)')} />
+          </div>
+          <div>
+            <label class="field-label">Courtroom / Zoom Hearing Info</label>
+            <input class="field" id="inp-courtroom" ${missingInputAttrs(caseData.courtroom_info, 'e.g., Courtroom 2B or Zoom ID')} />
+          </div>
+        </div>
+        <button class="btn-brass" data-action="save-judge" style="margin-top:8px">Save Court &amp; Hearing Profile</button>
+      </div>
+      <div class="card">
+        <h4>Procedural Stage Milestones <span class="tag info">${esc(proc.short)}</span></h4>
+        <p style="font-size:11.5px;color:var(--muted);margin-bottom:8px">Toggle milestones only after you actually file or receive an official court order.</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn-ghost" data-toggle-flag="answer_filed">${caseData.answer_filed ? '✓ ' : ''}${esc(proc.milestone_primary_label || proc.primary_action_title)}</button>
+          <button class="btn-ghost" data-toggle-flag="discovery_open">${caseData.discovery_open ? '✓ ' : ''}${esc(proc.milestone_discovery_label || 'Discovery Window Open')}</button>
+          <button class="btn-ghost" data-toggle-flag="judgment_entered">${caseData.judgment_entered ? '✓ ' : ''}${esc(proc.milestone_judgment_label || 'Final Judgment Entered')}</button>
+        </div>
+      </div>
+      <div class="card">
+        <h4>Local Standing Orders Verification</h4>
+        ${renderTxRuleChip(caseData, 'judge_orders')}
+        <p>${ruleText('local_standing_orders')}</p>
+      </div>
       <div class="card">
         <h4>Hearing Rehearsal — Accepted Conflicts (Read-Only) <span class="tag ${counts.conflicts_logged > 0 ? 'req' : 'info'}">${esc(counts.conflicts_summary_line)}</span></h4>
         ${
@@ -940,6 +1006,7 @@ export function renderRoomHtml(
       </div>
       <div class="card">
         <h4>Witness &amp; Exhibit Directory <span class="tag info">${caseData.witnesses.length} Listed</span></h4>
+        ${renderTxRuleChip(caseData, 'courtroom_witnesses')}
         ${
           caseData.witnesses.length
             ? caseData.witnesses
@@ -988,16 +1055,16 @@ export function renderRoomHtml(
           const demCents = caseData.ledger_entries.filter((x) => x.entry_type === 'demand').reduce((s, x) => s + x.amount_cents, 0);
           const offCents = caseData.ledger_entries.filter((x) => x.entry_type === 'offer').reduce((s, x) => s + x.amount_cents, 0);
           const netCents = expCents - credCents;
-          const netFmt = netCents < 0 ? `-$${(Math.abs(netCents) / 100).toFixed(2)}` : `$${(netCents / 100).toFixed(2)}`;
-          const settlementStr = demCents || offCents ? `<br>Demands: $${(demCents / 100).toFixed(2)} · Offers: $${(offCents / 100).toFixed(2)}` : '';
-          return `<div class="mono" style="font-size:11.5px;color:var(--brass-bright);margin-bottom:6px">Documented Expenses: $${(expCents / 100).toFixed(2)} · Credits: $${(credCents / 100).toFixed(2)} · Net: ${netFmt}${settlementStr}</div>`;
+          const netFmt = netCents < 0 ? `-${fmtMoney(Math.abs(netCents))}` : fmtMoney(netCents);
+          const settlementStr = demCents || offCents ? `<br>Demands: ${fmtMoney(demCents)} · Offers: ${fmtMoney(offCents)}` : '';
+          return `<div class="mono" style="font-size:11.5px;color:var(--brass-bright);margin-bottom:6px">Documented Expenses: ${fmtMoney(expCents)} · Credits: ${fmtMoney(credCents)} · Net: ${netFmt}${settlementStr}</div>`;
         })()}
         ${
           caseData.ledger_entries.length
             ? caseData.ledger_entries
                 .map(
                   (r) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;font-size:12px">
-                    <div style="min-width:0;overflow-wrap:anywhere"><span class="tag info" style="margin-right:4px">${esc(r.entry_type.toUpperCase())}</span><strong>$${(r.amount_cents / 100).toFixed(2)}</strong>${r.entry_date ? ` (${esc(r.entry_date)})` : ''} — ${esc(r.description)} ${r.linked_bates ? `<span class="mono">(${esc(r.linked_bates)})</span>` : ''}</div>
+                    <div style="min-width:0;overflow-wrap:anywhere"><span class="tag info" style="margin-right:4px">${esc(r.entry_type.toUpperCase())}</span><strong>${fmtMoney(r.amount_cents)}</strong>${r.entry_date ? ` (${esc(r.entry_date)})` : ''} — ${esc(r.description)} ${r.linked_bates ? `<span class="mono">(${esc(r.linked_bates)})</span>` : ''}</div>
                     <button class="btn-ghost" style="padding:1px 6px;font-size:11px;flex-shrink:0" data-delete-ledger="${esc(r.id)}">&times;</button>
                   </div>`,
                 )
@@ -1024,6 +1091,7 @@ export function renderRoomHtml(
       </div>
       <div class="card">
         <h4>Hearing Objection &amp; Ruling Preservation Log <span class="tag info">${caseData.objection_logs.length} Logged</span></h4>
+        ${renderTxRuleChip(caseData, 'courtroom_objections')}
         ${
           caseData.objection_logs.length
             ? caseData.objection_logs
@@ -1061,8 +1129,10 @@ export function renderRoomHtml(
           <button class="btn-ghost" data-action="add-objection">+ Log Hearing Ruling</button>
         </div>
       </div>
+      ${renderBinderRole5AuditCard(caseData)}
       <div class="card">
         <h4>Hearing Exhibits Ready (${counts.evidence_sealed})</h4>
+        ${renderTxRuleChip(caseData, 'courtroom_exhibits')}
         <p>${
           caseData.evidence_items.length
             ? caseData.evidence_items
@@ -1086,6 +1156,7 @@ export function renderRoomHtml(
     }
 
     return `
+      ${renderLawLibraryRulePackCard(caseData)}
       <div class="card" style="border-color:var(--border-brass)">
         <h4>Public Case-Law Lookup (CourtListener) <span class="tag info">External / API Search</span></h4>
         <p style="font-size:12px;color:var(--muted)">Searches real public court opinions on CourtListener.com (inline results load when an API token is configured; otherwise provides a direct CourtListener search link — zero fabricated citations).</p>
@@ -1130,20 +1201,11 @@ export function renderRoomHtml(
   if (roomId === 'podium_vault') {
     if (tab === 'edu') {
       return `
-        <div class="callout">${es
-          ? '<strong>Doble Huella Digital (Navegador + Servidor):</strong> Cada archivo que sueltas recibe una huella digital (SHA-256) en tu dispositivo antes de subirlo y otra en el servidor — si algo cambia aunque sea una letra, salta la alerta de inmediato.'
-          : '<strong>Double Digital Fingerprint (Plain English):</strong> Every file you drop gets a unique math fingerprint (SHA-256) right inside your browser AND again on the server. Think of it like a tamper-evident seal — if a single byte changes, you know instantly.'}</div>
         <div class="card">
-          <h4>${es ? 'Correos (.eml), Carpetas .zip y Matriz de Pruebas' : 'Emails (.eml), .zip Auto-Split &amp; Exhibit Matrix'}</h4>
+          <h4>${es ? 'Transcripción y Lectura de Capturas Automática' : 'Automatic Audio/Video Transcription &amp; Screenshot Reading'}</h4>
           <p>${es
-            ? 'Suelta un correo <code>.eml</code> para sellar el mensaje y extraer cada archivo adjunto por separado. Usa el botón <strong>📊 Matriz</strong> para ver en una tabla qué anexos tienen fecha, a qué salas están conectados y cuáles faltan.'
-            : 'Drop an <code>.eml</code> email to seal the message AND automatically pull out every PDF or photo attachment into its own Exhibit Tag. Switch to <strong>📊 Exhibit Matrix</strong> anytime to spot missing dates or unlinked files in one glance.'}</p>
-        </div>
-        <div class="card">
-          <h4>${es ? 'Transcripción y Lectura de Capturas 100% Local ($0)' : '100% In-Browser Auto-Transcribe &amp; Screenshot Reader'}</h4>
-          <p>${es
-            ? 'Toca <strong>📝 Transcribir</strong> en videos/audios o <strong>🔤 Leer Texto (OCR)</strong> en capturas. Todo corre dentro de tu propio navegador sin subir videos gigantes a la nube. El borrador se vincula automáticamente a tu Carpeta de Juicio para que lo revises palabra por palabra.'
-            : 'Click <strong>📝 Auto-Transcribe</strong> on any audio/video or <strong>🔤 Read Text (OCR)</strong> on any screenshot. It runs 100% inside your own browser (works even on big 10-minute videos!), seals a clearly marked DRAFT copy, and links it straight into your Trial Binder.'}</p>
+            ? 'Al soltar cualquier audio, video o captura en tu PC, CourtForge lo transcribe o lee automáticamente en segundo plano — guarda una copia borrador sellada en tu Caja Fuerte y la indexa al instante en tu Carpeta de Matriz sin que tengas que pulsar nada.'
+            : 'Drop any audio, video, or screenshot onto your Desk PC and CourtForge automatically transcribes or reads it in the background — saving a paired draft copy straight into your Safe and indexing it immediately into your Desk Binder with zero clicks needed.'}</p>
         </div>
         <div class="card">
           <h4>${es ? 'Etiquetas Automáticas para tu Carpeta' : 'Automatic Exhibit Tags (EX-001, EX-002...)'}</h4>
@@ -1164,19 +1226,58 @@ export function renderRoomHtml(
       (e) => e.mime_type.startsWith('audio/') || e.mime_type.startsWith('video/') || e.mime_type.startsWith('image/'),
     ).length;
     const hashBadCnt = caseData.evidence_items.filter((e) => !e.hash_verified).length;
+    const savedEvRaw = loadSavedEvidenceIntakeRaw(caseData.id);
+    const evIntakePlan = evaluateEvidenceIntakePlan(savedEvRaw, caseData);
 
     return `
       ${captionStrip}
       ${safetyHtml}
-      <div class="dropzone" id="drawer-drop">
-        <div style="font-weight:700;color:var(--brass-bright);margin-bottom:3px">${es ? '+ Arrastra Archivos, Correos (.eml) o un .zip Aquí' : '+ Drop Files, Emails (.eml), or a .zip Bundle Here'}</div>
-        <div style="font-size:11.5px;color:var(--muted)">PDFs, photos, screenshots, <strong>.eml emails (auto-extracts attachments)</strong>, <strong>.zip bundles (auto-separates)</strong>, audio &amp; video · Seals every file with SHA-256</div>
+      ${renderCaptionAutoHydrateBanner(caseData)}
+      ${renderTxRuleChip(caseData, 'vault_auth')}
+      ${renderTxRuleChip(caseData, 'vault_pii')}
+      <div class="card" style="border-color:rgba(74,222,128,0.42)">
+        <h4 style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+          <span>📋 ${es ? 'Plan de Preparación de Admisibilidad (1 por 1)' : 'Evidence Intake &amp; Admissibility Plan (1 at a Time)'}</span>
+          <span class="tag ok" style="font-size:10px">Non-UPL · Judge Decides</span>
+        </h4>
+        ${
+          evIntakePlan.length
+            ? renderEvidenceIntakePlanHtml(evIntakePlan, lang, caseData.id, vaultOpts.admissibilityIndex ?? 0)
+            : `<p style="font-size:11.5px;color:var(--muted);margin:0">${
+                es
+                  ? 'Todavía no has enlistado tus pruebas. Las pruebas de tu entrevista en la PC aparecerán aquí una por una para aceptar o rechazar.'
+                  : 'No declared evidence items waiting right now. Proof mentioned during your Desk PC intake interview appears here one item at a time to accept or reject.'
+              }</p>`
+        }
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+          <button class="btn-brass" data-open-ev-intake="1" style="padding:4px 10px;font-size:11px">✎ ${
+            evIntakePlan.length
+              ? es
+                ? 'Editar Lista de Pruebas'
+                : 'Edit Raw Evidence List'
+              : es
+                ? '+ Agregar Lista de Pruebas'
+                : '+ Add Raw Evidence Item'
+          }</button>
+          <button class="btn-ghost" data-open-matrix-admissibility="1" style="padding:4px 10px;font-size:11px">📒 ${es ? 'Ver en Carpeta 3D de Matriz' : 'Open Admissibility Plot in 3D Binder'}</button>
+        </div>
+        <div id="vault-ev-intake-editor" style="display:none;margin-top:9px;padding-top:9px;border-top:1px solid var(--border)">
+          <label for="vault-ev-intake-ta" style="display:block;font-size:11px;color:var(--muted);margin-bottom:4px">
+            ${es ? 'Escribe una prueba por línea (p. ej., capturas de mensajes, video, correos, facturas):' : 'List one piece of proof per line (e.g., text screenshots, dashcam video, email thread, signed invoice):'}
+          </label>
+          <textarea class="field" id="vault-ev-intake-ta" rows="4" style="margin:0 0 6px;font-size:12px;line-height:1.45" placeholder="Dashcam video from 2025-11-12&#10;Text message screenshots with opposing party&#10;Repair invoice &amp; payment receipt">${esc(savedEvRaw)}</textarea>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn-brass" id="vault-ev-intake-save" style="padding:4px 10px;font-size:11px">⚖️ ${es ? 'Guardar y Mapear Admisibilidad' : 'Save &amp; Update Admissibility Plan'}</button>
+            <button class="btn-ghost" id="vault-ev-intake-cancel" style="padding:4px 10px;font-size:11px">${es ? 'Cerrar' : 'Close'}</button>
+          </div>
+        </div>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
         <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.7px;color:var(--muted);font-weight:700">
           ${es ? 'Tus Archivos Sellados' : 'Your Sealed Case Files'} (${counts.evidence_sealed})
         </div>
-        <div style="display:flex;gap:4px">
+        <div style="display:flex;gap:4px;flex-wrap:wrap">
+          <button class="btn-brass" data-enter-recess="1" style="padding:3px 9px;font-size:11px;white-space:nowrap">🖥️ ${es ? 'PC / Oficina' : 'Office & PC'}</button>
           <button class="${activeView === 'cards' ? 'btn-brass' : 'btn-ghost'}" style="padding:3px 9px;font-size:11px" data-vault-view="cards">📋 ${es ? 'Tarjetas' : 'Cards'}</button>
           <button class="${activeView === 'matrix' ? 'btn-brass' : 'btn-ghost'}" style="padding:3px 9px;font-size:11px" data-vault-view="matrix">📊 ${es ? 'Matriz de Pruebas' : 'Exhibit Matrix'}</button>
         </div>
@@ -1218,9 +1319,13 @@ export function renderRoomHtml(
                     <div style="display:flex;gap:4px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end">
                       <button class="btn-ghost" style="padding:2px 7px;font-size:11px;white-space:nowrap" data-view-original="${esc(e.id)}" title="${es ? 'Abrir archivo original sin cambios' : 'Open untouched original sealed file'}">👁 ${es ? 'Ver Original' : 'View Original'}</button>
                       ${
-                        isAv
-                          ? `<button class="btn-brass" style="padding:2px 8px;font-size:11px;white-space:nowrap" data-auto-transcribe="${esc(e.id)}" title="${es ? 'Transcribir audio/video 100% en tu navegador y conectar a La Carpeta' : 'Transcribe audio/video locally with voice enhancement & feed Trial Binder'}">📝 ${es ? 'Auto-Transcribir' : 'Auto-Transcribe'}</button>`
-                          : ''
+                        (isAv || isImg) && e.linked_transcript_bates
+                          ? `<span class="tag ok" style="font-size:10px;align-self:center">✓ ${es ? `En Safe y Carpeta (${esc(e.linked_transcript_bates)})` : `Auto-Indexed (${esc(e.linked_transcript_bates)})`}</span>`
+                          : isAv && e.size_bytes > 25 * 1024 * 1024
+                            ? `<button class="btn-ghost" style="padding:2px 8px;font-size:11px;white-space:nowrap" data-auto-transcribe="${esc(e.id)}" title="${es ? 'Seleccionar video grande (>25MB) para transcribir' : 'Re-select large (>25MB) local video file to transcribe'}">📝 ${es ? 'Re-seleccionar Video' : 'Select >25MB Video'}</button>`
+                            : isAv || isImg
+                              ? `<span class="tag info" style="font-size:10px;align-self:center">⏳ ${es ? 'Leyendo automáticamente...' : 'Auto-Indexing to Safe & Binder...'}</span>`
+                              : ''
                       }
                       ${
                         pairedTxItem
@@ -1232,17 +1337,12 @@ export function renderRoomHtml(
                           ? `<button class="btn-ghost" style="padding:2px 8px;font-size:11px;white-space:nowrap" data-edit-transcript="${esc(e.id)}" title="${es ? 'Revisar y corregir texto sellado' : 'Review & correct this text transcript before court'}">✏ ${es ? 'Revisar / Editar' : 'Review / Edit'}</button>`
                           : ''
                       }
-                      ${
-                        isImg
-                          ? `<button class="btn-brass" style="padding:2px 8px;font-size:11px;white-space:nowrap" data-auto-ocr="${esc(e.id)}" title="${es ? 'Leer texto de captura/foto 100% en tu navegador y conectar a La Carpeta' : 'Read screenshot/image text locally in your browser & feed Trial Binder'}">🔤 ${es ? 'Leer Texto (OCR)' : 'Read Text (OCR)'}</button>`
-                          : ''
-                      }
                       <button class="btn-ghost" style="padding:2px 7px;font-size:11px;white-space:nowrap" data-scan-evidence="${esc(e.id)}" title="Re-read dates, EXIF metadata, amounts & PII">🔍 ${es ? 'Releer' : 'Re-Read'}</button>
                       <button class="btn-ghost" style="padding:2px 7px;font-size:11px;white-space:nowrap" data-delete-evidence="${esc(e.id)}" title="Remove file">&times;</button>
                     </div>
                   </div>
                   <div style="font-size:11px;color:var(--muted);margin-top:2px">${esc(e.binder_tab)} · ${esc(e.event_date || '[NO DATE IN FILE]')} · ${(e.size_bytes / 1024).toFixed(1)} KB</div>
-                  <div class="ev-hash" style="${e.hash_verified ? '' : 'color:#ff8c82;font-weight:700'}">SHA-256: ${esc(e.sha256_server.slice(0, 20))}...${esc(e.sha256_server.slice(-10))} · ${e.hash_verified ? 'VERIFIED' : '⚠ MISMATCH — RE-UPLOAD ORIGINAL BEFORE FILING'}</div>
+                  <div class="ev-hash" style="${e.hash_verified ? 'color:#7ee787' : 'color:#ff8c82;font-weight:700'}">${e.hash_verified ? (es ? '✓ Sellado intacto en Caja Fuerte (verificado en puerta)' : '✓ Sealed in Safe · Unaltered Original (Verified at Intake)') : '⚠ INTEGRITY MISMATCH — RE-UPLOAD ORIGINAL BEFORE FILING'}</div>
                   <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center">
                     <select class="field" style="margin:0;width:auto;padding:2px 6px;font-size:11px" data-ev-status="${esc(e.id)}" title="Document Execution Status">
                       <option value="unclassified" ${e.doc_status === 'unclassified' ? 'selected' : ''}>Status: Unclassified</option>
@@ -1291,6 +1391,7 @@ export function renderRoomHtml(
                       </div>
                     `;
                   })()}
+                  ${renderVaultM1Strip(e, caseData)}
                   <div id="media-ai-out-${esc(e.id)}" style="margin-top:6px"></div>
                   <div id="scan-out-${esc(e.id)}" style="margin-top:6px"></div>
                 </div>
@@ -1305,22 +1406,19 @@ export function renderRoomHtml(
                   : '0 files added yet. Drop your first summons, receipt, email (.eml), photo, video, or .zip bundle above — CourtForge will read it automatically and suggest updates with 1 click.'
               }</p></div>`
       }
-      <div class="card" style="margin-top:10px">
-        <h4>Exhibit Matrix &amp; Workspace Reset</h4>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn-ghost" data-draft="exhibit_list">Download Exhibit Matrix (.docx)</button>
-          <button class="btn-ghost" data-action="reset-blank">Clear &amp; Reset Blank Workspace</button>
+      <div class="card" style="margin-top:10px;border-color:rgba(88,166,255,0.45)">
+        <h4>🔐 ${es ? 'Seguridad de la Caja Fuerte, Archivo Portátil y Control de Datos' : 'Safe Security, Portable Archive &amp; Data Control'} <span class="tag ok">Zero AI Training · TRCP 21c</span></h4>
+        <p style="font-size:12px;color:var(--muted)">Private to your workspace · Never shared publicly · Never used to train AI models. Your original sealed safe files stay untouched even when generating redacted Texas e-filing copies.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+          <button class="btn-brass" data-draft="exhibit_list">📋 Download Texas Exhibit Matrix (.docx)</button>
+          <button class="btn-ghost" data-action="download-archive">📦 Portable Case Archive (.zip)</button>
+          <button class="btn-ghost" data-action="reset-blank">🗑 Permanently Wipe Safe &amp; Reset Blank</button>
         </div>
       </div>
     `;
   }
 
-  // Center Podium: THE BINDER
-  const evPts = Math.min(counts.evidence_sealed * 4, 20);
-  const elPts = Math.min(counts.claim_elements_proven * 4, 12);
-  const tlPts = Math.min(counts.timeline_events * 2, 8);
-  const cfPts = Math.min(counts.conflicts_logged * 2, 4);
-  const filedPts = caseData.answer_filed ? 4 : 0;
+  // Center Podium: COURTHOUSE MAP & TRIAL BINDER EXPORT (Clean, focused map + slim action bar!)
   const effectiveBinderTpl =
     proc.id === 'business_litigation' && caseData.party_role === 'plaintiff'
       ? 'original_petition'
@@ -1329,73 +1427,29 @@ export function renderRoomHtml(
   if (tab === 'edu') {
     return `
       <div class="callout">${es
-        ? '<strong>La Carpeta Central (En Fácil):</strong> Junta todas tus salas en una sola Carpeta de Juicio PDF clicable y borradores Word listos para revisar.'
-        : '<strong>The Center Podium (Plain English):</strong> Pulls all 10 rooms into one neat, clickable Trial Binder PDF and clean Word drafts ready for your review.'}</div>
-      <div class="card">
-        <h4>${es ? '¿Por qué el Medidor va de 40 a 90 (y nunca 100)?' : 'How Your 40–90 Folder Meter Is Calculated'}</h4>
-        <p>${es
-          ? 'Tu medidor mide únicamente qué tan organizada está tu carpeta — NUNCA predice cómo decidirá un Juez. Empieza en 42 y suma hasta 90: +4 por archivo sellado (máx. +20), +4 por punto probado (máx. +12), +2 por fecha en línea de tiempo (máx. +8), +2 por conflicto aceptado (máx. +4) y +4 al presentar tu escrito inicial.'
-          : 'Your meter measures how organized your folder is — NEVER whether you will win in court. Every clean desk starts at 42 and can climb to 90: Base (42) + Sealed Files (+4 each, max +20) + Proven Claim Links (+4 each, max +12) + Timeline Dates (+2 each, max +8) + Accepted Conflicts (+2 each, max +4) + Opening Paper Filed (+4).'}</p>
-      </div>
+        ? '<strong>Mapa del Tribunal (En Fácil):</strong> Toca cualquier sala del mapa para entrar directamente, o compila tu Carpeta de Juicio PDF clicable cuando tus pruebas estén listas.'
+        : '<strong>Courthouse Map (Plain English):</strong> Click any room on the map to step straight inside, or compile your clickable Trial Binder PDF when your sealed proof is ready for court.'}</div>
     `;
   }
 
   return `
     ${captionStrip}
     ${safetyHtml}
+    ${renderCourthouseMapGraph(caseData, lang)}
     <div class="card" style="border-color:var(--border-brass)">
-      <h4>${es ? 'Medidor de Organización (40–90)' : 'Folder Readiness Meter (40–90)'} <span class="tag req">${counts.readiness_score} / 90 (${es ? 'Solo Organización' : 'Display-Only'})</span></h4>
-      <p><strong>${counts.evidence_sealed} sealed files</strong> · <strong>${esc(c.short)}</strong> · ${esc(counts.conflicts_summary_line)} · ${counts.claim_elements_proven}/${counts.claim_elements_total} claim elements proven.</p>
-      <div class="mono" style="font-size:11px;color:var(--brass-bright);margin:6px 0;padding:6px 8px;border-radius:6px;background:rgba(0,0,0,0.22)">
-        Base 42 + Files +${evPts}/20 + Proof Links +${elPts}/12 + Timeline +${tlPts}/8 + Conflicts +${cfPts}/4 + Opening Filed +${filedPts}/4 = <strong>${counts.readiness_score}/90</strong>
-      </div>
-      <p style="font-size:11.5px;color:var(--muted)">${esc(r.disclaimer)}</p>
-    </div>
-    <div class="card">
-      <h4>${es ? 'Compilar Carpeta de Juicio (PDF con Bates)' : 'Compile Courtroom Trial Binder (Auto-Numbered PDF)'} <span class="tag ok">$0 Free Beta · Unlimited</span></h4>
-      <p>Automatically compiles a complete Trial Binder with <strong>Sidebar PDF Bookmarks</strong>, clickable Master Index links, <strong>Plotted Timeline</strong>, <strong>Table of Authorities</strong>, Bates footers, and a SHA-256 Chain-of-Custody Manifest.</p>
+      <h4>${es ? 'Compilar Carpeta de Juicio y Accesos Rápidos' : 'Compile Trial Binder &amp; Quick Setup'} <span class="tag ok">${counts.evidence_sealed} ${es ? 'Sellados' : 'Sealed'} · TX TRCP</span></h4>
+      <p style="font-size:12px;color:var(--muted)">${es ? 'Compila una Carpeta de Juicio PDF con índice clicable, marcadores, cronología y manifiesto de cadena de custodia — o vuelve a abrir tu Mapa de Estándares .gov y Entrada de Pruebas.' : 'Compile a courtroom-ready Trial Binder PDF (bookmarks, clickable Master Index, Timeline, Table of Authorities &amp; Chain-of-Custody Manifest) or re-open your Setup &amp; Quoted Texas Roadmap.'}</p>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-        <button class="btn-brass" data-action="compile-binder">${es ? 'Descargar Carpeta PDF con Bates' : 'Download Clickable Bates PDF'}</button>
+        <button class="btn-brass" data-action="compile-binder">📕 ${es ? 'Compilar Carpeta PDF' : 'Compile Trial Binder PDF'}</button>
         ${
           caseData.judgment_entered
-            ? `<button class="btn-ghost" data-draft="notice_of_appeal">${es ? 'Descargar Aviso de Apelación (.docx)' : 'Download Notice of Appeal (.docx)'}</button>`
-            : `<button class="btn-ghost" data-draft="${esc(effectiveBinderTpl)}">${es ? 'Descargar Borrador Principal (.docx)' : 'Download Primary Draft (.docx)'}</button>`
+            ? `<button class="btn-ghost" data-draft="notice_of_appeal">📄 ${es ? 'Aviso de Apelación (.docx)' : 'Notice of Appeal (.docx)'}</button>`
+            : `<button class="btn-ghost" data-draft="${esc(effectiveBinderTpl)}">📄 ${es ? 'Borrador Principal (.docx)' : 'Primary Draft (.docx)'}</button>`
         }
+        <button class="btn-ghost" data-action="open-case-roadmap">📜 ${es ? 'Hoja de Ruta .gov' : 'Quoted Judicial Roadmap'}</button>
+        <button class="btn-ghost" data-action="open-setup-wizard">👤 ${es ? 'Configuración y Pruebas' : 'Setup & Evidence Intake'}</button>
+        <button class="btn-ghost" data-room-jump="podium_vault">🔐 ${es ? 'Abrir Caja Fuerte' : 'Open Wall Safe'}</button>
       </div>
-    </div>
-    <div class="card">
-      <h4>Statutory Deadlines (Single Source · Served ${esc(truth.served_date_display)})</h4>
-      ${truth.deadlines
-        .map(
-          (d) => `<p style="margin-bottom:8px">• <strong>${esc(d.title)}</strong><br>
-            <span class="mono" style="color:${d.completed ? '#7ee787' : d.is_overdue ? '#ff8c82' : 'var(--brass-bright)'}">${esc(d.display_label)}</span><br>
-            <span style="font-size:11px;color:var(--muted)">${esc(d.rule_citation)} · ${esc(d.basis_label)}</span></p>`,
-        )
-        .join('')}
-      <div style="margin-top:8px">
-        <button class="btn-ghost" data-action="download-ics">📅 Export Calendar Alerts (.ics)</button>
-      </div>
-    </div>
-    <div class="card" style="border-color:rgba(88,166,255,0.45)">
-      <h4>Privacy &amp; Data Control <span class="tag ok">Zero AI Training</span></h4>
-      <p style="font-size:12px;color:var(--muted)">Private to your workspace · Never shared publicly · Never used to train AI models. Your original sealed vault files stay untouched even when generating redacted e-filing copies.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-        <button class="btn-brass" data-action="download-archive">📦 Download Portable Case Archive (.zip)</button>
-        <button class="btn-ghost" data-action="reset-blank">🗑 Permanently Wipe All Data</button>
-      </div>
-    </div>
-    <div class="card" style="border-color:var(--border-brass)">
-      <h4>Pre-Filing Completeness Audit <span class="tag ok">100% Deterministic</span></h4>
-      <p style="font-size:12px;color:var(--muted)">Scans your case caption, dates, exhibits, and milestones to flag every remaining <code>[MISSING: ...]</code> slot before you compile or file.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-        <button class="btn-brass" data-action="audit-missing">🔎 Audit Missing Fields</button>
-      </div>
-      <div id="ai-helper-output" style="margin-top:10px"></div>
-    </div>
-    <div class="card" style="border-color:rgba(63,185,80,0.4)">
-      <h4>Truth &amp; Consistency Gate <span class="tag ok">✓ ${truth.consistency.checks_run}/${truth.consistency.checks_run} Passed</span></h4>
-      <p class="mono" style="color:var(--muted);margin-bottom:6px">As of ${esc(truth.as_of_date_display)} · Canonical Hash #${esc(truth.consistency.truth_hash)}</p>
-      ${truth.consistency.invariants.map((inv) => `<div style="font-size:11.5px;color:#c7d2df">✓ ${esc(inv)}</div>`).join('')}
     </div>
   `;
 }

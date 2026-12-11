@@ -93,8 +93,17 @@ def reset_case_to_blank(db: Session, case: CaseRecord) -> CaseRecord:
     case.plaintiff_name = "[MISSING: PLAINTIFF_NAME]"
     case.defendant_name = "[MISSING: DEFENDANT_NAME]"
     case.court_name = "[MISSING: COURT_NAME]"
+    case.county_name = ""
+    case.court_tier = ""
     case.judge_name = "[MISSING: ASSIGNED_JUDGE_NAME]"
     case.courtroom_info = "[MISSING: COURTROOM_OR_ZOOM]"
+    case.pre_suit = False
+    case.posture = "pre_suit"
+    case.pipeline_stage = "seat"
+    case.filer_address = ""
+    case.filer_phone = ""
+    case.filer_email = ""
+    case.relief_band = ""
     case.served_date = None
     case.answer_filed = False
     case.fee_waiver_filed = False
@@ -121,6 +130,10 @@ def reset_case_to_blank(db: Session, case: CaseRecord) -> CaseRecord:
     case.service_proofs.clear()
     case.objection_logs.clear()
     case.ledger_entries.clear()
+    case.extracted_facts.clear()
+    case.unlocked_templates.clear()
+    case.declared_evidence.clear()
+    case.draft_filings.clear()
     case.audit_events.clear()
 
     for seat in case.jurors:

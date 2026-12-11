@@ -129,6 +129,7 @@ def compile_clickable_binder_pdf(
     case: CaseRecord,
     cartridge: dict,
     redact_for_filing: bool = False,
+    count_usage: bool = True,
 ) -> tuple[bytes, str, int, str]:
     """Build clickable Bates PDF reading strictly from the canonical CaseTruthRecord (100% R2-safe)."""
     truth = build_case_truth(case, cartridge)
@@ -137,13 +138,13 @@ def compile_clickable_binder_pdf(
 
     redact_pdf_fn = None
     redact_text_fn = None
-    privacy_rule = "FRCP 5.2 / TRCP 21c"
+    privacy_rule = "Tex. R. Civ. P. 21c"
     if redact_for_filing:
         from app.services.efile_preflight import PORTAL_PROFILES, redact_pdf_bytes_for_filing, redact_sensitive_text
 
         redact_pdf_fn = redact_pdf_bytes_for_filing
         redact_text_fn = redact_sensitive_text
-        privacy_rule = str(PORTAL_PROFILES.get(case.jurisdiction_id, PORTAL_PROFILES["us_univ"])["privacy_rule"])
+        privacy_rule = str(PORTAL_PROFILES["tx_trcp"]["privacy_rule"])
 
     def _scrub_str(val: str) -> str:
         if redact_text_fn is None:
@@ -494,12 +495,8 @@ def compile_clickable_binder_pdf(
             after_gap=10.0,
         )
     if proc["id"] == "criminal_defense":
-        crim_auths = {
-            "tx_trcp": ("CRIMINAL DISCOVERY -- Tex. Code Crim. Proc. Art. 39.14 & Brady v. Maryland", "Prosecution must disclose police reports, recordings, and exculpatory evidence (Michael Morton Act & Brady)."),
-            "fed_frcp": ("CRIMINAL DISCOVERY -- Fed. R. Crim. P. 16 & Brady v. Maryland", "Federal prosecutors must disclose required defense records and any exculpatory/impeachment evidence."),
-            "ca_ccp": ("CRIMINAL DISCOVERY -- Cal. Penal Code § 1054.1 & Brady v. Maryland", "Prosecution must disclose witness statements, reports, and exculpatory evidence."),
-        }
-        c_title, c_txt = crim_auths.get(case.jurisdiction_id, ("CRIMINAL DISCOVERY -- Brady v. Maryland ([NOT SOURCED FOR THIS STATE])", "Verify applicable state criminal discovery statute."))
+        c_title = "CRIMINAL DISCOVERY -- Tex. Code Crim. Proc. Art. 39.14 & Brady v. Maryland"
+        c_txt = "Prosecution must disclose police reports, recordings, and exculpatory evidence (Michael Morton Act & Brady)."
         toa_writer.write_wrapped(c_title, fontsize=9.5, color=LINK_BLUE, after_gap=2.0)
         toa_writer.write_wrapped(c_txt, x=56.0, fontsize=8.6, color=MUTED_TEXT, after_gap=8.0)
     for key, spec in (cartridge.get("rules") or {}).items():
@@ -732,7 +729,7 @@ def compile_clickable_binder_pdf(
                 label = ev.bates_number
         _stamp_bates_footer(page, label, idx + 1, filing_redacted=redact_for_filing)
 
-    # Attach hierarchical PDF Sidebar Bookmarks (California CRC 3.1110(f)(4) & eFileTexas compliant)
+    # Attach hierarchical PDF Sidebar Bookmarks (eFileTexas compliant)
     doc.set_toc(toc)
 
     pdf_bytes = doc.tobytes(deflate=True)
@@ -740,7 +737,7 @@ def compile_clickable_binder_pdf(
     pdf_sha256 = hashlib.sha256(pdf_bytes).hexdigest()
 
     # Empty-binder quota guard: only count when real exhibits are compiled (and skip double-counting internal E-File Envelope copy)
-    if len(case.evidence_items) > 0 and not redact_for_filing:
+    if len(case.evidence_items) > 0 and count_usage:
         case.binders_compiled_this_month += 1
     db.add(
         AuditEvent(

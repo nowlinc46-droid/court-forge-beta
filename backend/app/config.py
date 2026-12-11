@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     r2_secret_access_key: str = ""
     courtlistener_api_token: str = ""
     gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.5-flash-lite"
     free_binders_per_month: int = 9999  # $0 Free Beta (unlimited compiles)
     max_upload_bytes: int = 25 * 1024 * 1024  # 25 MB per file in v1
 

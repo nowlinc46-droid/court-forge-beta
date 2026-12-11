@@ -12,7 +12,7 @@ import pymupdf as fitz
 from app.config import settings
 
 
-GEMINI_FLASH_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+GEMINI_FLASH_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"
 
 
 def _render_first_pages_as_png(raw_pdf: bytes, max_pages: int = 2) -> list[bytes]:
@@ -73,9 +73,9 @@ def run_vision_ocr_sync(
     try:
         resp = httpx.post(
             GEMINI_FLASH_URL,
-            params={"key": api_key},
+            headers={"x-goog-api-key": api_key},
             json={"contents": [{"parts": parts}]},
-            timeout=18.0,
+            timeout=25.0,
         )
         if resp.status_code != 200:
             return "", f"http_{resp.status_code}"

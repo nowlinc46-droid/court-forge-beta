@@ -6,15 +6,15 @@ import json
 from pathlib import Path
 
 CARTRIDGES_DIR = Path(__file__).resolve().parents[1] / "cartridges"
-SUPPORTED_CARTRIDGES = ("tx_trcp", "fed_frcp", "ca_ccp", "us_univ")
+SUPPORTED_CARTRIDGES = ("tx_trcp",)
 
 
 REQUIRED_METADATA_FIELDS = ("version", "verified_date", "review_cadence", "official_source_urls")
 
 
-@lru_cache(maxsize=16)
+@lru_cache(maxsize=4)
 def load_cartridge(jurisdiction_id: str) -> dict:
-    cid = jurisdiction_id if jurisdiction_id in SUPPORTED_CARTRIDGES else "us_univ"
+    cid = "tx_trcp"
     path = CARTRIDGES_DIR / f"{cid}.json"
     with path.open("r", encoding="utf-8") as fh:
         data = json.load(fh)

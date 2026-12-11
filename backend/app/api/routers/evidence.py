@@ -23,9 +23,11 @@ from app.schemas import (
 )
 from app.services.ai_helpers import scan_exhibit_facts
 from app.services.auth_service import get_current_user_id
+from app.services.case_index_fts import delete_exhibit_from_fts, update_exhibit_origin_in_fts
 from app.services.discovery_engine import generate_proposals_for_upload
 from app.services.efile_preflight import privacy_rule_for_case
 from app.services.email_extractor import parse_eml_bytes
+from app.services.matrix_orchestrator import ingest_and_index_exhibit
 from app.services.evidence_vault import (
     DuplicateEvidenceError,
     InvalidEvidenceFileError,
@@ -80,6 +82,9 @@ async def upload_evidence(
         ) from bad
     except ValueError as exc:
         raise HTTPException(status_code=413, detail=str(exc)) from exc
+    proposal = scan_exhibit_facts(item, privacy_rule=privacy_rule_for_case(case))
+    ingest_and_index_exhibit(db, case, item, raw_bytes=raw, proposal=proposal)
+    db.refresh(item)
     return item
 
 
@@ -134,14 +139,23 @@ async def intake_and_autoread_evidence(
         item.event_date = str(proposal["extracted_dates"][0])
         db.commit()
         db.refresh(item)
+    index_meta = ingest_and_index_exhibit(
+        db, case, item, raw_bytes=raw, proposal=proposal, gemini_api_key=x_gemini_api_key
+    )
     db.expire_all()
     reloaded = load_owned_case_or_404(db, case.id, user_id)
-    queued = generate_proposals_for_upload(db, reloaded, item, proposal)
+    # Skip legacy generic 'Document Discrepancy' spam when Gemini verified extraction already ran!
+    queued = (
+        {"conflicts_created": 0, "discovery_created": 0}
+        if index_meta.get("llm_status") == "ok"
+        else generate_proposals_for_upload(db, reloaded, item, proposal)
+    )
     db.expire_all()
     fresh_case = serialize_case(load_owned_case_or_404(db, case.id, user_id))
     return {
         "evidence": EvidenceItemOut.model_validate(item).model_dump(),
         "proposal": proposal,
+        "index_meta": index_meta,
         "queued_proposals": queued,
         "case": fresh_case.model_dump(),
     }
@@ -210,6 +224,15 @@ def update_evidence_metadata(
         item.linked_transcript_bates = ref
     if payload.media_timestamps is not None:
         item.media_timestamps_json = json.dumps([t.model_dump() for t in payload.media_timestamps])
+    if payload.trial_exhibit_label is not None:
+        item.trial_exhibit_label = payload.trial_exhibit_label.strip()[:24]
+    if payload.source_origin is not None:
+        item.source_origin = payload.source_origin
+        update_exhibit_origin_in_fts(db, item.id, payload.source_origin)
+    if payload.foundation_basis is not None:
+        item.foundation_basis = payload.foundation_basis.strip()[:160]
+    if payload.admission_status is not None:
+        item.admission_status = payload.admission_status
     db.commit()
     db.expire_all()
     return serialize_case(load_owned_case_or_404(db, case.id, user_id))
@@ -266,6 +289,70 @@ def view_original_evidence(
             "X-CourtForge-SHA256": item.sha256_server,
         },
     )
+
+
+@router.get("/cases/{case_id}/evidence/{evidence_id}/pdf-meta")
+def get_original_pdf_meta(
+    case_id: str,
+    evidence_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Return page count for an untouched sealed PDF exhibit so the in-app viewer can paginate reliably."""
+    case = load_owned_case_or_404(db, case_id, user_id)
+    item = db.scalar(
+        select(EvidenceItem).where(EvidenceItem.id == evidence_id, EvidenceItem.case_id == case.id)
+    )
+    if not item:
+        raise HTTPException(status_code=404, detail="Evidence item not found.")
+    raw = read_evidence_bytes(item)
+    if raw is None:
+        raise HTTPException(status_code=404, detail="Original PDF bytes not stored on server.")
+    import fitz
+
+    try:
+        with fitz.open(stream=raw, filetype="pdf") as doc:
+            return {"page_count": len(doc), "bates_number": item.bates_number, "filename": item.filename}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Could not read PDF pages: {exc}") from exc
+
+
+@router.get("/cases/{case_id}/evidence/{evidence_id}/page/{page_num}.png")
+def render_original_pdf_page_png(
+    case_id: str,
+    evidence_id: str,
+    page_num: int,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Render a single 1-indexed page of an untouched sealed PDF as a crisp PNG for universal in-app viewing."""
+    case = load_owned_case_or_404(db, case_id, user_id)
+    item = db.scalar(
+        select(EvidenceItem).where(EvidenceItem.id == evidence_id, EvidenceItem.case_id == case.id)
+    )
+    if not item:
+        raise HTTPException(status_code=404, detail="Evidence item not found.")
+    raw = read_evidence_bytes(item)
+    if raw is None:
+        raise HTTPException(status_code=404, detail="Original PDF bytes not stored on server.")
+    import fitz
+
+    try:
+        with fitz.open(stream=raw, filetype="pdf") as doc:
+            if page_num < 1 or page_num > len(doc):
+                raise HTTPException(status_code=404, detail=f"Page {page_num} out of range (1..{len(doc)}).")
+            page = doc[page_num - 1]
+            pix = page.get_pixmap(matrix=fitz.Matrix(1.65, 1.65), alpha=False)
+            png_bytes = pix.tobytes("png")
+            return Response(
+                content=png_bytes,
+                media_type="image/png",
+                headers={"Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff"},
+            )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Could not render PDF page: {exc}") from exc
 
 
 @router.post("/cases/{case_id}/evidence/intake-zip", status_code=201)
@@ -353,6 +440,7 @@ async def intake_and_split_zip(
                 item.event_date = str(proposal["extracted_dates"][0])
                 db.commit()
                 db.refresh(item)
+            ingest_and_index_exhibit(db, case, item, raw_bytes=inner_bytes, proposal=proposal)
             db.expire_all()
             reloaded = load_owned_case_or_404(db, case.id, user_id)
             generate_proposals_for_upload(db, reloaded, item, proposal)
@@ -393,6 +481,7 @@ async def intake_and_split_zip(
                             att_item.event_date = str(att_prop["extracted_dates"][0])
                             db.commit()
                             db.refresh(att_item)
+                        ingest_and_index_exhibit(db, case, att_item, raw_bytes=att_bytes, proposal=att_prop)
                         db.expire_all()
                         reloaded_att = load_owned_case_or_404(db, case.id, user_id)
                         generate_proposals_for_upload(db, reloaded_att, att_item, att_prop)
@@ -461,6 +550,7 @@ async def intake_email_and_extract_attachments(
         raise HTTPException(status_code=413, detail=str(exc)) from exc
 
     email_prop = scan_exhibit_facts(email_item, gemini_api_key=x_gemini_api_key, privacy_rule=priv_rule)
+    ingest_and_index_exhibit(db, case, email_item, raw_bytes=raw_eml, proposal=email_prop)
     db.expire_all()
     reloaded = load_owned_case_or_404(db, case.id, user_id)
     generate_proposals_for_upload(db, reloaded, email_item, email_prop)
@@ -598,6 +688,7 @@ def attach_auto_transcript(
         tx_item.event_date = str(proposal["extracted_dates"][0])
         db.commit()
         db.refresh(tx_item)
+    ingest_and_index_exhibit(db, case, tx_item, raw_bytes=full_txt, proposal=proposal)
     db.expire_all()
     reloaded = load_owned_case_or_404(db, case.id, user_id)
     generate_proposals_for_upload(db, reloaded, tx_item, proposal)
@@ -700,6 +791,7 @@ def delete_evidence_item(
             dl.source_bates = ""
     if item.storage_key:
         get_vault_storage().delete_key(item.storage_key)
+    delete_exhibit_from_fts(db, item.id)
     db.delete(item)
     db.commit()
     db.expire_all()

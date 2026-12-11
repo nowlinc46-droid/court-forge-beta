@@ -150,11 +150,11 @@ def test_track_2_civil_plaintiff_ca_sha_mismatch_and_jury(stress_env):
         f"/api/cases/{cid}",
         json={
             "proceeding_type": "civil_plaintiff",
-            "jurisdiction_id": "ca_ccp",
-            "case_number": "CA-CP-2026-02",
+            "jurisdiction_id": "tx_trcp",
+            "case_number": "TX-CP-2026-02",
             "plaintiff_name": "Devon Brooks",
             "defendant_name": "Summit Auto Repair Inc.",
-            "court_name": "Superior Court of California, County of Alameda",
+            "court_name": "County Court at Law No. 2, Dallas County, Texas",
             "served_date_iso": "2026-11-23",
             "jury_demand_filed": True,
         },
@@ -200,17 +200,17 @@ def test_track_3_business_litigation_fed_encrypted_pdf_and_csv(stress_env):
         f"/api/cases/{cid}",
         json={
             "proceeding_type": "business_litigation",
-            "jurisdiction_id": "fed_frcp",
-            "case_number": "FED-BIZ-2026-03",
+            "jurisdiction_id": "tx_trcp",
+            "case_number": "TX-BIZ-2026-03",
             "plaintiff_name": "Northstar Logistics LLC",
             "defendant_name": "Redline Freight Systems Inc.",
-            "court_name": "U.S. District Court, Western District of Texas",
+            "court_name": "191st District Court of Dallas County, Texas",
             "served_date_iso": "2026-11-23",
         },
     ).json()
     assert "Entity Representation Notice" in case["proceeding_profile"]["safety_banner"]
     ans_dl = [d for d in case["truth"]["deadlines"] if d["id"] == "original_answer"][0]
-    assert ans_dl["due_date_iso"] == "2026-12-14"  # 21 days FRCP 12(a)(1)(A)
+    assert ans_dl["due_date_iso"] == "2026-12-14"  # Mon next after 20 days (TRCP 99(b))
 
     uploaded = [_upload_file(client, cid, p) for p in packs["03_business_litigation_fed"]]
     assert len(uploaded) == 4
@@ -297,11 +297,11 @@ def test_track_5_criminal_defense_fed_image_only_pdf_and_brady(stress_env):
         f"/api/cases/{cid}",
         json={
             "proceeding_type": "criminal_defense",
-            "jurisdiction_id": "fed_frcp",
+            "jurisdiction_id": "tx_trcp",
             "case_number": "CR-2026-0055",
-            "plaintiff_name": "United States of America",
+            "plaintiff_name": "State of Texas",
             "defendant_name": "Taylor Vance",
-            "court_name": "United States District Court (Criminal Division)",
+            "court_name": "Criminal District Court No. 1, Dallas County, Texas",
             "served_date_iso": "2026-11-23",
         },
     ).json()
@@ -341,11 +341,11 @@ def test_track_6_administrative_us_univ_appeal_only_option_and_consistency(stres
         f"/api/cases/{cid}",
         json={
             "proceeding_type": "administrative",
-            "jurisdiction_id": "us_univ",
+            "jurisdiction_id": "tx_trcp",
             "case_number": "ADM-77410",
             "plaintiff_name": "Casey Morales",
-            "defendant_name": "State Housing & Benefits Authority",
-            "court_name": "Office of Administrative Hearings",
+            "defendant_name": "Texas State Office of Administrative Hearings",
+            "court_name": "State Office of Administrative Hearings (SOAH)",
             "judgment_entered": True,
         },
     ).json()

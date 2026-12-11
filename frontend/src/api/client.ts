@@ -1,6 +1,6 @@
 /** Strongly typed API client for CourtForge Online FastAPI backend. */
 
-export type JurisdictionId = 'tx_trcp' | 'fed_frcp' | 'ca_ccp' | 'us_univ';
+export type JurisdictionId = 'tx_trcp';
 export type ProceedingType =
   | 'civil_defense'
   | 'civil_plaintiff'
@@ -18,7 +18,6 @@ export type RoomId =
   | 'podium_deadlines'
   | 'clerk'
   | 'judge'
-  | 'jury'
   | 'courtroom'
   | 'library'
   | 'appeals';
@@ -144,7 +143,150 @@ export interface EvidenceItem {
   doc_status: 'unclassified' | 'draft' | 'executed' | 'certified_copy';
   linked_transcript_bates: string;
   media_timestamps_json: string;
+  trial_exhibit_label?: string;
+  page_count?: number;
+  source_origin?: 'my_proof' | 'opposing_side' | 'court_clerk';
+  foundation_basis?: string;
+  admission_status?: 'pending' | 'stipulated' | 'marked_id' | 'offered' | 'admitted' | 'excluded';
+  pii_flag_count?: number;
   created_at: string;
+}
+
+export interface MatrixWordGroupCluster {
+  id: string;
+  label: string;
+  terms: string[];
+  total_hits: number;
+  exhibit_spread: number;
+  bates_numbers: string[];
+  per_term_counts: Record<string, number>;
+}
+
+export interface MatrixRuleMatch {
+  id: string;
+  title: string;
+  citation: string;
+  arena: string;
+  verbatim_text: string;
+  source_url: string;
+  source_location: string;
+  guardrail_note: string;
+  example_structure: string;
+  unlock_template_id: string;
+  form_id: string;
+  match_score: number;
+  fts_matched: boolean;
+}
+
+export interface MatrixSummary {
+  encoder?: { backend: string; model: string; dims: number; generative: boolean };
+  llm?: {
+    provider: string;
+    model: string;
+    configured: boolean;
+    pii_shield: boolean;
+    verbatim_grounding_filter: boolean;
+    upl_output_filter: boolean;
+  };
+  auto_track?: { detected_arena: string; proceeding_type: string; label: string; confidence: number };
+  active_track_pack?: { id: string; label: string; short: string; summary?: string };
+  available_track_packs?: Array<{ id: string; label: string; short: string; summary?: string }>;
+  caption_hint?: {
+    bates_number?: string;
+    case_number?: string;
+    court_name?: string;
+    plaintiff_name?: string;
+    defendant_name?: string;
+    date_served_iso?: string;
+    state_or_province?: string;
+    detected_rule_pack?: string;
+    caption_page?: number;
+    caption_quote?: string;
+  } | null;
+  counts: {
+    exhibits_sealed: number;
+    fts_pages_indexed: number;
+    pii_flags_total: number;
+    proposed_dates: number;
+    proposed_amounts: number;
+    word_group_clusters: number;
+    clashes_detected: number;
+    matched_gov_rules: number;
+    unlocked_templates: number;
+    near_duplicates: number;
+    entities_extracted?: number;
+    discovery_leads?: number;
+    statute_cites?: number;
+    referenced_evidence_gaps?: number;
+  };
+  proposed_dates: Array<{ id: string; bates_number: string; value_text: string; context_snippet: string; page_number?: number; status: string }>;
+  proposed_amounts: Array<{ id: string; bates_number: string; value_text: string; numeric_cents: number; context_snippet: string; page_number?: number; status: string }>;
+  keyphrases_by_bates: Record<string, string[]>;
+  doc_profiles?: Record<string, {
+    document_type?: string;
+    case_arena_label?: string;
+    neutral_summary?: string;
+    model?: string;
+    pii_masked_before_send?: number;
+    filter_stats?: { accepted_items?: number; rejected_ungrounded?: number; blocked_upl?: number };
+  }>;
+  extracted_entities?: Array<{ bates_number: string; name: string; role: string; exact_quote: string; page_number: number }>;
+  discovery_leads?: Array<{ id: string; bates_number: string; label: string; detail: string; page_number: number; status: string }>;
+  statute_cites?: Array<{ bates_number: string; citation: string; detail: string; page_number: number }>;
+  referenced_evidence_gaps?: Array<{
+    ref_id: string;
+    ref_kind: 'raw_file' | 'exhibit_ref';
+    source_bates: string;
+    page_number: number;
+    snippet: string;
+    resolved: boolean;
+  }>;
+  word_group_clusters: MatrixWordGroupCluster[];
+  detected_clashes: Array<{
+    clash_type: string;
+    severity: string;
+    topic: string;
+    statement_a: string;
+    bates_a: string;
+    statement_b: string;
+    bates_b: string;
+    reason: string;
+    similarity: number;
+  }>;
+  matched_gov_rules: MatrixRuleMatch[];
+  unlocked_templates: Array<{ id: string; template_id: string; title: string; rule_citation: string; source_url: string }>;
+  binder_audit?: {
+    near_duplicates: Array<{ bates_a: string; filename_a: string; bates_b: string; filename_b: string; similarity: number; note: string }>;
+    unproven_elements: Array<{ id: string; claim_title: string; element_text: string; status: string }>;
+    foundation_cards: Array<{
+      bates_number: string;
+      trial_exhibit_label: string;
+      filename: string;
+      source_origin: string;
+      page_count: number;
+      pii_flag_count: number;
+      foundation_basis: string;
+      script: string;
+    }>;
+  };
+}
+
+export interface WordGroupQueryResult {
+  terms: string[];
+  match_mode: 'any' | 'all';
+  total_hits: number;
+  exhibit_spread: number;
+  per_term_counts: Record<string, number>;
+  matches: Array<{
+    evidence_id: string;
+    bates_number: string;
+    source_origin: string;
+    total_hits: number;
+    term_counts: Record<string, number>;
+    pages: number[];
+    snippet: string;
+  }>;
+  matched_gov_rules: MatrixRuleMatch[];
 }
 
 export interface MediaTimestampItem {
@@ -370,6 +512,30 @@ export interface CourtListenerResponse {
   manual_search_url?: string;
 }
 
+export interface DeclaredEvidenceItem {
+  id: string;
+  label: string;
+  status: 'pending' | 'sealed' | 'rejected' | string;
+  matched_bates: string;
+  created_at: string;
+}
+
+export interface DraftFilingItem {
+  id: string;
+  option_id: string;
+  backend_template_id: string;
+  title: string;
+  rule_citation: string;
+  status: 'draft' | 'final' | 'filed';
+  fact_bullets: string[];
+  selected_exhibit_bates: string[];
+  include_certificate_of_service: boolean;
+  include_unsworn_declaration: boolean;
+  confirmed_separate_pdf_rule: boolean;
+  reviewed_at: string;
+  promoted_at: string | null;
+}
+
 export interface CaseDetail {
   id: string;
   case_number: string;
@@ -381,9 +547,18 @@ export interface CaseDetail {
   proceeding_profile: ProceedingProfile;
   jurisdiction_id: JurisdictionId;
   court_name: string;
+  county_name?: string;
+  court_tier?: string;
   judge_name: string;
   courtroom_info: string;
   language: LanguageCode;
+  pre_suit?: boolean;
+  posture?: string;
+  pipeline_stage?: string;
+  filer_address?: string;
+  filer_phone?: string;
+  filer_email?: string;
+  relief_band?: string;
   answer_filed: boolean;
   fee_waiver_filed: boolean;
   discovery_open: boolean;
@@ -412,6 +587,9 @@ export interface CaseDetail {
   service_proofs: ServiceProofEntry[];
   objection_logs: ObjectionLogEntry[];
   ledger_entries: LedgerEntry[];
+  declared_evidence?: DeclaredEvidenceItem[];
+  draft_filings?: DraftFilingItem[];
+  matrix_summary?: MatrixSummary;
   truth: CaseTruthRecord;
 }
 
@@ -661,16 +839,54 @@ export async function fetchOriginalEvidenceBlob(caseId: string, evidenceId: stri
   return res.blob();
 }
 
+export async function fetchOriginalEvidenceDetails(
+  caseId: string,
+  evidenceId: string,
+): Promise<{ blob: Blob; contentType: string; sha256: string }> {
+  const res = await apiFetch(
+    `/api/cases/${encodeURIComponent(caseId)}/evidence/${encodeURIComponent(evidenceId)}/original`,
+  );
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`Could not load original file (${res.status}): ${body || res.statusText}`);
+  }
+  const contentType = res.headers.get('content-type') || 'application/octet-stream';
+  const sha256 = res.headers.get('x-courtforge-sha256') || '';
+  const blob = await res.blob();
+  return { blob, contentType, sha256 };
+}
+
+export async function fetchOriginalPdfMeta(
+  caseId: string,
+  evidenceId: string,
+): Promise<{ page_count: number; bates_number: string; filename: string }> {
+  return requestJson<{ page_count: number; bates_number: string; filename: string }>(
+    `/api/cases/${encodeURIComponent(caseId)}/evidence/${encodeURIComponent(evidenceId)}/pdf-meta`,
+  );
+}
+
+export async function fetchOriginalPdfPageBlob(
+  caseId: string,
+  evidenceId: string,
+  pageNum: number,
+): Promise<Blob> {
+  const res = await apiFetch(
+    `/api/cases/${encodeURIComponent(caseId)}/evidence/${encodeURIComponent(evidenceId)}/page/${pageNum}.png`,
+  );
+  if (!res.ok) {
+    throw new Error(`Could not render PDF page ${pageNum} (${res.status})`);
+  }
+  return res.blob();
+}
+
 export async function openOriginalEvidenceInNewTab(caseId: string, evidenceId: string): Promise<void> {
   const blob = await fetchOriginalEvidenceBlob(caseId, evidenceId);
   const url = URL.createObjectURL(blob);
   const win = window.open(url, '_blank', 'noopener');
   if (!win) {
-    // Popup blocker fallback: trigger safe download/open via anchor
     const a = document.createElement('a');
     a.href = url;
-    a.target = '_blank';
-    a.rel = 'noopener noreferrer';
+    a.download = `exhibit-${evidenceId}`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -768,6 +984,7 @@ export async function downloadDraftDocx(
   caseId: string,
   templateId: DraftTemplateId,
   includeSpanishSummary: boolean,
+  draftFilingId?: string,
 ): Promise<string> {
   const res = await apiFetch(`/api/cases/${encodeURIComponent(caseId)}/drafts/docx`, {
     method: 'POST',
@@ -775,11 +992,65 @@ export async function downloadDraftDocx(
     body: JSON.stringify({
       template_id: templateId,
       include_spanish_summary: includeSpanishSummary,
+      draft_filing_id: draftFilingId || null,
     }),
   });
   if (!res.ok) throw new Error(`Draft export failed (${res.status})`);
   const blob = await res.blob();
   return triggerBlobDownload(blob, `DRAFT_NOT_FILED_${templateId}.docx`, res.headers.get('Content-Disposition'));
+}
+
+export async function createDraftFiling(
+  caseId: string,
+  payload: {
+    option_id: string;
+    backend_template_id?: string;
+    title: string;
+    rule_citation?: string;
+    include_certificate_of_service?: boolean;
+    include_unsworn_declaration?: boolean;
+  },
+): Promise<CaseDetail> {
+  return requestJson<CaseDetail>(`/api/cases/${encodeURIComponent(caseId)}/draft-filings`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateDraftFiling(
+  caseId: string,
+  filingId: string,
+  patch: {
+    fact_bullets?: string[];
+    selected_exhibit_bates?: string[];
+    include_certificate_of_service?: boolean;
+    include_unsworn_declaration?: boolean;
+    confirmed_separate_pdf_rule?: boolean;
+  },
+): Promise<CaseDetail> {
+  return requestJson<CaseDetail>(
+    `/api/cases/${encodeURIComponent(caseId)}/draft-filings/${encodeURIComponent(filingId)}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    },
+  );
+}
+
+export async function promoteDraftFiling(caseId: string, filingId: string): Promise<CaseDetail> {
+  return requestJson<CaseDetail>(
+    `/api/cases/${encodeURIComponent(caseId)}/draft-filings/${encodeURIComponent(filingId)}/promote`,
+    { method: 'POST' },
+  );
+}
+
+export async function deleteDraftFiling(caseId: string, filingId: string): Promise<CaseDetail> {
+  return requestJson<CaseDetail>(
+    `/api/cases/${encodeURIComponent(caseId)}/draft-filings/${encodeURIComponent(filingId)}`,
+    { method: 'DELETE' },
+  );
 }
 
 export async function downloadClickableBinderPdf(
@@ -922,6 +1193,10 @@ export async function updateEvidenceMetadata(
     linked_transcript_bates?: string;
     event_date?: string;
     media_timestamps?: MediaTimestampItem[];
+    trial_exhibit_label?: string;
+    source_origin?: 'my_proof' | 'opposing_side' | 'court_clerk';
+    foundation_basis?: string;
+    admission_status?: 'pending' | 'stipulated' | 'marked_id' | 'offered' | 'admitted' | 'excluded';
   },
 ): Promise<CaseDetail> {
   return requestJson<CaseDetail>(
@@ -1129,4 +1404,382 @@ export async function deleteLedgerEntry(caseId: string, entryId: string): Promis
     `/api/cases/${encodeURIComponent(caseId)}/ledger/${encodeURIComponent(entryId)}`,
     { method: 'DELETE' },
   );
+}
+
+// ── Matrix Engine & 5-Role Local Encoder API ──
+export async function queryWordGroups(
+  caseId: string,
+  terms: string[],
+  matchMode: 'any' | 'all' = 'any',
+): Promise<WordGroupQueryResult> {
+  return requestJson<WordGroupQueryResult>(`/api/cases/${encodeURIComponent(caseId)}/matrix/word-groups/query`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ terms, match_mode: matchMode }),
+  });
+}
+
+export async function confirmExtractedFact(caseId: string, factId: string): Promise<CaseDetail> {
+  return requestJson<CaseDetail>(
+    `/api/cases/${encodeURIComponent(caseId)}/matrix/facts/${encodeURIComponent(factId)}/confirm`,
+    { method: 'POST' },
+  );
+}
+
+export async function dismissExtractedFact(caseId: string, factId: string): Promise<CaseDetail> {
+  return requestJson<CaseDetail>(
+    `/api/cases/${encodeURIComponent(caseId)}/matrix/facts/${encodeURIComponent(factId)}/dismiss`,
+    { method: 'POST' },
+  );
+}
+
+export async function searchStateRulePack(
+  caseId: string,
+  q: string,
+  trackPack = '',
+): Promise<{ jurisdiction_id: string; track_pack?: string; query: string; count: number; rules: MatrixRuleMatch[] }> {
+  const tpParam = trackPack ? `&track_pack=${encodeURIComponent(trackPack)}` : '';
+  return requestJson(`/api/cases/${encodeURIComponent(caseId)}/matrix/rules/search?q=${encodeURIComponent(q)}${tpParam}`);
+}
+
+export async function unlockTemplateInClerk(
+  caseId: string,
+  payload: { template_id: string; title: string; rule_citation: string; source_url: string },
+): Promise<CaseDetail> {
+  return requestJson<CaseDetail>(`/api/cases/${encodeURIComponent(caseId)}/matrix/templates/unlock`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function lockTemplateInClerk(caseId: string, templateId: string): Promise<CaseDetail> {
+  return requestJson<CaseDetail>(
+    `/api/cases/${encodeURIComponent(caseId)}/matrix/templates/${encodeURIComponent(templateId)}`,
+    { method: 'DELETE' },
+  );
+}
+
+export async function applyExtractedCaption(caseId: string): Promise<CaseDetail> {
+  return requestJson<CaseDetail>(`/api/cases/${encodeURIComponent(caseId)}/matrix/apply-caption`, {
+    method: 'POST',
+  });
+}
+
+export interface DebriefTimelineItem {
+  date_iso: string;
+  title: string;
+  exact_quote: string;
+}
+
+export interface DebriefMoneyItem {
+  amount_usd: number;
+  description: string;
+  entry_type?: string;
+  exact_quote: string;
+}
+
+export interface DebriefStatutoryDeadlineItem {
+  title: string;
+  due_date_iso: string;
+  rule_citation: string;
+  anchor_date_iso: string;
+}
+
+export interface DebriefClaimItem {
+  claim_title: string;
+  element_text: string;
+  exact_quote: string;
+}
+
+export interface DebriefWitnessItem {
+  name: string;
+  role: string;
+  notes: string;
+  exact_quote?: string;
+}
+
+export interface DebriefParsedData {
+  state_or_jurisdiction: string;
+  county_or_city: string;
+  detected_rule_pack: string;
+  detected_rule_pack_label: string;
+  court_name: string;
+  case_number: string;
+  user_name?: string;
+  other_party_name: string;
+  user_role: string;
+  pre_suit?: boolean;
+  relief_band?: string;
+  jury_demand?: boolean;
+  language: 'en' | 'es';
+  case_arena_label: string;
+  date_served_iso: string;
+  date_served_quote: string;
+  timeline_events: DebriefTimelineItem[];
+  statutory_deadlines?: DebriefStatutoryDeadlineItem[];
+  claims?: DebriefClaimItem[];
+  witnesses?: DebriefWitnessItem[];
+  money_amounts: DebriefMoneyItem[];
+  evidence_mentions?: string[];
+  plain_summary: string;
+  missing_basic_questions: string[];
+  filter_stats: {
+    accepted_items: number;
+    rejected_ungrounded: number;
+    blocked_upl: number;
+  };
+}
+
+export interface JudicialStandardQuoteItem {
+  step_number: number;
+  rule_id: string;
+  title: string;
+  citation: string;
+  verbatim_quote: string;
+  source_url: string;
+  source_location: string;
+  required_elements_checklist: string;
+  guardrail_note: string;
+  official_form: string;
+  unlock_template_id: string;
+  fts_matched: boolean;
+  match_score: number;
+}
+
+export interface DebriefRoadmapOverview {
+  pack_id: string;
+  pack_label: string;
+  pack_is_state_specific: boolean;
+  state_coverage_note: string;
+  situation_summary: string;
+  standards_count: number;
+  provenance_stamp: string;
+}
+
+export interface DebriefParseResponse {
+  status: 'ok' | 'too_short';
+  provider: string;
+  model: string;
+  pii_masked_before_send: number;
+  redacted_input_preview: string;
+  data: DebriefParsedData | null;
+  judicial_standards_map?: JudicialStandardQuoteItem[];
+  roadmap_overview?: DebriefRoadmapOverview;
+  non_upl_notice?: string;
+}
+
+export interface DebriefApplyPayload {
+  apply_rule_pack: boolean;
+  detected_rule_pack: string;
+  apply_language: boolean;
+  language: 'en' | 'es';
+  apply_role_and_parties: boolean;
+  user_role: string;
+  user_name: string;
+  other_party_name: string;
+  apply_court_and_case: boolean;
+  court_name: string;
+  county_name?: string;
+  court_tier?: string;
+  case_number: string;
+  apply_pre_suit?: boolean;
+  pre_suit?: boolean;
+  relief_band?: string;
+  apply_jury_demand?: boolean;
+  jury_demand?: boolean;
+  apply_served_date: boolean;
+  date_served_iso: string;
+  timeline_events: DebriefTimelineItem[];
+  statutory_deadlines?: DebriefStatutoryDeadlineItem[];
+  claims?: DebriefClaimItem[];
+  witnesses?: DebriefWitnessItem[];
+  money_amounts?: DebriefMoneyItem[];
+  evidence_mentions?: string[];
+}
+
+export async function parseIntakeDebrief(
+  caseId: string,
+  payload: { debrief_text: string; user_name?: string; user_role_hint?: string },
+): Promise<DebriefParseResponse> {
+  return requestJson<DebriefParseResponse>(`/api/cases/${encodeURIComponent(caseId)}/debrief/parse`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function applyIntakeDebrief(
+  caseId: string,
+  payload: DebriefApplyPayload,
+): Promise<CaseDetail> {
+  return requestJson<CaseDetail>(`/api/cases/${encodeURIComponent(caseId)}/debrief/apply`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+// =========================================================================
+// Law Library — Motions & Document Templates Shelf (Fillable PDF + Acrobat)
+// =========================================================================
+
+export type LibraryTemplateCategory =
+  | 'early_threshold'
+  | 'scheduling_case'
+  | 'discovery_evidence'
+  | 'dispositive_trial'
+  | 'post_judgment'
+  | 'companions'
+  | 'motion'
+  | 'pleading'
+  | 'affidavit'
+  | 'order'
+  | 'court_form'
+  | 'uploaded';
+
+export interface LibraryTemplateItem {
+  id: string;
+  title: string;
+  category: LibraryTemplateCategory;
+  rule_citation: string;
+  description: string;
+  filename: string;
+  size_bytes: number;
+  page_count: number;
+  fillable_field_count: number;
+  is_fillable: boolean;
+  field_names?: string[];
+  source: 'builtin' | 'user_upload';
+  created_at: string;
+}
+
+export interface LibraryTemplatesListResponse {
+  templates: LibraryTemplateItem[];
+  acrobat_detected: boolean;
+  acrobat_name: string | null;
+  storage_dir: string;
+}
+
+export interface OpenAcrobatResponse {
+  opened: boolean;
+  launcher: 'adobe_acrobat' | 'system_default_pdf' | 'download_only';
+  launcher_label: string;
+  file_path: string;
+  download_url: string;
+  prefilled: boolean;
+}
+
+export async function listLibraryTemplates(): Promise<LibraryTemplatesListResponse> {
+  return requestJson<LibraryTemplatesListResponse>('/api/library-templates');
+}
+
+export async function uploadLibraryTemplatePdf(
+  file: File,
+  opts?: { title?: string; category?: LibraryTemplateCategory; rule_citation?: string; description?: string },
+): Promise<{ template: LibraryTemplateItem }> {
+  const fd = new FormData();
+  fd.append('file', file);
+  if (opts?.title) fd.append('title', opts.title);
+  if (opts?.category) fd.append('category', opts.category);
+  if (opts?.rule_citation) fd.append('rule_citation', opts.rule_citation);
+  if (opts?.description) fd.append('description', opts.description);
+  const res = await apiFetch('/api/library-templates/upload', {
+    method: 'POST',
+    body: fd,
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`Template upload failed (${res.status}): ${body || res.statusText}`);
+  }
+  return (await res.json()) as { template: LibraryTemplateItem };
+}
+
+export async function deleteLibraryTemplatePdf(templateId: string): Promise<{ deleted: boolean; id: string }> {
+  return requestJson<{ deleted: boolean; id: string }>(`/api/library-templates/${encodeURIComponent(templateId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function openLibraryTemplateInAcrobat(
+  templateId: string,
+  opts?: { caseId?: string; prefillFromCase?: boolean },
+): Promise<OpenAcrobatResponse> {
+  return requestJson<OpenAcrobatResponse>(
+    `/api/library-templates/${encodeURIComponent(templateId)}/open-acrobat`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        case_id: opts?.caseId || null,
+        prefill_from_case: opts?.prefillFromCase ?? true,
+      }),
+    },
+  );
+}
+
+export async function downloadLibraryTemplatePdf(
+  templateId: string,
+  fallbackFilename: string,
+  opts?: { caseId?: string; prefill?: boolean; inline?: boolean },
+): Promise<string> {
+  const params = new URLSearchParams();
+  if (opts?.caseId && opts?.prefill) {
+    params.set('case_id', opts.caseId);
+    params.set('prefill', 'true');
+  }
+  if (opts?.inline) params.set('inline', 'true');
+  const qs = params.toString() ? `?${params.toString()}` : '';
+  const res = await apiFetch(`/api/library-templates/${encodeURIComponent(templateId)}/download${qs}`);
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`Could not fetch PDF template (${res.status}): ${body || res.statusText}`);
+  }
+  const blob = await res.blob();
+  if (opts?.inline) {
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank', 'noopener');
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    return fallbackFilename;
+  }
+  return triggerBlobDownload(blob, fallbackFilename, res.headers.get('Content-Disposition'));
+}
+
+export interface OpenBlankMotionAcrobatResponse {
+  opened: boolean;
+  launcher: 'adobe_acrobat' | 'system_default_pdf' | 'download_only';
+  launcher_label: string;
+  file_path: string;
+  download_url: string;
+  motion_id: string;
+  filename: string;
+  prefilled: boolean;
+}
+
+export async function openBlankMotionInAcrobat(motionId: string): Promise<OpenBlankMotionAcrobatResponse> {
+  return requestJson<OpenBlankMotionAcrobatResponse>(
+    `/api/library-templates/motion/${encodeURIComponent(motionId)}/open-blank-acrobat`,
+    { method: 'POST' },
+  );
+}
+
+export async function downloadBlankMotionPdf(
+  motionId: string,
+  fallbackFilename: string,
+  inline = false,
+): Promise<string> {
+  const qs = inline ? '?inline=true' : '';
+  const res = await apiFetch(`/api/library-templates/motion/${encodeURIComponent(motionId)}/download-blank${qs}`);
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`Could not fetch blank motion PDF (${res.status}): ${body || res.statusText}`);
+  }
+  const blob = await res.blob();
+  if (inline) {
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank', 'noopener');
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    return fallbackFilename;
+  }
+  return triggerBlobDownload(blob, fallbackFilename, res.headers.get('Content-Disposition'));
 }

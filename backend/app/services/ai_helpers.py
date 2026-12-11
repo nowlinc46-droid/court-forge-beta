@@ -142,7 +142,7 @@ def extract_image_exif_metadata(raw: bytes, mime_type: str, filename: str = "") 
 def scan_exhibit_facts(
     item: EvidenceItem,
     gemini_api_key: str | None = None,
-    privacy_rule: str = "TRCP 21c / FRCP 5.2",
+    privacy_rule: str = "Tex. R. Civ. P. 21c",
 ) -> dict[str, Any]:
     raw = read_evidence_bytes(item)
     if raw is None:
@@ -403,33 +403,25 @@ def audit_missing_fields(case: CaseRecord, cartridge: dict) -> dict[str, Any]:
         gaps.append({
             "room": "judge",
             "field": f"{proc['party_a_label']} / {proc['party_b_label']} Names",
-            "action": "Open Judge's Chambers and enter the exact party names from your court summons or citation.",
+            "action": "Open the User Recess Office and enter the exact party names from your court summons or citation.",
         })
     if "[MISSING:" in case.court_name:
         gaps.append({
-            "room": "judge",
-            "field": "Court Name",
-            "action": "Open Judge's Chambers and save the official Court Name (pick your Court Tier: Justice, County Court at Law, District, Limited, or Unlimited).",
+            "room": "courtroom",
+            "field": "Texas Court Name & Tier",
+            "action": "Open Courtroom → Court Profile and save the official Texas Court Name (Justice Court, County Court at Law, or District Court).",
         })
-    elif case.jurisdiction_id == "ca_ccp" and proc["id"] in ("civil_defense", "civil_plaintiff", "business_litigation"):
-        cl = (case.court_name or "").lower()
-        if not any(k in cl for k in ("unlimited", "limited", "small claims")):
-            gaps.append({
-                "room": "judge",
-                "field": "California Court Tier (Limited vs. Unlimited)",
-                "action": "Open Judge's Chambers and pick Limited Civil, Unlimited Civil, or Small Claims so appeal deadlines compute accurately.",
-            })
-    if "[MISSING:" in (case.judge_name or ""):
+    is_pre_suit = bool(getattr(case, "pre_suit", False))
+    if "[MISSING:" in (case.judge_name or "") and not is_pre_suit:
         gaps.append({
-            "room": "judge",
+            "room": "courtroom",
             "field": "Assigned Presiding Judge",
-            "action": "Open Judge's Chambers and enter your assigned Judge (or Hearing Officer / ALJ) once assigned.",
+            "action": "Open Courtroom → Court Profile and enter your assigned Judge (or Hearing Officer) once assigned.",
         })
-    # Only flag Date Served when the active track + state computes a pre-judgment defendant Answer clock
+    # Only flag Date Served when the active Texas track computes a pre-judgment defendant Answer clock (never in Pre-Suit)
     party_role = getattr(case, "party_role", "defendant") or "defendant"
-    uses_answer_clock = (
-        case.jurisdiction_id != "us_univ"
-        and (proc["id"] == "civil_defense" or (proc["id"] == "business_litigation" and party_role != "plaintiff"))
+    uses_answer_clock = (not is_pre_suit) and (
+        proc["id"] == "civil_defense" or (proc["id"] == "business_litigation" and party_role != "plaintiff")
     )
     if (
         truth.served_date_iso is None

@@ -1,14 +1,16 @@
 """Shared route dependencies: tenant-scoped case loading, serialization, and referential checks."""
 from __future__ import annotations
 
+import json
 from fastapi import HTTPException
 from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, object_session, selectinload
 
-from app.db.models import CaseRecord
-from app.schemas import CaseDetailOut, DeadlineOut
+from app.db.models import CaseRecord, DraftFiling
+from app.schemas import CaseDetailOut, DeadlineOut, DraftFilingOut
 from app.services.cartridge_loader import load_cartridge
 from app.services.case_truth import build_case_truth
+from app.services.matrix_orchestrator import build_case_matrix_summary
 from app.services.proceeding_profiles import get_proceeding_profile
 
 
@@ -26,6 +28,10 @@ def case_load_options():
         selectinload(CaseRecord.service_proofs),
         selectinload(CaseRecord.objection_logs),
         selectinload(CaseRecord.ledger_entries),
+        selectinload(CaseRecord.extracted_facts),
+        selectinload(CaseRecord.unlocked_templates),
+        selectinload(CaseRecord.declared_evidence),
+        selectinload(CaseRecord.draft_filings),
     )
 
 
@@ -58,11 +64,49 @@ def validate_linked_bates(case: CaseRecord, linked_bates: str) -> str:
     return ref
 
 
+def _serialize_draft_filing(df: DraftFiling) -> DraftFilingOut:
+    try:
+        facts = json.loads(df.fact_bullets_json or "[]")
+        if not isinstance(facts, list):
+            facts = []
+    except Exception:
+        facts = []
+    try:
+        bates = json.loads(df.selected_exhibit_bates_json or "[]")
+        if not isinstance(bates, list):
+            bates = []
+    except Exception:
+        bates = []
+    st = df.status if df.status in ("draft", "final", "filed") else "draft"
+    return DraftFilingOut(
+        id=df.id,
+        option_id=df.option_id,
+        backend_template_id=df.backend_template_id or "",
+        title=df.title or "",
+        rule_citation=df.rule_citation or "",
+        status=st,  # type: ignore[arg-type]
+        fact_bullets=[str(x) for x in facts],
+        selected_exhibit_bates=[str(x) for x in bates],
+        include_certificate_of_service=bool(df.include_certificate_of_service),
+        include_unsworn_declaration=bool(df.include_unsworn_declaration),
+        confirmed_separate_pdf_rule=bool(df.confirmed_separate_pdf_rule),
+        reviewed_at=df.reviewed_at,
+        promoted_at=df.promoted_at,
+    )
+
+
 def serialize_case(case: CaseRecord) -> CaseDetailOut:
     cartridge = load_cartridge(case.jurisdiction_id)
     proc_type = getattr(case, "proceeding_type", "civil_defense") or "civil_defense"
+    party_role = getattr(case, "party_role", "defendant") or "defendant"
+    if party_role == "plaintiff" and proc_type == "civil_defense":
+        proc_type = "civil_plaintiff"
+    elif party_role == "defendant" and proc_type == "civil_plaintiff":
+        proc_type = "civil_defense"
     proc_profile = get_proceeding_profile(proc_type)
     truth = build_case_truth(case, cartridge)
+    sess = object_session(case)
+    matrix_summary = build_case_matrix_summary(sess, case) if sess is not None else {}
     return CaseDetailOut(
         id=case.id,
         case_number=case.case_number,
@@ -74,9 +118,18 @@ def serialize_case(case: CaseRecord) -> CaseDetailOut:
         proceeding_profile=proc_profile,
         jurisdiction_id=case.jurisdiction_id,
         court_name=case.court_name,
+        county_name=str(getattr(case, "county_name", "") or ""),
+        court_tier=str(getattr(case, "court_tier", "") or ""),
         judge_name=case.judge_name,
         courtroom_info=case.courtroom_info,
         language=case.language,
+        pre_suit=bool(getattr(case, "pre_suit", False)),
+        posture=str(getattr(case, "posture", "pre_suit") or ("pre_suit" if getattr(case, "pre_suit", False) else "filed")),
+        pipeline_stage=str(getattr(case, "pipeline_stage", "seat") or "seat"),
+        filer_address=str(getattr(case, "filer_address", "") or ""),
+        filer_phone=str(getattr(case, "filer_phone", "") or ""),
+        filer_email=str(getattr(case, "filer_email", "") or ""),
+        relief_band=str(getattr(case, "relief_band", "") or ""),
         answer_filed=case.answer_filed,
         fee_waiver_filed=case.fee_waiver_filed,
         discovery_open=case.discovery_open,
@@ -109,5 +162,8 @@ def serialize_case(case: CaseRecord) -> CaseDetailOut:
         service_proofs=case.service_proofs,
         objection_logs=case.objection_logs,
         ledger_entries=case.ledger_entries,
+        declared_evidence=case.declared_evidence,
+        draft_filings=[_serialize_draft_filing(df) for df in (getattr(case, "draft_filings", []) or [])],
+        matrix_summary=matrix_summary,
         truth=truth.model_dump(),
     )

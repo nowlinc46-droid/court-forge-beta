@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
-JurisdictionId = Literal["tx_trcp", "fed_frcp", "ca_ccp", "us_univ"]
+JurisdictionId = Literal["tx_trcp"]
 ProceedingType = Literal[
     "civil_defense",
     "civil_plaintiff",
@@ -44,9 +44,18 @@ class CaseUpdateRequest(BaseModel):
     proceeding_type: ProceedingType | None = None
     jurisdiction_id: JurisdictionId | None = None
     court_name: str | None = None
+    county_name: str | None = None
+    court_tier: str | None = None
     judge_name: str | None = None
     courtroom_info: str | None = None
     language: LanguageCode | None = None
+    pre_suit: bool | None = None
+    posture: str | None = None
+    pipeline_stage: str | None = None
+    filer_address: str | None = None
+    filer_phone: str | None = None
+    filer_email: str | None = None
+    relief_band: str | None = None
     served_date_iso: str | None = None
     answer_filed: bool | None = None
     fee_waiver_filed: bool | None = None
@@ -81,6 +90,12 @@ class EvidenceItemOut(BaseModel):
     doc_status: str = "unclassified"
     linked_transcript_bates: str = ""
     media_timestamps_json: str = "[]"
+    trial_exhibit_label: str = ""
+    page_count: int = 1
+    source_origin: str = "my_proof"
+    foundation_basis: str = ""
+    admission_status: str = "pending"
+    pii_flag_count: int = 0
     created_at: datetime
 
 
@@ -94,6 +109,10 @@ class EvidenceUpdateRequest(BaseModel):
     linked_transcript_bates: str | None = None
     event_date: str | None = None
     media_timestamps: list[MediaTimestampItem] | None = None
+    trial_exhibit_label: str | None = None
+    source_origin: Literal["my_proof", "opposing_side", "court_clerk"] | None = None
+    foundation_basis: str | None = None
+    admission_status: Literal["pending", "stipulated", "marked_id", "offered", "admitted", "excluded"] | None = None
 
 
 class AttachTranscriptRequest(BaseModel):
@@ -359,6 +378,51 @@ class ReadinessOut(BaseModel):
     free_binders_remaining: int
 
 
+class DeclaredEvidenceOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    label: str
+    status: str
+    matched_bates: str
+    created_at: datetime
+
+
+class DraftFilingOut(BaseModel):
+    id: str
+    option_id: str
+    backend_template_id: str = ""
+    title: str
+    rule_citation: str = ""
+    status: Literal["draft", "final", "filed"] = "draft"
+    fact_bullets: list[str] = Field(default_factory=list)
+    selected_exhibit_bates: list[str] = Field(default_factory=list)
+    include_certificate_of_service: bool = True
+    include_unsworn_declaration: bool = False
+    confirmed_separate_pdf_rule: bool = False
+    reviewed_at: datetime
+    promoted_at: datetime | None = None
+
+
+class DraftFilingCreateRequest(BaseModel):
+    option_id: str = Field(..., min_length=2, max_length=64)
+    backend_template_id: str = Field(default="", max_length=64)
+    title: str = Field(..., min_length=2, max_length=200)
+    rule_citation: str = Field(default="", max_length=200)
+    fact_bullets: list[str] | None = None
+    selected_exhibit_bates: list[str] | None = None
+    include_certificate_of_service: bool = True
+    include_unsworn_declaration: bool = False
+
+
+class DraftFilingUpdateRequest(BaseModel):
+    fact_bullets: list[str] | None = None
+    selected_exhibit_bates: list[str] | None = None
+    include_certificate_of_service: bool | None = None
+    include_unsworn_declaration: bool | None = None
+    confirmed_separate_pdf_rule: bool | None = None
+
+
 class CaseDetailOut(BaseModel):
     id: str
     case_number: str
@@ -370,9 +434,18 @@ class CaseDetailOut(BaseModel):
     proceeding_profile: dict = Field(default_factory=dict)
     jurisdiction_id: str
     court_name: str
+    county_name: str = ""
+    court_tier: str = ""
     judge_name: str
     courtroom_info: str
     language: str
+    pre_suit: bool = False
+    posture: str = "pre_suit"
+    pipeline_stage: str = "seat"
+    filer_address: str = ""
+    filer_phone: str = ""
+    filer_email: str = ""
+    relief_band: str = ""
     answer_filed: bool
     fee_waiver_filed: bool
     discovery_open: bool
@@ -401,6 +474,9 @@ class CaseDetailOut(BaseModel):
     service_proofs: list[ServiceProofOut] = []
     objection_logs: list[ObjectionLogOut] = []
     ledger_entries: list[LedgerEntryOut] = []
+    declared_evidence: list[DeclaredEvidenceOut] = []
+    draft_filings: list[DraftFilingOut] = []
+    matrix_summary: dict = Field(default_factory=dict)
     truth: dict = Field(default_factory=dict)
 
 
@@ -416,6 +492,7 @@ class DraftRequest(BaseModel):
         "notice_of_appeal",
     ] = "original_answer"
     include_spanish_summary: bool = True
+    draft_filing_id: str | None = None
 
 
 class FilingReceiptCreate(BaseModel):
@@ -424,6 +501,8 @@ class FilingReceiptCreate(BaseModel):
     envelope_number: str = Field(..., min_length=2, max_length=120)
     milestone_flag: Literal["", "answer_filed", "fee_waiver_filed", "jury_demand_filed"] = ""
     notes: str = ""
+    filed_outside_app: bool = False
+    assigned_cause_number: str = Field(default="", max_length=80)
 
 
 class FilingReceiptOut(BaseModel):

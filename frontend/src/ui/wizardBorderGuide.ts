@@ -30,7 +30,6 @@ export const COURTHOUSE_WIZARD_ORDER: RoomId[] = [
   'podium_deadlines',
   'clerk',
   'judge',
-  'jury',
   'courtroom',
   'library',
   'appeals',
@@ -45,17 +44,8 @@ function esc(s: string | null | undefined): string {
     .replace(/"/g, '&quot;');
 }
 
-function getLegalAidLink(jurisId: string): { label: string; url: string } {
-  if (jurisId === 'tx_trcp') {
-    return { label: 'TexasLawHelp.org (Free Legal Info & Aid)', url: 'https://texaslawhelp.org/' };
-  }
-  if (jurisId === 'ca_ccp') {
-    return { label: 'California Courts Self-Help Guide', url: 'https://selfhelp.courts.ca.gov/' };
-  }
-  if (jurisId === 'fed_frcp') {
-    return { label: 'USCourts.gov — Representing Yourself', url: 'https://www.uscourts.gov/forms-rules/forms/pro-se-forms' };
-  }
-  return { label: 'LawHelp.org (Find Free Local Legal Aid)', url: 'https://www.lawhelp.org/' };
+function getLegalAidLink(_jurisId: string): { label: string; url: string } {
+  return { label: 'TexasLawHelp.org (Free Texas Legal Info & Aid)', url: 'https://texaslawhelp.org/' };
 }
 
 export function buildWizardGuideSteps(caseData: CaseDetail): WizardGuideStep[] {
@@ -75,31 +65,13 @@ export function buildWizardGuideSteps(caseData: CaseDetail): WizardGuideStep[] {
   };
 
   const crimDiscoveryText =
-    c.id === 'tx_trcp'
-      ? 'Tex. Code Crim. Proc. Art. 39.14 (Michael Morton Act) & Brady v. Maryland — prosecutors must share police reports, videos, and any proof that could help your defense.'
-      : c.id === 'fed_frcp'
-        ? 'Fed. R. Crim. P. 16 & Brady v. Maryland — federal prosecutors must hand over required defense files and anything that helps prove your side.'
-        : c.id === 'ca_ccp'
-          ? 'Cal. Penal Code § 1054.1 & Brady v. Maryland — prosecutors must share witness statements, police reports, and helpful evidence.'
-          : 'Brady v. Maryland (U.S. Constitution) — check your state criminal discovery statute ([NOT SOURCED FOR THIS STATE]).';
+    'Tex. Code Crim. Proc. Art. 39.14 (Michael Morton Act) & Brady v. Maryland — Texas prosecutors must share police reports, videos, and any proof that could help your defense.';
 
   const crimFeeText =
-    c.id === 'tx_trcp'
-      ? 'Tex. Code Crim. Proc. Art. 26.04 — if you cannot afford a lawyer, you can ask the court for a free court-appointed defense lawyer and waived fees.'
-      : c.id === 'fed_frcp'
-        ? '18 U.S.C. § 3006A (Criminal Justice Act) — if you cannot afford a lawyer in federal court, you can ask for a free CJA appointed lawyer.'
-        : c.id === 'ca_ccp'
-          ? 'Cal. Penal Code § 987 — if you cannot afford a lawyer, you can ask the court to appoint a Public Defender.'
-          : 'U.S. Const. Amend. VI (Gideon v. Wainwright) — you have the right to ask for a free court-appointed defense lawyer if you cannot afford one.';
+    'Tex. Code Crim. Proc. Art. 26.04 — if you cannot afford a lawyer in Texas, you can ask the court for a free court-appointed defense lawyer and waived fees.';
 
   const crimAppealText =
-    c.id === 'tx_trcp'
-      ? 'Tex. R. App. P. 26.2 — usually 30 days after your sentence is announced in court (90 days if a timely motion for new trial is filed). Always verify with defense counsel.'
-      : c.id === 'fed_frcp'
-        ? 'Fed. R. App. P. 4(b)(1)(A) — strictly 14 days after judgment is entered in federal criminal court. Check with your lawyer right away.'
-        : c.id === 'ca_ccp'
-          ? 'Cal. R. Ct. 8.853 (30 days misdemeanor) / 8.308 (60 days felony) — pick Misdemeanor or Felony in Judge’s Chambers and check with counsel.'
-          : '[NOT SOURCED] — Criminal appeal clocks are strict and short. Check the date on your sentencing paper right away.';
+    'Tex. R. App. P. 26.2 — usually 30 days after your sentence is announced in Texas court (90 days if a timely motion for new trial is filed). Always verify with defense counsel.';
 
   const steps: WizardGuideStep[] = [
     {
@@ -108,7 +80,7 @@ export function buildWizardGuideSteps(caseData: CaseDetail): WizardGuideStep[] {
       shortLabel: 'My Case Vault',
       shortLabelEs: 'Bóveda de Pruebas',
       realCourtRole:
-        'Think of this podium like a locked digital evidence box. Judges decide cases using real papers, photos, and receipts — not just memory. Every file you drop in gets a digital fingerprint (a SHA-256 hash) that proves it was never altered, plus a clean tag (EX-001, EX-002) so everyone turns to the same page.',
+        'Think of this podium like a locked digital evidence box. Judges decide cases using real papers, photos, and receipts — not just memory. Every file you drop in gets a tamper-evident seal that proves it was never altered, plus a clean tag (EX-001, EX-002) so everyone turns to the same page.',
       ruleHeading: `Evidence Rule (${c.short})`,
       ruleHeadingEs: `Regla de Pruebas (${c.short})`,
       ruleText: isAdmin ? '[NOT SOURCED FOR AGENCY] — Keep clean copies of every medical, work, or agency record you want reviewed.' : ruleCite('evidence_auth'),
@@ -127,10 +99,10 @@ export function buildWizardGuideSteps(caseData: CaseDetail): WizardGuideStep[] {
           plainEs: 'Un código ordenado (como una pestaña) para que el Juez y todos abran exactamente la misma página.',
         },
         {
-          term: 'Digital Fingerprint (SHA-256)',
-          plain: 'A tamper-evident seal calculated from the file’s data. If even one comma changes later, the fingerprint stops matching.',
-          termEs: 'Huella Digital (SHA-256)',
-          plainEs: 'Un sello matemático del archivo. Si alguien cambia una sola letra después, la huella ya no coincide.',
+          term: 'Tamper-Evident Safe Seal',
+          plain: 'An automatic lock calculated from the file’s data when it enters your Safe. If even one comma changes later, the seal alerts you immediately.',
+          termEs: 'Sello de Integridad de la Caja Fuerte',
+          plainEs: 'Un sello automático calculado cuando el archivo entra a tu Caja Fuerte. Si alguien cambia una sola letra después, el sello avisa de inmediato.',
         },
       ],
       progressBadge: `${counts.evidence_sealed} Sealed`,
@@ -296,17 +268,15 @@ export function buildWizardGuideSteps(caseData: CaseDetail): WizardGuideStep[] {
     {
       stepNumber: 6,
       roomId: 'judge',
-      shortLabel: "Judge's Chambers",
-      shortLabelEs: 'Despacho del Juez',
+      shortLabel: 'User Recess Office',
+      shortLabelEs: 'Oficina de Receso',
       realCourtRole:
-        'The Judge runs the courtroom, enforces the rules, and makes decisions on written requests (motions). Think of this room like your Case ID Card: whatever you save here automatically fills the top header on every Word draft and your Trial Binder.',
+        'Your quiet private courthouse prep room — because parties never walk into a Judge’s Chambers privately. Use this office to verify your Case ID Card (caption, court tier, and hearing room), check off procedural milestones, and review courtroom decorum before stepping into the Courtroom.',
       ruleHeading: 'Local Court Rules',
       ruleHeadingEs: 'Reglas Locales del Tribunal',
       ruleText: ruleCite('local_standing_orders'),
       whatToDo: [
-        c.id === 'fed_frcp'
-          ? 'Fill in your Case Number, Party Names, Your Side (Plaintiff or Defendant), U.S. District Court & Division, Judge Name, and Courtroom/Zoom link.'
-          : 'Fill in your Case Number, Party Names, Your Side, and pick your exact Court Tier (Justice, Eviction, County Court at Law, District, Small Claims, Limited, or Unlimited).',
+        'Fill in your Texas Cause Number, Party Names, Your Side, and pick your exact Texas Court Tier (Justice Court, Eviction TRCP 510, County Court at Law, or District Court).',
         'Click Save Case & Court Profile so every header and clock across the whole app stays in sync.',
       ],
       watchOutTrap:
@@ -330,45 +300,6 @@ export function buildWizardGuideSteps(caseData: CaseDetail): WizardGuideStep[] {
     },
     {
       stepNumber: 7,
-      roomId: 'jury',
-      shortLabel: 'Jury Chambers',
-      shortLabelEs: 'Sala del Jurado',
-      realCourtRole: isAdmin
-        ? 'Agency hearings do NOT have a jury — an Administrative Law Judge or Hearing Officer reviews your file and hears your side directly.'
-        : isCrim
-          ? 'In criminal court, your right to a jury comes straight from the 6th Amendment of the U.S. Constitution — there is no civil jury fee.'
-          : 'Most civil cases go straight to a Judge alone (a Bench Trial) unless someone files a written Jury Demand and pays the jury fee (or files a fee waiver) on time.',
-      ruleHeading: `Jury Rule (${proc.short})`,
-      ruleHeadingEs: `Regla de Jurado (${proc.short})`,
-      ruleText: proc.jury_fee_applies ? ruleCite('jury_demand') : proc.jury_note,
-      whatToDo: proc.jury_fee_applies
-        ? [
-            'Decide early whether you want a Judge-only hearing (Bench Trial) or a Jury Trial before your deadline passes.',
-            'If you file a Jury Demand, unlock the Seat Tracker on the right to jot down neutral notes during jury picking.',
-          ]
-        : ['Read the short rule note on the right — no civil jury fee applies to this kind of case.'],
-      watchOutTrap: proc.jury_fee_applies
-        ? 'You can NEVER strike a juror because of race, sex, or a protected group (the Batson rule). And missing the jury deadline usually waives your jury option.'
-        : 'Do not file a civil jury demand paper in an administrative agency hearing.',
-      glossary: [
-        {
-          term: 'Bench Trial (Judge Only)',
-          plain: 'A trial where the Judge listens to both sides and decides the case without a jury.',
-          termEs: 'Juicio ante Juez (Bench Trial)',
-          plainEs: 'Una audiencia donde solo el Juez escucha los hechos y toma la decisión, sin jurado.',
-        },
-        {
-          term: 'Voir Dire (Jury Picking)',
-          plain: 'Asking possible jurors fair questions before trial to make sure they do not have bias.',
-          termEs: 'Selección de Jurado (Voir Dire)',
-          plainEs: 'Hacer preguntas a los posibles jurados antes del juicio para detectar si tienen prejuicios.',
-        },
-      ],
-      progressBadge: !proc.jury_fee_applies ? 'Track Rule' : caseData.jury_demand_filed ? 'Active' : 'Bench Mode',
-      isComplete: !proc.jury_fee_applies || caseData.jury_demand_filed,
-    },
-    {
-      stepNumber: 8,
       roomId: 'courtroom',
       shortLabel: 'The Courtroom',
       shortLabelEs: 'Sala de Audiencias',
@@ -457,7 +388,7 @@ export function buildWizardGuideSteps(caseData: CaseDetail): WizardGuideStep[] {
         'Once a final judgment or decision is signed: enter that exact date here right away, check your countdown, download your Notice of Appeal starter draft, and export phone calendar alerts (.ics).',
       ],
       watchOutTrap:
-        'Check your exact Court Tier! In Texas, a Justice Court eviction appeal is ONLY 5 days (21 days for other Justice Court cases, 30 days in District/County). In California, Limited Civil is 30 days vs. 60 days Unlimited.',
+        'Check your exact Texas Court Tier! A Texas Justice Court eviction appeal is ONLY 5 days (TRCP 510.9), other Justice Court cases are 21 days (TRCP 506.1), and District/County Court appeals are 30 days (TRAP 26.1).',
       glossary: [
         {
           term: 'Hard Cutoff (Jurisdictional Deadline)',
@@ -546,7 +477,6 @@ export interface StepGateBadge {
 }
 
 export function getStepGateBadge(caseData: CaseDetail, roomId: RoomId): StepGateBadge | null {
-  const proc = caseData.proceeding_profile;
   if (roomId === 'podium_discovery') {
     if (caseData.judgment_entered) {
       return { label: 'CLOSED · POST-JUDGMENT', labelEs: 'CERRADO · POST-FALLO', tone: 'blocked' };
@@ -565,18 +495,6 @@ export function getStepGateBadge(caseData: CaseDetail, roomId: RoomId): StepGate
     }
     return { label: '✓ FILED', labelEs: '✓ PRESENTADO', tone: 'ok' };
   }
-  if (roomId === 'jury') {
-    if (caseData.judgment_entered) {
-      return { label: 'CLOSED · POST-JUDGMENT', labelEs: 'CERRADO · POST-FALLO', tone: 'blocked' };
-    }
-    if (!proc.jury_fee_applies) {
-      return { label: proc.id === 'administrative' ? 'ALJ / NO JURY' : '6TH AMEND.', labelEs: proc.id === 'administrative' ? 'SIN JURADO' : '6ª ENMIENDA', tone: 'info' };
-    }
-    if (!caseData.jury_demand_filed) {
-      return { label: '🔒 GATED', labelEs: '🔒 BLOQUEADO', tone: 'blocked' };
-    }
-    return { label: '✓ UNLOCKED', labelEs: '✓ ACTIVO', tone: 'ok' };
-  }
   if (roomId === 'appeals') {
     if (caseData.judgment_entered) {
       return { label: '🔴 ONLY OPTION', labelEs: '🔴 ÚNICA OPCIÓN', tone: 'only' };
@@ -591,7 +509,7 @@ const STEP_ES_COPY: Record<
   { role: string; steps: string[]; trap: string }
 > = {
   podium_vault: {
-    role: 'Piensa en este podio como una caja fuerte digital para tus pruebas. Los jueces deciden con papeles, recibos y fotos reales, no solo de memoria. Cada archivo que subes recibe una huella digital (SHA-256) que prueba que nadie lo alteró y una etiqueta ordenada (EX-001, EX-002).',
+    role: 'Piensa en este podio como una caja fuerte digital para tus pruebas. Los jueces deciden con papeles, recibos y fotos reales, no solo de memoria. Cada archivo que subes queda sellado para probar que nadie lo alteró y recibe una etiqueta ordenada (EX-001, EX-002).',
     steps: [
       'Arrastra tus PDFs, fotos, recibos, cartas o grabaciones al cuadro de la derecha.',
       'Marca si el documento está Firmado, es Borrador o Copia Certificada para no confundir versiones.',
@@ -641,14 +559,6 @@ const STEP_ES_COPY: Record<
       'Haz clic en Guardar Perfil del Caso para mantener todos los encabezados y plazos sincronizados.',
     ],
     trap: 'PROHIBIDO ESCRIBIR EN PRIVADO AL JUEZ (Regla Ex Parte): Nunca llames ni envíes correos directos al Juez. Todo debe ir por escrito ante la Secretaría con copia a la otra parte.',
-  },
-  jury: {
-    role: 'La mayoría de los casos civiles los decide solo el Juez, a menos que pidas juicio por jurado por escrito y pagues la cuota (o exención) a tiempo. En casos penales el jurado es un derecho de la 6ª Enmienda y en agencias administrativas no hay jurado.',
-    steps: [
-      'Revisa si tu tipo de caso permite jurado civil o si es solo ante un Juez u Oficial Administrativo.',
-      'En casos civiles, si presentas tu Solicitud de Jurado, desbloquea el registro de asientos para tomar notas neutrales.',
-    ],
-    trap: 'Nunca se puede descartar a un jurado por raza, sexo o grupo protegido (regla Batson).',
   },
   courtroom: {
     role: 'El día de la audiencia, estar organizado vale más que hablar rápido. Aquí conectas cada punto de tu caso con una prueba sellada, anotas tus testigos, sumas tus gastos o pagos y registras cada decisión del Juez.',

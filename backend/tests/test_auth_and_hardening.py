@@ -116,7 +116,8 @@ def test_enforced_auth_blocks_anonymous_access(monkeypatch):
 
 def test_cartridge_verification_metadata_and_public_roll_helper():
     cartridges = list_cartridges()
-    assert len(cartridges) == 4
+    assert len(cartridges) == 1
+    assert cartridges[0]["id"] == "tx_trcp"
     for cart in cartridges:
         for field in REQUIRED_METADATA_FIELDS:
             assert cart.get(field), f"Cartridge {cart['id']} missing {field}"
@@ -213,40 +214,36 @@ def test_wave1_beta_bug_fixes():
     cid = client.get("/api/cases/default").json()["id"]
     client.post(f"/api/cases/{cid}/reset-blank")
 
-    # 1. P0 #1: CA Unlimited Civil gets 60 days (Cal. R. Ct. 8.104), NOT 30 days ("limited" in "unlimited" bug)
-    c_ca_unlim = client.patch(
+    # 1. P0 #1: Texas Eviction Appeal gets 5 days (TRCP 510.9), Justice Court gets 21 days (TRCP 506.1), District gets 30 days (TRAP 26.1)
+    c_tx_evict = client.patch(
         f"/api/cases/{cid}",
         json={
-            "jurisdiction_id": "ca_ccp",
+            "jurisdiction_id": "tx_trcp",
             "proceeding_type": "civil_defense",
-            "court_name": "Superior Court of California, County of Los Angeles — Unlimited Civil",
+            "court_name": "Justice Court, Precinct 5 — Eviction (TRCP 510)",
             "judgment_entered": True,
             "judgment_date_iso": "2026-06-01",
         },
     ).json()
-    dl_unlim = {d["id"]: d for d in c_ca_unlim["truth"]["deadlines"]}["notice_of_appeal"]
-    assert "8.104" in dl_unlim["rule_citation"]
-    assert dl_unlim["due_date_iso"] == "2026-07-31"
+    dl_evict = {d["id"]: d for d in c_tx_evict["truth"]["deadlines"]}["notice_of_appeal"]
+    assert "510.9" in dl_evict["rule_citation"]
+    assert dl_evict["due_date_iso"] == "2026-06-08"  # Sat 2026-06-06 rolls to Mon 2026-06-08
 
-    # CA Limited Civil gets 30 days (Cal. R. Ct. 8.822)
-    c_ca_lim = client.patch(
+    c_tx_jp = client.patch(
         f"/api/cases/{cid}",
-        json={"court_name": "Superior Court of California, County of San Diego — Limited Civil"},
+        json={"court_name": "Justice Court, Precinct 2, Dallas County, Texas"},
     ).json()
-    dl_lim = {d["id"]: d for d in c_ca_lim["truth"]["deadlines"]}["notice_of_appeal"]
-    assert "8.822" in dl_lim["rule_citation"]
-    assert dl_lim["due_date_iso"] == "2026-07-01"
+    dl_jp = {d["id"]: d for d in c_tx_jp["truth"]["deadlines"]}["notice_of_appeal"]
+    assert "506.1" in dl_jp["rule_citation"]
+    assert dl_jp["due_date_iso"] == "2026-06-22"
 
-    # CA Family gets 60 days (Cal. R. Ct. 8.104)
-    c_ca_fam = client.patch(
+    c_tx_dist_app = client.patch(
         f"/api/cases/{cid}",
-        json={
-            "proceeding_type": "family",
-            "court_name": "Superior Court of California, County of Alameda",
-        },
+        json={"court_name": "191st District Court, Dallas County, Texas"},
     ).json()
-    dl_fam = {d["id"]: d for d in c_ca_fam["truth"]["deadlines"]}["notice_of_appeal"]
-    assert "8.104" in dl_fam["rule_citation"]
+    dl_dist_app = {d["id"]: d for d in c_tx_dist_app["truth"]["deadlines"]}["notice_of_appeal"]
+    assert "26.1" in dl_dist_app["rule_citation"]
+    assert dl_dist_app["due_date_iso"] == "2026-07-01"
 
     # 2. P0 #2: TX District Court gets TRCP 99(b) Monday-next-after-20-days, NOT 14d Justice Court
     # Served 2026-05-04 (Mon) + 20d = 2026-05-24 (Sun) -> Monday next is 2026-05-25 (Memorial Day) -> rolls to Tue 2026-05-26!
@@ -328,11 +325,11 @@ def test_wave1_beta_bug_fixes():
     assert pf["verdict"] == "CLERK_BLOCKED"
     assert any(i["code"] == "HASH_MISMATCH" and i["severity"] == "BLOCKER" for i in pf["issues"])
 
-    # Mid-case jurisdiction switch TX -> CA re-syncs existing discovery items
-    c_after_ca = client.patch(f"/api/cases/{cid}", json={"jurisdiction_id": "ca_ccp"}).json()
-    for d in c_after_ca["discovery_items"]:
+    # Mid-case track switch Civil -> Criminal re-syncs existing discovery items to Tex. Code Crim. Proc. Art. 39.14
+    c_after_crim = client.patch(f"/api/cases/{cid}", json={"proceeding_type": "criminal_defense"}).json()
+    for d in c_after_crim["discovery_items"]:
         assert "Tex. R. Civ. P." not in d["category"]
-        assert "Tex. R. Civ. P." not in d["reason_text"]
+        assert "39.14" in d["category"]
 
     # Missing-fields audit uses room="podium_vault" (never "evidence")
     audit = client.get(f"/api/cases/{cid}/ai/audit").json()
@@ -658,7 +655,7 @@ def test_email_attachment_extractor_transcript_pairing_and_exhibit_matrix():
     assert f"Transcript:{tx_ev['bates_number']}" in full_pdf_text
     assert "UNVERIFIED AUTO-TRANSCRIPT" in full_pdf_text
 
-    # 5. exhibit_list.docx renders the 6-column Exhibit Matrix table cleanly
+    # 5. exhibit_list.docx renders the official 9-column AO 187 / LACIV 137 Exhibit Matrix table cleanly
     r_docx = client.post(
         f"/api/cases/{cid}/drafts/docx",
         json={"template_id": "exhibit_list", "include_spanish_summary": False},
@@ -668,7 +665,7 @@ def test_email_attachment_extractor_transcript_pairing_and_exhibit_matrix():
     assert len(doc.tables) >= 2
     matrix_tbl = doc.tables[-1]
     header_cells = [c.text.strip() for c in matrix_tbl.rows[0].cells]
-    assert header_cells == ["Exhibit", "File & Tab", "Date", "Status", "Linked In Case", "SHA-256 Prefix"]
+    assert header_cells == ["Ex. #", "Doc Date", "Neutral Description", "Pp", "Foundation / Basis", "ID", "Off.", "Ruling", "Adm."]
     table_text = "\n".join(c.text for row in matrix_tbl.rows for c in row.cells)
     assert f"Transcript:{tx_ev['bates_number']}" in table_text
 

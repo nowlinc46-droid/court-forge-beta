@@ -50,6 +50,15 @@ def init_db() -> None:
         add_case_cols = [
             ("owner_user_id", "VARCHAR(64) DEFAULT 'local-dev'"),
             ("proceeding_type", "VARCHAR(40) DEFAULT 'civil_defense'"),
+            ("pre_suit", "BOOLEAN DEFAULT FALSE"),
+            ("posture", "VARCHAR(24) DEFAULT 'pre_suit'"),
+            ("county_name", "VARCHAR(120) DEFAULT ''"),
+            ("court_tier", "VARCHAR(32) DEFAULT ''"),
+            ("pipeline_stage", "VARCHAR(24) DEFAULT 'seat'"),
+            ("filer_address", "VARCHAR(240) DEFAULT ''"),
+            ("filer_phone", "VARCHAR(64) DEFAULT ''"),
+            ("filer_email", "VARCHAR(160) DEFAULT ''"),
+            ("relief_band", "VARCHAR(120) DEFAULT ''"),
             ("judgment_date", "DATETIME"),
             ("intake_completed", "BOOLEAN DEFAULT FALSE"),
             ("byob_enabled", "BOOLEAN DEFAULT FALSE"),
@@ -71,13 +80,32 @@ def init_db() -> None:
                 conn.execute(text("ALTER TABLE conflicts ADD COLUMN reason_text TEXT DEFAULT ''"))
     if "evidence_items" in tables:
         ecols = {c["name"] for c in insp.get_columns("evidence_items")}
+        add_ev_cols = [
+            ("doc_status", "VARCHAR(32) DEFAULT 'unclassified'"),
+            ("linked_transcript_bates", "VARCHAR(64) DEFAULT ''"),
+            ("media_timestamps_json", "TEXT DEFAULT '[]'"),
+            ("trial_exhibit_label", "VARCHAR(24) DEFAULT ''"),
+            ("page_count", "INTEGER DEFAULT 1"),
+            ("source_origin", "VARCHAR(24) DEFAULT 'my_proof'"),
+            ("foundation_basis", "VARCHAR(160) DEFAULT ''"),
+            ("admission_status", "VARCHAR(24) DEFAULT 'pending'"),
+            ("pii_flag_count", "INTEGER DEFAULT 0"),
+        ]
         with engine.begin() as conn:
-            if "doc_status" not in ecols:
-                conn.execute(text("ALTER TABLE evidence_items ADD COLUMN doc_status VARCHAR(32) DEFAULT 'unclassified'"))
-            if "linked_transcript_bates" not in ecols:
-                conn.execute(text("ALTER TABLE evidence_items ADD COLUMN linked_transcript_bates VARCHAR(64) DEFAULT ''"))
-            if "media_timestamps_json" not in ecols:
-                conn.execute(text("ALTER TABLE evidence_items ADD COLUMN media_timestamps_json TEXT DEFAULT '[]'"))
+            for col_name, col_def in add_ev_cols:
+                if col_name not in ecols:
+                    conn.execute(text(f"ALTER TABLE evidence_items ADD COLUMN {col_name} {col_def}"))
+    # Native SQLite FTS5 Virtual Table for exact whole-case full-text & word-group cross-referencing
+    if str(engine.url).startswith("sqlite"):
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "CREATE VIRTUAL TABLE IF NOT EXISTS exhibit_text_fts USING fts5("
+                    "case_id UNINDEXED, evidence_id UNINDEXED, bates_number UNINDEXED, "
+                    "source_origin UNINDEXED, page_number UNINDEXED, content, "
+                    "tokenize='porter unicode61')"
+                )
+            )
     if "discovery_items" in tables:
         dcols = {c["name"] for c in insp.get_columns("discovery_items")}
         with engine.begin() as conn:

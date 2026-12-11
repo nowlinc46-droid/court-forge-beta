@@ -1,6 +1,6 @@
 """Single Canonical Case Truth Record & Runtime Consistency Gate.
 
-Guarantees that every room (3D Rotunda, Clerk's Office, Judge's Chambers, Jury Chambers,
+Guarantees that every room (3D Rotunda, Clerk's Office, User Recess Office, Jury Chambers,
 Courtroom, Law Library, Evidence & Appeals, The Binder, 2D Workbench) and every export
 (.docx, Clickable Bates PDF, E-File Preflight) reads ONE authoritative record:
 
@@ -30,9 +30,6 @@ from app.services.proceeding_profiles import get_proceeding_profile
 
 JURISDICTION_TIMEZONES: dict[str, tuple[str, int]] = {
     "tx_trcp": ("America/Chicago", -6),
-    "ca_ccp": ("America/Los_Angeles", -8),
-    "fed_frcp": ("America/Chicago", -6),
-    "us_univ": ("America/Chicago", -6),
 }
 
 
@@ -295,10 +292,15 @@ def build_case_truth(
         as_of_d, _tz = _local_today_for_jurisdiction(case.jurisdiction_id)
     as_of_disp = _fmt_calendar_date(as_of_d)
 
+    is_pre_suit = bool(getattr(case, "pre_suit", False))
     served_d: date | None = None
     if case.served_date is not None:
         served_d = case.served_date.date() if isinstance(case.served_date, datetime) else case.served_date
-    served_disp = _fmt_calendar_date(served_d) if served_d else "[MISSING: DATE_SERVED]"
+    served_disp = (
+        _fmt_calendar_date(served_d)
+        if served_d
+        else ("Pre-Suit (Not Yet Filed · Nothing Served)" if is_pre_suit else "[MISSING: DATE_SERVED]")
+    )
 
     judgment_d: date | None = None
     if getattr(case, "judgment_date", None) is not None:
@@ -308,7 +310,13 @@ def build_case_truth(
     )
 
     dr = cartridge.get("deadline_rules", {})
-    proc = get_proceeding_profile(getattr(case, "proceeding_type", "civil_defense") or "civil_defense")
+    party_role = getattr(case, "party_role", "defendant") or "defendant"
+    raw_proc_type = getattr(case, "proceeding_type", "civil_defense") or "civil_defense"
+    if party_role == "plaintiff" and raw_proc_type == "civil_defense":
+        raw_proc_type = "civil_plaintiff"
+    elif party_role == "defendant" and raw_proc_type == "civil_plaintiff":
+        raw_proc_type = "civil_defense"
+    proc = get_proceeding_profile(raw_proc_type)
     ans_rule = get_rule(cartridge, "answer_deadline")
     jury_rule = get_rule(cartridge, "jury_demand")
     fw_rule = get_rule(cartridge, "fee_waiver")
@@ -317,19 +325,17 @@ def build_case_truth(
 
     # Strict Provenance: ONLY Civil Defense & Business Defense (defendant role) compute a defendant Answer clock from Date Served.
     # Plaintiff, Business Plaintiff, Family, Criminal, Administrative, & Universal stay strictly [NOT SOURCED].
-    party_role = getattr(case, "party_role", "defendant") or "defendant"
-    uses_civil_answer_clock = proc["id"] == "civil_defense" or (
-        proc["id"] == "business_litigation" and party_role != "plaintiff"
+    uses_civil_answer_clock = (not is_pre_suit) and (
+        proc["id"] == "civil_defense" or (proc["id"] == "business_litigation" and party_role != "plaintiff")
     )
     is_civil_track = proc["id"] not in ("criminal_defense", "administrative")
     court_lower = (case.court_name or "").lower()
     case_blob_lower = f"{court_lower} {(case.title or '').lower()} {(case.case_number or '').lower()}"
-    is_tx_eviction = case.jurisdiction_id == "tx_trcp" and (
+    is_tx_eviction = (
         any(k in case_blob_lower for k in ("eviction", "forcible detainer", "trcp 510"))
         or ("justice" in court_lower and (case.case_number or "").upper().startswith("EV"))
     )
-    is_ca_small_claims = case.jurisdiction_id == "ca_ccp" and "small claims" in court_lower
-    effective_jury_fee_applies = bool(proc["jury_fee_applies"]) and not is_ca_small_claims
+    effective_jury_fee_applies = bool(proc["jury_fee_applies"])
     effective_primary_tpl = (
         "original_petition"
         if (proc["id"] == "business_litigation" and party_role == "plaintiff")
@@ -415,25 +421,18 @@ def build_case_truth(
             jury_dl.is_overdue = False
         deadlines.append(jury_dl)
 
-    # Track-aware Appeal Citation (never leak civil eviction/FRAP 4(a) onto Criminal or Administrative!)
-    crim_appeal_map = {
-        "tx_trcp": ("Tex. R. App. P. 26.2 (Criminal Appeal)", "30 days after sentence imposed or suspended in open court (90 days if timely motion for new trial — verify with criminal defense counsel)."),
-        "fed_frcp": ("Fed. R. App. P. 4(b)(1)(A) (Federal Criminal Appeal)", "14 days after entry of judgment or order in federal criminal cases (verify immediately with defense counsel)."),
-        "ca_ccp": ("Cal. R. Ct. 8.308 / 8.853 (California Criminal Appeal)", "60 days felony (CRC 8.308) or 30 days misdemeanor (CRC 8.853) — verify with defense counsel."),
-    }
+    # Track-aware Appeal Citation (Texas Criminal vs Administrative vs Texas Civil)
     if proc["id"] == "criminal_defense":
-        track_appeal_cite, track_appeal_text = crim_appeal_map.get(
-            case.jurisdiction_id,
-            ("[NOT SOURCED — verify State Criminal Appeal Rule]", "Criminal appeal deadlines are strictly jurisdictional — verify immediately with criminal defense counsel."),
-        )
+        track_appeal_cite = "Tex. R. App. P. 26.2 (Texas Criminal Appeal)"
+        track_appeal_text = "30 days after sentence imposed or suspended in open court (90 days if timely motion for new trial — verify with criminal defense counsel)."
     elif proc["id"] == "administrative":
-        track_appeal_cite = "[NOT SOURCED — verify Agency Order / Statutory Appeal Window]"
-        track_appeal_text = "Administrative agency appeal deadlines (e.g., SSA Appeals Council 60d under 20 C.F.R. § 404.968, District Court 60d under 42 U.S.C. § 405(g) / FRAP 4(a)(1)(B)) are printed on your official Notice of Decision."
+        track_appeal_cite = "[NOT SOURCED — verify Texas Agency Order / Statutory Appeal Window]"
+        track_appeal_text = "Administrative agency appeal deadlines are printed on your official Notice of Decision (verify Tex. Gov't Code Ch. 2001 / agency order)."
     else:
         track_appeal_cite = appeal_rule["citation"]
         track_appeal_text = appeal_rule["text"]
 
-    # 3rd Canonical Statutory Deadline: Notice of Appeal when Judgment is Entered (strictly court-tier verified — never overstated!)
+    # 3rd Canonical Statutory Deadline: Notice of Appeal when Judgment is Entered (Texas court-tier verified)
     if case.judgment_entered:
         appeal_offset: int | None = None
         appeal_cite = track_appeal_cite
@@ -443,69 +442,28 @@ def build_case_truth(
             else track_appeal_text
         )
         if proc["id"] == "criminal_defense":
-            if case.jurisdiction_id == "tx_trcp":
-                appeal_offset = 30
-                appeal_cite = "Tex. R. App. P. 26.2(a)(1) (Texas Criminal Appeal)"
-                appeal_basis = "30 calendar days after sentence imposed or suspended in open court (90d if timely motion for new trial — confirm with counsel)."
-            elif case.jurisdiction_id == "fed_frcp":
-                appeal_offset = 14
-                appeal_cite = "Fed. R. App. P. 4(b)(1)(A) (Federal Criminal Appeal)"
-                appeal_basis = "14 calendar days after entry of criminal judgment or order (strict jurisdictional clock — confirm immediately with counsel)."
-            elif case.jurisdiction_id == "ca_ccp":
-                if any(k in court_lower for k in ("misdemeanor", "infraction")):
-                    appeal_offset = 30
-                    appeal_cite = "Cal. R. Ct. 8.853 (California Misdemeanor Appeal)"
-                    appeal_basis = "30 calendar days after criminal judgment/order in misdemeanor cases (Cal. R. Ct. 8.853)."
-                elif "felony" in court_lower:
-                    appeal_offset = 60
-                    appeal_cite = "Cal. R. Ct. 8.308 (California Felony Appeal)"
-                    appeal_basis = "60 calendar days after criminal judgment/order in felony cases (Cal. R. Ct. 8.308)."
-                else:
-                    appeal_offset = 30
-                    appeal_cite = "Cal. R. Ct. 8.853 (30d Misdemeanor) / 8.308 (60d Felony)"
-                    appeal_basis = "Conservative 30-day misdemeanor deadline shown (60 days if felony under Cal. R. Ct. 8.308 — specify Misdemeanor vs. Felony in Judge's Chambers)."
+            appeal_offset = 30
+            appeal_cite = "Tex. R. App. P. 26.2(a)(1) (Texas Criminal Appeal)"
+            appeal_basis = "30 calendar days after sentence imposed or suspended in open court (90d if timely motion for new trial — confirm with counsel)."
             track_appeal_cite = appeal_cite
             track_appeal_text = appeal_basis
         elif is_civil_track:
-            if case.jurisdiction_id == "tx_trcp":
-                if is_tx_eviction:
-                    appeal_offset = 5
-                    appeal_cite = "Tex. R. Civ. P. 510.9 (Texas Eviction Appeal — 5 Days!)"
-                    appeal_basis = "URGENT: 5 calendar days after eviction judgment is signed in Texas Justice Court (TRCP 510.9 — includes appeal bond / Statement of Inability + rent deposit check)."
-                elif "justice" in court_lower:
-                    appeal_offset = 21
-                    appeal_cite = "Tex. R. Civ. P. 506.1 (Justice Court; 5 days if eviction under TRCP 510.9)"
-                    appeal_basis = "21 calendar days after judgment in Texas Justice Court (TRCP 506.1; NOTE: only 5 days if eviction under TRCP 510.9)"
-                elif "district" in court_lower or "county" in court_lower:
-                    appeal_offset = 30
-                    appeal_cite = "Tex. R. App. P. 26.1 (District / County Court)"
-                    appeal_basis = "30 calendar days after judgment in Texas District/County Court (TRAP 26.1; 90 days if timely post-judgment motion filed)"
-                else:
-                    appeal_offset = None
-                    appeal_cite = "Tex. R. Civ. P. 506.1 (21d Justice / 5d Eviction) or Tex. R. App. P. 26.1 (30d District/County)"
-                    appeal_basis = "Pick your Texas Court Tier in Judge's Chambers — Eviction is 5 days, Justice Court is 21 days, District/County is 30 days."
-            elif case.jurisdiction_id == "ca_ccp":
-                # IMPORTANT: Check 'small claims' and 'unlimited' BEFORE 'limited' because 'limited' is a substring of 'unlimited'!
-                if is_ca_small_claims:
-                    appeal_offset = 30
-                    appeal_cite = "Cal. Civ. Proc. Code § 116.750 & § 116.710 (California Small Claims)"
-                    appeal_basis = "30 calendar days after Clerk mails Notice of Entry of Judgment (Defendant only — under CCP § 116.710 a Small Claims plaintiff cannot appeal their own claim)."
-                elif "unlimited" in court_lower or proc["id"] == "family":
-                    appeal_offset = 60
-                    appeal_cite = "Cal. R. Ct. 8.104 (Unlimited Civil / Family)"
-                    appeal_basis = "60 calendar days after Notice of Entry of Judgment (CRC 8.104; 180 days if no notice of entry)"
-                elif "limited" in court_lower:
-                    appeal_offset = 30
-                    appeal_cite = "Cal. R. Ct. 8.822 (Limited Civil)"
-                    appeal_basis = "30 calendar days after Notice of Entry of Judgment (Limited Civil CRC 8.822; 90 days if no notice of entry)"
-                else:
-                    appeal_offset = None
-                    appeal_cite = "Cal. R. Ct. 8.822 (30d Limited) or Cal. R. Ct. 8.104 (60d Unlimited)"
-                    appeal_basis = "Pick Limited Civil vs. Unlimited Civil in Judge's Chambers — Limited Civil is 30 days, Unlimited Civil is 60 days from Notice of Entry."
+            if is_tx_eviction:
+                appeal_offset = 5
+                appeal_cite = "Tex. R. Civ. P. 510.9 (Texas Eviction Appeal — 5 Days!)"
+                appeal_basis = "URGENT: 5 calendar days after eviction judgment is signed in Texas Justice Court (TRCP 510.9 — includes appeal bond / Statement of Inability + rent deposit check)."
+            elif "justice" in court_lower:
+                appeal_offset = 21
+                appeal_cite = "Tex. R. Civ. P. 506.1 (Justice Court; 5 days if eviction under TRCP 510.9)"
+                appeal_basis = "21 calendar days after judgment in Texas Justice Court (TRCP 506.1; NOTE: only 5 days if eviction under TRCP 510.9)"
+            elif "district" in court_lower or "county" in court_lower:
+                appeal_offset = 30
+                appeal_cite = "Tex. R. App. P. 26.1 (District / County Court)"
+                appeal_basis = "30 calendar days after judgment in Texas District/County Court (TRAP 26.1; 90 days if timely post-judgment motion filed)"
             else:
-                appeal_offset = dr.get("appeal_days_from_judgment")
-                if is_civil_track and case.jurisdiction_id == "fed_frcp":
-                    appeal_cite = "Fed. R. App. P. 4(a)(1)(A)"
+                appeal_offset = None
+                appeal_cite = "Tex. R. Civ. P. 506.1 (21d Justice / 5d Eviction) or Tex. R. App. P. 26.1 (30d District/County)"
+                appeal_basis = "Pick your Texas Court Tier in Courtroom → Court Profile — Eviction is 5 days, Justice Court is 21 days, District/County is 30 days."
             # Keep ripeness action citation synchronized with exact tier-resolved appeal citation!
             track_appeal_cite = appeal_cite
             track_appeal_text = appeal_basis
@@ -625,17 +583,10 @@ def build_case_truth(
     # 2. Canonical Ripeness Gate (strictly track-gated, post-judgment locked, & provenance-backed!)
     has_case_basis = (served_d is not None) or (len(case.evidence_items) > 0)
     disc_rule = get_rule(cartridge, "discovery")
-    crim_disc_rules = {
-        "tx_trcp": ("Tex. Code Crim. Proc. Art. 39.14 & Brady v. Maryland", "Prosecution must disclose police reports, recordings, and exculpatory evidence under the Michael Morton Act & Brady."),
-        "fed_frcp": ("Fed. R. Crim. P. 16 & Brady v. Maryland", "Federal prosecutors must disclose required defense records and any exculpatory/impeachment evidence."),
-        "ca_ccp": ("Cal. Penal Code § 1054.1 & Brady v. Maryland", "Prosecution must disclose witness statements, reports, and exculpatory evidence."),
-    }
     if proc["id"] == "criminal_defense":
-        disc_cite_full = " — ".join(crim_disc_rules.get(case.jurisdiction_id, ("Brady v. Maryland ([NOT SOURCED FOR THIS STATE])", "Verify state criminal discovery statute.")))
+        disc_cite_full = "Tex. Code Crim. Proc. Art. 39.14 & Brady v. Maryland — Prosecution must disclose police reports, recordings, and exculpatory evidence under the Michael Morton Act & Brady."
     elif proc["id"] == "administrative":
-        disc_cite_full = "[NOT SOURCED — verify Agency Hearing Rules] — Administrative record exchange is governed by your agency's procedural notice."
-    elif is_ca_small_claims:
-        disc_cite_full = "Cal. Civ. Proc. Code § 116.310(b) — Formal pretrial discovery is NOT permitted in California Small Claims Court."
+        disc_cite_full = "[NOT SOURCED — verify Texas Agency Hearing Rules] — Administrative record exchange is governed by your agency's procedural notice."
     else:
         disc_cite_full = f"{disc_rule['citation']} — {disc_rule['text']}"
 
@@ -698,17 +649,6 @@ def build_case_truth(
                 draft_template=None,
             )
         )
-    elif is_ca_small_claims:
-        ripeness_actions.append(
-            RipenessActionOut(
-                id="discovery_window",
-                title="California Small Claims (No Formal Discovery)",
-                status="BLOCKED",
-                reason="Formal pretrial discovery is barred in California Small Claims Court (Cal. Civ. Proc. Code § 116.310(b)). Bring organized exhibits directly to your hearing.",
-                rule_citation=disc_cite_full,
-                draft_template=None,
-            )
-        )
     elif not case.discovery_open:
         ripeness_actions.append(
             RipenessActionOut(
@@ -735,13 +675,8 @@ def build_case_truth(
             )
         )
 
-    crim_fw_map = {
-        "tx_trcp": ("Tex. Code Crim. Proc. Art. 26.04 & 1.051", "Indigent criminal defendants have a right to court-appointed counsel and fee waivers."),
-        "fed_frcp": ("18 U.S.C. § 3006A (Criminal Justice Act) & 28 U.S.C. § 1915", "Indigent federal defendants may request court-appointed CJA counsel and IFP appellate cost waivers."),
-        "ca_ccp": ("Cal. Penal Code § 987 & Cal. Gov. Code § 68630", "Indigent criminal defendants may request a public defender / appointed counsel."),
-    }
     if proc["id"] == "criminal_defense":
-        fw_cite_full = " — ".join(crim_fw_map.get(case.jurisdiction_id, ("U.S. Const. Amend. VI (Right to Counsel)", "Request court-appointed counsel if indigent.")))
+        fw_cite_full = "Tex. Code Crim. Proc. Art. 26.04 & 1.051 — Indigent criminal defendants have a right to court-appointed counsel and fee waivers."
     else:
         fw_cite_full = f"{fw_rule['citation']} — {fw_rule['text']}"
 
@@ -793,8 +728,8 @@ def build_case_truth(
                 )
             )
 
-    # Civil Summary Judgment ONLY applies to non-Small-Claims civil/business/family tracks (NEVER Criminal or Administrative!)
-    if is_civil_track and not is_ca_small_claims:
+    # Civil Summary Judgment ONLY applies to civil/business/family tracks (NEVER Criminal or Administrative!)
+    if is_civil_track:
         if case.judgment_entered:
             ripeness_actions.append(
                 RipenessActionOut(
@@ -999,7 +934,7 @@ def _verify_consistency_invariants(
         raise CaseConsistencyError("Timeline count mismatch.")
     if counts.jurors_kept + counts.jurors_struck + counts.jurors_neutral != counts.jurors_total:
         raise CaseConsistencyError("Juror status partition mismatch.")
-    checks.append("Exact count parity across exhibits, conflicts, claims, timeline, and jurors")
+    checks.append("Exact count parity across exhibits, conflicts, claims, and timeline")
 
     # Invariant 2: Active cartridge parity on every deadline
     if cartridge.get("id") != case.jurisdiction_id:

@@ -42,7 +42,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         yield c
 
 
-def test_health_and_four_cartridges(client: TestClient):
+def test_health_and_texas_only_cartridge(client: TestClient):
     r = client.get("/api/health")
     assert r.status_code == 200
     assert r.json()["edition"] == "pro-se-v1"
@@ -50,10 +50,16 @@ def test_health_and_four_cartridges(client: TestClient):
     rc = client.get("/api/cartridges")
     assert rc.status_code == 200
     ids = [c["id"] for c in rc.json()]
-    assert ids == ["tx_trcp", "fed_frcp", "ca_ccp", "us_univ"]
+    assert ids == ["tx_trcp"]
 
-    univ = [c for c in rc.json() if c["id"] == "us_univ"][0]
-    assert "[NOT SOURCED" in univ["rules"]["answer_deadline"]["citation"]
+    tx = rc.json()[0]
+    assert "Tex. R. Civ. P." in tx["rules"]["answer_deadline"]["citation"]
+
+    # Non-Texas jurisdictions are rejected cleanly in Texas-only edition
+    cid = client.get("/api/cases/default").json()["id"]
+    for bad_juris in ("fed_frcp", "ca_ccp", "us_univ"):
+        r_bad = client.patch(f"/api/cases/{cid}", json={"jurisdiction_id": bad_juris})
+        assert r_bad.status_code == 422
 
 
 def test_default_workspace_starts_clean_blank(client: TestClient):
@@ -142,7 +148,8 @@ def test_docx_and_clickable_bates_pdf_with_embedded_discovery(client: TestClient
     doc = Document(io.BytesIO(dr.content))
     full_text = "\n".join(p.text for p in doc.paragraphs)
     assert "DRAFT — NOT FILED" in full_text
-    assert "1 conflict logged" in full_text
+    assert "Cleared payment receipt in EX-002" in full_text
+    assert "PROCEDURAL SOURCE NOTE" not in full_text
     assert "RESUMEN EN ESPAÑOL" in full_text
 
     br = client.post(f"/api/cases/{cid}/binder/pdf")
@@ -202,6 +209,7 @@ def test_efile_preflight_pii_shield_envelope_zip_and_receipt(client: TestClient)
             "envelope_number": "ENV-99887766",
             "milestone_flag": "answer_filed",
             "notes": "Submitted via Odyssey portal",
+            "filed_outside_app": True,
         },
     )
     assert rr.status_code == 201
@@ -214,16 +222,15 @@ def test_single_source_deadlines_calendar_dates_and_consistency_gate(client: Tes
     case = client.get("/api/cases/default").json()
     cid = case["id"]
 
+    # Texas Justice Court (14d TRCP 502.5) and District Court (Mon-after-20d TRCP 99(b)) single-source deadlines
     expected = [
-        ("tx_trcp", "2026-12-07", "Mon, Dec 7, 2026"),
-        ("fed_frcp", "2026-12-14", "Mon, Dec 14, 2026"),
-        ("ca_ccp", "2026-12-23", "Wed, Dec 23, 2026"),
-        ("us_univ", None, "[NOT SOURCED — verify Court / Agency Notice]"),
+        ("Justice Court, Precinct 5, Travis County, Texas", "2026-12-07", "Mon, Dec 7, 2026"),
+        ("201st District Court of Travis County, Texas", "2026-12-14", "Mon, Dec 14, 2026"),
     ]
-    for juris, exp_iso, exp_disp in expected:
+    for court_name, exp_iso, exp_disp in expected:
         d = client.patch(
             f"/api/cases/{cid}",
-            json={"jurisdiction_id": juris, "served_date_iso": "2026-11-23", "answer_filed": False},
+            json={"jurisdiction_id": "tx_trcp", "court_name": court_name, "served_date_iso": "2026-11-23", "answer_filed": False},
         ).json()
         truth = d["truth"]
         assert truth["consistency"]["passed"] is True
@@ -336,10 +343,10 @@ def test_sprint_2_5_and_sprint_3_hardening_and_autoread(client: TestClient):
         == before_empty["truth"]["counts"]["free_binders_remaining"]
     )
 
-    # 3. Jurisdiction-aware PII privacy_rule on E-File Preflight (CA -> Cal. R. Ct. 1.201)
-    client.patch(f"/api/cases/{cid}", json={"jurisdiction_id": "ca_ccp"})
-    ca_pf = client.get(f"/api/cases/{cid}/efile/preflight").json()
-    assert "Cal. R. Ct. 1.201" in ca_pf["privacy_rule"]
+    # 3. Texas PII privacy_rule on E-File Preflight (TX -> Tex. R. Civ. P. 21c)
+    client.patch(f"/api/cases/{cid}", json={"jurisdiction_id": "tx_trcp"})
+    tx_pf = client.get(f"/api/cases/{cid}/efile/preflight").json()
+    assert "Tex. R. Civ. P. 21c" in tx_pf["privacy_rule"]
 
     # 4. U.S. Court Holiday Rolling: 2026-12-11 + 14 days (TX) = Fri 2026-12-25 (Christmas) -> rolls to Mon 2026-12-28!
     hol_case = client.patch(
@@ -594,15 +601,14 @@ def test_strict_provenance_and_zero_ai_harness(client: TestClient):
     assert r_rec2.json()["case"]["truth"]["counts"]["conflicts_pending"] == 0
     assert r_rec2.json()["case"]["truth"]["counts"]["conflicts_logged"] == 0
 
-    # 4. Federal Answer .docx MUST cite Fed. R. Civ. P. 8(b) and MUST NOT insert Texas "1. GENERAL DENIAL"
-    client.patch(f"/api/cases/{cid}", json={"jurisdiction_id": "fed_frcp", "proceeding_type": "civil_defense"})
-    dr_fed = client.post(
+    # 4. Texas Answer .docx MUST cite Tex. R. Civ. P. 92 (General Denial rule) cleanly
+    client.patch(f"/api/cases/{cid}", json={"jurisdiction_id": "tx_trcp", "proceeding_type": "civil_defense"})
+    dr_tx = client.post(
         f"/api/cases/{cid}/drafts/docx",
         json={"template_id": "original_answer", "include_spanish_summary": False},
     )
-    fed_txt = "\n".join(p.text for p in Document(io.BytesIO(dr_fed.content)).paragraphs)
-    assert "Fed. R. Civ. P. 8(b)" in fed_txt
-    assert "1. GENERAL DENIAL:" not in fed_txt
+    tx_txt = "\n".join(p.text for p in Document(io.BytesIO(dr_tx.content)).paragraphs)
+    assert "Tex. R. Civ. P." in tx_txt
 
     # 5. Criminal Defense + 2019 Appeal posture: ZERO civil Summary Judgment or Civil Jury Fee actions, 8/8 Gate passes!
     crim_2019 = client.patch(
@@ -634,16 +640,16 @@ def test_all_11_deep_hardening_fixes(client: TestClient, monkeypatch: pytest.Mon
     case = client.get("/api/cases/default").json()
     cid = case["id"]
 
-    # 1. Federal case number with colon (:) + civil_plaintiff role check
+    # 1. Case number with colon (:) + civil_plaintiff role check (Texas-only)
     client.patch(
         f"/api/cases/{cid}",
         json={
-            "case_number": "3:19-cv-09999-XYZ",
+            "case_number": "DC:19-09999-TX",
             "plaintiff_name": "Alpha Corp",
             "defendant_name": "Beta LLC",
             "proceeding_type": "civil_plaintiff",
-            "jurisdiction_id": "fed_frcp",
-            "court_name": "U.S. District Court, Northern District of California",
+            "jurisdiction_id": "tx_trcp",
+            "court_name": "191st District Court of Dallas County, Texas",
         },
     )
 
@@ -765,12 +771,12 @@ def test_all_11_deep_hardening_fixes(client: TestClient, monkeypatch: pytest.Mon
     assert "File Notice of Appeal" in ics_r.text
     assert "DTSTART;VALUE=DATE:20261221" in ics_r.text
 
-    # Verify reset-blank wipes custom docket number back to PRO-SE-001 AND us_univ evidence_auth carries [NOT SOURCED]
+    # Verify reset-blank wipes custom docket number back to PRO-SE-001 AND tx_trcp evidence_auth cites Tex. R. Evid.
     wiped = client.post(f"/api/cases/{cid}/reset-blank").json()
     assert wiped["case_number"] == "PRO-SE-001"
     assert wiped["truth"]["counts"]["evidence_sealed"] == 0
-    univ_cart = [c for c in client.get("/api/cartridges").json() if c["id"] == "us_univ"][0]
-    assert "[NOT SOURCED" in univ_cart["rules"]["evidence_auth"]["citation"]
+    tx_cart = [c for c in client.get("/api/cartridges").json() if c["id"] == "tx_trcp"][0]
+    assert "Tex. R. Evid." in tx_cart["rules"]["evidence_auth"]["citation"]
 
 
 def test_group_1_and_safe_group_2_mechanics(client: TestClient):
@@ -780,13 +786,13 @@ def test_group_1_and_safe_group_2_mechanics(client: TestClient):
     case = client.get("/api/cases/default").json()
     cid = case["id"]
 
-    # Switch to fed_frcp civil_plaintiff so 30-day FRCP discovery clock applies
+    # Switch to tx_trcp civil_plaintiff so 30-day Texas discovery clock applies (TRCP 196.2)
     client.patch(
         f"/api/cases/{cid}",
         json={
-            "jurisdiction_id": "fed_frcp",
+            "jurisdiction_id": "tx_trcp",
             "proceeding_type": "civil_plaintiff",
-            "case_number": "3:26-cv-00412-CF",
+            "case_number": "DC-26-00412-CF",
             "plaintiff_name": "Jordan Blake",
             "defendant_name": "Horizon Logistics Inc.",
             "court_name": "U.S. District Court, Northern District of California",
@@ -873,7 +879,7 @@ def test_group_1_and_safe_group_2_mechanics(client: TestClient):
     # Toggle back to open so it exports cleanly in .ics check
     client.patch(f"/api/cases/{cid}/deadlines/{custom_dl_id}/toggle")
 
-    # 4. Discovery 30-day mechanical response clock (FRCP 34(b)(2))
+    # 4. Discovery 30-day mechanical response clock (Tex. R. Civ. P. 196.2(a))
     acc_r = client.post(f"/api/cases/{cid}/discovery/{di_id}/decide", json={"decision": "accept"})
     assert acc_r.status_code == 200
     srv_r = client.post(
@@ -884,7 +890,7 @@ def test_group_1_and_safe_group_2_mechanics(client: TestClient):
     disc_dls = [d for d in srv_r.json()["truth"]["deadlines"] if d["id"].startswith("discovery:")]
     assert len(disc_dls) == 1
     assert disc_dls[0]["due_date_iso"] == "2026-07-01"  # 2026-06-01 + 30d = Wed 2026-07-01
-    assert "Fed. R. Civ. P." in disc_dls[0]["rule_citation"]
+    assert "Tex. R. Civ. P." in disc_dls[0]["rule_citation"]
 
     # Verify BOTH Custom Deadline and 30-Day Discovery Clock export in .ics!
     ics_text = client.get(f"/api/cases/{cid}/deadlines.ics").text
@@ -997,17 +1003,7 @@ def test_group_1_and_safe_group_2_mechanics(client: TestClient):
         assert len(snap["claim_elements"]) == 1
         assert snap["evidence_items"][0]["doc_status"] == "executed"
 
-    # 7. Native Court Pleading Formatting: California 28-line native Word XML (`w:lnNumType`) + Texas `§` caption table (NO duplicate header!)
-    client.patch(f"/api/cases/{cid}", json={"jurisdiction_id": "ca_ccp"})
-    ca_docx = client.post(
-        f"/api/cases/{cid}/drafts/docx",
-        json={"template_id": "original_petition", "include_spanish_summary": False},
-    )
-    assert ca_docx.status_code == 200
-    with zipfile.ZipFile(io.BytesIO(ca_docx.content), "r") as zca:
-        doc_xml = zca.read("word/document.xml").decode("utf-8")
-        assert "lnNumType" in doc_xml, "California 28-line native Word line numbering missing!"
-
+    # 7. Native Texas Court Pleading Formatting: Texas `§` caption table (NO duplicate header!)
     client.patch(f"/api/cases/{cid}", json={"jurisdiction_id": "tx_trcp", "court_name": "Justice Court Precinct 1"})
     tx_docx = client.post(
         f"/api/cases/{cid}/drafts/docx",
