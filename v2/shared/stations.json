@@ -1,0 +1,254 @@
+{
+  "version": 1,
+  "disclaimer": "CourtForge provides Texas procedural education and document assembly only. It is not a law firm and does not give legal advice (Tex. Gov't Code \u00a7 81.101(c)).",
+  "wings": [
+    { "id": "W1", "name": "Courthouse Rotunda", "color": "#c9b38a" },
+    { "id": "W2", "name": "Notice & Clock Alcove", "color": "#9fb4c7" },
+    { "id": "W3", "name": "Evidence Vault", "color": "#8f9a8a" },
+    { "id": "W4", "name": "Law Library & Drafting Room", "color": "#a9845a" },
+    { "id": "W5", "name": "Clerk's Hall", "color": "#b7a07a" },
+    { "id": "W6", "name": "Pretrial & Mediation Wing", "color": "#8a93a8" },
+    { "id": "W7", "name": "The Courtroom", "color": "#7d5a44" },
+    { "id": "W8", "name": "Post-Judgment & Appeals Gallery", "color": "#6f7f8f" }
+  ],
+  "stations": [
+    {
+      "id": "S01", "n": 1, "wing": "W1",
+      "stage": "Role, Court Tier & Posture",
+      "element": "Two Carved Benches + Court-Seal Floor",
+      "rules": ["Tex. Gov't Code \u00a7 27.031", "TRCP 500.3", "TRCP Parts I\u2013III"],
+      "inputs": ["PickList", "Toggle"],
+      "edu": {
+        "what": "First you pick your side. The person who files the lawsuit is the Plaintiff. The person being sued is the Defendant.",
+        "why": "Texas has different courts for different amounts. Justice Court handles cases up to twenty thousand dollars with simpler rules. County and District Courts handle larger cases with stricter rules.",
+        "missed": "If a case is filed in a court that cannot hear it, it can be dismissed and you may have to start over.",
+        "options": "Tap your bench, tap the amount range, then tap where your case stands today: not filed yet, already served, already answered, hearing set, or judgment entered."
+      },
+      "roleNotes": {
+        "plaintiff": "As Plaintiff, you carry the burden to prove each part of your claim.",
+        "defendant": "As Defendant, your first job is to protect your answer deadline."
+      }
+    },
+    {
+      "id": "S02", "n": 2, "wing": "W1",
+      "stage": "Case Facts & Story Intake",
+      "element": "Brass Microphone Podium + Tap-to-Confirm Wall",
+      "rules": ["TRCP 21c"],
+      "inputs": ["VoiceCapture", "DropZone", "TapConfirm"],
+      "edu": {
+        "what": "Tell your story out loud in your own words, or drop in the papers you were served.",
+        "why": "Courts decide cases on facts: who, what, when, where, and how much. Separating facts from feelings and from legal labels makes every later document stronger.",
+        "missed": "Facts left out now often get left out of your filings, and facts not in your filings can be hard to raise later.",
+        "options": "After you speak, tap check or X on each person, date, amount, and event we found. Sensitive numbers like Social Security and account numbers are hidden before anything is analyzed."
+      }
+    },
+    {
+      "id": "S03", "n": 3, "wing": "W2",
+      "stage": "Limitations, Pre-Suit Notice & Answer Clock",
+      "element": "Statutory Wall Clock + Certified Mail Drop Box",
+      "rules": ["Tex. Civ. Prac. & Rem. Code ch. 16", "Tex. Bus. & Com. Code \u00a7 17.505", "TRCP 502.5", "TRCP 99(b)", "TRCP 4"],
+      "inputs": ["DateTap", "Toggle"],
+      "edu": {
+        "what": "This clock tracks the deadlines that can end a case before it starts.",
+        "why": "Texas law sets time limits to sue, called statutes of limitations, and time limits to answer a lawsuit. Some claims also require a written notice letter before you can sue.",
+        "missed": "A Plaintiff who sues too late can lose for that reason alone. A Defendant who answers late can lose by default without a trial.",
+        "options": "Tap the date things happened, or the date you were served. The clock counts the days for you using the Texas rules, including weekend and holiday rollovers."
+      },
+      "roleNotes": {
+        "plaintiff": "Check your limitations date and whether a pre-suit notice letter is required.",
+        "defendant": "Justice Court: answer within 14 days of service. County or District Court: by 10 a.m. on the Monday after 20 days."
+      }
+    },
+    {
+      "id": "S04", "n": 4, "wing": "W3",
+      "stage": "Evidence Gathering & Authentication",
+      "element": "Numbered Evidence Lockers + Affidavit Stamp Desk",
+      "rules": ["Tex. R. Evid. 901", "Tex. R. Evid. 902(10)", "TRCP 500.3(e)"],
+      "inputs": ["DropZone", "TapConfirm"],
+      "edu": {
+        "what": "Each locker holds one exhibit: a photo, contract, text message, receipt, or letter.",
+        "why": "Evidence must be shown to be what you say it is. A sworn business records affidavit is one common way to get records admitted without calling a witness.",
+        "missed": "Evidence that is not organized and linked to a fact is easy to forget at a hearing, and unauthenticated records can be excluded.",
+        "options": "Drag files onto a locker, then tap which fact each one proves. Tap the stamp desk to add a sworn affidavit when it applies."
+      }
+    },
+    {
+      "id": "S05", "n": 5, "wing": "W4",
+      "stage": "Governing Rules Orientation",
+      "element": "Spoken Reference Lectern + Illuminated Rule Shelves",
+      "rules": ["TRCP 21", "TRCP 21a", "TRCP 21c", "TRCP 57"],
+      "inputs": ["PickList"],
+      "edu": {
+        "what": "The lectern reads you the rules that apply to your side, your court, and your stage.",
+        "why": "Every filing must be signed with your name, address, phone, and email, copies must be sent to the other side, and sensitive numbers must be removed.",
+        "missed": "Clerks can reject filings that break these rules, and missed service can delay or void a hearing.",
+        "options": "Tap a glowing book to hear that rule in plain English."
+      }
+    },
+    {
+      "id": "S06", "n": 6, "wing": "W4",
+      "stage": "Initial Pleading (Petition or Answer)",
+      "element": "Drafting Table (Draft/Final Notebooks) + Motion Cabinets",
+      "rules": ["TRCP 47", "TRCP 502.2", "TRCP 92", "TRCP 93", "TRCP 94", "TRCP 97"],
+      "inputs": ["PickList", "TapConfirm", "VoiceCapture"],
+      "edu": {
+        "what": "This is where your first court document is assembled from the facts and evidence you already confirmed.",
+        "why": "A Plaintiff's petition must state the claim and the relief requested. A Defendant's answer can deny the claims and must list certain defenses, or they may be waived.",
+        "missed": "Some defenses, like a sworn denial of an account, are lost if not raised in the answer.",
+        "options": "Tap to choose claims or defenses from a list. Add or fix a fact by voice. Move the draft to the final notebook when the checklist is green."
+      },
+      "roleNotes": {
+        "plaintiff": "You will assemble an Original Petition.",
+        "defendant": "You will assemble an Original Answer with any affirmative defenses or counterclaims."
+      }
+    },
+    {
+      "id": "S07", "n": 7, "wing": "W4",
+      "stage": "Filing Fee or Statement of Inability",
+      "element": "Court Costs Balance Scale",
+      "rules": ["TRCP 145", "TRCP 502.3"],
+      "inputs": ["Toggle"],
+      "edu": {
+        "what": "Filing a case or an answer can come with court costs.",
+        "why": "If you cannot afford court costs, Texas lets you file a Statement of Inability to Afford Payment of Court Costs.",
+        "missed": "Not paying and not filing the statement can stop your filing from being accepted.",
+        "options": "Tap yes or no on a few questions about benefits, household size, and income. If you qualify, the statement is prepared for you."
+      }
+    },
+    {
+      "id": "S08", "n": 8, "wing": "W5",
+      "stage": "E-Filing & Cause Number",
+      "element": "Clerk Window 1 \u2014 E-Filing Counter",
+      "rules": ["TRCP 21(f)"],
+      "inputs": ["TapConfirm", "DropZone"],
+      "edu": {
+        "what": "This window gets your packet ready for eFileTexas, the state filing system.",
+        "why": "Clerks check the court, the parties, the signature block, and redaction before accepting a filing. Accepted filings get a cause number.",
+        "missed": "Rejected filings must be fixed and resubmitted, which can cost days against a deadline.",
+        "options": "Review the one-tap checklist, download your packet, then drop in your filing receipt so the cause number is captured automatically."
+      }
+    },
+    {
+      "id": "S09", "n": 9, "wing": "W5",
+      "stage": "Citation & Service of Process",
+      "element": "Clerk Window 2 \u2014 Constable & Service Dispatch",
+      "rules": ["TRCP 99", "TRCP 103", "TRCP 106", "TRCP 107", "TRCP 501.2", "TRCP 501.3"],
+      "inputs": ["PickList", "DropZone", "DateTap"],
+      "edu": {
+        "what": "After a lawsuit is filed, the defendant must be formally served with a citation.",
+        "why": "A party to the case cannot serve the papers. A constable, sheriff, certified process server, or the clerk by certified mail does it, and files a return of service.",
+        "missed": "Without valid service and a filed return, the answer clock never starts and a default judgment cannot be granted.",
+        "options": "Tap a service method, then drop in the return of service when you get it. Tap whether an answer was filed or the deadline passed."
+      }
+    },
+    {
+      "id": "S10", "n": 10, "wing": "W5",
+      "stage": "Default Judgment or Motion to Set Aside",
+      "element": "Clerk Window 3 \u2014 Default & Set-Aside Desk",
+      "rules": ["TRCP 239", "TRCP 239a", "TRCP 243", "TRCP 503.1", "TRCP 505.3", "TRCP 329b"],
+      "inputs": ["TapConfirm", "PickList"],
+      "edu": {
+        "what": "This desk only lights up if the answer deadline passed with no answer filed.",
+        "why": "A Plaintiff may ask for a default judgment but must file a military status affidavit and last known address. A Defendant who missed the deadline may ask the court to set the default aside if the failure was not intentional and they have a real defense.",
+        "missed": "Motions to set aside have short deadlines: 14 days in Justice Court, 30 days in County or District Court.",
+        "options": "Tap to assemble the default packet, or the motion to set aside, from what you already confirmed."
+      }
+    },
+    {
+      "id": "S11", "n": 11, "wing": "W6",
+      "stage": "Disclosures & Discovery",
+      "element": "Discovery Exchange Table",
+      "rules": ["TRCP 500.9", "TRCP 190", "TRCP 194", "TRCP 196", "TRCP 197", "TRCP 198", "TRCP 199"],
+      "inputs": ["PickList", "TapConfirm"],
+      "edu": {
+        "what": "Discovery is how each side gets information and documents from the other before trial.",
+        "why": "In County and District Court, initial disclosures are required. In Justice Court, discovery requires the judge's approval.",
+        "missed": "Requests for admission not answered in time can be treated as admitted, which can decide the case.",
+        "options": "Tap from pre-built request cards. Every request you send or receive gets its own 30-day clock."
+      }
+    },
+    {
+      "id": "S12", "n": 12, "wing": "W6",
+      "stage": "Dispositive Motions & Mediation",
+      "element": "Mediation Round Table + Summary Judgment Stand",
+      "rules": ["TRCP 166a", "TRCP 503.2", "TRCP 162", "Tex. Civ. Prac. & Rem. Code ch. 154"],
+      "inputs": ["PickList", "DropZone", "DateTap"],
+      "edu": {
+        "what": "Many cases end here, by settlement or by a summary judgment motion, without a full trial.",
+        "why": "A summary judgment motion asks the judge to decide because there is no real dispute about the facts. Mediation is a confidential meeting to try to settle.",
+        "missed": "A response to a summary judgment motion is generally due 7 days before the hearing. Missing it can end your case.",
+        "options": "Tap to log a mediation or settlement, or drop in a summary judgment motion to start its clocks."
+      }
+    },
+    {
+      "id": "S13", "n": 13, "wing": "W7",
+      "stage": "Trial Prep, Jury Demand & Subpoenas",
+      "element": "Counsel Trial-Prep Cart",
+      "rules": ["TRCP 216", "TRCP 504.1", "TRCP 176", "TRCP 500.8"],
+      "inputs": ["Toggle", "TapConfirm"],
+      "edu": {
+        "what": "The cart holds your trial binder: exhibits in order, witnesses, and subpoenas.",
+        "why": "A jury must be requested and the fee paid by a deadline: 14 days before trial in Justice Court, 30 days in County or District Court. A subpoena can require a witness to attend.",
+        "missed": "Missing the jury deadline usually means a trial before the judge only.",
+        "options": "Tap judge or jury, drag exhibits into order, and tap witnesses who need a subpoena."
+      }
+    },
+    {
+      "id": "S14", "n": 14, "wing": "W7",
+      "stage": "Trial (Order of Proof & Verdict)",
+      "element": "Courtroom Floor \u2014 Jury Box, Podium, Witness Stand, Bench",
+      "rules": ["TRCP 265", "TRCP 268"],
+      "inputs": ["TapConfirm"],
+      "edu": {
+        "what": "This is the order a Texas civil trial follows.",
+        "why": "Opening statements, then the Plaintiff's evidence, then the Defendant's evidence, then rebuttal, then closing arguments and the decision.",
+        "missed": "Evidence not offered at trial generally cannot be considered by the judge or jury.",
+        "options": "Tap each station in order to walk through what happens there and which of your exhibits belong to that moment."
+      }
+    },
+    {
+      "id": "S15", "n": 15, "wing": "W8",
+      "stage": "Judgment, New Trial, Appeal & Enforcement",
+      "element": "Judgment Pedestal + Three Exit Doors",
+      "rules": ["TRCP 301", "TRCP 329b", "TRCP 505.1", "TRCP 505.3", "TRCP 506.1", "TRCP 621", "TRAP 26.1"],
+      "inputs": ["DropZone", "PickList"],
+      "edu": {
+        "what": "After the judge signs a judgment, three doors open: new trial, appeal, and enforcement.",
+        "why": "Appeals from Justice Court get a brand-new trial in County Court. Appeals from County or District Court go to the Court of Appeals. A judgment does not collect itself.",
+        "missed": "Appeal deadlines are short: 21 days from Justice Court, and generally 30 days from County or District Court.",
+        "options": "Drop in the signed judgment. The clocks over each door count down automatically."
+      }
+    }
+  ],
+  "transitions": {
+    "S01": ["S02"], "S02": ["S03"], "S03": ["S04"], "S04": ["S05"], "S05": ["S06"],
+    "S06": ["S07"], "S07": ["S08"], "S08": ["S09"],
+    "S09": ["S10", "S11"],
+    "S10": ["S15", "S11"],
+    "S11": ["S12"],
+    "S12": ["CLOSED", "S15", "S13"],
+    "S13": ["S14"], "S14": ["S15"], "S15": []
+  },
+  "branches": {
+    "S09": [
+      { "event": "ANSWER_MISSED", "label": "Answer deadline passed, no answer", "to": "S10" },
+      { "event": "ANSWER_FILED", "label": "Answer was filed", "to": "S11" }
+    ],
+    "S10": [
+      { "event": "DEFAULT_GRANTED", "label": "Default judgment granted", "to": "S15" },
+      { "event": "SET_ASIDE", "label": "Default set aside / case continues", "to": "S11" }
+    ],
+    "S12": [
+      { "event": "SETTLED", "label": "Settled or dismissed", "to": "CLOSED" },
+      { "event": "MSJ_GRANTED", "label": "Summary judgment granted", "to": "S15" },
+      { "event": "FACT_ISSUES", "label": "Going to trial", "to": "S13" }
+    ]
+  },
+  "postures": [
+    { "id": "pre_suit", "label": "Not filed yet", "jumpTo": "S02" },
+    { "id": "served", "label": "I was served / case filed", "jumpTo": "S02" },
+    { "id": "answered", "label": "Answer already filed", "jumpTo": "S11" },
+    { "id": "hearing_set", "label": "Hearing or trial is set", "jumpTo": "S13" },
+    { "id": "judgment", "label": "Judgment already entered", "jumpTo": "S15" }
+  ]
+}

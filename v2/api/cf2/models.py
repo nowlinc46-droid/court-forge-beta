@@ -1,0 +1,167 @@
+"""Station-shaped tables. Each table is written by the station(s) noted."""
+from __future__ import annotations
+
+import uuid
+from datetime import date, datetime
+
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column
+
+from cf2.db import Base
+
+
+def _id() -> str:
+    return uuid.uuid4().hex
+
+
+class Case(Base):  # S01, S08
+    __tablename__ = "cases"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    role: Mapped[str] = mapped_column(String(16), default="")  # plaintiff | defendant
+    court_tier: Mapped[str] = mapped_column(String(16), default="")  # jp | county | district
+    county: Mapped[str] = mapped_column(String(64), default="")
+    posture: Mapped[str] = mapped_column(String(24), default="")
+    cause_number: Mapped[str] = mapped_column(String(64), default="")
+    current_station: Mapped[str] = mapped_column(String(8), default="S01")
+    unlocked: Mapped[list] = mapped_column(JSON, default=lambda: ["S01"])
+    review_stations: Mapped[list] = mapped_column(JSON, default=list)  # skipped via posture jump
+    # S02 parser suggestions + S03 clock inputs
+    court_name: Mapped[str] = mapped_column(String(160), default="")
+    served_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    served_on_suggested: Mapped[date | None] = mapped_column(Date, nullable=True)
+    incident_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    claim_family: Mapped[str] = mapped_column(String(32), default="")
+    dtpa_notice: Mapped[str] = mapped_column(String(12), default="")  # sent | not_yet | n/a
+    dtpa_notice_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    story_runs: Mapped[int] = mapped_column(default=0)
+    vault_deferred: Mapped[bool] = mapped_column(Boolean, default=False)
+    # S05 & S07
+    reviewed_rules: Mapped[list] = mapped_column(JSON, default=list)
+    fee_path: Mapped[str] = mapped_column(String(24), default="")  # "" | pay_fee | fee_waiver
+    fee_waiver_data: Mapped[dict] = mapped_column(JSON, default=dict)
+    # S08 & S10
+    efile_checklist: Mapped[dict] = mapped_column(JSON, default=dict)
+    default_packet: Mapped[dict] = mapped_column(JSON, default=dict)
+    # S11-S15 back-wing clock trigger dates
+    back_wing_dates: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class Party(Base):  # S01, S02
+    __tablename__ = "parties"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), index=True)
+    side: Mapped[str] = mapped_column(String(16))  # plaintiff | defendant | opposing_counsel | witness
+    name: Mapped[str] = mapped_column(String(200), default="")
+    is_user: Mapped[bool] = mapped_column(Boolean, default=False)
+    confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+    source: Mapped[str] = mapped_column(String(16), default="voice")
+    address: Mapped[str] = mapped_column(String(300), default="")
+    phone: Mapped[str] = mapped_column(String(40), default="")
+    email: Mapped[str] = mapped_column(String(200), default="")
+
+
+class Fact(Base):  # S02
+    __tablename__ = "facts"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(16), default="event")  # event | money | evidence
+    text: Mapped[str] = mapped_column(Text)
+    quote: Mapped[str] = mapped_column(Text, default="")  # the user's own words it came from
+    occurred_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    amount: Mapped[float | None] = mapped_column(Float, nullable=True)
+    money_role: Mapped[str] = mapped_column(String(24), default="")
+    source: Mapped[str] = mapped_column(String(16), default="voice")  # voice | doc | manual
+    confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Clock(Base):  # S03, S09, S10, S12, S13, S15 (engine-computed only)
+    __tablename__ = "clocks"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), index=True)
+    station_id: Mapped[str] = mapped_column(String(8))
+    kind: Mapped[str] = mapped_column(String(48))
+    label: Mapped[str] = mapped_column(String(120), default="")
+    basis: Mapped[str] = mapped_column(String(300), default="")
+    roll_note: Mapped[str] = mapped_column(String(120), default="")
+    trigger_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    rule_cite: Mapped[str] = mapped_column(String(80), default="")
+
+
+class Exhibit(Base):  # S04
+    __tablename__ = "exhibits"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), index=True)
+    locker_no: Mapped[int] = mapped_column(default=0)
+    label: Mapped[str] = mapped_column(String(200), default="")
+    filename: Mapped[str] = mapped_column(String(260), default="")
+    storage_key: Mapped[str] = mapped_column(String(300), default="")
+    mime: Mapped[str] = mapped_column(String(80), default="")
+    size_bytes: Mapped[int] = mapped_column(default=0)
+    is_image: Mapped[bool] = mapped_column(Boolean, default=False)
+    linked_fact_ids: Mapped[list] = mapped_column(JSON, default=list)
+    matched_evidence_fact_id: Mapped[str] = mapped_column(String(32), default="")
+    affidavit: Mapped[bool] = mapped_column(Boolean, default=False)
+    affidavit_type: Mapped[str] = mapped_column(String(32), default="")  # "" | business_records | personal_knowledge
+    origin: Mapped[str] = mapped_column(String(16), default="upload")  # upload | served_papers
+
+
+class ClaimDefense(Base):  # S06
+    __tablename__ = "claims_defenses"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(16))  # claim | defense | counterclaim
+    code: Mapped[str] = mapped_column(String(64))
+    label: Mapped[str] = mapped_column(String(200))
+    rule_cite: Mapped[str] = mapped_column(String(80), default="")
+
+
+class Filing(Base):  # S06-S15
+    __tablename__ = "filings"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), index=True)
+    station_id: Mapped[str] = mapped_column(String(8))
+    doc_type: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16), default="draft")  # draft | final | filed
+    content: Mapped[dict] = mapped_column(JSON, default=dict)
+    receipt_key: Mapped[str] = mapped_column(String(300), default="")
+    amount: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+
+class ServiceEvent(Base):  # S09
+    __tablename__ = "service_events"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), index=True)
+    method: Mapped[str] = mapped_column(String(32))
+    served_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    return_key: Mapped[str] = mapped_column(String(300), default="")
+
+
+class DiscoveryItem(Base):  # S11
+    __tablename__ = "discovery_items"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), index=True)
+    direction: Mapped[str] = mapped_column(String(8))  # sent | received
+    kind: Mapped[str] = mapped_column(String(32))
+    served_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    due_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+
+class EduProgress(Base):  # every station
+    __tablename__ = "edu_progress"
+    __table_args__ = (UniqueConstraint("case_id", "station_id"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), index=True)
+    station_id: Mapped[str] = mapped_column(String(8))
+    heard_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class StationGate(Base):  # every station
+    __tablename__ = "station_gates"
+    __table_args__ = (UniqueConstraint("case_id", "station_id"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), index=True)
+    station_id: Mapped[str] = mapped_column(String(8))
+    passed: Mapped[bool] = mapped_column(Boolean, default=False)
+    missing: Mapped[list] = mapped_column(JSON, default=list)

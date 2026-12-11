@@ -1,0 +1,38 @@
+{
+  "case_number": "3:10-cv-03561-WHA",
+  "title": "Oracle America, Inc. v. Google Inc.",
+  "proceeding_type": "business_litigation",
+  "jurisdiction_id": "fed_frcp",
+  "instructions": "Drop your real photo or voice/audio file over any matching filename below (both in its sub-category folder and in 00_DRAG_AND_DROP_ALL/) to replace the placeholder with zero code changes.",
+  "large_local_media_manifest": {
+    "filename": "10_Expert_Video_Deposition_Full_340MB.mp4",
+    "mime_type": "video/mp4",
+    "size_bytes": 356515840,
+    "event_date": "2012-04-24",
+    "slot_desc": "Full 340 MB expert video deposition hashed locally via SHA-256"
+  },
+  "slots": [
+    {
+      "slot": "PHOTO_01",
+      "path": "04_Photos_and_Visual_Proof/06_Java_37_API_Architecture_Diagram_Undated.png",
+      "kind": "photo",
+      "status": "placeholder_ready",
+      "replace_with": "Real API diagram or courtroom exhibit photo"
+    },
+    {
+      "slot": "VOICE_01",
+      "path": "05_Voice_Audio_and_Video_Proof/07_SCOTUS_Oral_Argument_Audio_Clip.mp3",
+      "kind": "audio",
+      "paired_transcript": "05_Voice_Audio_and_Video_Proof/08_SCOTUS_Oral_Argument_Transcript_2020-10-07.pdf",
+      "status": "placeholder_ready",
+      "replace_with": "Real Oyez SCOTUS oral argument .mp3 excerpt"
+    },
+    {
+      "slot": "VIDEO_01",
+      "path": "10_Expert_Video_Deposition_Full_340MB.mp4",
+      "kind": "local_video_sha256",
+      "status": "local_manifest_receipt",
+      "replace_with": "Any >25 MB video deposition hashed locally"
+    }
+  ]
+}

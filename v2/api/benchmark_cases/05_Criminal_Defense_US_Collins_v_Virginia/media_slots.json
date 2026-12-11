@@ -1,0 +1,38 @@
+{
+  "case_number": "CR13-000842",
+  "title": "Commonwealth of Virginia v. Ryan Austin Collins",
+  "proceeding_type": "criminal_defense",
+  "jurisdiction_id": "us_univ",
+  "instructions": "Drop your real photo or voice/audio file over any matching filename below (both in its sub-category folder and in 00_DRAG_AND_DROP_ALL/) to replace the placeholder with zero code changes.",
+  "large_local_media_manifest": {
+    "filename": "09_Cruiser_Dashcam_Bodycam_Full_420MB.mp4",
+    "mime_type": "video/mp4",
+    "size_bytes": 440401920,
+    "event_date": "2013-09-10",
+    "slot_desc": "420 MB cruiser/bodycam video hashed locally via SHA-256 without cloud upload bloat"
+  },
+  "slots": [
+    {
+      "slot": "PHOTO_01",
+      "path": "04_Photos_and_Visual_Proof/05_Driveway_Curtilage_Enclosure_Map_Undated.png",
+      "kind": "photo",
+      "status": "placeholder_ready",
+      "replace_with": "Real property / driveway / street-view photos"
+    },
+    {
+      "slot": "VOICE_01",
+      "path": "05_Voice_Audio_and_Video_Proof/06_Dispatch_and_Officer_Audio_Clip.mp3",
+      "kind": "audio",
+      "paired_transcript": "05_Voice_Audio_and_Video_Proof/07_Suppression_Hearing_Transcript_2014-02-04.pdf",
+      "status": "placeholder_ready",
+      "replace_with": "Real dispatch / bodycam audio recording"
+    },
+    {
+      "slot": "VIDEO_01",
+      "path": "09_Cruiser_Dashcam_Bodycam_Full_420MB.mp4",
+      "kind": "local_video_sha256",
+      "status": "local_manifest_receipt",
+      "replace_with": "Any >25 MB bodycam/dashcam video hashed locally"
+    }
+  ]
+}
