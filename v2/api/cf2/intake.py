@@ -14,8 +14,8 @@ from sqlalchemy.orm import Session
 
 from app.services.efile_preflight import redact_sensitive_text
 from app.services.llm_extractor import run_clerical_intake_debrief
-from cf2 import s03_analyzer
-from cf2.models import Case, CaseClaim, Fact, MoneyItem, Party
+from cf2 import ai_brain, s03_analyzer
+from cf2.models import Case, CaseClaim, CaseConflict, CaseStatement, Fact, MoneyItem, Party
 
 OPPOSITE = {"plaintiff": "defendant", "defendant": "plaintiff"}
 
@@ -182,6 +182,50 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
     case.unlocked = unlocked
 
     case.story_runs = (case.story_runs or 0) + 1
+    db.flush()
+
+    # Extract Bucket 3 (Verbatim Statements STMT-xx) & Bucket 4 (Neutral Side-by-Side Conflicts CONF-xx)
+    existing_stmts = list(db.scalars(select(CaseStatement).where(CaseStatement.case_id == case.id)).all())
+    existing_confs = list(db.scalars(select(CaseConflict).where(CaseConflict.case_id == case.id)).all())
+    seen_quotes = {s.quote.strip().lower() for s in existing_stmts}
+    seen_confs = {(c.record_a.strip().lower(), c.record_b.strip().lower()) for c in existing_confs}
+    extracted_graph = ai_brain.extract_statements_and_conflicts(text)
+    stmts_added = 0
+    for item in extracted_graph.get("statements") or []:
+        q = _clip(str(item.get("quote") or ""), 400)
+        if not q or q.lower() in seen_quotes:
+            continue
+        seen_quotes.add(q.lower())
+        stmts_added += 1
+        db.add(
+            CaseStatement(
+                case_id=case.id,
+                code=f"STMT-{len(existing_stmts) + stmts_added:02d}",
+                speaker=_clip(str(item.get("speaker") or "Party"), 140),
+                quote=q,
+                occurred_on=_iso(item.get("occurred_on")),
+                source_type=_clip(str(item.get("source_type") or "text"), 24),
+                confirmed=False,
+            )
+        )
+    confs_added = 0
+    for item in extracted_graph.get("conflicts") or []:
+        ra = _clip(str(item.get("record_a") or ""), 350)
+        rb = _clip(str(item.get("record_b") or ""), 350)
+        if not ra or not rb or (ra.lower(), rb.lower()) in seen_confs:
+            continue
+        seen_confs.add((ra.lower(), rb.lower()))
+        confs_added += 1
+        db.add(
+            CaseConflict(
+                case_id=case.id,
+                code=f"CONF-{len(existing_confs) + confs_added:02d}",
+                topic=_clip(str(item.get("topic") or "Factual Record Comparison"), 180),
+                record_a=ra,
+                record_b=rb,
+                confirmed=False,
+            )
+        )
     db.flush()
 
     # Auto-map the S03 Texas Claims & Pre-Suit Notice Matrix (neutral 'undecided' options for user confirmation).

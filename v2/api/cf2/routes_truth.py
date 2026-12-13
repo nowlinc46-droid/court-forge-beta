@@ -15,9 +15,9 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.services.llm_extractor import resolve_gemini_api_key
-from cf2 import clocks, deadlines, pipeline
+from cf2 import binder_compiler, clocks, deadlines, pipeline
 from cf2.db import API_ROOT, get_db
-from cf2.models import Case, CaseClaim, DeadlineOverride, Exhibit, Fact, Filing, MoneyItem, Party
+from cf2.models import Case, CaseClaim, CaseConflict, CaseStatement, DeadlineOverride, Exhibit, Fact, Filing, MoneyItem, Party
 
 router = APIRouter(prefix="/api/v2")
 
@@ -290,3 +290,99 @@ def get_case_pipeline(case_id: str, db: Session = Depends(get_db)):
     """Return the document-driven 7-stage Texas litigation pipeline and objective motion trigger checks."""
     case = _case(db, case_id)
     return pipeline.derive_case_pipeline(db, case)
+
+
+def _graph_out(db: Session, case_id: str) -> dict:
+    stmts = list(db.scalars(select(CaseStatement).where(CaseStatement.case_id == case_id)).all())
+    confs = list(db.scalars(select(CaseConflict).where(CaseConflict.case_id == case_id)).all())
+    return {
+        "statements": [
+            {
+                "id": s.id,
+                "code": s.code or f"STMT-{idx + 1:02d}",
+                "speaker": s.speaker,
+                "quote": s.quote,
+                "occurred_on": s.occurred_on.isoformat() if s.occurred_on else None,
+                "source_type": s.source_type,
+                "exhibit_id": s.exhibit_id,
+                "confirmed": s.confirmed,
+            }
+            for idx, s in enumerate(stmts)
+        ],
+        "conflicts": [
+            {
+                "id": c.id,
+                "code": c.code or f"CONF-{idx + 1:02d}",
+                "topic": c.topic,
+                "record_a": c.record_a,
+                "record_b": c.record_b,
+                "statement_id": c.statement_id,
+                "exhibit_id": c.exhibit_id,
+                "confirmed": c.confirmed,
+            }
+            for idx, c in enumerate(confs)
+        ],
+    }
+
+
+@router.get("/cases/{case_id}/graph")
+def get_case_graph(case_id: str, db: Session = Depends(get_db)):
+    """Return the user's extracted Statements (STMT) and Side-by-Side Conflicts (CONF) for Accept/Cut review."""
+    _case(db, case_id)
+    return _graph_out(db, case_id)
+
+
+@router.patch("/cases/{case_id}/statements/{stmt_id}")
+def confirm_statement(case_id: str, stmt_id: str, db: Session = Depends(get_db)):
+    _case(db, case_id)
+    row = db.get(CaseStatement, stmt_id)
+    if not row or row.case_id != case_id:
+        raise HTTPException(404, "Statement not found")
+    row.confirmed = True
+    db.commit()
+    return _graph_out(db, case_id)
+
+
+@router.delete("/cases/{case_id}/statements/{stmt_id}")
+def delete_statement(case_id: str, stmt_id: str, db: Session = Depends(get_db)):
+    _case(db, case_id)
+    row = db.get(CaseStatement, stmt_id)
+    if not row or row.case_id != case_id:
+        raise HTTPException(404, "Statement not found")
+    db.delete(row)
+    db.commit()
+    return _graph_out(db, case_id)
+
+
+@router.patch("/cases/{case_id}/conflicts/{conf_id}")
+def confirm_conflict(case_id: str, conf_id: str, db: Session = Depends(get_db)):
+    _case(db, case_id)
+    row = db.get(CaseConflict, conf_id)
+    if not row or row.case_id != case_id:
+        raise HTTPException(404, "Conflict not found")
+    row.confirmed = True
+    db.commit()
+    return _graph_out(db, case_id)
+
+
+@router.delete("/cases/{case_id}/conflicts/{conf_id}")
+def delete_conflict(case_id: str, conf_id: str, db: Session = Depends(get_db)):
+    _case(db, case_id)
+    row = db.get(CaseConflict, conf_id)
+    if not row or row.case_id != case_id:
+        raise HTTPException(404, "Conflict not found")
+    db.delete(row)
+    db.commit()
+    return _graph_out(db, case_id)
+
+
+@router.get("/cases/{case_id}/binder.pdf")
+def export_case_binder_pdf(case_id: str, db: Session = Depends(get_db)):
+    """Compile and stream a Bates-stamped, hyperlinked Texas Case Binder PDF from accepted SQLite records."""
+    case = _case(db, case_id)
+    blob, filename = binder_compiler.compile_case_binder_pdf(db, case)
+    return Response(
+        content=blob,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

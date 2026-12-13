@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, type ClockCard, type FactCard } from "../api";
+import { api, ApiError, type ClockCard, type FactCard, type S03Data } from "../api";
 import { useUi } from "../store";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -34,24 +34,29 @@ function saveNotes(caseId: string, notes: Record<string, string>) {
 }
 
 /**
- * Interactive Monthly Wall Calendar (Room 2 · S03).
- * Opens directly to the interactive calendar grid + daily notes only (zero lesson wall of text).
+ * Interactive Monthly Wall Calendar (Room 2 · Stage 2 / S03).
+ * Opens directly to the interactive calendar grid + daily notes, with compact
+ * Texas deadline computation (Accept / Cut + tap-a-day trigger) so Stage 2 completes itself.
  */
 export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () => void }) {
-  const { caseData } = useUi();
+  const { caseData, bumpGate } = useUi();
   const now = new Date();
   const todayIso = toIso(now.getFullYear(), now.getMonth(), now.getDate());
 
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth());
   const [selectedIso, setSelectedIso] = useState(todayIso);
-  const [clocks, setClocks] = useState<ClockCard[]>([]);
+  const [s03, setS03] = useState<S03Data | null>(null);
   const [facts, setFacts] = useState<FactCard[]>([]);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [draftNote, setDraftNote] = useState("");
   const [savedFlash, setSavedFlash] = useState(false);
+  const [quickClaim, setQuickClaim] = useState("debt_contract");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
 
   const id = caseData?.id ?? "";
+  const isDef = caseData?.role === "defendant";
 
   useEffect(() => {
     if (!id) return;
@@ -59,7 +64,7 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
     setNotes(loaded);
     setDraftNote(loaded[todayIso] ?? "");
 
-    api.getS03(id).then((d3) => setClocks(d3.clocks || [])).catch(() => null);
+    api.getS03(id).then(setS03).catch(() => null);
     api.getS02(id).then((d2) => setFacts(d2.facts || [])).catch(() => null);
   }, [id, todayIso]);
 
@@ -67,6 +72,8 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
     setDraftNote(notes[selectedIso] ?? "");
     setSavedFlash(false);
   }, [selectedIso, notes]);
+
+  const clocks: ClockCard[] = s03?.clocks ?? [];
 
   const byDate = useMemo(() => {
     const map: Record<string, { clocks: ClockCard[]; facts: FactCard[] }> = {};
@@ -131,7 +138,79 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
     setTimeout(() => setSavedFlash(false), 1600);
   };
 
+  const triggerDateForAction = selectedIso <= todayIso ? selectedIso : todayIso;
+
+  const applyClaim = async (cid: string, decision: "applies" | "not_applicable", suggestedDate?: string | null) => {
+    setBusy(true);
+    setErr("");
+    try {
+      const trig = suggestedDate && suggestedDate <= todayIso ? suggestedDate : triggerDateForAction;
+      const d3 = await api.putS03(id, {
+        claim_decision: { id: cid, decision, trigger_date: decision === "applies" ? trig : undefined },
+      });
+      setS03(d3);
+      bumpGate();
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : "Could not compute Texas deadline.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const applyNotice = async (nid: string, decision: "applies" | "not_applicable", suggestedDate?: string | null) => {
+    setBusy(true);
+    setErr("");
+    try {
+      const trig = suggestedDate && suggestedDate <= todayIso ? suggestedDate : triggerDateForAction;
+      const d3 = await api.putS03(id, {
+        notice_decision: {
+          id: nid,
+          decision,
+          status: "sent",
+          trigger_date: decision === "applies" ? trig : undefined,
+        },
+      });
+      setS03(d3);
+      bumpGate();
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : "Could not compute notice deadline.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const computeServedAnswerClock = async () => {
+    setBusy(true);
+    setErr("");
+    try {
+      const d3 = await api.putS03(id, { served_on: triggerDateForAction });
+      setS03(d3);
+      bumpGate();
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : "Could not compute Answer deadline.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reanalyze = async () => {
+    setBusy(true);
+    setErr("");
+    try {
+      const d3 = await api.analyzeS03(id);
+      setS03(d3);
+      bumpGate();
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : "Could not analyze story for deadlines.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const dayItems = byDate[selectedIso] ?? { clocks: [], facts: [] };
+  const claimOptions = (s03?.claim_options ?? []).filter((o) => o.decision !== "not_applicable");
+  const noticeOptions = (s03?.notice_options ?? []).filter((o) => o.decision !== "not_applicable");
+  const families = s03?.claim_families ?? [];
 
   return (
     <div
@@ -174,7 +253,7 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
           }}
         >
           <span style={{ fontSize: 12.5, letterSpacing: 1.2, color: "#e8c46b", fontWeight: 700 }}>
-            📅 CASE WALL CALENDAR
+            📅 CASE WALL CALENDAR {clocks.length > 0 ? `· ${clocks.length} LIVE CLOCK${clocks.length === 1 ? "" : "S"}` : ""}
           </span>
           <button type="button" className="chip chip-mini" onClick={props.onClose}>
             ✕ Back to Room
@@ -231,7 +310,7 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
             <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 6 }}>
               {cells.map((day, idx) => {
                 if (day === null) {
-                  return <div key={`empty-${idx}`} style={{ minHeight: 58, borderRadius: 8, background: "rgba(255,255,255,0.02)" }} />;
+                  return <div key={`empty-${idx}`} style={{ minHeight: 54, borderRadius: 8, background: "rgba(255,255,255,0.02)" }} />;
                 }
                 const iso = toIso(year, month, day);
                 const isSelected = iso === selectedIso;
@@ -247,7 +326,7 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
                     type="button"
                     onClick={() => setSelectedIso(iso)}
                     style={{
-                      minHeight: 58,
+                      minHeight: 54,
                       padding: "6px 7px",
                       borderRadius: 8,
                       border: isSelected
@@ -258,7 +337,7 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
                       background: isSelected
                         ? "rgba(212,168,67,0.22)"
                         : hasClock
-                          ? "rgba(239,68,68,0.14)"
+                          ? "rgba(239,68,68,0.16)"
                           : "rgba(31,58,95,0.24)",
                       color: "#f4efe4",
                       cursor: "pointer",
@@ -309,7 +388,10 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
                   fontSize: 12.5,
                 }}
               >
-                ⏰ <b>{ck.label}</b> ({ck.rule_cite})
+                ⏰ <b>{ck.label}</b> — <b>{ck.due_display}</b> ({ck.rule_cite})
+                {ck.roll_note ? (
+                  <div style={{ fontSize: 11.5, color: "#e2e8f0", marginTop: 2 }}>↳ {ck.roll_note}</div>
+                ) : null}
               </div>
             ))}
 
@@ -330,7 +412,7 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
 
             <textarea
               data-optional-edit
-              rows={3}
+              rows={2}
               value={draftNote}
               onChange={(e) => setDraftNote(e.target.value)}
               placeholder={`Add a daily note for ${selectedIso}…`}
@@ -356,6 +438,167 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
                 💾 Save Note
               </button>
             </div>
+          </div>
+
+          {/* Compact Stage 2 Clock Computation Strip (Tap Calendar Day + Accept/Cut -> Stage 2 Green) */}
+          <div
+            style={{
+              padding: 12,
+              borderRadius: 10,
+              background: clocks.length > 0 ? "rgba(34,197,94,0.10)" : "rgba(31,58,95,0.26)",
+              border: clocks.length > 0 ? "1px solid rgba(74,222,128,0.45)" : "1px solid rgba(212,168,67,0.45)",
+              display: "flex",
+              flexDirection: "column",
+              gap: 8,
+            }}
+          >
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <b style={{ fontSize: 12.5, color: clocks.length > 0 ? "#86efac" : "#f2c14e" }}>
+                {clocks.length > 0
+                  ? `✓ ${clocks.length} Texas Deadline Clock${clocks.length === 1 ? "" : "s"} Active`
+                  : `⏰ Compute Texas Deadline (using selected day ${triggerDateForAction})`}
+              </b>
+              <button type="button" className="chip chip-mini" disabled={busy} onClick={() => void reanalyze()}>
+                ✨ Re-check Story
+              </button>
+            </div>
+
+            {err ? <p className="error" style={{ margin: 0 }}>{err}</p> : null}
+
+            {/* Surfaced LLM options with Accept & Compute / Cut */}
+            {claimOptions.map((opt) => (
+              <div
+                key={opt.id}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  padding: "6px 9px",
+                  borderRadius: 7,
+                  background: "rgba(18,25,38,0.75)",
+                  fontSize: 12.5,
+                }}
+              >
+                <div>
+                  <b>{opt.label}</b>{" "}
+                  <span style={{ color: "#cbd5e1", fontSize: 11.5 }}>
+                    ({opt.years} yr · {opt.suggested_date || triggerDateForAction})
+                  </span>
+                </div>
+                <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+                  {opt.decision !== "applies" || !opt.trigger_date ? (
+                    <button
+                      type="button"
+                      className="chip chip-mini chip-on"
+                      disabled={busy}
+                      onClick={() => void applyClaim(opt.id, "applies", opt.suggested_date)}
+                    >
+                      ✓ Accept &amp; Compute
+                    </button>
+                  ) : (
+                    <span style={{ fontSize: 11.5, color: "#86efac", alignSelf: "center" }}>✓ Active</span>
+                  )}
+                  <button
+                    type="button"
+                    className="chip chip-mini"
+                    disabled={busy}
+                    onClick={() => void applyClaim(opt.id, "not_applicable", opt.suggested_date)}
+                  >
+                    ✕ Cut
+                  </button>
+                </div>
+              </div>
+            ))}
+
+            {noticeOptions.map((opt) => (
+              <div
+                key={opt.id}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  padding: "6px 9px",
+                  borderRadius: 7,
+                  background: "rgba(44,33,23,0.55)",
+                  fontSize: 12.5,
+                }}
+              >
+                <div>
+                  <b>{opt.label}</b>{" "}
+                  <span style={{ color: "#cbd5e1", fontSize: 11.5 }}>
+                    ({opt.wait_days}d · {opt.suggested_date || triggerDateForAction})
+                  </span>
+                </div>
+                <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+                  {opt.decision !== "applies" || !opt.trigger_date ? (
+                    <button
+                      type="button"
+                      className="chip chip-mini chip-on"
+                      disabled={busy}
+                      onClick={() => void applyNotice(opt.id, "applies", opt.suggested_date)}
+                    >
+                      ✓ Accept &amp; Compute
+                    </button>
+                  ) : (
+                    <span style={{ fontSize: 11.5, color: "#86efac", alignSelf: "center" }}>✓ Active</span>
+                  )}
+                  <button
+                    type="button"
+                    className="chip chip-mini"
+                    disabled={busy}
+                    onClick={() => void applyNotice(opt.id, "not_applicable", opt.suggested_date)}
+                  >
+                    ✕ Cut
+                  </button>
+                </div>
+              </div>
+            ))}
+
+            {/* Quick 1-tap computation right on the Calendar if no clocks yet */}
+            {isDef ? (
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                <button
+                  type="button"
+                  className="chip chip-mini chip-on"
+                  disabled={busy}
+                  onClick={() => void computeServedAnswerClock()}
+                >
+                  ⏰ Compute Answer Deadline (Served {triggerDateForAction})
+                </button>
+              </div>
+            ) : families.length > 0 ? (
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                <select
+                  aria-label="Texas limitations claim family"
+                  value={quickClaim}
+                  onChange={(e) => setQuickClaim(e.target.value)}
+                  style={{
+                    borderRadius: 8,
+                    padding: "5px 8px",
+                    fontSize: 12.5,
+                    background: "#0f172a",
+                    color: "#f4efe4",
+                    border: "1px solid rgba(212,168,67,0.45)",
+                  }}
+                >
+                  {families.map((fam) => (
+                    <option key={fam.id} value={fam.id}>
+                      {fam.label} ({fam.years} yr)
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="chip chip-mini chip-on"
+                  disabled={busy}
+                  onClick={() => void applyClaim(quickClaim, "applies", triggerDateForAction)}
+                >
+                  ⏰ Compute From {triggerDateForAction}
+                </button>
+              </div>
+            ) : null}
           </div>
 
           {props.onNextStep ? (

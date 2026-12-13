@@ -53,16 +53,16 @@ describe("M5 Back Wings (Stations 11-15)", () => {
     expect(screen.getByText(/Ask the judge to rule/)).toBeTruthy();
   });
 
-  it("S15 renders appeal door clock, Notice of Appeal download, and updates 3D appeal badge", async () => {
+  it("S15 renders appeal door clock, blank fillable PDF download, and updates 3D appeal badge", async () => {
     render(<BackWingClocks stationId="S15" />);
     await waitFor(() => expect(screen.getByText("Tue, Dec 22, 2026")).toBeTruthy());
-    expect(screen.getByText(/Download Notice of Appeal/)).toBeTruthy();
+    expect(screen.getByText(/JP Appeal Bond|Appeal Form/)).toBeTruthy();
     expect(useUi.getState().appealBadge).toBe("Appeal due Tue, Dec 22, 2026");
   });
 
-  it("S13 renders Jury Demand and Trial Binder downloads", async () => {
+  it("S13 renders Jury Demand PDF and Interactive Case Binder downloads", async () => {
     render(<BackWingClocks stationId="S13" />);
-    await waitFor(() => expect(screen.getByText(/Download Jury Demand/)).toBeTruthy());
-    expect(screen.getByText(/Download Trial Exhibit & Witness List/)).toBeTruthy();
+    await waitFor(() => expect(screen.getByText(/Download Blank Fillable Jury Demand/)).toBeTruthy());
+    expect(screen.getByText(/Compile Interactive Case Binder/)).toBeTruthy();
   });
 });

@@ -49,7 +49,7 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
   const id = caseData.id;
   const isJp = data.court_tier === "jp";
   const st = data.state ?? { discovery_mode: "", mediation_status: "", msj_status: "", trial_mode: "", rehearsed_steps: [], post_door: "" };
-  const docUrl = (kind: string) => `/api/v2/cases/${id}/m6/docx/${kind}`;
+  const pdfUrl = (docId: string) => `/api/v2/library42/${docId}/pdf`;
 
   const run = async (fn: () => Promise<BackWingData>) => {
     setErr("");
@@ -91,8 +91,8 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
                 onPick={(discovery_mode) => void run(() => api.putM6State(id, { discovery_mode }))}
               />
               {st.discovery_mode === "jp_leave" ? (
-                <a className="tap tap-go doc-link" href={docUrl("jp_discovery_leave")} download>
-                  ⬇ Download Motion for Leave (TRCP 500.9 .docx)
+                <a className="tap tap-go doc-link" href={pdfUrl("tx_26_motion_to_compel")} download>
+                  ⬇ Download Blank Fillable Discovery Motion (TRCP 500.9 .pdf)
                 </a>
               ) : null}
             </>
@@ -108,8 +108,8 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
                 onPick={(discovery_mode) => void run(() => api.putM6State(id, { discovery_mode }))}
               />
               {st.discovery_mode === "disclosures_ready" ? (
-                <a className="tap tap-go doc-link" href={docUrl("initial_disclosures")} download>
-                  ⬇ Download Initial Disclosures (TRCP 194.2 .docx)
+                <a className="tap tap-go doc-link" href={pdfUrl("tx_13_certificate_of_service")} download>
+                  ⬇ Download Blank Fillable Certificate of Service for Disclosures (TRCP 194.2 .pdf)
                 </a>
               ) : null}
               <DateTap
@@ -171,8 +171,8 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
             onPick={(mediation_status) => void run(() => api.putM6State(id, { mediation_status }))}
           />
           {st.mediation_status === "settled" ? (
-            <a className="tap tap-go doc-link" href={docUrl("nonsuit")} download>
-              ⬇ Download Notice of Nonsuit / Dismissal (TRCP 162 .docx)
+            <a className="tap tap-go doc-link" href={pdfUrl("tx_16_proposed_order")} download>
+              ⬇ Download Blank Fillable Proposed Order / Dismissal (TRCP 162 .pdf)
             </a>
           ) : null}
 
@@ -197,8 +197,18 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
                 onPick={(msj_hearing_on) => saveDate({ msj_hearing_on })}
               />
               {data.clocks.S12.map((c) => <ClockMini key={c.kind} c={c} />)}
-              <a className="tap tap-go doc-link" href={docUrl("msj_response")} download>
-                ⬇ Download MSJ Response Outline (TRCP 166a .docx)
+              <a
+                className="tap tap-go doc-link"
+                href={pdfUrl(
+                  st.msj_status === "no_evidence"
+                    ? "tx_30_no_evidence_msj"
+                    : st.msj_status === "jp_summary"
+                      ? "tx_31_jp_summary_disposition"
+                      : "tx_29_traditional_msj",
+                )}
+                download
+              >
+                ⬇ Download Blank Fillable Summary Judgment Form (TRCP 166a .pdf)
               </a>
             </>
           ) : null}
@@ -226,14 +236,14 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
           />
           {data.clocks.S13.map((c) => <ClockMini key={c.kind} c={c} />)}
           {st.trial_mode === "jury" ? (
-            <a className="tap tap-go doc-link" href={docUrl("jury_demand")} download>
-              ⬇ Download Jury Demand (.docx)
+            <a className="tap tap-go doc-link" href={pdfUrl("tx_15_notice_of_hearing")} download>
+              ⬇ Download Blank Fillable Jury Demand / Hearing Notice (.pdf)
             </a>
           ) : null}
 
-          <h4 className="step">3 · Trial Binder ({(data.exhibits ?? []).length} exhibits · {(data.witnesses ?? []).length} witnesses)</h4>
-          <a className="tap tap-plain doc-link" href={docUrl("trial_binder")} download>
-            ⬇ Download Trial Exhibit &amp; Witness List (.docx)
+          <h4 className="step">3 · Interactive Case &amp; Trial Binder ({(data.exhibits ?? []).length} exhibits · {(data.witnesses ?? []).length} witnesses)</h4>
+          <a className="tap tap-go doc-link" href={`/api/v2/cases/${id}/binder.pdf`} download>
+            📘 Compile Interactive Case Binder (.pdf)
           </a>
         </>
       ) : null}
@@ -343,17 +353,22 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
           />
 
           {st.post_door === "new_trial" ? (
-            <a className="tap tap-go doc-link" href={docUrl("new_trial")} download>
-              ⬇ Download Motion for New Trial (.docx)
+            <a className="tap tap-go doc-link" href={pdfUrl("tx_36_new_trial")} download>
+              ⬇ Download Blank Fillable Motion for New Trial (.pdf)
             </a>
           ) : st.post_door === "appeal" ? (
-            <a className="tap tap-go doc-link" href={docUrl("notice_of_appeal")} download>
-              ⬇ Download Notice of Appeal (.docx)
+            <a className="tap tap-go doc-link" href={pdfUrl(isJp ? "tx_40_jp_appeal_bond" : "tx_38_modify_judgment")} download>
+              ⬇ Download Blank Fillable {isJp ? "JP Appeal Bond (Trial De Novo .pdf)" : "Post-Judgment Motion / Appeal Form (.pdf)"}
             </a>
           ) : st.post_door === "enforcement" ? (
-            <a className="tap tap-go doc-link" href={docUrl("abstract_of_judgment")} download>
-              ⬇ Download Abstract of Judgment &amp; Writ Request (.docx)
-            </a>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <a className="tap tap-go doc-link" href={pdfUrl("tx_18_abstract_of_judgment")} download>
+                ⬇ Download Blank Fillable Abstract of Judgment (.pdf)
+              </a>
+              <a className="chip chip-mini doc-link" href={pdfUrl("tx_42_writ_execution_garnishment")} download>
+                ⬇ Blank Fillable Writ of Execution / Garnishment (.pdf)
+              </a>
+            </div>
           ) : null}
         </>
       ) : null}

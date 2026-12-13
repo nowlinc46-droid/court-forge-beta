@@ -156,3 +156,65 @@ def generate_json(
     except Exception:
         pass
     return None, ""
+
+
+_SIX_BUCKET_SYSTEM = (
+    "You are CourtForge's Texas factual extraction engine (strictly non-UPL, Tex. Gov't Code § 81.101(c)). "
+    "From the user's TRCP 21c-redacted text, extract ONLY verifiable factual statements and neutral side-by-side record conflicts. "
+    "RULES: "
+    "(1) Never give legal advice, verdicts, or legal labels like 'perjury', 'fraud', 'malice', or 'liable'. "
+    "(2) 'statements': direct quotes or specific written/spoken assertions attributed to a named speaker (speaker, quote, occurred_on YYYY-MM-DD or null, source_type: sms|email|letter|doc|verbal). "
+    "(3) 'conflicts': purely factual side-by-side discrepancies where Record A says one thing and Record B says/shows another (topic, record_a, record_b). "
+    "(4) Return valid JSON only: {\"statements\": [...], \"conflicts\": [...]}."
+)
+
+
+def extract_statements_and_conflicts(raw_text: str) -> dict:
+    """Extract verbatim statements (STMT) and neutral side-by-side conflicts (CONF) via unified Gemini, with offline fallback."""
+    safe, _ = mask_pii(raw_text or "")
+    clean = safe.strip()
+    if len(clean) < 12:
+        return {"statements": [], "conflicts": [], "provider": "none"}
+
+    if api_key():
+        parsed, _m = generate_json(
+            _SIX_BUCKET_SYSTEM,
+            f"USER TEXT (TRCP 21c REDACTED):\n{clean[:6000]}\n\nReturn JSON with 'statements' (max 6) and 'conflicts' (max 5).",
+            max_tokens=1100,
+            temperature=0.15,
+            timeout=22.0,
+        )
+        if isinstance(parsed, dict):
+            stmts = [s for s in (parsed.get("statements") or []) if isinstance(s, dict) and str(s.get("quote") or "").strip()]
+            confs = [
+                c
+                for c in (parsed.get("conflicts") or [])
+                if isinstance(c, dict) and str(c.get("record_a") or "").strip() and str(c.get("record_b") or "").strip()
+            ]
+            return {"statements": stmts[:6], "conflicts": confs[:5], "provider": "google_gemini"}
+
+    # Deterministic offline fallback: extract quoted text as STMT and contrasting 'but later / contradicted' clauses as CONF
+    stmts_off: list[dict] = []
+    for m in re.finditer(r'["“]([^"”]{8,220})["”]', clean):
+        quote = m.group(1).strip()
+        prefix = clean[max(0, m.start() - 60):m.start()]
+        sp = re.search(r"([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})\s+(?:said|wrote|stated|emailed|texted|claimed|admitted)\b", prefix)
+        stmts_off.append({
+            "speaker": sp.group(1) if sp else "Party / Witness",
+            "quote": quote,
+            "occurred_on": None,
+            "source_type": "email" if "email" in prefix.lower() else ("sms" if "text" in prefix.lower() else "doc"),
+        })
+    confs_off: list[dict] = []
+    cm = re.search(
+        r"([^.\n]{12,180}?)\b(?:but later|however|yet later|contradicted by|then claimed)\b([^.\n]{12,180})",
+        clean,
+        flags=re.I,
+    )
+    if cm:
+        confs_off.append({
+            "topic": "Side-by-side factual discrepancy",
+            "record_a": cm.group(1).strip(" ,;:"),
+            "record_b": cm.group(2).strip(" ,;:"),
+        })
+    return {"statements": stmts_off[:6], "conflicts": confs_off[:5], "provider": "offline"}

@@ -123,9 +123,25 @@ export function S10Default(props: { locked: boolean }) {
       )}
 
       {data.packet_ready ? (
-        <a className="tap tap-go doc-link" href={data.docx_url} download>
-          ⬇ Download {isDef ? "Motion to Set Aside Default Judgment" : "Motion for Default Judgment"} (.docx)
-        </a>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <a
+            className="tap tap-go doc-link"
+            href={isDef ? "/api/v2/library42/tx_25_set_aside_craddock/pdf" : "/api/v2/library42/tx_24_default_judgment/pdf"}
+            download
+          >
+            ⬇ Download Blank Fillable {isDef ? "Motion to Set Aside Default (Craddock .pdf)" : "Motion for Default Judgment (.pdf)"}
+          </a>
+          {!isDef ? (
+            <div className="pick-row">
+              <a className="chip chip-mini doc-link" href="/api/v2/library42/tx_10_military_status_affidavit/pdf" download>
+                ⬇ SCRA Military Affidavit (.pdf)
+              </a>
+              <a className="chip chip-mini doc-link" href="/api/v2/library42/tx_09_cert_last_known_address/pdf" download>
+                ⬇ Last Known Address Cert (.pdf)
+              </a>
+            </div>
+          ) : null}
+        </div>
       ) : null}
 
       {err ? <p className="error">{err}</p> : null}

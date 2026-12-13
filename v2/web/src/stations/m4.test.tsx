@@ -77,10 +77,10 @@ describe("M4 Clerk's Hall (Stations 8, 9, 10)", () => {
     expect(useUi.getState().serviceBadge).toContain("Dec 16");
   });
 
-  it("S10 renders Defendant Craddock set-aside clock and DOCX download", async () => {
+  it("S10 renders Defendant Craddock set-aside clock and blank fillable PDF download", async () => {
     stub([[/stations\/S10/, s10]]);
     render(<S10Default locked={false} />);
     await waitFor(() => expect(screen.getByText("Tue, Dec 15, 2026")).toBeTruthy());
-    expect(screen.getByText(/Download Motion to Set Aside Default Judgment/)).toBeTruthy();
+    expect(screen.getByText(/Motion to Set Aside Default/)).toBeTruthy();
   });
 });

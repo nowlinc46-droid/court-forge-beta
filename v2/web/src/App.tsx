@@ -342,7 +342,16 @@ export function App() {
               </div>
               <div style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 14 }}>
                 <S04Vault locked={false} />
-                <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                  {caseData ? (
+                    <a
+                      className="chip chip-mini chip-on doc-link"
+                      href={`/api/v2/cases/${caseData.id}/binder.pdf`}
+                      download
+                    >
+                      📘 Compile Interactive Case Binder (.pdf)
+                    </a>
+                  ) : <span />}
                   <button
                     type="button"
                     className="tap tap-go"

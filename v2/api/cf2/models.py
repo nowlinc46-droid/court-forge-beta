@@ -215,3 +215,29 @@ class StationGate(Base):  # every station
     station_id: Mapped[str] = mapped_column(String(8))
     passed: Mapped[bool] = mapped_column(Boolean, default=False)
     missing: Mapped[list] = mapped_column(JSON, default=list)
+
+
+class CaseStatement(Base):  # Bucket 3 (STMT-01...): Verbatim party/witness statements (TRE 801(e)(2)), user Accept/Cut
+    __tablename__ = "case_statements"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), index=True)
+    code: Mapped[str] = mapped_column(String(24), default="")  # STMT-01, STMT-02...
+    speaker: Mapped[str] = mapped_column(String(160), default="")
+    quote: Mapped[str] = mapped_column(Text, default="")
+    occurred_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    source_type: Mapped[str] = mapped_column(String(32), default="text")  # sms | email | letter | doc | verbal
+    exhibit_id: Mapped[str] = mapped_column(String(32), default="")
+    confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class CaseConflict(Base):  # Bucket 4 (CONF-01...): Neutral side-by-side record conflicts (Record A vs. Record B), user Accept/Cut
+    __tablename__ = "case_conflicts"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), index=True)
+    code: Mapped[str] = mapped_column(String(24), default="")  # CONF-01, CONF-02...
+    topic: Mapped[str] = mapped_column(String(200), default="")
+    record_a: Mapped[str] = mapped_column(Text, default="")
+    record_b: Mapped[str] = mapped_column(Text, default="")
+    statement_id: Mapped[str] = mapped_column(String(32), default="")
+    exhibit_id: Mapped[str] = mapped_column(String(32), default="")
+    confirmed: Mapped[bool] = mapped_column(Boolean, default=False)

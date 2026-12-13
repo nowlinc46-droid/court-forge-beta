@@ -90,6 +90,7 @@ export function EFileWorkbench(props: {
 
   const pdfCheck = s06?.pdf_compare ?? null;
   const docReady = Boolean(pdfCheck?.ready);
+  const canProceedToService = (docReady || alreadyFiled) && caseData.unlocked.includes("S09");
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -258,14 +259,29 @@ export function EFileWorkbench(props: {
       )}
 
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8, paddingTop: 4 }}>
-        {props.onOpenKiosk ? (
-          <button type="button" className="chip chip-mini" onClick={props.onOpenKiosk}>
-            🎙️ Open My Clerk Kiosk (Intake &amp; Redact)
-          </button>
-        ) : <span />}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          {props.onOpenKiosk ? (
+            <button type="button" className="chip chip-mini" onClick={props.onOpenKiosk}>
+              🎙️ Open My Clerk Kiosk (Intake &amp; Redact)
+            </button>
+          ) : null}
+          <a className="chip chip-mini chip-on doc-link" href={`/api/v2/cases/${id}/binder.pdf`} download>
+            📘 Compile Case Binder (.pdf)
+          </a>
+        </div>
         {props.onNextStep ? (
-          <button type="button" className="tap tap-go" onClick={props.onNextStep}>
-            Continue to Service (S09) →
+          <button
+            type="button"
+            className="tap tap-go"
+            disabled={!canProceedToService}
+            title={
+              canProceedToService
+                ? "Proceed to Citation & Return of Service (S09)"
+                : "Pass PDF Pre-Flight and record your filing/Cause # to unlock Service (S09)"
+            }
+            onClick={props.onNextStep}
+          >
+            {canProceedToService ? "Continue to Service (S09) →" : "🔒 Finish eFile Gate to Unlock Service"}
           </button>
         ) : null}
       </div>

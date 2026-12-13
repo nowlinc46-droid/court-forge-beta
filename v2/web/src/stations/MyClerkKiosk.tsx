@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, type S02Data, type S03Data, type S04Data } from "../api";
+import { api, ApiError, type CaseGraphData, type S02Data, type S03Data, type S04Data } from "../api";
 import { speak, stopSpeaking } from "../edu/speak";
 import { DropZone } from "../input/cards";
 import { useUi } from "../store";
@@ -32,6 +32,7 @@ export function MyClerkKiosk(props: {
   const [s02, setS02] = useState<S02Data | null>(null);
   const [s03, setS03] = useState<S03Data | null>(null);
   const [s04, setS04] = useState<S04Data | null>(null);
+  const [graph, setGraph] = useState<CaseGraphData>({ statements: [], conflicts: [] });
   const [copied, setCopied] = useState(false);
 
   const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -43,12 +44,14 @@ export function MyClerkKiosk(props: {
     async (runAnalyze = false) => {
       if (!id) return;
       try {
-        const [d2, d4] = await Promise.all([
+        const [d2, d4, dg] = await Promise.all([
           api.getS02(id).catch(() => null),
           api.getS04(id).catch(() => null),
+          api.getGraph(id).catch(() => null),
         ]);
         if (d2) setS02(d2);
         if (d4) setS04(d4);
+        if (dg) setGraph(dg);
         const d3 = runAnalyze
           ? await api.analyzeS03(id).catch(() => api.getS03(id).catch(() => null))
           : await api.getS03(id).catch(() => null);
@@ -70,12 +73,13 @@ export function MyClerkKiosk(props: {
 
   const ensurePrepUnlocked = async () => {
     if (!caseData.unlocked.includes("S02")) {
-      const updated = await api.saveS01(id, {
+      const payload: { role?: string; court_tier?: string; posture?: string; unlock_prep: boolean } = {
         role: caseData.role || "plaintiff",
-        court_tier: caseData.court_tier || "county",
         posture: caseData.posture || "pre_suit",
         unlock_prep: true,
-      });
+      };
+      if (caseData.court_tier) payload.court_tier = caseData.court_tier;
+      const updated = await api.saveS01(id, payload);
       setCase(updated);
     }
   };
@@ -288,6 +292,54 @@ export function MyClerkKiosk(props: {
     }
   };
 
+  const acceptStatement = async (sid: string) => {
+    setBusy(true);
+    try {
+      setGraph(await api.confirmStatement(id, sid));
+      bumpGate();
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : "Could not accept statement.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cutStatement = async (sid: string) => {
+    setBusy(true);
+    try {
+      setGraph(await api.deleteStatement(id, sid));
+      bumpGate();
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : "Could not cut statement.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const acceptConflict = async (cid: string) => {
+    setBusy(true);
+    try {
+      setGraph(await api.confirmConflict(id, cid));
+      bumpGate();
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : "Could not accept comparison.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cutConflict = async (cid: string) => {
+    setBusy(true);
+    try {
+      setGraph(await api.deleteConflict(id, cid));
+      bumpGate();
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : "Could not cut comparison.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const decideClaim = async (cid: string, decision: "applies" | "not_applicable", suggestedDate: string | null) => {
     setBusy(true);
     try {
@@ -326,11 +378,13 @@ export function MyClerkKiosk(props: {
   const parties = s02?.parties ?? [];
   const facts = s02?.facts ?? [];
   const exhibits = s04?.exhibits ?? [];
+  const statements = graph.statements ?? [];
+  const conflicts = graph.conflicts ?? [];
   const claimOptions = (s03?.claim_options ?? []).filter((o) => o.decision !== "not_applicable");
   const noticeOptions = (s03?.notice_options ?? []).filter((o) => o.decision !== "not_applicable");
   const clocks = s03?.clocks ?? [];
 
-  const indexCount = parties.length + facts.length + exhibits.length;
+  const indexCount = parties.length + facts.length + statements.length + conflicts.length + exhibits.length;
   const deadlineCount = claimOptions.length + noticeOptions.length + clocks.length;
 
   const copyRedactedIndex = async () => {
@@ -680,6 +734,73 @@ export function MyClerkKiosk(props: {
                     </div>
                   ))}
 
+                  {statements.map((st) => (
+                    <div
+                      key={st.id}
+                      style={{
+                        display: "flex",
+                        alignItems: "flex-start",
+                        justifyContent: "space-between",
+                        gap: 10,
+                        padding: "8px 10px",
+                        borderRadius: 8,
+                        background: "rgba(30,58,138,0.22)",
+                        border: st.confirmed ? "1px solid rgba(74,222,128,0.45)" : "1px solid rgba(147,197,253,0.35)",
+                      }}
+                    >
+                      <div style={{ fontSize: 13, lineHeight: 1.4 }}>
+                        <span style={{ color: "#93c5fd", fontWeight: 700, fontSize: 11 }}>{st.code} · {st.speaker}</span>{" "}
+                        <em>“{st.quote}”</em>
+                        {st.confirmed ? <span style={{ marginLeft: 8, fontSize: 11, color: "#86efac" }}>✓ Accepted</span> : null}
+                      </div>
+                      <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+                        {!st.confirmed ? (
+                          <button type="button" className="chip chip-mini chip-on" disabled={busy} onClick={() => void acceptStatement(st.id)}>
+                            ✓ Accept
+                          </button>
+                        ) : null}
+                        <button type="button" className="chip chip-mini" disabled={busy} onClick={() => void cutStatement(st.id)}>
+                          ✕ Cut
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+
+                  {conflicts.map((cf) => (
+                    <div
+                      key={cf.id}
+                      style={{
+                        display: "flex",
+                        alignItems: "flex-start",
+                        justifyContent: "space-between",
+                        gap: 10,
+                        padding: "8px 10px",
+                        borderRadius: 8,
+                        background: "rgba(124,45,18,0.24)",
+                        border: cf.confirmed ? "1px solid rgba(74,222,128,0.45)" : "1px solid rgba(251,146,60,0.4)",
+                      }}
+                    >
+                      <div style={{ fontSize: 12.5, lineHeight: 1.4 }}>
+                        <div style={{ color: "#fdba74", fontWeight: 700, fontSize: 11 }}>
+                          {cf.code} · {cf.topic}
+                          {cf.confirmed ? <span style={{ marginLeft: 8, color: "#86efac" }}>✓ Accepted</span> : null}
+                        </div>
+                        <div><b>Record A:</b> {cf.record_a}</div>
+                        <div><b>Record B:</b> {cf.record_b}</div>
+                      </div>
+                      <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+                        {!cf.confirmed ? (
+                          <button type="button" className="chip chip-mini chip-on" disabled={busy} onClick={() => void acceptConflict(cf.id)}>
+                            ✓ Accept
+                          </button>
+                        ) : null}
+                        <button type="button" className="chip chip-mini" disabled={busy} onClick={() => void cutConflict(cf.id)}>
+                          ✕ Cut
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+
                   {exhibits.map((ex) => (
                     <div
                       key={ex.id}
@@ -722,6 +843,9 @@ export function MyClerkKiosk(props: {
                     }}
                   >
                     <b style={{ color: "#86efac" }}>⏰ {ck.label}</b> — Due <b>{ck.due_display}</b> ({ck.days_left} days · {ck.rule_cite})
+                    {ck.roll_note ? (
+                      <div style={{ fontSize: 11.5, color: "#cbd5e1", marginTop: 2 }}>↳ {ck.roll_note}</div>
+                    ) : null}
                   </div>
                 ))}
 

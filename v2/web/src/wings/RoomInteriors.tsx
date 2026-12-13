@@ -109,12 +109,13 @@ export function SideWingFurniture({
 
   const chooseTrack = async (role: "plaintiff" | "defendant") => {
     if (caseData && (!caseData.role || caseData.current_station === "S01")) {
-      let updated = await api.saveS01(caseData.id, {
+      const s01Payload: { role: string; court_tier?: string; posture: string; unlock_prep: boolean } = {
         role,
-        court_tier: caseData.court_tier || "county",
         posture: caseData.posture || (role === "defendant" ? "served" : "pre_suit"),
         unlock_prep: true,
-      });
+      };
+      if (caseData.court_tier) s01Payload.court_tier = caseData.court_tier;
+      let updated = await api.saveS01(caseData.id, s01Payload);
       if (!updated.edu_heard.includes("S01")) {
         updated = await api.hear(caseData.id, "S01").catch(() => updated);
       }
@@ -248,7 +249,7 @@ export function SideWingFurniture({
                       void chooseTrack("plaintiff");
                     }}
                   >
-                    {role === "plaintiff" ? "✓ " : "📄 "}PLAINTIFF · ORIGINAL PETITION
+                    {role === "plaintiff" ? (caseData?.cause_number ? "✓ " : "● ") : "📄 "}PLAINTIFF · ORIGINAL PETITION
                   </div>
                 </Html>
               </group>
@@ -298,7 +299,7 @@ export function SideWingFurniture({
                       void chooseTrack("defendant");
                     }}
                   >
-                    {role === "defendant" ? "✓ " : "📄 "}DEFENDANT · ORIGINAL ANSWER
+                    {role === "defendant" ? (caseData?.cause_number ? "✓ " : "● ") : "📄 "}DEFENDANT · ORIGINAL ANSWER
                   </div>
                 </Html>
               </group>

@@ -522,7 +522,39 @@ export const api = {
   deletePin: (id: string, pinId: string) => call<{ pins: ReviewPin[] }>(`/cases/${id}/pins/${pinId}`, { method: "DELETE" }),
   getRearAssessment: (id: string) => call<RearAssessment>(`/cases/${id}/rear-assessment`),
   getPipeline: (id: string) => call<PipelineData>(`/cases/${id}/pipeline`),
+  getGraph: (id: string) => call<CaseGraphData>(`/cases/${id}/graph`),
+  confirmStatement: (id: string, sid: string) => call<CaseGraphData>(`/cases/${id}/statements/${sid}`, { method: "PATCH" }),
+  deleteStatement: (id: string, sid: string) => call<CaseGraphData>(`/cases/${id}/statements/${sid}`, { method: "DELETE" }),
+  confirmConflict: (id: string, cid: string) => call<CaseGraphData>(`/cases/${id}/conflicts/${cid}`, { method: "PATCH" }),
+  deleteConflict: (id: string, cid: string) => call<CaseGraphData>(`/cases/${id}/conflicts/${cid}`, { method: "DELETE" }),
 };
+
+export interface CaseStatementCard {
+  id: string;
+  code: string;
+  speaker: string;
+  quote: string;
+  occurred_on: string | null;
+  source_type: string;
+  exhibit_id: string;
+  confirmed: boolean;
+}
+
+export interface CaseConflictCard {
+  id: string;
+  code: string;
+  topic: string;
+  record_a: string;
+  record_b: string;
+  statement_id: string;
+  exhibit_id: string;
+  confirmed: boolean;
+}
+
+export interface CaseGraphData {
+  statements: CaseStatementCard[];
+  conflicts: CaseConflictCard[];
+}
 
 export interface PipelineStage {
   id: string;

@@ -1,4 +1,4 @@
-"""Tests for the document-driven 7-stage Texas litigation pipeline & objective motion trigger engine."""
+"""Tests for strict document-truth ("No Document, No Green") 7-stage Texas pipeline & motion triggers."""
 from __future__ import annotations
 
 import sys
@@ -23,22 +23,21 @@ def client(tmp_path, monkeypatch):
         yield c
 
 
-def test_pipeline_advances_from_document_truth_and_grades_motion_triggers(client):
+def test_no_document_no_green_and_stage2_clock_completion(client):
     c = client.post("/api/v2/cases").json()
     cid = c["id"]
 
-    # 1. Fresh case starts at Stage 1 (Intake)
-    p0 = client.get(f"/api/v2/cases/{cid}/pipeline").json()
-    assert p0["active_stage"] == "intake"
-    assert p0["total_stages"] == 7
-    assert p0["completed_count"] == 0
-    assert all(m["status"] == "not_triggered" for m in p0["motion_triggers"])
-
-    # 2. Select Plaintiff + County Court + confirm a story fact -> Stage 1 (Intake) becomes done
+    # 1. Setting posture="served" alone MUST NOT turn Intake, Clocks, Evidence, eFile, or Service green
     client.put(
         f"/api/v2/cases/{cid}/stations/S01",
-        json={"role": "plaintiff", "court_tier": "county", "posture": "pre_suit", "unlock_prep": True},
+        json={"role": "plaintiff", "court_tier": "county", "posture": "served", "unlock_prep": True},
     )
+    p0 = client.get(f"/api/v2/cases/{cid}/pipeline").json()
+    assert p0["completed_count"] == 0
+    assert p0["active_stage"] == "intake"
+    assert all(s["status"] != "done" for s in p0["stages"])
+
+    # 2. Confirm a story fact -> Stage 1 (Intake) turns green; Stage 2 (Clocks) is now current
     s02 = client.post(
         f"/api/v2/cases/{cid}/stations/S02/story",
         json={"text": "My name is Alex Rivera. On 2025-05-01 Apex Roofing breached our written contract for $12,000."},
@@ -49,16 +48,34 @@ def test_pipeline_advances_from_document_truth_and_grades_motion_triggers(client
     p1 = client.get(f"/api/v2/cases/{cid}/pipeline").json()
     by_id = {s["id"]: s for s in p1["stages"]}
     assert by_id["intake"]["status"] == "done"
-    assert p1["active_stage"] == "clocks"
+    assert by_id["clocks"]["status"] == "current"
 
-    # 3. Record opposing Answer -> eFile, Service, Answer/Default all reflect filed truth & MSJ/Compel trigger
+    # 3. Compute a real Texas limitations clock on Stage 2 -> Stage 2 (Clocks) turns green!
+    s03 = client.put(
+        f"/api/v2/cases/{cid}/stations/S03",
+        json={"claim_decision": {"id": "debt_contract", "decision": "applies", "trigger_date": "2025-05-01"}},
+    ).json()
+    assert len(s03["clocks"]) >= 1
+
+    p2 = client.get(f"/api/v2/cases/{cid}/pipeline").json()
+    by_id2 = {s["id"]: s for s in p2["stages"]}
+    assert by_id2["clocks"]["status"] == "done"
+    assert by_id2["evidence"]["status"] == "current"
+
+    # 4. Deferring vault WITHOUT uploading an exhibit MUST NOT turn Evidence green
+    client.put(f"/api/v2/cases/{cid}/stations/S04/defer", json={"deferred": True})
+    p3 = client.get(f"/api/v2/cases/{cid}/pipeline").json()
+    assert {s["id"]: s for s in p3["stages"]}["evidence"]["status"] != "done"
+
+    # 5. Recording an opposing Answer Filing -> Answer/Default turns green & triggers MSJ/Compel
     ans = client.post(
         f"/api/v2/cases/{cid}/filings/opposing-answer",
         json={"file_stamp_date": "2026-06-15", "summary": "General denial"},
     )
     assert ans.status_code == 201
-    p2 = client.get(f"/api/v2/cases/{cid}/pipeline").json()
-    m_by_id = {m["id"]: m for m in p2["motion_triggers"]}
+    p4 = client.get(f"/api/v2/cases/{cid}/pipeline").json()
+    assert {s["id"]: s for s in p4["stages"]}["answer_or_default"]["status"] == "done"
+    m_by_id = {m["id"]: m for m in p4["motion_triggers"]}
     assert m_by_id["default_judgment"]["status"] == "not_triggered"
     assert m_by_id["summary_judgment"]["status"] == "triggered"
     assert m_by_id["motion_to_compel"]["status"] == "triggered"

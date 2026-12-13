@@ -105,6 +105,26 @@ export function CasePipelineBar(props: {
         </div>
       ) : null}
 
+      <div
+        style={{
+          pointerEvents: "auto",
+          display: "flex",
+          alignItems: "center",
+          gap: 12,
+          padding: "3px 12px",
+          borderRadius: 999,
+          background: "rgba(15, 20, 30, 0.84)",
+          border: "1px solid rgba(255,255,255,0.12)",
+          fontSize: 10.5,
+          color: "#cbd5e1",
+        }}
+      >
+        <span><b style={{ color: "#22c55e" }}>●</b> Document on file</span>
+        <span><b style={{ color: "#f2c14e" }}>●</b> Next step</span>
+        <span><b style={{ color: "#60a5fa" }}>◯</b> Viewing</span>
+        <span><b style={{ color: "#64748b" }}>●</b> Upcoming</span>
+      </div>
+
       <nav
         aria-label="Texas Case Pipeline"
         style={{
@@ -117,7 +137,7 @@ export function CasePipelineBar(props: {
           padding: "7px 10px",
           borderRadius: 999,
           background: "rgba(18, 24, 36, 0.92)",
-          border: "1px solid rgba(212,168,67,0.48)",
+          border: "1px solid rgba(255,255,255,0.18)",
           boxShadow: "0 10px 28px rgba(0,0,0,0.55)",
           backdropFilter: "blur(6px)",
         }}
@@ -140,17 +160,19 @@ export function CasePipelineBar(props: {
                 gap: 6,
                 padding: "5px 10px",
                 borderRadius: 999,
-                border:
-                  st.status === "current" || isViewing
-                    ? "1.5px solid #f2c14e"
-                    : st.status === "done"
-                      ? "1px solid rgba(74,222,128,0.5)"
+                border: isViewing
+                  ? "2px solid #60a5fa"
+                  : st.status === "done"
+                    ? "1px solid rgba(74,222,128,0.5)"
+                    : st.status === "current"
+                      ? "1px solid rgba(242,193,78,0.65)"
                       : "1px solid rgba(255,255,255,0.14)",
-                background:
-                  isViewing
-                    ? "rgba(212,168,67,0.26)"
-                    : st.status === "done"
-                      ? "rgba(34,197,94,0.14)"
+                background: isViewing
+                  ? "rgba(59,130,246,0.22)"
+                  : st.status === "done"
+                    ? "rgba(34,197,94,0.14)"
+                    : st.status === "current"
+                      ? "rgba(242,193,78,0.12)"
                       : "rgba(31,58,95,0.34)",
                 color: "#f4efe4",
                 fontSize: 12,
@@ -185,9 +207,13 @@ export function CasePipelineBar(props: {
             gap: 5,
             padding: "5px 10px",
             borderRadius: 999,
-            border: showTriggers ? "1.5px solid #f2c14e" : "1px solid rgba(212,168,67,0.45)",
-            background: triggeredCount > 0 ? "rgba(212,168,67,0.22)" : "rgba(44,33,23,0.65)",
-            color: "#f2c14e",
+            border: showTriggers
+              ? "2px solid #60a5fa"
+              : triggeredCount > 0
+                ? "1px solid rgba(74,222,128,0.55)"
+                : "1px solid rgba(255,255,255,0.2)",
+            background: triggeredCount > 0 ? "rgba(34,197,94,0.16)" : "rgba(30,41,59,0.75)",
+            color: triggeredCount > 0 ? "#86efac" : "#e2e8f0",
             fontSize: 11.5,
             fontWeight: 700,
             cursor: "pointer",
