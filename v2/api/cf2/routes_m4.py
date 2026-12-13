@@ -21,8 +21,14 @@ from cf2.models import Case, ClaimDefense, Clock, Exhibit, Fact, Filing, Party, 
 router = APIRouter(prefix="/api/v2/cases/{case_id}")
 MAX_UPLOAD = 25 * 1024 * 1024
 
+_PHONE_OR_SSN_RE = re.compile(r"^\d{3}-\d{2,3}-\d{4}$")
+_CAUSE_PREFIXED_RE = re.compile(
+    r"(?:cause|case|docket)\s*(?:no\.?|number|#)\s*[:.]?\s*([A-Z0-9]{2,6}[-/][A-Z0-9]{1,6}[-/][A-Z0-9\-/]{2,12}|[A-Z]{1,4}-\d{2,4}-\d{3,8})",
+    re.IGNORECASE,
+)
+# Unprefixed Texas cause numbers must include at least one letter (e.g. 26-JP2-09114, 2026-DCV-1109-E, DC-26-04122) — never a 10-digit phone number!
 CAUSE_RE = re.compile(
-    r"(?:cause\s*(?:no\.?|number)\s*[:#]?\s*)?(\b\d{2,4}[-/][A-Z0-9]{1,6}[-/]\d{3,8}\b|\b[A-Z]{1,4}-\d{2,4}-\d{3,8}\b)",
+    r"(\b\d{2,4}[-/][A-Z]{1,5}\d{0,3}[-/]\d{3,8}(?:-[A-Z0-9]{1,3})?\b|\b[A-Z]{1,4}-\d{2,4}-\d{3,8}(?:-[A-Z0-9]{1,3})?\b)",
     re.IGNORECASE,
 )
 
@@ -56,8 +62,16 @@ def _case(db: Session, case_id: str, require_station: str | None = None) -> Case
 
 
 def _extract_cause_number(text: str) -> str:
-    m = CAUSE_RE.search(text or "")
-    return m.group(1).upper() if m else ""
+    txt = text or ""
+    for m in _CAUSE_PREFIXED_RE.finditer(txt):
+        cand = m.group(1).strip(" .,:;").upper()
+        if cand and not _PHONE_OR_SSN_RE.match(cand):
+            return cand
+    for m in CAUSE_RE.finditer(txt):
+        cand = m.group(1).strip(" .,:;").upper()
+        if cand and not _PHONE_OR_SSN_RE.match(cand):
+            return cand
+    return ""
 
 
 def _s06_filing(db: Session, case: Case) -> Filing | None:
@@ -130,6 +144,7 @@ def _s08_out(db: Session, case: Case, notice: str = "") -> dict:
         "receipt_uploaded": bool(filing and filing.receipt_key),
         "filed_outside_app": bool(chk.get("filed_outside_app")),
         "filing_code_guide": code_guide,
+        "preflight_scan": (case.m6_state or {}).get("preflight_scan"),
         "preflight": {
             "signed": signed_ok,
             "redacted": True,

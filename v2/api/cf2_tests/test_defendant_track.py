@@ -92,6 +92,7 @@ def test_marcus_defendant_track_served_dec10_answer_due_dec24_and_flipped_ledger
     ans_clocks = [c for c in s03["clocks"] if c["kind"] == "answer"]
     assert len(ans_clocks) == 1, s03["clocks"]
     assert ans_clocks[0]["due_date"] == "2026-12-24"
+    assert "Christmas Eve" in (ans_clocks[0].get("roll_note") or "")
     assert ans_clocks[0]["status"] != "satisfied"
 
     pipe = {s["id"]: s for s in client.get(f"/api/v2/cases/{cid}/pipeline").json()["stages"]}
@@ -119,9 +120,28 @@ def test_marcus_defendant_track_served_dec10_answer_due_dec24_and_flipped_ledger
     assert money["quote_total_context"] == 1500.0, money
     assert money["paid_total_context"] == 800.0, money
 
-    # 5. Defendant files Original Answer -> Receipt greens Stage 4 & Stage 6, clears Default warning, unlocks Courtroom S11-S15
+    # 5. Defendant scans Answer PDF -> 6/6 stamp persists across GET /stations/S08 (survives refresh)
+    ans_pdf = _make_pdf([
+        "CAUSE NO. 26-JP2-09114",
+        "IN THE JUSTICE COURT PRECINCT 2 OF TRAVIS COUNTY, TEXAS",
+        "Red Oak Properties LLC v. Marcus Vance",
+        "DEFENDANT'S ORIGINAL ANSWER — GENERAL DENIAL (TRCP 92)",
+        "/s/ Marcus Vance · 214-555-0173 · marcus@example.com",
+    ])
+    scan_res = client.post(
+        f"/api/v2/cases/{cid}/preflight/inspect",
+        files={"file": ("marcus_answer.pdf", ans_pdf, "application/pdf")},
+        data={"filing_code": "Answer / Original Answer"},
+    ).json()
+    assert scan_res["ready"] is True, scan_res
+    s08_refreshed = client.get(f"/api/v2/cases/{cid}/stations/S08").json()
+    assert s08_refreshed["preflight_scan"]["ready"] is True
+    assert s08_refreshed["preflight_scan"]["passed"] == 6
+
+    # 6. Defendant files Original Answer receipt containing his phone 214-555-0173 BEFORE Cause No. -> never grabs phone!
     ans_receipt = _make_pdf([
         "eFileTexas.gov Filing Receipt",
+        "Filer Contact: Marcus Vance · Phone: 214-555-0173",
         "Defendant's Original Answer — Cause No. 26-JP2-09114",
     ])
     rec = client.post(
@@ -129,12 +149,14 @@ def test_marcus_defendant_track_served_dec10_answer_due_dec24_and_flipped_ledger
         files={"file": ("answer_receipt.pdf", ans_receipt, "application/pdf")},
     )
     assert rec.status_code == 200, rec.text
+    assert rec.json()["cause_number"] == "26-JP2-09114"
 
     pipe_after = {s["id"]: s for s in client.get(f"/api/v2/cases/{cid}/pipeline").json()["stages"]}
     assert pipe_after["efile"]["status"] == "done"
     assert pipe_after["answer_or_default"]["status"] == "done"
 
     case_after = client.get(f"/api/v2/cases/{cid}").json()
+    assert case_after["cause_number"] == "26-JP2-09114"
     assert "S11" in case_after["unlocked"] and "S15" in case_after["unlocked"]
     s03_after = client.get(f"/api/v2/cases/{cid}/stations/S03").json()
     assert any(c["kind"] == "answer" and c["status"] == "satisfied" for c in s03_after["clocks"])

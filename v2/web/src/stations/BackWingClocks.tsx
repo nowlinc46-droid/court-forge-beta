@@ -448,9 +448,46 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
         </>
       ) : null}
 
-      {/* ---------- STATION 14: TRIAL FLOOR (ORDER OF PROOF + CUE CARDS) ---------- */}
+      {/* ---------- STATION 14: TRIAL FLOOR (EXHIBIT/WITNESS LIST DROP + ORDER OF PROOF) ---------- */}
       {props.stationId === "S14" ? (
         <div className="shelf-list">
+          {notice ? <p className="run-badge">{notice}</p> : null}
+          {settledDoc ? (
+            <p className="run-badge">
+              ✓ MOOT — Case settled / nonsuited on record ({settledDoc.filename}). Trial is no longer required.
+            </p>
+          ) : null}
+          <div
+            style={{
+              padding: 10,
+              borderRadius: 9,
+              background: docs.exhibit_witness_list ? "rgba(34,197,94,0.12)" : "rgba(18,25,38,0.85)",
+              border: docs.exhibit_witness_list ? "1.5px solid #22c55e" : "1px solid rgba(212,168,67,0.38)",
+              display: "flex",
+              flexDirection: "column",
+              gap: 8,
+            }}
+          >
+            <b style={{ fontSize: 12, color: docs.exhibit_witness_list ? "#86efac" : "#f2c14e" }}>
+              {docs.exhibit_witness_list
+                ? `✓ Filed Exhibit & Witness List on record (${docs.exhibit_witness_list.filename})`
+                : "📋 Exhibit & Witness List (TRCP 194.4 Pretrial Exchange)"}
+            </b>
+            <a className="chip chip-mini doc-link" href={pdfUrl("tx_17_exhibit_witness_list")} download>
+              ⬇ Download Blank Fillable Exhibit &amp; Witness List (.pdf)
+            </a>
+            <DropZone
+              busy={busy}
+              label="📥 Drop Filed Exhibit & Witness List (PDF or photo)"
+              accept=".pdf,.txt,image/*"
+              onFile={(f) =>
+                void run(
+                  () => api.uploadM6Document(id, "S14", "exhibit_witness_list", f, data.dates.trial_on),
+                  "✓ Filed Exhibit & Witness List logged in your case record.",
+                )
+              }
+            />
+          </div>
           <p className="hint">
             Tap at least 2 trial stations to rehearse the Order of Proof ({st.rehearsed_steps.length} of {data.trial_order.length} rehearsed):
           </p>

@@ -278,6 +278,7 @@ export interface S08Data {
   receipt_uploaded: boolean;
   filed_outside_app: boolean;
   filing_code_guide?: { primary: string; companion: string };
+  preflight_scan?: PreflightScanResult | null;
   preflight?: {
     signed: boolean;
     redacted: boolean;
@@ -530,11 +531,12 @@ export const api = {
   deleteDiscovery: (id: string, itemId: string) => call<BackWingData>(`/cases/${id}/m6/discovery/${itemId}`, { method: "DELETE" }),
   uploadM6Document: (
     id: string,
-    stationId: "S12" | "S13" | "S15",
+    stationId: "S12" | "S13" | "S14" | "S15",
     docType:
       | "mediation_order"
       | "settlement_nonsuit"
       | "trial_setting"
+      | "exhibit_witness_list"
       | "final_judgment"
       | "notice_of_appeal"
       | "abstract_of_judgment"

@@ -121,6 +121,8 @@ class ClockResult:
             status = "soon"
         else:
             status = "open"
+        advisory = _texas_state_holiday_advisory(self.due_date)
+        combined_note = " · ".join(p for p in (self.roll_note.strip(), advisory) if p)
         return {
             "kind": self.kind,
             "label": self.label,
@@ -131,8 +133,30 @@ class ClockResult:
             "status": status,
             "rule_cite": self.rule_cite,
             "basis": self.basis,
-            "roll_note": self.roll_note,
+            "roll_note": combined_note,
         }
+
+
+def _texas_state_holiday_advisory(d: date) -> str:
+    """Advisory when a deadline lands on a Texas state holiday whose courthouse closure varies by county (Tex. Gov't Code § 662.003)."""
+    fixed = {
+        (12, 24): "Christmas Eve",
+        (12, 26): "Day After Christmas",
+    }
+    name = fixed.get((d.month, d.day))
+    if not name and d.month == 11 and d.weekday() == 4:
+        # Friday after 4th Thursday in November (Day after Thanksgiving)
+        first_nov = date(d.year, 11, 1)
+        thu_offset = (3 - first_nov.weekday()) % 7
+        fourth_thu = first_nov + timedelta(days=thu_offset + 21)
+        if d == fourth_thu + timedelta(days=1):
+            name = "Day After Thanksgiving"
+    if not name:
+        return ""
+    return (
+        f"Texas State Holiday advisory ({name} · Tex. Gov't Code § 662.003): "
+        "some county courts close; verify local clerk hours and do not file late."
+    )
 
 
 def answer_deadline(court_tier: str, served_on: date) -> ClockResult:

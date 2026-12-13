@@ -62,6 +62,10 @@ export function EFileWorkbench(props: {
       setS08(d);
       if (d.has_waiver) setFeeMode("fee_waiver");
       if (d.filing_code_guide?.primary) setFilingCode(d.filing_code_guide.primary);
+      if (d.preflight_scan && !scanning) {
+        setScan(d.preflight_scan);
+        setScanStep(d.preflight_scan.checks.length);
+      }
     }).catch(() => null);
     api.getTruth(id).then((t) => {
       if (t?.money) {

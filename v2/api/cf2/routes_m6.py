@@ -178,6 +178,7 @@ VALID_M6_UPLOAD_TYPES = {
     "mediation_order",
     "settlement_nonsuit",
     "trial_setting",
+    "exhibit_witness_list",
     "final_judgment",
     "notice_of_appeal",
     "abstract_of_judgment",
@@ -196,8 +197,8 @@ async def upload_m6_document(
 ):
     """Operable Courtroom document drop (S12 Mediation/Settlement, S13 Trial Setting, S15 Signed Judgment)."""
     case = _case(db, case_id)
-    if station_id not in ("S12", "S13", "S15"):
-        raise HTTPException(422, "station_id must be S12, S13, or S15.")
+    if station_id not in ("S12", "S13", "S14", "S15"):
+        raise HTTPException(422, "station_id must be S12, S13, S14, or S15.")
     if doc_type not in VALID_M6_UPLOAD_TYPES:
         raise HTTPException(422, f"doc_type must be one of {sorted(VALID_M6_UPLOAD_TYPES)}.")
 

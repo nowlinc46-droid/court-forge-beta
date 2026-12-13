@@ -246,6 +246,18 @@ LIBRARY_42: list[dict[str, Any]] = [
         "cos": False, "verification": False, "conference": False, "judge_sig": True,
     },
     {
+        "num": 43, "id": "tx_17_exhibit_witness_list", "category": "trial_post_judgment", "station": "S14",
+        "title": "Trial Exhibit & Witness List", "rule": "TRCP 194.4 (Pretrial Disclosures)", "party": "Both",
+        "heading": "PRETRIAL EXHIBIT AND WITNESS LIST (TRCP 194.4)",
+        "intro": "Pursuant to TRCP 194.4 and the Court's pretrial scheduling order, Party submits the following list of witnesses and exhibits expected to be offered at trial:",
+        "sections": [
+            ("I. TRIAL WITNESSES (Name, Address, Phone & Subject of Testimony)", 125),
+            ("II. TRIAL EXHIBITS (Exhibit Code EX-01..., Description & Authentication Basis)", 155),
+        ],
+        "checkboxes": ["Plaintiff's List", "Defendant's List", "Bench Trial", "Jury Trial"],
+        "cos": True, "verification": False, "conference": False,
+    },
+    {
         "num": 18, "id": "tx_18_abstract_of_judgment", "category": "foundation", "station": "S15",
         "title": "Abstract of Judgment (Request)", "rule": "Tex. Prop. Code § 52.001–52.003", "party": "Both",
         "heading": "REQUEST FOR ISSUANCE OF ABSTRACT OF JUDGMENT",
