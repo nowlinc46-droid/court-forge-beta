@@ -470,6 +470,194 @@ def commit_trial_setting_parse(
     }
 
 
+_CAUSE_RE = re.compile(
+    r"(?:cause|case)\s*(?:no\.?|number|#)\s*[:.]?\s*([A-Z0-9]{1,6}[-/][A-Z0-9\-/]{3,24})",
+    re.I,
+)
+_COUNTY_RE = re.compile(r"\b([A-Z][a-zA-Z]+(?:\s+[A-Z][a-zA-Z]+)?)\s+County\b")
+_VERSUS_RE = re.compile(r"([A-Z][A-Za-z0-9.,'&\-\s]{2,60}?)\s+v(?:s)?\.?\s+([A-Z][A-Za-z0-9.,'&\-\s]{2,60}?)(?=[,\n;]|$)")
+
+
+@router.post("/services/served-petition/parse")
+async def parse_served_petition_pdf(
+    case_id: str,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    """Step 1 (PENDING Rule — Defendant Track): Parse a dropped Served Petition/Citation WITHOUT mutating Case/Party/Clock yet."""
+    case = _case(db, case_id)
+    data = await file.read()
+    if not data:
+        raise HTTPException(422, "That file is empty.")
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "File is larger than 25 MB.")
+
+    name = re.sub(r"[^A-Za-z0-9._ -]", "_", file.filename or "served_petition.pdf")[:120]
+    folder = _vault_dir() / case.id
+    folder.mkdir(parents=True, exist_ok=True)
+    key = f"pending_served_{uuid.uuid4().hex[:8]}_{name}"
+    (folder / key).write_bytes(data)
+
+    pages_lines: list[list[str]] = []
+    if name.lower().endswith(".pdf") or data.startswith(b"%PDF"):
+        import fitz
+
+        with fitz.open(stream=data, filetype="pdf") as pdf:
+            for page in pdf:
+                pages_lines.append([ln.strip() for ln in (page.get_text("text") or "").splitlines() if ln.strip()])
+    else:
+        txt = data.decode("utf-8", errors="ignore")
+        pages_lines.append([ln.strip() for ln in txt.splitlines() if ln.strip()])
+
+    pending_fields: list[dict] = []
+    seen: set[str] = set()
+
+    def _add(field: str, label: str, val: str, p_idx: int, l_idx: int, excerpt: str) -> None:
+        if field in seen or not val.strip():
+            return
+        seen.add(field)
+        pending_fields.append({
+            "field": field,
+            "label": label,
+            "value": val.strip()[:160],
+            "page": p_idx,
+            "line": l_idx,
+            "excerpt": excerpt[:180],
+        })
+
+    for p_idx, lines in enumerate(pages_lines, start=1):
+        for l_idx, ln in enumerate(lines, start=1):
+            low = ln.lower()
+            cm = _CAUSE_RE.search(ln)
+            if cm:
+                _add("cause_number", "Cause Number", cm.group(1).upper(), p_idx, l_idx, ln)
+            if "court_tier" not in seen:
+                if any(k in low for k in ("justice court", "justice of the peace", "jp court", "small claims", "precinct")):
+                    _add("court_tier", "Court Tier", "jp", p_idx, l_idx, ln)
+                    _add("court_name", "Court Name", ln, p_idx, l_idx, ln)
+                elif any(k in low for k in ("district court", "judicial district")):
+                    _add("court_tier", "Court Tier", "district", p_idx, l_idx, ln)
+                    _add("court_name", "Court Name", ln, p_idx, l_idx, ln)
+                elif any(k in low for k in ("county court at law", "county civil court")):
+                    _add("court_tier", "Court Tier", "county", p_idx, l_idx, ln)
+                    _add("court_name", "Court Name", ln, p_idx, l_idx, ln)
+            cty = _COUNTY_RE.search(ln)
+            if cty:
+                _add("county", "Texas County", cty.group(1), p_idx, l_idx, ln)
+            vs = _VERSUS_RE.search(ln)
+            if vs:
+                _add("plaintiff_name", "Opposing Plaintiff", vs.group(1).strip(" ,.;"), p_idx, l_idx, ln)
+            if any(k in low for k in ("served", "citation", "delivered")):
+                dt = _extract_date_from_line(ln)
+                if dt and dt <= clocks.today_tx():
+                    _add("served_on", "Date Served", dt.isoformat(), p_idx, l_idx, ln)
+
+    order = ServiceOrder(
+        case_id=case.id,
+        service_kind="served_petition_parse",
+        station_id="S02",
+        status="pending",
+        provider="local_parser",
+        artifact_key=f"{case.id}/{key}",
+        payload={"filename": name, "pending_fields": pending_fields},
+    )
+    db.add(order)
+    db.commit()
+    return {
+        "order_id": order.id,
+        "status": "pending",
+        "filename": name,
+        "pending_fields": pending_fields,
+        "notice": (
+            f"Extracted {len(pending_fields)} field(s) from served papers — tap ✓ Accept on each field before writing to your record."
+            if pending_fields
+            else "Served papers stored as pending — confirm to file them into your Evidence Vault."
+        ),
+    }
+
+
+@router.post("/services/served-petition/commit")
+def commit_served_petition_parse(
+    case_id: str,
+    body: TrialSettingCommitIn,
+    db: Session = Depends(get_db),
+):
+    """Step 2 (PENDING Rule — Defendant Track): Write ONLY user-accepted fields from Served Petition + file opposing Exhibit."""
+    from cf2.routes_m1 import compute_clocks
+
+    case = _case(db, case_id)
+    order = db.get(ServiceOrder, body.order_id)
+    if not order or order.case_id != case.id or order.service_kind != "served_petition_parse":
+        raise HTTPException(404, "Pending Served Petition order not found.")
+
+    written: list[str] = []
+    for item in body.accepted_fields:
+        val = (item.value or "").strip()
+        if not val:
+            continue
+        if item.field == "cause_number":
+            case.cause_number = val[:64]
+            written.append(f"Cause No. {case.cause_number}")
+        elif item.field == "court_tier" and val.lower() in ("jp", "county", "district"):
+            case.court_tier = val.lower()
+            written.append(f"Court Tier ({case.court_tier.upper()})")
+        elif item.field == "court_name":
+            case.court_name = val[:160]
+            written.append(f"Court ({case.court_name})")
+        elif item.field == "county":
+            case.county = val[:64]
+            written.append(f"{case.county} County")
+        elif item.field == "plaintiff_name":
+            opp = db.scalars(select(Party).where(Party.case_id == case.id, Party.side == "plaintiff")).first()
+            if opp:
+                opp.name = val[:200]
+                opp.confirmed = True
+            else:
+                db.add(Party(case_id=case.id, side="plaintiff", name=val[:200], is_user=False, confirmed=True, source="doc"))
+            written.append(f"Plaintiff ({val[:60]})")
+        elif item.field == "served_on":
+            try:
+                dt = date.fromisoformat(val)
+                if dt <= clocks.today_tx():
+                    case.served_on = dt
+                    written.append(f"Date Served ({dt.isoformat()})")
+            except ValueError:
+                pass
+
+    # File the served petition into Evidence Vault as opposing exhibit
+    fname = (order.payload or {}).get("filename", "served_petition.pdf")
+    ex_count = len(db.scalars(select(Exhibit.id).where(Exhibit.case_id == case.id)).all())
+    db.add(
+        Exhibit(
+            case_id=case.id,
+            locker_no=ex_count + 1,
+            owner="opposing",
+            label=f"Served Petition / Citation ({fname})"[:200],
+            filename=fname,
+            storage_key=order.artifact_key,
+            mime="application/pdf" if fname.lower().endswith(".pdf") else "text/plain",
+            origin="served_papers",
+        )
+    )
+
+    if case.served_on:
+        compute_clocks(db, case)
+
+    order.status = "completed"
+    order.completed_at = datetime.utcnow()
+    db.commit()
+    return {
+        "order_id": order.id,
+        "status": "completed",
+        "written": written,
+        "notice": (
+            f"✓ Confirmed & written to record: {', '.join(written)}."
+            if written
+            else "✓ Served Petition filed in your Evidence Vault."
+        ),
+    }
+
+
 @router.get("/services/orders")
 def list_service_orders(case_id: str, db: Session = Depends(get_db)):
     case = _case(db, case_id)

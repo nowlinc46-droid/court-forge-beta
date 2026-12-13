@@ -291,6 +291,29 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
         </div>
 
         <div style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 14 }}>
+          {caseData.role === "defendant" && clocks.some((c) => c.kind === "answer" && c.status !== "satisfied") ? (
+            (() => {
+              const ans = clocks.find((c) => c.kind === "answer" && c.status !== "satisfied")!;
+              return (
+                <div
+                  style={{
+                    padding: "10px 14px",
+                    borderRadius: 10,
+                    background: "rgba(239,68,68,0.16)",
+                    border: "1.5px solid #ef4444",
+                    color: "#fecaca",
+                    fontSize: 13,
+                  }}
+                >
+                  <b>⚠️ DEFAULT JUDGMENT WARNING ARMED · Answer Due {ans.due_display}</b>
+                  <div style={{ fontSize: 11.5, marginTop: 3 }}>
+                    {ans.rule_cite} · {ans.basis}
+                    {ans.roll_note ? ` ${ans.roll_note}` : ""} — Missing this deadline allows Plaintiff to seek a Default Judgment.
+                  </div>
+                </div>
+              );
+            })()
+          ) : null}
           {/* Month Navigation + Quick Deadline Jumps */}
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>

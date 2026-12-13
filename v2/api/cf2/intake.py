@@ -116,6 +116,10 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
         r"\b(?:unrefunded|never\s+returned|kept\s+my|overcharg|seeking|owes?\s+me|damages?|out[- ]of[- ]pocket|loss|cost\s+to\s+fix|repair\s+cost|replacement)\b",
         re.I,
     )
+    _COUNTERCLAIM_RE = re.compile(
+        r"\b(?:counterclaim|counter-claim|suing\s+(?:him|her|them)\s+back|seeking\s+in\s+my\s+counterclaim)\b",
+        re.I,
+    )
     for m in d.get("money_amounts") or []:
         raw_role = (m.get("entry_type", "") or "").strip().lower()
         desc = _clip(m.get("description", ""))
@@ -124,7 +128,7 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
         ftype = _classify_fact_type("money", desc, raw_role)
         blob = f"{desc} {quote}"
 
-        # Normalize strictly into 5 canonical types: damages | quote | paid | offer | total
+        # Normalize strictly into canonical types (flipped for Defendant: plaintiff_claim = context, counterclaim_damages only if asserted)
         if ftype == "offer" or raw_role == "offer":
             m_role = "offer"
             ftype = "offer"
@@ -134,6 +138,11 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
             m_role = "quote"
         elif raw_role in {"paid", "payment_credit"} or (_PAID_RE.search(blob) and not _RECOVERY_RE.search(blob)):
             m_role = "paid"
+        elif role == "defendant":
+            if raw_role == "counterclaim_damages" or _COUNTERCLAIM_RE.search(blob):
+                m_role = "counterclaim_damages"
+            else:
+                m_role = "plaintiff_claim"
         else:
             m_role = "damages"
 

@@ -37,6 +37,7 @@ export function EFileWorkbench(props: {
   const { caseData, setCase, bumpGate, gateTick } = useUi();
   const [s08, setS08] = useState<S08Data | null>(null);
   const [ledgerTotal, setLedgerTotal] = useState<number | null>(null);
+  const [plaintiffClaimCtx, setPlaintiffClaimCtx] = useState<number>(0);
   const [offersExcluded, setOffersExcluded] = useState<number>(0);
   const [totalMismatch, setTotalMismatch] = useState<boolean>(false);
   const [mismatchDetail, setMismatchDetail] = useState<string>("");
@@ -65,6 +66,7 @@ export function EFileWorkbench(props: {
     api.getTruth(id).then((t) => {
       if (t?.money) {
         setLedgerTotal(Number(t.money.claimed_total || 0));
+        setPlaintiffClaimCtx(Number(t.money.plaintiff_claim_context || 0));
         setOffersExcluded(Number(t.money.offer_total_excluded || 0));
         setTotalMismatch(Boolean(t.money.total_mismatch));
         setMismatchDetail(t.money.mismatch_detail || "");
@@ -329,12 +331,18 @@ export function EFileWorkbench(props: {
                   textTransform: "uppercase",
                 }}
               >
-                {totalMismatch ? "⛔ Ledger Cross-Check Mismatch" : "💰 Case Ledger Total (Scanner Target)"}
+                {totalMismatch
+                  ? "⛔ Ledger Cross-Check Mismatch"
+                  : isDef
+                    ? "🛡️ Defendant Ledger (Counterclaim Damages)"
+                    : "💰 Case Ledger Total (Scanner Target)"}
               </div>
               <div style={{ fontSize: 11, color: totalMismatch ? "#fecaca" : "#cbd5e1" }}>
                 {totalMismatch
                   ? mismatchDetail
-                  : `Summed from DAMAGES items only (quotes, paid context & totals excluded)${offersExcluded > 0 ? ` · TRE 408 offers excluded: $${offersExcluded.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ""}`}
+                  : isDef
+                    ? `Counterclaim damages only${plaintiffClaimCtx > 0 ? ` · Plaintiff's claim ($${plaintiffClaimCtx.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}) held as context` : ""}${offersExcluded > 0 ? ` · TRE 408 offers excluded: $${offersExcluded.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ""}`
+                    : `Summed from DAMAGES items only (quotes, paid context & totals excluded)${offersExcluded > 0 ? ` · TRE 408 offers excluded: $${offersExcluded.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ""}`}
               </div>
             </div>
             <div style={{ fontSize: 17, fontWeight: 800, color: totalMismatch ? "#fca5a5" : "#f8fafc" }}>

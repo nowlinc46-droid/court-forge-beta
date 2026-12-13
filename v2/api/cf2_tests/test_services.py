@@ -84,7 +84,7 @@ def test_tier1_exit_doors_binder_preview_ics_and_pending_trial_setting(client):
     """Verify Door B/C math, Binder preview, .ics export, and 2-step PENDING Trial Setting parse->commit."""
     cid = client.post("/api/v2/cases").json()["id"]
     client.put(f"/api/v2/cases/{cid}/stations/S01", json={"role": "defendant", "court_tier": "jp", "county": "Travis", "posture": "pre_suit", "unlock_prep": True})
-    client.post(f"/api/v2/cases/{cid}/money", json={"money_type": "claimed", "amount": 4340.0, "description": "Damages", "confirmed": True})
+    client.post(f"/api/v2/cases/{cid}/money", json={"money_type": "counterclaim_damages", "amount": 4340.0, "description": "Counterclaim damages", "confirmed": True})
     client.put(f"/api/v2/cases/{cid}/m6/state", json={"judgment_outcome": "plaintiff_won", "judgment_amount": 4340.0})
     client.put(f"/api/v2/cases/{cid}/back-wings", json={"judgment_on": "2026-12-01"})
 

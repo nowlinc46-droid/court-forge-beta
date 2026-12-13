@@ -561,6 +561,16 @@ export const api = {
       `/cases/${id}/services/trial-setting/commit`,
       json("POST", { order_id, accepted_fields }),
     ),
+  parseServedPetition: (id: string, file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return call<PendingParseResult>(`/cases/${id}/services/served-petition/parse`, { method: "POST", body: fd });
+  },
+  commitServedPetition: (id: string, order_id: string, accepted_fields: { field: string; value: string }[]) =>
+    call<{ order_id: string; status: string; written: string[]; notice: string }>(
+      `/cases/${id}/services/served-petition/commit`,
+      json("POST", { order_id, accepted_fields }),
+    ),
   completeCase: (id: string) => call<{ id: string; current_station: string }>(`/cases/${id}/m6/complete`, { method: "POST" }),
   askAssistant: (id: string, station_id: string, question: string) =>
     call<{ answer: string; provider: string; model: string; pii_masked: number }>(`/cases/${id}/assistant`, json("POST", { station_id, question })),
@@ -577,7 +587,9 @@ export const api = {
   getTruth: (id: string) =>
     call<{
       money?: {
+        role?: string;
         claimed_total: number;
+        plaintiff_claim_context?: number;
         stated_total?: number | null;
         total_mismatch?: boolean;
         mismatch_detail?: string;

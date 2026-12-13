@@ -44,7 +44,7 @@ _RECOVERY_DESC_RE = re.compile(
 )
 
 
-def _normalize_money_type(mtype: str, desc: str) -> str:
+def _normalize_money_type(mtype: str, desc: str, case_role: str = "plaintiff") -> str:
     mt = (mtype or "").strip().lower()
     if mt == "offer":
         return "offer"
@@ -52,19 +52,25 @@ def _normalize_money_type(mtype: str, desc: str) -> str:
         return "alternative_to"
     if mt == "treble":
         return "treble"
+    if mt == "counterclaim_damages":
+        return "counterclaim_damages"
+    if mt == "plaintiff_claim":
+        return "plaintiff_claim"
     if mt in {"total", "summary_total", "grand_total", "subtotal", "derived_total"} or _SUMMARY_DESC_RE.search(desc or ""):
         return "total"
     if mt == "quote" or (_QUOTE_DESC_RE.search(desc or "") and not _RECOVERY_DESC_RE.search(desc or "")):
         return "quote"
     if mt in {"paid", "payment_credit"} or (_PAID_DESC_RE.search(desc or "") and not _RECOVERY_DESC_RE.search(desc or "")):
         return "paid"
+    if case_role == "defendant":
+        return "plaintiff_claim"
     return "damages"
 
 
-def _mark_derived_totals(items: list[dict[str, Any]]) -> None:
-    """Normalize into 5 canonical types (damages | quote | paid | offer | total) and detect derived totals."""
+def _mark_derived_totals(items: list[dict[str, Any]], case_role: str = "plaintiff") -> None:
+    """Normalize into canonical types and detect derived totals."""
     for it in items:
-        it["money_type"] = _normalize_money_type(it.get("money_type", ""), it.get("description", ""))
+        it["money_type"] = _normalize_money_type(it.get("money_type", ""), it.get("description", ""), case_role=case_role)
 
     damages = [it for it in items if it["money_type"] == "damages" and it["amount"] > 0]
     if len(damages) >= 3:
@@ -77,9 +83,11 @@ def _mark_derived_totals(items: list[dict[str, Any]]) -> None:
 
 def compute_money_ledger(db: Session, case_id: str) -> dict[str, Any]:
     """Query-computed typed money ledger.
-    Sums ONLY `damages` (plus `treble` base). `quote`, `paid`, `offer` (TRE 408), and `total` are NEVER added into the sum.
-    Any `total` row acts as a cross-check against sum(damages): mismatch flags `total_mismatch=True`.
+    - Plaintiff: sums ONLY `damages` (plus `treble` base); `quote`, `paid`, `offer`, `total` never summed; `total` cross-checks.
+    - Defendant: flips — `plaintiff_claim` is context, `paid`/`quote` context, `offer` excluded; sums ONLY `counterclaim_damages`.
     """
+    case = db.get(Case, case_id)
+    case_role = (case.role or "plaintiff").lower() if case else "plaintiff"
     rows = db.scalars(select(MoneyItem).where(MoneyItem.case_id == case_id, MoneyItem.confirmed.is_(True))).all()
 
     items: list[dict[str, Any]] = []
@@ -112,9 +120,11 @@ def compute_money_ledger(db: Session, case_id: str) -> dict[str, Any]:
                 "occurred_on": f.occurred_on.isoformat() if f.occurred_on else None,
             })
 
-    _mark_derived_totals(items)
+    _mark_derived_totals(items, case_role=case_role)
 
     damages_items = [i for i in items if i["money_type"] == "damages"]
+    counterclaim_items = [i for i in items if i["money_type"] == "counterclaim_damages"]
+    plaintiff_claim_items = [i for i in items if i["money_type"] == "plaintiff_claim"]
     total_items = [i for i in items if i["money_type"] == "total"]
     quote_items = [i for i in items if i["money_type"] == "quote"]
     paid_items = [i for i in items if i["money_type"] == "paid"]
@@ -122,7 +132,9 @@ def compute_money_ledger(db: Session, case_id: str) -> dict[str, Any]:
     stated_total = round(max((i["amount"] for i in total_items), default=0.0), 2) if total_items else None
     damages_sum = round(sum(i["amount"] for i in damages_items), 2)
 
-    if damages_items:
+    if case_role == "defendant":
+        claimed_total = round(sum(i["amount"] for i in counterclaim_items), 2)
+    elif damages_items:
         claimed_total = damages_sum
     elif stated_total is not None:
         claimed_total = stated_total
@@ -130,7 +142,7 @@ def compute_money_ledger(db: Session, case_id: str) -> dict[str, Any]:
         claimed_total = 0.0
 
     total_mismatch = bool(
-        damages_items and stated_total is not None and abs(damages_sum - stated_total) >= 0.02
+        case_role != "defendant" and damages_items and stated_total is not None and abs(damages_sum - stated_total) >= 0.02
     )
     mismatch_detail = (
         f"Damages items sum to ${damages_sum:,.2f} vs stated total ${stated_total:,.2f} — verify which items are damages vs context."
@@ -141,11 +153,14 @@ def compute_money_ledger(db: Session, case_id: str) -> dict[str, Any]:
     offer_total = round(sum(i["amount"] for i in items if i["money_type"] == "offer"), 2)
     quote_total = round(sum(i["amount"] for i in quote_items), 2)
     paid_total = round(sum(i["amount"] for i in paid_items), 2)
+    plaintiff_claim_context = round(sum(i["amount"] for i in plaintiff_claim_items), 2)
     alternative_total = round(sum(i["amount"] for i in items if i["money_type"] == "alternative_to"), 2)
     treble_base = round(sum(i["amount"] for i in items if i["money_type"] == "treble"), 2)
 
     return {
+        "role": case_role,
         "claimed_total": claimed_total,
+        "plaintiff_claim_context": plaintiff_claim_context,
         "stated_total": stated_total,
         "total_mismatch": total_mismatch,
         "mismatch_detail": mismatch_detail,
@@ -154,7 +169,11 @@ def compute_money_ledger(db: Session, case_id: str) -> dict[str, Any]:
         "paid_total_context": paid_total,
         "alternative_total_excluded": alternative_total,
         "treble_exposure": round(treble_base * 3.0, 2) if treble_base else 0.0,
-        "pleading_items": [i for i in items if i["money_type"] in ("damages", "treble")],
+        "pleading_items": (
+            counterclaim_items
+            if case_role == "defendant"
+            else [i for i in items if i["money_type"] in ("damages", "treble")]
+        ),
         "all_items": items,
     }
 

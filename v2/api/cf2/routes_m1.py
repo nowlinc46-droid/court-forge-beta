@@ -534,8 +534,9 @@ def compute_clocks(db: Session, case: Case) -> list[dict]:
     claims_map = state.get("claims") or {}
     notices_map = state.get("notices") or {}
 
-    if case.served_on and case.court_tier:
-        results.append(clocks.answer_deadline(case.court_tier, case.served_on))
+    if case.served_on:
+        tier_for_clock = (case.court_tier or "jp").lower()
+        results.append(clocks.answer_deadline(tier_for_clock, case.served_on))
 
     # Multi-claim limitations clocks for every claim the user explicitly marked "applies"
     applied_claims = [c for c in claims_map.values() if c.get("decision") == "applies" and c.get("id") in clocks.CLAIM_FAMILIES]

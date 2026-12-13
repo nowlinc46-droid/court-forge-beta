@@ -21,7 +21,11 @@ from cf2.models import Case, CaseClaim, CaseConflict, CaseStatement, DeadlineOve
 
 router = APIRouter(prefix="/api/v2")
 
-VALID_MONEY_TYPES = {"damages", "quote", "paid", "offer", "total", "claimed", "alternative_to", "treble"}
+VALID_MONEY_TYPES = {
+    "damages", "quote", "paid", "offer", "total",
+    "plaintiff_claim", "counterclaim_damages",
+    "claimed", "alternative_to", "treble",
+}
 
 
 def _case(db: Session, case_id: str) -> Case:

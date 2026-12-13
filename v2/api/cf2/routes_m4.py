@@ -338,9 +338,12 @@ async def upload_s08_receipt(case_id: str, file: UploadFile = File(...), db: Ses
     filing.receipt_key = f"{case.id}/{key}"
     filing.status = "filed"
     if (case.posture or "pre_suit") == "pre_suit":
-        case.posture = "filed"
+        case.posture = "answered" if case.role == "defendant" else "filed"
+    elif case.role == "defendant":
+        case.posture = "answered"
     unlocked = list(case.unlocked or ["S01", "S02"])
-    for sid in ("S08", "S09"):
+    unlock_targets = ("S08", "S09", "S10", "S11", "S12", "S13", "S14", "S15") if case.role == "defendant" else ("S08", "S09")
+    for sid in unlock_targets:
         if sid not in unlocked:
             unlocked.append(sid)
     case.unlocked = unlocked

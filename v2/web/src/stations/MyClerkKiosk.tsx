@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, type CaseGraphData, type S02Data, type S03Data, type S04Data } from "../api";
+import { api, ApiError, type CaseGraphData, type PendingParseResult, type S02Data, type S03Data, type S04Data } from "../api";
 import { speak, stopSpeaking } from "../edu/speak";
 import { DropZone } from "../input/cards";
+import { DateTap } from "../input/DateTap";
 import { useUi } from "../store";
 
 /**
@@ -33,6 +34,8 @@ export function MyClerkKiosk(props: {
   const [s03, setS03] = useState<S03Data | null>(null);
   const [s04, setS04] = useState<S04Data | null>(null);
   const [graph, setGraph] = useState<CaseGraphData>({ statements: [], conflicts: [] });
+  const [pendingServed, setPendingServed] = useState<PendingParseResult | null>(null);
+  const [servedAccepted, setServedAccepted] = useState<Record<string, boolean>>({});
   const [copied, setCopied] = useState(false);
 
   const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -480,6 +483,240 @@ export function MyClerkKiosk(props: {
         </div>
 
         <div style={{ padding: "18px 20px", display: "flex", flexDirection: "column", gap: 14 }}>
+          {/* 1-Tap Role Gate (Authoritative — Never Guessed) */}
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+              padding: "10px 14px",
+              borderRadius: 10,
+              background: "rgba(18, 25, 38, 0.92)",
+              border: caseData.role ? "1px solid rgba(74,222,128,0.45)" : "1.5px solid #f2c14e",
+            }}
+          >
+            <div>
+              <div style={{ fontSize: 11.5, fontWeight: 800, color: "#f2c14e", letterSpacing: 0.6 }}>
+                1 · SELECT YOUR ROLE FIRST (NEVER GUESSED)
+              </div>
+              <div style={{ fontSize: 11.5, color: "#cbd5e1" }}>
+                {caseData.role === "defendant"
+                  ? "🛡️ Defendant track active — Answer Deadline & Default Warning armed."
+                  : caseData.role === "plaintiff"
+                    ? "⚔️ Plaintiff track active — Limitations & Damages Ledger armed."
+                    : "Tap one button below before speaking, typing, or dropping papers."}
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                disabled={busy}
+                className={caseData.role === "plaintiff" ? "chip chip-mini chip-on" : "chip chip-mini"}
+                onClick={async () => {
+                  setBusy(true);
+                  setErr("");
+                  try {
+                    const updated = await api.saveS01(id, { role: "plaintiff", unlock_prep: true });
+                    setCase(updated);
+                    bumpGate();
+                    await refreshReview(false);
+                  } catch (e) {
+                    setErr(e instanceof ApiError ? e.message : "Could not set Plaintiff role.");
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                ⚔️ I am suing (Plaintiff)
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                className={caseData.role === "defendant" ? "chip chip-mini chip-on" : "chip chip-mini"}
+                onClick={async () => {
+                  setBusy(true);
+                  setErr("");
+                  try {
+                    const updated = await api.saveS01(id, { role: "defendant", posture: "served", unlock_prep: true });
+                    setCase(updated);
+                    bumpGate();
+                    await refreshReview(false);
+                  } catch (e) {
+                    setErr(e instanceof ApiError ? e.message : "Could not set Defendant role.");
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                🛡️ I was served (Defendant)
+              </button>
+            </div>
+          </div>
+
+          {/* Defendant Fast-Path: 1-Tap Date Served + PENDING Served Petition Drop */}
+          {caseData.role === "defendant" ? (
+            <div
+              style={{
+                padding: "12px 14px",
+                borderRadius: 10,
+                background: "rgba(31,58,95,0.28)",
+                border: "1px solid rgba(212,168,67,0.45)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 10,
+              }}
+            >
+              <DateTap
+                label="🛡️ Date you were served (auto-computes your Texas Answer Deadline & Default Warning)"
+                value={s03?.served_on ?? null}
+                max={s03?.today}
+                onPick={async (served_on) => {
+                  setBusy(true);
+                  setErr("");
+                  try {
+                    const d3 = await api.putS03(id, { served_on });
+                    setS03(d3);
+                    const refreshed = await api.getCase(id).catch(() => null);
+                    if (refreshed) setCase(refreshed);
+                    bumpGate();
+                    setNotice("✓ Date served recorded — Answer Deadline & Default Warning live on Wall Calendar.");
+                  } catch (e) {
+                    setErr(e instanceof ApiError ? e.message : "Could not save served date.");
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              />
+              {clocks.find((c) => c.kind === "answer" && c.status !== "satisfied") ? (
+                (() => {
+                  const ac = clocks.find((c) => c.kind === "answer" && c.status !== "satisfied")!;
+                  return (
+                    <div
+                      style={{
+                        padding: "8px 10px",
+                        borderRadius: 8,
+                        background: "rgba(239,68,68,0.16)",
+                        border: "1px solid #ef4444",
+                        fontSize: 12.5,
+                        color: "#fecaca",
+                      }}
+                    >
+                      <b>⚠️ DEFAULT WARNING ARMED · Answer Due {ac.due_display}</b> ({ac.rule_cite})
+                    </div>
+                  );
+                })()
+              ) : null}
+              <DropZone
+                busy={busy}
+                label="📥 Drop Served Petition / Citation (Extracts Caption, Cause # & Court as PENDING)"
+                hint="Nothing is written until you tap ✓ Accept below."
+                accept=".pdf,.txt"
+                onFile={async (f) => {
+                  setBusy(true);
+                  setErr("");
+                  setNotice("");
+                  try {
+                    const parsed = await api.parseServedPetition(id, f);
+                    setPendingServed(parsed);
+                    const m: Record<string, boolean> = {};
+                    parsed.pending_fields.forEach((pf) => {
+                      m[pf.field] = true;
+                    });
+                    setServedAccepted(m);
+                    setNotice(parsed.notice);
+                  } catch (e) {
+                    setErr(e instanceof ApiError ? e.message : "Could not parse served petition.");
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              />
+              {pendingServed ? (
+                <div
+                  style={{
+                    padding: 10,
+                    borderRadius: 9,
+                    background: "rgba(15,22,34,0.92)",
+                    border: "1.5px solid #d4a843",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 8,
+                  }}
+                >
+                  <b style={{ fontSize: 12, color: "#f2c14e" }}>
+                    ⏳ PENDING REVIEW · {pendingServed.filename} (Nothing written yet)
+                  </b>
+                  {pendingServed.pending_fields.map((pf) => {
+                    const keep = Boolean(servedAccepted[pf.field]);
+                    return (
+                      <div
+                        key={pf.field}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: 8,
+                          padding: "6px 8px",
+                          borderRadius: 7,
+                          background: "rgba(31,58,95,0.28)",
+                          border: keep ? "1px solid rgba(74,222,128,0.5)" : "1px solid rgba(255,255,255,0.12)",
+                        }}
+                      >
+                        <div style={{ fontSize: 12.5 }}>
+                          <b>{pf.label}:</b> {pf.value}
+                          <div style={{ fontSize: 11, color: "#94a3b8" }}>
+                            Page {pf.page}, Line {pf.line} · &ldquo;{pf.excerpt}&rdquo;
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className={keep ? "chip chip-mini chip-on" : "chip chip-mini"}
+                          onClick={() => setServedAccepted((prev) => ({ ...prev, [pf.field]: !keep }))}
+                        >
+                          {keep ? "✓ Accept" : "✕ Cut"}
+                        </button>
+                      </div>
+                    );
+                  })}
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <button
+                      type="button"
+                      className="tap tap-go"
+                      disabled={busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        setErr("");
+                        try {
+                          const accepted = pendingServed.pending_fields
+                            .filter((pf) => servedAccepted[pf.field])
+                            .map((pf) => ({ field: pf.field, value: pf.value }));
+                          const res = await api.commitServedPetition(id, pendingServed.order_id, accepted);
+                          setPendingServed(null);
+                          setNotice(res.notice);
+                          const refreshed = await api.getCase(id).catch(() => null);
+                          if (refreshed) setCase(refreshed);
+                          bumpGate();
+                          await refreshReview(false);
+                        } catch (e) {
+                          setErr(e instanceof ApiError ? e.message : "Could not commit served petition fields.");
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    >
+                      ✓ Confirm &amp; Write to Record
+                    </button>
+                    <button type="button" className="chip chip-mini" onClick={() => setPendingServed(null)}>
+                      ✕ Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
           {/* 1-Click to Speak · 2-Click to Type Mic */}
           <div
             style={{
@@ -491,6 +728,8 @@ export function MyClerkKiosk(props: {
               borderRadius: 12,
               background: "rgba(31,58,95,0.32)",
               border: "1px solid rgba(212,168,67,0.5)",
+              opacity: caseData.role ? 1 : 0.5,
+              pointerEvents: caseData.role ? "auto" : "none",
             }}
           >
             <button
@@ -754,11 +993,15 @@ export function MyClerkKiosk(props: {
                               ? "OFFER · TRE 408"
                               : f.money_role === "total"
                                 ? "TOTAL · CROSS-CHECK"
-                                : f.money_role === "quote"
-                                  ? "QUOTE · CONTEXT"
-                                  : f.money_role === "paid"
-                                    ? "PAID · CONTEXT"
-                                    : "DAMAGES"
+                                : f.money_role === "plaintiff_claim"
+                                  ? "PLAINTIFF CLAIM · CONTEXT"
+                                  : f.money_role === "counterclaim_damages"
+                                    ? "COUNTERCLAIM DAMAGES"
+                                    : f.money_role === "quote"
+                                      ? "QUOTE · CONTEXT"
+                                      : f.money_role === "paid"
+                                        ? "PAID · CONTEXT"
+                                        : "DAMAGES"
                             : f.occurred_on || f.kind}
                         </span>{" "}
                         {f.text}
