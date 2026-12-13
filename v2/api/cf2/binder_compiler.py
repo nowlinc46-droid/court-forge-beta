@@ -133,7 +133,7 @@ def compile_case_binder_pdf(db: Session, case: Case) -> tuple[bytes, str]:
 
     caption = _caption_for(case, accepted_parties)
     tier_label = {
-        "jp": "Justice Court (Small Claims · ≤$20,000)",
+        "jp": "Justice Court (Small Claims · up to $20,000)",
         "county": "County Court at Law",
         "district": "District Court",
     }.get((case.court_tier or "county").lower(), "Texas Civil Court")
@@ -171,7 +171,7 @@ def compile_case_binder_pdf(db: Session, case: Case) -> tuple[bytes, str]:
         [
             ("TRACK & POSTURE:", f"{(case.role or 'plaintiff').title()} · {(case.posture or 'pre_suit').replace('_', ' ').title()}"),
             ("COURT TIER:", f"{tier_label} ({case.county or 'County TBD'})"),
-            ("CLAIMED TOTAL:", f"${float(ledger.get('claimed_total') or 0):,.2f} (TRE 408 offers excluded: ${float(ledger.get('offers_total') or ledger.get('offers_excluded_total') or 0):,.2f})"),
+            ("CLAIMED TOTAL:", f"${float(ledger.get('claimed_total') or 0):,.2f} (TRE 408 offers excluded: ${float(ledger.get('offer_total_excluded') or ledger.get('offers_total') or 0):,.2f})"),
             ("ACCEPTED RECORDS:", f"{len(accepted_facts)} Facts · {len(accepted_stmts)} Statements · {len(accepted_confs)} Conflicts · {len(exhibits)} Exhibits"),
             ("COMPILATION DATE:", f"{compiled_at} · Strictly Non-UPL (Tex. Gov't Code § 81.101(c))"),
         ],

@@ -12,7 +12,7 @@ import fitz
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from cf2 import deadlines
+from cf2 import deadlines, library_42
 from cf2.models import Case, Party
 
 MAX_PDF_BYTES = 25 * 1024 * 1024  # 25 MB eFileTexas per-document limit
@@ -46,9 +46,11 @@ def inspect_filing_pdf(
     pdf_bytes: bytes,
     filename: str,
     filing_code: str = "",
+    doc_id: str = "",
 ) -> dict:
-    """Run all 6 by-the-book Texas eFileTexas Pre-Flight inspections with exact page & line diagnostics."""
+    """Run by-the-book Texas eFileTexas Pre-Flight inspections across all 42 library docs with exact page & line diagnostics."""
     checks: list[dict] = []
+    lib_doc = next((d for d in library_42.LIBRARY_42 if d["id"] == doc_id), None) if doc_id else None
 
     # ---- CHECK 1: PDF Technical Compliance (TRCP 21(f)(8) & JCIT § 3) ----
     if not pdf_bytes or not pdf_bytes.startswith(b"%PDF"):
@@ -267,7 +269,11 @@ def inspect_filing_pdf(
         # ---- CHECK 5: Money Sums to Ledger Total (TRE 408-safe, ignores template cap boilerplate) ----
         ledger = deadlines.compute_money_ledger(db, case.id)
         claimed = round(float(ledger.get("claimed_total") or 0.0), 2)
-        if claimed > 0 and (case.role or "plaintiff") != "defendant":
+        money_relevant = (not lib_doc) or lib_doc["id"] in {
+            "tx_01_original_petition", "tx_07_counterclaim", "tx_24_default_judgment",
+            "tx_18_abstract_of_judgment", "tx_42_writ_execution_garnishment",
+        }
+        if money_relevant and claimed > 0 and (case.role or "plaintiff") != "defendant":
             user_amounts: list[tuple[float, int, int, str]] = []
             for p_idx, lines in enumerate(pages_lines, start=1):
                 for l_idx, line in enumerate(lines, start=1):
@@ -352,9 +358,48 @@ def inspect_filing_pdf(
             "passed": code_ok,
             "page": None if code_ok else 1,
             "line": None,
-            "excerpt": filing_code or ("Answer / Original Answer" if role == "defendant" else "Original Petition — Civil (New Case)"),
+            "excerpt": filing_code or (lib_doc["title"] if lib_doc else ("Answer / Original Answer" if role == "defendant" else "Original Petition — Civil (New Case)")),
             "detail": code_detail,
         })
+
+        # ---- EXTRA LIBRARY-42 RULE GATES (Certificate of Service / Conference / Verification) ----
+        low_full = full_text.lower()
+        if lib_doc and lib_doc.get("cos"):
+            cos_ok = ("certificate of service" in low_full) or ("served on" in low_full) or ("trcp 21a" in low_full)
+            checks.append({
+                "id": "cert_of_service",
+                "label": "Certificate of Service Present",
+                "rule": "TRCP 21(d) & 21a",
+                "passed": cos_ok,
+                "page": None if cos_ok else page_count,
+                "line": None if cos_ok else 1,
+                "excerpt": "Certificate of Service verified" if cos_ok else "Missing Certificate of Service block",
+                "detail": "Certificate of Service found." if cos_ok else f"{lib_doc['title']} requires a TRCP 21a Certificate of Service showing how you served the other side.",
+            })
+        if lib_doc and lib_doc.get("conference"):
+            conf_ok = ("certificate of conference" in low_full) or ("conferred with" in low_full)
+            checks.append({
+                "id": "cert_of_conference",
+                "label": "Certificate of Conference Present",
+                "rule": "TRCP 191.2 / Local Rules",
+                "passed": conf_ok,
+                "page": None if conf_ok else page_count,
+                "line": None if conf_ok else 1,
+                "excerpt": "Certificate of Conference verified" if conf_ok else "Missing Certificate of Conference",
+                "detail": "Certificate of Conference found." if conf_ok else f"{lib_doc['title']} requires a Certificate of Conference stating you attempted to confer before filing.",
+            })
+        if lib_doc and lib_doc.get("verification"):
+            ver_ok = any(k in low_full for k in ("penalty of perjury", "unsworn declaration", "cprc", "132.001", "sworn", "affidavit", "notary"))
+            checks.append({
+                "id": "verification",
+                "label": "Verification / Unsworn Declaration",
+                "rule": "Tex. Civ. Prac. & Rem. Code § 132.001",
+                "passed": ver_ok,
+                "page": None if ver_ok else page_count,
+                "line": None if ver_ok else 1,
+                "excerpt": "Declaration / Verification present" if ver_ok else "Missing Verification / Perjury Declaration",
+                "detail": "Verification or Unsworn Declaration found." if ver_ok else f"{lib_doc['title']} must be verified or include an Unsworn Declaration under penalty of perjury (CPRC § 132.001).",
+            })
 
         return _finish(filename, page_count, checks)
 

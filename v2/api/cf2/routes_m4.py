@@ -7,7 +7,7 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy import delete, select
@@ -299,11 +299,7 @@ def put_s08_checklist(case_id: str, body: S08ChecklistIn, db: Session = Depends(
 
 @router.post("/stations/S08/receipt")
 async def upload_s08_receipt(case_id: str, file: UploadFile = File(...), db: Session = Depends(get_db)):
-    case = _case(db, case_id, require_station="S08")
-    filing = _s06_filing(db, case)
-    if not filing or filing.status not in ("final", "filed"):
-        raise HTTPException(422, "Promote your pleading to FINAL in Station 6 before logging a filing receipt.")
-
+    case = _case(db, case_id)
     data = await file.read()
     if not data:
         raise HTTPException(422, "That receipt file is empty.")
@@ -328,8 +324,26 @@ async def upload_s08_receipt(case_id: str, file: UploadFile = File(...), db: Ses
     found = _extract_cause_number(text) or _extract_cause_number(name)
     if found:
         case.cause_number = found
+
+    filing = _s06_filing(db, case)
+    if not filing:
+        filing = Filing(
+            case_id=case.id,
+            station_id="S06",
+            filed_by="mine",
+            doc_type="answer" if case.role == "defendant" else "petition",
+            status="filed",
+        )
+        db.add(filing)
     filing.receipt_key = f"{case.id}/{key}"
     filing.status = "filed"
+    if (case.posture or "pre_suit") == "pre_suit":
+        case.posture = "filed"
+    unlocked = list(case.unlocked or ["S01", "S02"])
+    for sid in ("S08", "S09"):
+        if sid not in unlocked:
+            unlocked.append(sid)
+    case.unlocked = unlocked
     chk = dict(case.efile_checklist or {})
     chk["submitted"] = True
     case.efile_checklist = chk
@@ -447,12 +461,16 @@ async def upload_s09_return(case_id: str, file: UploadFile = File(...), db: Sess
         ev = ServiceEvent(case_id=case.id, method="")
         db.add(ev)
     ev.return_key = f"{case.id}/{key}"
+    unlocked = list(case.unlocked or ["S01", "S02"])
+    if "S10" not in unlocked:
+        unlocked.append("S10")
+        case.unlocked = unlocked
     db.commit()
-    return _s09_out(db, case, notice="Return of Service filed in your case record.")
+    return _s09_out(db, case, notice="Return of Service filed in your case record — Stage 6 (Answer / Default) unlocked.")
 
 
 # ---------- Station 10: Clerk Window 3 — Default Judgment or Set-Aside Desk
-def _s10_out(case: Case) -> dict:
+def _s10_out(db: Session, case: Case, notice: str = "") -> dict:
     d = dict(case.default_packet or {})
     set_aside_clock = None
     if case.role == "defendant" and d.get("judgment_on"):
@@ -473,9 +491,55 @@ def _s10_out(case: Case) -> dict:
     else:
         ready = bool(d.get("scra_checked") and d.get("last_known_address"))
 
+    filings = list(db.scalars(select(Filing).where(Filing.case_id == case.id)).all())
+    ans_fl = next(
+        (
+            f for f in filings
+            if f.status == "filed"
+            and (f.doc_type or "").lower() in {"answer", "original_answer", "opposing_original_answer"}
+            and (case.role != "defendant" or f.filed_by == "opposing")
+        ),
+        None,
+    )
+    def_fl = next(
+        (f for f in filings if f.status == "filed" and "default" in (f.doc_type or "").lower()),
+        None,
+    )
+    fork_status = "answer_filed" if ans_fl else ("default_filed" if def_fl else "open")
+
+    ans_clk = db.scalars(select(Clock).where(Clock.case_id == case.id, Clock.station_id == "S09", Clock.kind == "answer")).first()
+    today_tx = clocks.today_tx()
+    answer_deadline = None
+    if ans_clk and ans_clk.due_date:
+        answer_deadline = {
+            "due_date": ans_clk.due_date.isoformat(),
+            "due_display": ans_clk.due_date.strftime("%a, %b %d, %Y"),
+            "passed": today_tx > ans_clk.due_date,
+            "rule_cite": ans_clk.rule_cite or "",
+        }
+
     return {
+        "notice": notice,
         "role": case.role,
-        "today": clocks.today_tx().isoformat(),
+        "today": today_tx.isoformat(),
+        "fork_status": fork_status,
+        "answer_filing": (
+            {
+                "filed_on": ans_fl.file_stamp_date.isoformat() if ans_fl.file_stamp_date else None,
+                "filename": (ans_fl.content or {}).get("filename", ans_fl.receipt_key or "Answer on file"),
+            }
+            if ans_fl
+            else None
+        ),
+        "default_filing": (
+            {
+                "filed_on": def_fl.file_stamp_date.isoformat() if def_fl.file_stamp_date else None,
+                "filename": (def_fl.content or {}).get("filename", def_fl.receipt_key or "Default Packet on file"),
+            }
+            if def_fl
+            else None
+        ),
+        "answer_deadline": answer_deadline,
         "packet": {
             "scra_checked": bool(d.get("scra_checked")),
             "last_known_address": bool(d.get("last_known_address")),
@@ -503,7 +567,7 @@ class S10In(BaseModel):
 
 @router.get("/stations/S10")
 def get_s10(case_id: str, db: Session = Depends(get_db)):
-    return _s10_out(_case(db, case_id))
+    return _s10_out(db, _case(db, case_id))
 
 
 @router.put("/stations/S10")
@@ -524,7 +588,165 @@ def put_s10(case_id: str, body: S10In, db: Session = Depends(get_db)):
         d["judgment_on"] = body.judgment_on.isoformat()
     case.default_packet = d
     db.commit()
-    return _s10_out(case)
+    return _s10_out(db, case)
+
+
+@router.post("/stations/S10/answer")
+async def upload_s10_answer(
+    case_id: str,
+    file: UploadFile = File(...),
+    filed_on: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    """Fork A: Record Defendant's filed Original Answer -> greens Stage 6, moots Default, unlocks S11 Courtroom."""
+    case = _case(db, case_id)
+    data = await file.read()
+    if not data:
+        raise HTTPException(422, "That Answer file is empty.")
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "File is larger than 25 MB.")
+
+    stamp_date = clocks.today_tx()
+    if filed_on.strip():
+        try:
+            stamp_date = date.fromisoformat(filed_on.strip())
+        except ValueError:
+            raise HTTPException(422, "Invalid filed date format (use YYYY-MM-DD).")
+        if stamp_date > clocks.today_tx():
+            raise HTTPException(422, "Answer filed date cannot be in the future.")
+
+    name = re.sub(r"[^A-Za-z0-9._ -]", "_", file.filename or "opposing_answer")[:120]
+    folder = _vault_dir() / case.id
+    folder.mkdir(parents=True, exist_ok=True)
+    key = f"answer_{uuid.uuid4().hex[:8]}_{name}"
+    (folder / key).write_bytes(data)
+
+    existing = db.scalars(
+        select(Filing).where(
+            Filing.case_id == case.id,
+            Filing.station_id == "S10",
+            Filing.doc_type == "opposing_original_answer",
+        )
+    ).first()
+    if existing:
+        existing.status = "filed"
+        existing.file_stamp_date = stamp_date
+        existing.receipt_key = f"{case.id}/{key}"
+        existing.content = {"filename": name, "filed_on": stamp_date.isoformat()}
+    else:
+        db.add(
+            Filing(
+                case_id=case.id,
+                station_id="S10",
+                filed_by="opposing",
+                doc_type="opposing_original_answer",
+                status="filed",
+                file_stamp_date=stamp_date,
+                receipt_key=f"{case.id}/{key}",
+                content={"filename": name, "filed_on": stamp_date.isoformat()},
+            )
+        )
+
+    case.posture = "answered"
+    unlocked = list(case.unlocked or ["S01", "S02"])
+    for sid in ("S10", "S11", "S12", "S13", "S14", "S15"):
+        if sid not in unlocked:
+            unlocked.append(sid)
+    case.unlocked = unlocked
+
+    # Auto-anchor TRCP 194.2 Initial Disclosures (30 days after Answer) for County/District cases
+    if (case.court_tier or "county").lower() != "jp":
+        due_disc, _, roll_note = roll_non_court_day(stamp_date + timedelta(days=30))
+        db.execute(delete(Clock).where(Clock.case_id == case.id, Clock.station_id == "S11", Clock.kind == "disclosures"))
+        db.add(
+            Clock(
+                case_id=case.id,
+                station_id="S11",
+                kind="disclosures",
+                label="Required Initial Disclosures (TRCP 194.2)",
+                basis="30 calendar days after Defendant's first Answer is filed.",
+                roll_note=roll_note.strip(),
+                trigger_date=stamp_date,
+                due_date=due_disc,
+                rule_cite="TRCP 194.2",
+            )
+        )
+
+    db.commit()
+    return _s10_out(
+        db,
+        case,
+        notice=f"✓ Defendant's Original Answer logged (filed {stamp_date.isoformat()}) — Stage 6 green, Default mooted, Courtroom unlocked.",
+    )
+
+
+@router.post("/stations/S10/default-packet")
+async def upload_s10_default_packet(
+    case_id: str,
+    file: UploadFile = File(...),
+    filed_on: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    """Fork B: Record file-stamped Default Judgment Motion Packet -> greens Stage 6, moots Answer fork, unlocks S15."""
+    case = _case(db, case_id)
+    data = await file.read()
+    if not data:
+        raise HTTPException(422, "That Default Judgment packet file is empty.")
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "File is larger than 25 MB.")
+
+    stamp_date = clocks.today_tx()
+    if filed_on.strip():
+        try:
+            stamp_date = date.fromisoformat(filed_on.strip())
+        except ValueError:
+            raise HTTPException(422, "Invalid filed date format (use YYYY-MM-DD).")
+        if stamp_date > clocks.today_tx():
+            raise HTTPException(422, "Default packet filed date cannot be in the future.")
+
+    name = re.sub(r"[^A-Za-z0-9._ -]", "_", file.filename or "default_judgment_packet")[:120]
+    folder = _vault_dir() / case.id
+    folder.mkdir(parents=True, exist_ok=True)
+    key = f"default_{uuid.uuid4().hex[:8]}_{name}"
+    (folder / key).write_bytes(data)
+
+    existing = db.scalars(
+        select(Filing).where(
+            Filing.case_id == case.id,
+            Filing.station_id == "S10",
+            Filing.doc_type == "default_judgment_motion",
+        )
+    ).first()
+    if existing:
+        existing.status = "filed"
+        existing.file_stamp_date = stamp_date
+        existing.receipt_key = f"{case.id}/{key}"
+        existing.content = {"filename": name, "filed_on": stamp_date.isoformat()}
+    else:
+        db.add(
+            Filing(
+                case_id=case.id,
+                station_id="S10",
+                filed_by="mine",
+                doc_type="default_judgment_motion",
+                status="filed",
+                file_stamp_date=stamp_date,
+                receipt_key=f"{case.id}/{key}",
+                content={"filename": name, "filed_on": stamp_date.isoformat()},
+            )
+        )
+
+    unlocked = list(case.unlocked or ["S01", "S02"])
+    for sid in ("S10", "S15"):
+        if sid not in unlocked:
+            unlocked.append(sid)
+    case.unlocked = unlocked
+    db.commit()
+    return _s10_out(
+        db,
+        case,
+        notice=f"✓ Default Judgment Packet logged (filed {stamp_date.isoformat()}) — Stage 6 green, Answer fork mooted.",
+    )
 
 
 @router.get("/stations/S10/docx")

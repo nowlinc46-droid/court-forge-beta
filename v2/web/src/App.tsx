@@ -353,13 +353,7 @@ export function App() {
                     className="tap tap-go"
                     onClick={() => {
                       view("S02");
-                      if (!orientDone) {
-                        setPanelOpen(false);
-                        setFocusScreen(true);
-                        setOrientationOpen(true);
-                      } else {
-                        setPanelOpen(true);
-                      }
+                      setPanelOpen(true);
                     }}
                   >
                     Continue to eFile Workbench →

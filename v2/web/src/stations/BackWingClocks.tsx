@@ -1,6 +1,15 @@
 import { useEffect, useState } from "react";
-import { api, ApiError, type BackWingData, type ClockCard } from "../api";
+import {
+  api,
+  ApiError,
+  type BackWingData,
+  type BinderPreviewData,
+  type ClockCard,
+  type ExitDoorsData,
+  type PendingParseResult,
+} from "../api";
 import { speak } from "../edu/speak";
+import { DropZone } from "../input/cards";
 import { DateTap, prettyDate } from "../input/DateTap";
 import { PickList } from "../input/primitives";
 import { VoiceCapture } from "../input/VoiceCapture";
@@ -25,11 +34,16 @@ function ClockMini({ c }: { c: ClockCard }) {
 
 /** M6: Full interactive back-wing stations (Stations 11-15) — clocks, tap actions, and clerk-acceptable .docx downloads. */
 export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14" | "S15"; locked?: boolean }) {
-  const { caseData, bumpGate, setAppealBadge } = useUi();
+  const { caseData, setCase, bumpGate, setAppealBadge } = useUi();
   const [data, setData] = useState<BackWingData | null>(null);
+  const [exitDoors, setExitDoors] = useState<ExitDoorsData | null>(null);
+  const [binderPreview, setBinderPreview] = useState<BinderPreviewData | null>(null);
+  const [pendingParse, setPendingParse] = useState<PendingParseResult | null>(null);
+  const [acceptedMap, setAcceptedMap] = useState<Record<string, boolean>>({});
   const [openStep, setOpenStep] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [notice, setNotice] = useState("");
 
   const accept = (d: BackWingData) => {
     setData(d);
@@ -38,25 +52,47 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
   };
 
   useEffect(() => {
-    if (caseData) api.getBackWings(caseData.id).then(accept).catch(() => setErr("Could not load station data."));
+    if (!caseData) return;
+    api.getBackWings(caseData.id).then(accept).catch(() => setErr("Could not load station data."));
+    if (props.stationId === "S15") {
+      api.getExitDoors(caseData.id).then(setExitDoors).catch(() => null);
+      api.getBinderPreview(caseData.id).then(setBinderPreview).catch(() => null);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [caseData?.id, props.stationId]);
 
   if (!caseData) return null;
-  if (props.locked) return <p className="soon">Actions unlock when you reach this station. Its spoken lesson is open above.</p>;
+  const courtroomUnlocked =
+    !props.locked ||
+    caseData.unlocked.includes("S11") ||
+    (props.stationId === "S15" && caseData.unlocked.includes("S15"));
+  if (!courtroomUnlocked) return <p className="soon">Actions unlock once the Answer or Default fork (Stage 6) is on file. Its spoken lesson is open above.</p>;
   if (!data) return <p className="soon">Loading station…</p>;
 
   const id = caseData.id;
   const isJp = data.court_tier === "jp";
   const st = data.state ?? { discovery_mode: "", mediation_status: "", msj_status: "", trial_mode: "", rehearsed_steps: [], post_door: "" };
+  const docs = data.documents ?? {};
+  const settledDoc = docs.settlement_nonsuit;
+  const mediationOrderDoc = docs.mediation_order;
+  const trialSettingDoc = docs.trial_setting;
+  const finalJudgmentDoc = docs.final_judgment;
   const pdfUrl = (docId: string) => `/api/v2/library42/${docId}/pdf`;
 
-  const run = async (fn: () => Promise<BackWingData>) => {
+  const run = async (fn: () => Promise<BackWingData>, okMsg?: string) => {
     setErr("");
+    setNotice("");
     setBusy(true);
     try {
       accept(await fn());
+      if (props.stationId === "S15") {
+        api.getExitDoors(id).then(setExitDoors).catch(() => null);
+        api.getBinderPreview(id).then(setBinderPreview).catch(() => null);
+      }
+      const refreshed = await api.getCase(id).catch(() => null);
+      if (refreshed) setCase(refreshed);
       bumpGate();
+      if (okMsg) setNotice(okMsg);
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : "Something went wrong.");
     } finally {
@@ -159,6 +195,7 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
       {/* ---------- STATION 12: DISPOSITIVE & MEDIATION ---------- */}
       {props.stationId === "S12" ? (
         <>
+          {notice ? <p className="run-badge">{notice}</p> : null}
           <PickList
             label="1 · Mediation & Settlement Round Table (CPRC Ch. 154)"
             disabled={busy}
@@ -175,6 +212,49 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
               ⬇ Download Blank Fillable Proposed Order / Dismissal (TRCP 162 .pdf)
             </a>
           ) : null}
+
+          <div
+            style={{
+              padding: 10,
+              borderRadius: 9,
+              background: settledDoc ? "rgba(34,197,94,0.12)" : "rgba(18,25,38,0.85)",
+              border: settledDoc ? "1.5px solid #22c55e" : "1px solid rgba(212,168,67,0.38)",
+              display: "flex",
+              flexDirection: "column",
+              gap: 8,
+            }}
+          >
+            <b style={{ fontSize: 12, color: settledDoc ? "#86efac" : "#f2c14e" }}>
+              {settledDoc
+                ? `✓ Settlement / Nonsuit on file (${settledDoc.filename}) — Stage 7 Green · Trial Mooted`
+                : mediationOrderDoc
+                  ? `✓ Mediation Order on file (${mediationOrderDoc.filename})`
+                  : "📥 Mediation Order or Signed Settlement / Nonsuit Drop"}
+            </b>
+            <DropZone
+              busy={busy}
+              label={
+                st.mediation_status === "settled"
+                  ? "Drop Signed Rule 11 Settlement / Nonsuit Order (greens Stage 7 & moots Trial)"
+                  : "Drop Court Mediation Order (or Rule 11 Settlement / Nonsuit)"
+              }
+              accept=".pdf,.txt,image/*"
+              onFile={(f) =>
+                void run(
+                  () =>
+                    api.uploadM6Document(
+                      id,
+                      "S12",
+                      st.mediation_status === "settled" ? "settlement_nonsuit" : "mediation_order",
+                      f,
+                    ),
+                  st.mediation_status === "settled"
+                    ? "✓ Settlement / Nonsuit logged — Stage 7 green & Trial mooted."
+                    : "✓ Mediation Order logged in your case record.",
+                )
+              }
+            />
+          </div>
 
           <PickList
             label="2 · Summary Judgment Stand (TRCP 166a / TRCP 503.2)"
@@ -218,6 +298,12 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
       {/* ---------- STATION 13: TRIAL PREP & JURY DEMAND ---------- */}
       {props.stationId === "S13" ? (
         <>
+          {notice ? <p className="run-badge">{notice}</p> : null}
+          {settledDoc ? (
+            <p className="run-badge">
+              ✓ MOOT — Case settled / nonsuited on record ({settledDoc.filename}). Trial setting is no longer required.
+            </p>
+          ) : null}
           <PickList
             label="1 · Bench Trial (Judge) vs. Jury Trial"
             disabled={busy}
@@ -235,6 +321,120 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
             onPick={(trial_on) => saveDate({ trial_on })}
           />
           {data.clocks.S13.map((c) => <ClockMini key={c.kind} c={c} />)}
+          {trialSettingDoc ? (
+            <p className="run-badge">
+              ✓ Trial Setting / Scheduling Order on file: <b>{trialSettingDoc.filename}</b>
+              {trialSettingDoc.doc_date ? ` (${trialSettingDoc.doc_date})` : ""}
+            </p>
+          ) : null}
+          <DropZone
+            busy={busy}
+            label="📥 Drop Notice of Trial Setting / Scheduling Order (PDF or photo)"
+            hint="Extracts dates for your review (PENDING) — nothing is written until you tap ✓ Accept."
+            accept=".pdf,.txt,image/*"
+            onFile={async (f) => {
+              setErr("");
+              setNotice("");
+              setBusy(true);
+              try {
+                const parsed = await api.parseTrialSetting(id, f);
+                setPendingParse(parsed);
+                const initMap: Record<string, boolean> = {};
+                parsed.pending_fields.forEach((pf) => {
+                  initMap[pf.field] = true;
+                });
+                setAcceptedMap(initMap);
+                setNotice(parsed.notice);
+              } catch (e) {
+                setErr(e instanceof ApiError ? e.message : "Could not parse Trial Setting notice.");
+              } finally {
+                setBusy(false);
+              }
+            }}
+          />
+          {pendingParse ? (
+            <div
+              style={{
+                padding: 12,
+                borderRadius: 10,
+                background: "rgba(31,58,95,0.35)",
+                border: "1.5px solid #d4a843",
+                display: "flex",
+                flexDirection: "column",
+                gap: 8,
+              }}
+            >
+              <b style={{ fontSize: 12.5, color: "#f2c14e" }}>
+                ⏳ PENDING REVIEW · {pendingParse.filename} (Nothing written yet)
+              </b>
+              {pendingParse.pending_fields.length > 0 ? (
+                pendingParse.pending_fields.map((pf) => {
+                  const keep = Boolean(acceptedMap[pf.field]);
+                  return (
+                    <div
+                      key={pf.field}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 8,
+                        padding: "7px 10px",
+                        borderRadius: 8,
+                        background: "rgba(15,22,34,0.85)",
+                        border: keep ? "1px solid rgba(74,222,128,0.5)" : "1px solid rgba(255,255,255,0.12)",
+                      }}
+                    >
+                      <div style={{ fontSize: 12.5 }}>
+                        <b>{pf.label}:</b> {pf.value}
+                        <div style={{ fontSize: 11, color: "#94a3b8" }}>
+                          Page {pf.page}, Line {pf.line} · &ldquo;{pf.excerpt}&rdquo;
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className={keep ? "chip chip-mini chip-on" : "chip chip-mini"}
+                        onClick={() => setAcceptedMap((m) => ({ ...m, [pf.field]: !keep }))}
+                      >
+                        {keep ? "✓ Accept" : "✕ Cut"}
+                      </button>
+                    </div>
+                  );
+                })
+              ) : (
+                <p className="hint" style={{ margin: 0 }}>
+                  No dates auto-detected in this file. Tap Confirm to file the notice in your record.
+                </p>
+              )}
+              <div style={{ display: "flex", gap: 8 }}>
+                <button
+                  type="button"
+                  className="tap tap-go"
+                  disabled={busy}
+                  onClick={async () => {
+                    const accepted = pendingParse.pending_fields
+                      .filter((pf) => acceptedMap[pf.field])
+                      .map((pf) => ({ field: pf.field, value: pf.value }));
+                    await run(async () => {
+                      const res = await api.commitTrialSetting(id, pendingParse.order_id, accepted);
+                      setPendingParse(null);
+                      setNotice(res.notice);
+                      return api.getBackWings(id);
+                    });
+                  }}
+                >
+                  ✓ Confirm &amp; Write to Record
+                </button>
+                <button
+                  type="button"
+                  className="chip chip-mini"
+                  disabled={busy}
+                  onClick={() => setPendingParse(null)}
+                >
+                  ✕ Cancel
+                </button>
+              </div>
+            </div>
+          ) : null}
           {st.trial_mode === "jury" ? (
             <a className="tap tap-go doc-link" href={pdfUrl("tx_15_notice_of_hearing")} download>
               ⬇ Download Blank Fillable Jury Demand / Hearing Notice (.pdf)
@@ -300,6 +500,66 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
       {/* ---------- STATION 15: POST-JUDGMENT & 3 EXIT DOORS ---------- */}
       {props.stationId === "S15" ? (
         <>
+          {notice ? <p className="run-badge">{notice}</p> : null}
+          <div
+            style={{
+              padding: 12,
+              borderRadius: 10,
+              background: finalJudgmentDoc ? "rgba(34,197,94,0.12)" : "rgba(18,25,38,0.88)",
+              border: finalJudgmentDoc ? "1.5px solid #22c55e" : "1px solid rgba(212,168,67,0.45)",
+              display: "flex",
+              flexDirection: "column",
+              gap: 8,
+            }}
+          >
+            <b style={{ fontSize: 12.5, color: finalJudgmentDoc ? "#86efac" : "#f2c14e" }}>
+              {finalJudgmentDoc
+                ? `✓ Signed Final Judgment on file (${finalJudgmentDoc.filename}${finalJudgmentDoc.doc_date ? ` · ${finalJudgmentDoc.doc_date}` : ""}) — Stage 7 Green`
+                : "📥 Drop Signed Final Judgment (Greens Stage 7 & Lights Up Exit Doors)"}
+            </b>
+            <DropZone
+              busy={busy}
+              label="📥 Drop Signed Final Judgment / Default Judgment / Agreed Judgment (PDF or photo)"
+              hint="Logs the signed judgment in SQLite, turns Stage 7 green, and computes all 3 Texas Post-Judgment Exit Door clocks."
+              accept=".pdf,.txt,image/*"
+              onFile={(f) =>
+                void run(
+                  () => api.uploadM6Document(id, "S15", "final_judgment", f, data.dates.judgment_on),
+                  "✓ Signed Final Judgment logged — Stage 7 is now green and Post-Judgment Exit Doors are live.",
+                )
+              }
+            />
+            {finalJudgmentDoc || binderPreview ? (
+              <div
+                style={{
+                  padding: "9px 10px",
+                  borderRadius: 8,
+                  background: "rgba(15,22,34,0.88)",
+                  border: "1px solid rgba(212,168,67,0.4)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 6,
+                }}
+              >
+                {binderPreview && typeof binderPreview.claimed_total === "number" ? (
+                  <div style={{ fontSize: 12, color: "#cbd5e1" }}>
+                    <b style={{ color: "#f2c14e" }}>📘 Interactive Case Binder Preview:</b>{" "}
+                    {binderPreview.caption} · Claimed Total:{" "}
+                    <b>${Number(binderPreview.claimed_total || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b>{" "}
+                    · {binderPreview.accepted_facts} facts · {binderPreview.exhibits_count} exhibits · ~{binderPreview.estimated_pages} pages
+                    {" · "}
+                    <span style={{ color: "#86efac", fontWeight: 700 }}>
+                      {binderPreview.unlocked ? `Artifact ready (Price: ${binderPreview.price_display} · local dev unlocked)` : `Price: ${binderPreview.price_display}`}
+                    </span>
+                  </div>
+                ) : null}
+                <a className="tap tap-go doc-link" href={`/api/v2/cases/${id}/binder.pdf`} download>
+                  📘 Compile Final Interactive Case Binder (.pdf)
+                </a>
+              </div>
+            ) : null}
+          </div>
+
           <PickList
             label="1 · Record the Judgment Outcome"
             disabled={busy}
@@ -357,17 +617,86 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
               ⬇ Download Blank Fillable Motion for New Trial (.pdf)
             </a>
           ) : st.post_door === "appeal" ? (
-            <a className="tap tap-go doc-link" href={pdfUrl(isJp ? "tx_40_jp_appeal_bond" : "tx_38_modify_judgment")} download>
-              ⬇ Download Blank Fillable {isJp ? "JP Appeal Bond (Trial De Novo .pdf)" : "Post-Judgment Motion / Appeal Form (.pdf)"}
-            </a>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {exitDoors?.door_b_appeal ? (
+                <div
+                  style={{
+                    padding: "9px 11px",
+                    borderRadius: 8,
+                    background: "rgba(31,58,95,0.32)",
+                    border: "1px solid rgba(212,168,67,0.4)",
+                    fontSize: 12.5,
+                  }}
+                >
+                  <div>
+                    <b style={{ color: "#f2c14e" }}>Door B · Appeal Bond Calculator ({exitDoors.door_b_appeal.rule}):</b>{" "}
+                    <b>${Number(exitDoors.door_b_appeal.bond_amount || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b>
+                    {exitDoors.door_b_appeal.due_date ? ` · Due ${exitDoors.door_b_appeal.due_date}` : ""}
+                  </div>
+                  <div style={{ fontSize: 11.5, color: "#cbd5e1", marginTop: 3 }}>{exitDoors.door_b_appeal.bond_formula}</div>
+                  <div style={{ fontSize: 11, color: "#93c5fd", marginTop: 2 }}>{exitDoors.door_b_appeal.indigent_option}</div>
+                </div>
+              ) : null}
+              <a className="tap tap-go doc-link" href={pdfUrl(isJp ? "tx_40_jp_appeal_bond" : "tx_38_modify_judgment")} download>
+                ⬇ Download Blank Fillable {isJp ? "JP Appeal Bond (Trial De Novo .pdf)" : "Post-Judgment Motion / Appeal Form (.pdf)"}
+              </a>
+              {docs.notice_of_appeal ? (
+                <p className="run-badge">✓ Filed Notice of Appeal / Bond on record: {docs.notice_of_appeal.filename}</p>
+              ) : null}
+              <DropZone
+                busy={busy}
+                label="📥 Drop File-Stamped Notice of Appeal / Appeal Bond"
+                accept=".pdf,.txt,image/*"
+                onFile={(f) =>
+                  void run(
+                    () => api.uploadM6Document(id, "S15", "notice_of_appeal", f, data.dates.judgment_on),
+                    "✓ Filed Notice of Appeal / Bond logged in your case record.",
+                  )
+                }
+              />
+            </div>
           ) : st.post_door === "enforcement" ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {exitDoors?.door_c_enforcement ? (
+                <div
+                  style={{
+                    padding: "9px 11px",
+                    borderRadius: 8,
+                    background: "rgba(31,58,95,0.32)",
+                    border: "1px solid rgba(212,168,67,0.4)",
+                    fontSize: 12.5,
+                  }}
+                >
+                  <div>
+                    <b style={{ color: "#f2c14e" }}>Door C · Enforcement Eligibility:</b>{" "}
+                    {exitDoors.door_c_enforcement.abstract_ready ? "✓ Abstract of Judgment available now" : "Sign/date Final Judgment above first"}
+                    {exitDoors.door_c_enforcement.writ_eligible_on
+                      ? ` · Writ of Execution (TRCP 627) eligible ${exitDoors.door_c_enforcement.writ_eligible_on}${exitDoors.door_c_enforcement.writ_eligible_now ? " (ELIGIBLE NOW)" : ""}`
+                      : ""}
+                  </div>
+                  <div style={{ fontSize: 11.5, color: "#cbd5e1", marginTop: 3 }}>{exitDoors.door_c_enforcement.writ_rule}</div>
+                </div>
+              ) : null}
               <a className="tap tap-go doc-link" href={pdfUrl("tx_18_abstract_of_judgment")} download>
                 ⬇ Download Blank Fillable Abstract of Judgment (.pdf)
               </a>
               <a className="chip chip-mini doc-link" href={pdfUrl("tx_42_writ_execution_garnishment")} download>
                 ⬇ Blank Fillable Writ of Execution / Garnishment (.pdf)
               </a>
+              {docs.abstract_of_judgment ? (
+                <p className="run-badge">✓ Recorded Abstract / Writ on record: {docs.abstract_of_judgment.filename}</p>
+              ) : null}
+              <DropZone
+                busy={busy}
+                label="📥 Drop Recorded Abstract of Judgment or Writ of Execution"
+                accept=".pdf,.txt,image/*"
+                onFile={(f) =>
+                  void run(
+                    () => api.uploadM6Document(id, "S15", "abstract_of_judgment", f, data.dates.judgment_on),
+                    "✓ Recorded Abstract / Writ logged in your case record.",
+                  )
+                }
+              />
             </div>
           ) : null}
         </>

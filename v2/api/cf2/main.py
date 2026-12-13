@@ -23,6 +23,7 @@ from cf2.routes_m4 import router as m4_router
 from cf2.routes_m5 import router as m5_router
 from cf2.routes_m6 import router as m6_router
 from cf2.routes_pins import router as pins_router
+from cf2.routes_services import router as services_router
 from cf2.routes_truth import router as truth_router
 
 
@@ -42,6 +43,7 @@ app.include_router(m6_router)
 app.include_router(assistant_router)
 app.include_router(transcribe_router)
 app.include_router(pins_router)
+app.include_router(services_router)
 app.include_router(truth_router)
 app.add_middleware(
     CORSMiddleware,

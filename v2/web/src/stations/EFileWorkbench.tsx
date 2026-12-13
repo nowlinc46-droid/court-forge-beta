@@ -34,8 +34,12 @@ export function EFileWorkbench(props: {
   onOpenKiosk?: () => void;
   onNextStep?: () => void;
 } = {}) {
-  const { caseData, setCase, bumpGate } = useUi();
+  const { caseData, setCase, bumpGate, gateTick } = useUi();
   const [s08, setS08] = useState<S08Data | null>(null);
+  const [ledgerTotal, setLedgerTotal] = useState<number | null>(null);
+  const [offersExcluded, setOffersExcluded] = useState<number>(0);
+  const [totalMismatch, setTotalMismatch] = useState<boolean>(false);
+  const [mismatchDetail, setMismatchDetail] = useState<string>("");
   const [feeMode, setFeeMode] = useState<"pay_fee" | "fee_waiver">("pay_fee");
   const [serviceMethod, setServiceMethod] = useState<"constable" | "process_server" | "eservice">("constable");
   const [filingCode, setFilingCode] = useState("");
@@ -58,7 +62,15 @@ export function EFileWorkbench(props: {
       if (d.has_waiver) setFeeMode("fee_waiver");
       if (d.filing_code_guide?.primary) setFilingCode(d.filing_code_guide.primary);
     }).catch(() => null);
-  }, [id]);
+    api.getTruth(id).then((t) => {
+      if (t?.money) {
+        setLedgerTotal(Number(t.money.claimed_total || 0));
+        setOffersExcluded(Number(t.money.offer_total_excluded || 0));
+        setTotalMismatch(Boolean(t.money.total_mismatch));
+        setMismatchDetail(t.money.mismatch_detail || "");
+      }
+    }).catch(() => null);
+  }, [id, gateTick]);
 
   useEffect(() => {
     if (!filingCode) {
@@ -291,6 +303,45 @@ export function EFileWorkbench(props: {
                 </a>
               </div>
             ))}
+          </div>
+
+          {/* Visible Case Ledger Total BEFORE the scanner judges */}
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+              padding: "9px 12px",
+              borderRadius: 9,
+              background: totalMismatch ? "rgba(239,68,68,0.16)" : "rgba(212,168,67,0.12)",
+              border: totalMismatch ? "1.5px solid #ef4444" : "1px solid rgba(212,168,67,0.45)",
+            }}
+          >
+            <div>
+              <div
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  letterSpacing: 0.6,
+                  color: totalMismatch ? "#fca5a5" : "#e8c46b",
+                  textTransform: "uppercase",
+                }}
+              >
+                {totalMismatch ? "⛔ Ledger Cross-Check Mismatch" : "💰 Case Ledger Total (Scanner Target)"}
+              </div>
+              <div style={{ fontSize: 11, color: totalMismatch ? "#fecaca" : "#cbd5e1" }}>
+                {totalMismatch
+                  ? mismatchDetail
+                  : `Summed from DAMAGES items only (quotes, paid context & totals excluded)${offersExcluded > 0 ? ` · TRE 408 offers excluded: $${offersExcluded.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ""}`}
+              </div>
+            </div>
+            <div style={{ fontSize: 17, fontWeight: 800, color: totalMismatch ? "#fca5a5" : "#f8fafc" }}>
+              {ledgerTotal !== null
+                ? `$${ledgerTotal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                : "—"}
+            </div>
           </div>
 
           {/* Physical Inspection Scanner Counter */}

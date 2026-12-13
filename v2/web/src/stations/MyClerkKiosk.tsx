@@ -399,11 +399,11 @@ export function MyClerkKiosk(props: {
   const copyRedactedIndex = async () => {
     const lines: string[] = [
       `COURTFORGE TX — INDEXED & REDACTED INTAKE COPY (TRCP 21c)`,
-      `Track: ${(caseData.role || "plaintiff").toUpperCase()} | Court: ${caseData.court_tier || "county"} | County: ${s02?.county || caseData.county || "TBD"}`,
+      `Track: ${(caseData.role || "plaintiff").toUpperCase()} | Court: ${s02?.court_name || caseData.court_tier || "county"} | County: ${s02?.county || caseData.county || "TBD"}`,
       s02?.cause_number || caseData.cause_number ? `Cause No.: ${s02?.cause_number || caseData.cause_number}` : "",
       "",
       "PARTIES:",
-      ...(parties.length ? parties.map((p, i) => `  ${i + 1}. [${p.side}] ${p.name}${p.confirmed ? " (Accepted)" : " (Pending)"}`) : ["  (none yet)"]),
+      ...(parties.length ? parties.map((p, i) => `  ${i + 1}. [${p.side}] ${p.name}${p.service_agent ? ` (Agent: ${p.service_agent})` : ""}${p.confirmed ? " (Accepted)" : " (Pending)"}`) : ["  (none yet)"]),
       "",
       "INDEXED FACTS, DATES & AMOUNTS:",
       ...(facts.length
@@ -650,7 +650,7 @@ export function MyClerkKiosk(props: {
                 </p>
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  {s02?.cause_number || caseData.cause_number ? (
+                  {s02?.cause_number || caseData.cause_number || s02?.court_name || s02?.county || caseData.county ? (
                     <div
                       style={{
                         padding: "8px 10px",
@@ -661,8 +661,18 @@ export function MyClerkKiosk(props: {
                         color: "#f2c14e",
                       }}
                     >
-                      <b>Detected Cause No.:</b> {s02?.cause_number || caseData.cause_number}
-                      {s02?.county || caseData.county ? ` · ${s02?.county || caseData.county} County` : ""}
+                      {s02?.cause_number || caseData.cause_number ? (
+                        <>
+                          <b>Detected Cause No.:</b> {s02?.cause_number || caseData.cause_number}
+                          {s02?.court_name ? ` · ${s02.court_name}` : ""}
+                          {s02?.county || caseData.county ? ` · ${s02?.county || caseData.county} County` : ""}
+                        </>
+                      ) : (
+                        <>
+                          <b>Court &amp; Venue:</b> {s02?.court_name || caseData.court_tier}
+                          {s02?.county || caseData.county ? ` · ${s02?.county || caseData.county} County` : ""}
+                        </>
+                      )}
                     </div>
                   ) : null}
 
@@ -685,6 +695,11 @@ export function MyClerkKiosk(props: {
                           {p.side}
                         </span>{" "}
                         <b>{p.name}</b>
+                        {p.service_agent ? (
+                          <span style={{ marginLeft: 8, fontSize: 11.5, color: "#93c5fd" }}>
+                            · Agent: {p.service_agent}
+                          </span>
+                        ) : null}
                         {p.confirmed ? (
                           <span style={{ marginLeft: 8, fontSize: 11, color: "#86efac" }}>✓ Accepted</span>
                         ) : null}
@@ -717,8 +732,34 @@ export function MyClerkKiosk(props: {
                       }}
                     >
                       <div style={{ fontSize: 13, lineHeight: 1.4 }}>
-                        <span style={{ color: "#93c5fd", fontWeight: 700, textTransform: "uppercase", fontSize: 11 }}>
-                          {f.occurred_on || f.kind}
+                        <span
+                          style={{
+                            color:
+                              f.kind === "money"
+                                ? f.money_role === "offer"
+                                  ? "#c084fc"
+                                  : f.money_role === "total"
+                                    ? "#60a5fa"
+                                    : f.money_role === "quote" || f.money_role === "paid"
+                                      ? "#94a3b8"
+                                      : "#f2c14e"
+                                : "#93c5fd",
+                            fontWeight: 700,
+                            textTransform: "uppercase",
+                            fontSize: 11,
+                          }}
+                        >
+                          {f.kind === "money"
+                            ? f.money_role === "offer"
+                              ? "OFFER · TRE 408"
+                              : f.money_role === "total"
+                                ? "TOTAL · CROSS-CHECK"
+                                : f.money_role === "quote"
+                                  ? "QUOTE · CONTEXT"
+                                  : f.money_role === "paid"
+                                    ? "PAID · CONTEXT"
+                                    : "DAMAGES"
+                            : f.occurred_on || f.kind}
                         </span>{" "}
                         {f.text}
                         {f.amount != null ? (

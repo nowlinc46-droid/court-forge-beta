@@ -12,9 +12,9 @@ from pydantic import BaseModel
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from cf2 import clocks, intake, rear_assessor, s03_analyzer
+from cf2 import clocks, deadlines, intake, rear_assessor, s03_analyzer
 from cf2.db import API_ROOT, get_db
-from cf2.models import Case, CaseClaim, Clock, Exhibit, Fact, Filing, MoneyItem, Party
+from cf2.models import Case, CaseClaim, Clock, DeadlineOverride, Exhibit, Fact, Filing, MoneyItem, Party
 
 router = APIRouter(prefix="/api/v2/cases/{case_id}")
 VAULT = Path(os.environ.get("CF2_VAULT_DIR") or (API_ROOT / "data" / "vault"))
@@ -31,7 +31,7 @@ def _case(db: Session, case_id: str, station: str | None = None) -> Case:
 
 
 def _party_out(p: Party) -> dict:
-    return {"id": p.id, "side": p.side, "name": p.name, "is_user": p.is_user, "confirmed": p.confirmed,
+    return {"id": p.id, "side": p.side, "name": p.name, "service_agent": p.service_agent or "", "is_user": p.is_user, "confirmed": p.confirmed,
             "address": p.address, "phone": p.phone, "email": p.email, "source": p.source}
 
 
@@ -51,7 +51,8 @@ def _s02_out(db: Session, case: Case, run: dict | None = None) -> dict:
     linked_ids = {fid for ex in exhibits for fid in (ex.linked_fact_ids or [])}
     evidence_facts = [f for f in facts if f.kind == "evidence"]
     money_facts = [f for f in facts if f.kind == "money"]
-    claimed_total = round(sum(float(f.amount or 0) for f in money_facts if f.money_role != "offer" and f.fact_type != "offer"), 2)
+    ledger = deadlines.compute_money_ledger(db, case.id)
+    claimed_total = ledger["claimed_total"]
     offers_isolated = sum(1 for f in facts if f.money_role == "offer" or f.fact_type == "offer")
     me = next((p for p in parties if p.is_user and p.side == case.role), None)
     return {
@@ -327,12 +328,20 @@ def confirm_fact(case_id: str, fact_id: str, body: ConfirmIn, db: Session = Depe
     f = db.get(Fact, fact_id)
     if not f or f.case_id != case.id:
         raise HTTPException(404, "Card not found")
+    old_text = f.text
     if body.text is not None and body.text.strip():
         f.text = intake._clip(body.text, 240)
         f.source = "manual"
     if body.money_role is not None and body.money_role in ("demand", "offer", "expense", "payment_credit"):
         f.money_role = body.money_role
     f.confirmed = body.confirmed
+    if f.kind == "money" and f.amount is not None:
+        for mi in db.scalars(
+            select(MoneyItem).where(MoneyItem.case_id == case.id, MoneyItem.amount == float(f.amount))
+        ).all():
+            if mi.description == old_text or mi.description == f.text:
+                mi.confirmed = body.confirmed
+                mi.description = f.text
     db.commit()
     return _s02_out(db, case)
 
@@ -340,7 +349,17 @@ def confirm_fact(case_id: str, fact_id: str, body: ConfirmIn, db: Session = Depe
 @router.delete("/facts/{fact_id}")
 def reject_fact(case_id: str, fact_id: str, db: Session = Depends(get_db)):
     case = _case(db, case_id)
-    db.execute(delete(Fact).where(Fact.id == fact_id, Fact.case_id == case.id))
+    f = db.get(Fact, fact_id)
+    if f and f.case_id == case.id:
+        if f.kind == "money" and f.amount is not None:
+            db.execute(
+                delete(MoneyItem).where(
+                    MoneyItem.case_id == case.id,
+                    MoneyItem.amount == float(f.amount),
+                    MoneyItem.description == f.text,
+                )
+            )
+        db.delete(f)
     db.commit()
     return _s02_out(db, case)
 
@@ -573,24 +592,69 @@ def compute_clocks(db: Session, case: Case) -> list[dict]:
     for r in results:
         db.add(Clock(case_id=case.id, station_id="S03", kind=r.kind, label=r.label, basis=r.basis, roll_note=r.roll_note,
                      trigger_date=r.trigger_date, due_date=r.due_date, rule_cite=r.rule_cite))
+    db.flush()
     as_of = clocks.today_tx()
     s06_filed = (
         db.scalars(select(Filing.id).where(Filing.case_id == case.id, Filing.station_id == "S06", Filing.status == "filed")).first()
         is not None
     )
+
+    # Single source of truth: read ALL persisted Clock rows (S03 + S09 Answer + S11 Disclosures) + confirmed overrides
+    # so Wall Calendar, Kiosk, Pipeline, and .ics export ALWAYS agree on count and exact due dates.
+    all_rows = list(
+        db.scalars(select(Clock).where(Clock.case_id == case.id).order_by(Clock.due_date.asc())).all()
+    )
     out = []
-    for r in results:
-        d = r.as_dict(as_of)
-        if r.kind == "answer" and case.role == "defendant" and s06_filed:
-            d["status"] = "satisfied"
-            d["label"] = f"SATISFIED · {d['label']}"
-        elif (r.kind == "limitations" or r.kind.startswith("limitations:")) and case.role == "plaintiff" and s06_filed:
-            d["status"] = "satisfied"
-            d["label"] = f"SATISFIED · Filed within {r.label}"
-        elif (r.kind == "dtpa_notice" or r.kind.startswith("notice:")) and not r.label.startswith("Deadline to send") and as_of >= r.due_date:
-            d["status"] = "satisfied"
-            d["label"] = f"SATISFIED · {r.label} — clear to file"
+    seen_keys: set[tuple[str, str]] = set()
+    for row in all_rows:
+        if not row.due_date:
+            continue
+        k = (row.kind or row.label, row.due_date.isoformat())
+        if k in seen_keys:
+            continue
+        seen_keys.add(k)
+        cr = clocks.ClockResult(
+            kind=row.kind,
+            label=row.label,
+            trigger_date=row.trigger_date or row.due_date,
+            due_date=row.due_date,
+            rule_cite=row.rule_cite or "",
+            basis=row.basis or "",
+            roll_note=row.roll_note or "",
+        )
+        d = cr.as_dict(as_of)
+        if row.station_id == "S03":
+            if row.kind == "answer" and case.role == "defendant" and s06_filed:
+                d["status"] = "satisfied"
+                d["label"] = f"SATISFIED · {d['label']}"
+            elif (row.kind == "limitations" or row.kind.startswith("limitations:")) and case.role == "plaintiff" and s06_filed:
+                d["status"] = "satisfied"
+                d["label"] = f"SATISFIED · Filed within {d['label']}"
+            elif (row.kind == "dtpa_notice" or row.kind.startswith("notice:")) and not row.label.startswith("Deadline to send") and as_of >= row.due_date:
+                d["status"] = "satisfied"
+                d["label"] = f"SATISFIED · {d['label']} — clear to file"
         out.append(d)
+
+    overrides = list(
+        db.scalars(select(DeadlineOverride).where(DeadlineOverride.case_id == case.id).order_by(DeadlineOverride.due_date.asc())).all()
+    )
+    for ov in overrides:
+        k = (ov.kind or ov.label, ov.due_date.isoformat())
+        if k in seen_keys:
+            continue
+        seen_keys.add(k)
+        cr = clocks.ClockResult(
+            kind=ov.kind,
+            label=ov.label or ov.kind,
+            trigger_date=ov.due_date,
+            due_date=ov.due_date,
+            rule_cite=ov.rule_cite or "Court Scheduling Order",
+            basis=ov.note or "Confirmed from Court Scheduling Order.",
+            roll_note="",
+        )
+        out.append(cr.as_dict(as_of))
+
+    out.sort(key=lambda item: item.get("due_date") or "9999-12-31")
     return out
 
 

@@ -1,26 +1,32 @@
 import { useEffect, useState } from "react";
 import { api, ApiError, type S10Data } from "../../api";
+import { DropZone } from "../../input/cards";
 import { DateTap } from "../../input/DateTap";
 import { PickList } from "../../input/primitives";
 import { useUi } from "../../store";
 
-/** Station 10 actions: Clerk Window 3 — Default Judgment (Plaintiff) or Craddock Motion to Set Aside (Defendant). */
+/** Station 10 actions: Clerk Window 3 — Operable Fork A (Defendant's Answer) vs. Fork B (Default Judgment Packet) / Craddock Set-Aside. */
 export function S10Default(props: { locked: boolean }) {
-  const { caseData, bumpGate } = useUi();
+  const { caseData, setCase, bumpGate, view } = useUi();
   const [data, setData] = useState<S10Data | null>(null);
+  const [answerDate, setAnswerDate] = useState<string | null>(null);
+  const [defaultDate, setDefaultDate] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
   useEffect(() => {
-    if (caseData) api.getS10(caseData.id).then(setData).catch(() => setErr("Could not load Default & Set-Aside Desk."));
+    if (caseData) api.getS10(caseData.id).then(setData).catch(() => setErr("Could not load Answer / Default Desk."));
   }, [caseData?.id]);
 
   if (!caseData) return null;
-  if (props.locked) return <p className="soon">This desk only lights up if the answer deadline passed without an answer. Its lesson is open now.</p>;
+  if (props.locked) return <p className="soon">Upload your Return of Service (Stage 5) first to unlock the Answer / Default fork.</p>;
   if (!data) return <p className="soon">Opening Clerk Window 3…</p>;
 
   const id = caseData.id;
   const isDef = data.role === "defendant";
+  const fork = data.fork_status || "open";
+  const answerFiled = fork === "answer_filed";
+  const defaultFiled = fork === "default_filed";
 
   const save = async (body: Partial<S10Data["packet"]>) => {
     setErr("");
@@ -35,8 +41,42 @@ export function S10Default(props: { locked: boolean }) {
     }
   };
 
+  const handleAnswerDrop = async (file: File) => {
+    setErr("");
+    setBusy(true);
+    try {
+      const next = await api.uploadS10Answer(id, file, answerDate);
+      setData(next);
+      const refreshed = await api.getCase(id).catch(() => null);
+      if (refreshed) setCase(refreshed);
+      bumpGate();
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : "Could not log Defendant's Answer.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDefaultDrop = async (file: File) => {
+    setErr("");
+    setBusy(true);
+    try {
+      const next = await api.uploadS10DefaultPacket(id, file, defaultDate);
+      setData(next);
+      const refreshed = await api.getCase(id).catch(() => null);
+      if (refreshed) setCase(refreshed);
+      bumpGate();
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : "Could not log Default Judgment packet.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="station-actions">
+      {data.notice ? <p className="run-badge">{data.notice}</p> : null}
+
       {isDef ? (
         <>
           <h4 className="step">1 · The 3-part Craddock test to undo a default</h4>
@@ -84,65 +124,217 @@ export function S10Default(props: { locked: boolean }) {
               <span className="rule">{data.set_aside_clock.rule_cite}</span>
             </div>
           ) : null}
+
+          {data.packet_ready ? (
+            <a className="tap tap-go doc-link" href="/api/v2/library42/tx_25_set_aside_craddock/pdf" download>
+              ⬇ Download Blank Fillable Motion to Set Aside Default (Craddock .pdf)
+            </a>
+          ) : null}
         </>
       ) : (
         <>
-          <h4 className="step">1 · Required Texas Default Judgment attachments</h4>
-          <div className="pick-row">
-            <button
-              type="button"
-              className={"chip" + (data.packet.scra_checked ? " chip-on" : "")}
-              disabled={busy}
-              onClick={() => void save({ scra_checked: !data.packet.scra_checked })}
+          {data.answer_deadline ? (
+            <div
+              style={{
+                padding: "9px 12px",
+                borderRadius: 9,
+                background: "rgba(31,58,95,0.35)",
+                border: "1px solid rgba(212,168,67,0.4)",
+                fontSize: 12.5,
+              }}
             >
-              <span>{data.packet.scra_checked ? "✓ " : "+ "}SCRA Military Status Affidavit verified</span>
-              <small>Required by federal law (50 U.S.C. § 3931)</small>
-            </button>
-            <button
-              type="button"
-              className={"chip" + (data.packet.last_known_address ? " chip-on" : "")}
-              disabled={busy}
-              onClick={() => void save({ last_known_address: !data.packet.last_known_address })}
-            >
-              <span>{data.packet.last_known_address ? "✓ " : "+ "}Certificate of Last Known Address</span>
-              <small>Required by TRCP 239a</small>
-            </button>
-          </div>
-
-          <PickList
-            label="2 · Are your damages liquidated or unliquidated?"
-            disabled={busy}
-            value={data.packet.damages_type}
-            choices={[
-              { id: "liquidated", label: "Liquidated (written contract / receipts)", hint: "Proved by written instrument (TRCP 241)" },
-              { id: "unliquidated", label: "Unliquidated (needs hearing)", hint: "Court hears testimony on amount (TRCP 243)" },
-            ]}
-            onPick={(damages_type) => void save({ damages_type: damages_type as "liquidated" | "unliquidated" })}
-          />
-        </>
-      )}
-
-      {data.packet_ready ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          <a
-            className="tap tap-go doc-link"
-            href={isDef ? "/api/v2/library42/tx_25_set_aside_craddock/pdf" : "/api/v2/library42/tx_24_default_judgment/pdf"}
-            download
-          >
-            ⬇ Download Blank Fillable {isDef ? "Motion to Set Aside Default (Craddock .pdf)" : "Motion for Default Judgment (.pdf)"}
-          </a>
-          {!isDef ? (
-            <div className="pick-row">
-              <a className="chip chip-mini doc-link" href="/api/v2/library42/tx_10_military_status_affidavit/pdf" download>
-                ⬇ SCRA Military Affidavit (.pdf)
-              </a>
-              <a className="chip chip-mini doc-link" href="/api/v2/library42/tx_09_cert_last_known_address/pdf" download>
-                ⬇ Last Known Address Cert (.pdf)
-              </a>
+              <b>Answer Deadline (from Return of Service):</b> {data.answer_deadline.due_display}
+              {data.answer_deadline.rule_cite ? ` · ${data.answer_deadline.rule_cite}` : ""}
+              {data.answer_deadline.passed ? (
+                <span style={{ marginLeft: 8, color: "#fca5a5", fontWeight: 700 }}>· Deadline Passed</span>
+              ) : (
+                <span style={{ marginLeft: 8, color: "#f2c14e", fontWeight: 700 }}>· Clock Running</span>
+              )}
             </div>
           ) : null}
-        </div>
-      ) : null}
+
+          {/* ================= FORK A: DEFENDANT FILED AN ANSWER ================= */}
+          <div
+            style={{
+              padding: 12,
+              borderRadius: 10,
+              background: answerFiled ? "rgba(34,197,94,0.12)" : "rgba(18,25,38,0.88)",
+              border: answerFiled
+                ? "1.5px solid #22c55e"
+                : defaultFiled
+                  ? "1px solid rgba(255,255,255,0.1)"
+                  : "1px solid rgba(212,168,67,0.45)",
+              opacity: defaultFiled ? 0.55 : 1,
+              display: "flex",
+              flexDirection: "column",
+              gap: 8,
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+              <b style={{ fontSize: 13, color: answerFiled ? "#86efac" : "#f2c14e" }}>
+                FORK A · Defendant Filed an Answer (TRCP 92 / 502.5)
+              </b>
+              {answerFiled ? (
+                <span style={{ fontSize: 11, fontWeight: 800, color: "#86efac" }}>✓ ON FILE · STAGE 6 GREEN</span>
+              ) : defaultFiled ? (
+                <span style={{ fontSize: 11, color: "#94a3b8" }}>MOOT (Default on file)</span>
+              ) : (
+                <span style={{ fontSize: 11, color: "#93c5fd" }}>Moots Default · Unlocks Courtroom</span>
+              )}
+            </div>
+
+            {answerFiled ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div style={{ fontSize: 12.5, color: "#e2e8f0" }}>
+                  ✓ Recorded: <b>{data.answer_filing?.filename}</b>
+                  {data.answer_filing?.filed_on ? ` · filed ${data.answer_filing.filed_on}` : ""}
+                </div>
+                <button type="button" className="tap tap-go" onClick={() => view("S11")}>
+                  ⚖️ Proceed to Stage 7 · Courtroom &amp; Discovery →
+                </button>
+              </div>
+            ) : defaultFiled ? (
+              <p className="hint" style={{ margin: 0 }}>
+                Mooted because a Default Judgment Packet is already logged on this case record.
+              </p>
+            ) : (
+              <>
+                <DateTap
+                  label="Date Defendant's Answer was file-stamped (optional — defaults to today)"
+                  value={answerDate}
+                  max={data.today}
+                  onPick={setAnswerDate}
+                />
+                <DropZone
+                  busy={busy}
+                  label="📥 Drop Defendant's Filed Original Answer (PDF or photo)"
+                  hint="Logs the Answer in SQLite, turns Stage 6 green, moots Default, and unlocks Stage 7 Courtroom."
+                  accept=".pdf,.txt,image/*"
+                  onFile={(f) => void handleAnswerDrop(f)}
+                />
+              </>
+            )}
+          </div>
+
+          {/* ================= FORK B: NO ANSWER BY DEADLINE (DEFAULT PACKET) ================= */}
+          <div
+            style={{
+              padding: 12,
+              borderRadius: 10,
+              background: defaultFiled ? "rgba(34,197,94,0.12)" : "rgba(18,25,38,0.88)",
+              border: defaultFiled
+                ? "1.5px solid #22c55e"
+                : answerFiled
+                  ? "1px solid rgba(255,255,255,0.1)"
+                  : "1px solid rgba(212,168,67,0.45)",
+              opacity: answerFiled ? 0.55 : 1,
+              display: "flex",
+              flexDirection: "column",
+              gap: 10,
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+              <b style={{ fontSize: 13, color: defaultFiled ? "#86efac" : "#f2c14e" }}>
+                FORK B · No Answer by Deadline — Default Judgment Packet (TRCP 239)
+              </b>
+              {defaultFiled ? (
+                <span style={{ fontSize: 11, fontWeight: 800, color: "#86efac" }}>✓ ON FILE · STAGE 6 GREEN</span>
+              ) : answerFiled ? (
+                <span style={{ fontSize: 11, color: "#94a3b8" }}>MOOT (Answer on file)</span>
+              ) : (
+                <span style={{ fontSize: 11, color: "#fca5a5" }}>After Answer Deadline</span>
+              )}
+            </div>
+
+            {answerFiled ? (
+              <p className="hint" style={{ margin: 0 }}>
+                Mooted under TRCP 239 because Defendant&apos;s Answer was filed on {data.answer_filing?.filed_on || "record"}. Default judgment is no longer available.
+              </p>
+            ) : defaultFiled ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div style={{ fontSize: 12.5, color: "#e2e8f0" }}>
+                  ✓ Recorded: <b>{data.default_filing?.filename}</b>
+                  {data.default_filing?.filed_on ? ` · filed ${data.default_filing.filed_on}` : ""}
+                </div>
+                <button type="button" className="tap tap-go" onClick={() => view("S15")}>
+                  🏛️ Proceed to Stage 7 · Judgment &amp; Post-Judgment →
+                </button>
+              </div>
+            ) : (
+              <>
+                {data.answer_deadline && !data.answer_deadline.passed ? (
+                  <p className="hint" style={{ margin: 0, color: "#f2c14e" }}>
+                    ⏳ Note: Answer deadline ({data.answer_deadline.due_display}) has not passed yet. Prepare your blank attachments now and file after the deadline expires.
+                  </p>
+                ) : null}
+
+                <h4 className="step" style={{ margin: "4px 0 0" }}>1 · Required Texas Default Judgment attachments</h4>
+                <div className="pick-row">
+                  <button
+                    type="button"
+                    className={"chip" + (data.packet.scra_checked ? " chip-on" : "")}
+                    disabled={busy}
+                    onClick={() => void save({ scra_checked: !data.packet.scra_checked })}
+                  >
+                    <span>{data.packet.scra_checked ? "✓ " : "+ "}SCRA Military Status Affidavit verified</span>
+                    <small>Required by federal law (50 U.S.C. § 3931)</small>
+                  </button>
+                  <button
+                    type="button"
+                    className={"chip" + (data.packet.last_known_address ? " chip-on" : "")}
+                    disabled={busy}
+                    onClick={() => void save({ last_known_address: !data.packet.last_known_address })}
+                  >
+                    <span>{data.packet.last_known_address ? "✓ " : "+ "}Certificate of Last Known Address</span>
+                    <small>Required by TRCP 239a</small>
+                  </button>
+                </div>
+
+                <PickList
+                  label="2 · Are your damages liquidated or unliquidated?"
+                  disabled={busy}
+                  value={data.packet.damages_type}
+                  choices={[
+                    { id: "liquidated", label: "Liquidated (written contract / receipts)", hint: "Proved by written instrument (TRCP 241)" },
+                    { id: "unliquidated", label: "Unliquidated (needs hearing)", hint: "Court hears testimony on amount (TRCP 243)" },
+                  ]}
+                  onPick={(damages_type) => void save({ damages_type: damages_type as "liquidated" | "unliquidated" })}
+                />
+
+                {data.packet_ready ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    <a className="tap tap-go doc-link" href="/api/v2/library42/tx_24_default_judgment/pdf" download>
+                      ⬇ Download Blank Fillable Motion for Default Judgment (.pdf)
+                    </a>
+                    <div className="pick-row">
+                      <a className="chip chip-mini doc-link" href="/api/v2/library42/tx_10_military_status_affidavit/pdf" download>
+                        ⬇ SCRA Military Affidavit (.pdf)
+                      </a>
+                      <a className="chip chip-mini doc-link" href="/api/v2/library42/tx_09_cert_last_known_address/pdf" download>
+                        ⬇ Last Known Address Cert (.pdf)
+                      </a>
+                    </div>
+                  </div>
+                ) : null}
+
+                <DateTap
+                  label="Date Default Judgment Packet was file-stamped (optional — defaults to today)"
+                  value={defaultDate}
+                  max={data.today}
+                  onPick={setDefaultDate}
+                />
+                <DropZone
+                  busy={busy}
+                  label="📥 Drop File-Stamped Default Judgment Motion Packet (PDF or photo)"
+                  hint="Logs your filed Default Packet, turns Stage 6 green, and moots the Answer fork."
+                  accept=".pdf,.txt,image/*"
+                  onFile={(f) => void handleDefaultDrop(f)}
+                />
+              </>
+            )}
+          </div>
+        </>
+      )}
 
       {err ? <p className="error">{err}</p> : null}
     </div>

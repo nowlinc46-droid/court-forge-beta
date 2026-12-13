@@ -30,23 +30,56 @@ def _is_summary_total(mtype: str, desc: str) -> bool:
     return bool(_SUMMARY_DESC_RE.search(desc or ""))
 
 
-def _mark_derived_totals(items: list[dict[str, Any]]) -> None:
-    """Ensure a derived total row is never summed on top of the line items that produce it."""
-    for it in items:
-        if it["money_type"] == "claimed" and _is_summary_total(it["money_type"], it.get("description", "")):
-            it["money_type"] = "summary_total"
+_QUOTE_DESC_RE = re.compile(
+    r"\b(?:quote(?:d)?|estimat(?:e|ed)|bid|contract\s+price|original\s+price|initial\s+price|apprais(?:al|ed))\b",
+    re.I,
+)
+_PAID_DESC_RE = re.compile(
+    r"\b(?:already\s+paid|paid\s+(?:him|her|them|the|a)?|payment\s+made|partial\s+refund|refunded|credited|reimbursed)\b",
+    re.I,
+)
+_RECOVERY_DESC_RE = re.compile(
+    r"\b(?:unrefunded|never\s+returned|kept\s+my|overcharg|seeking|owes?\s+me|damages?|out[- ]of[- ]pocket|loss|cost\s+to\s+fix|repair\s+cost|replacement)\b",
+    re.I,
+)
 
-    claimed = [it for it in items if it["money_type"] == "claimed" and it["amount"] > 0]
-    if len(claimed) >= 3:
-        # If the largest claimed row equals the exact sum of the remaining claimed rows, it is a derived total.
-        largest = max(claimed, key=lambda x: x["amount"])
-        others_sum = round(sum(x["amount"] for x in claimed if x is not largest), 2)
+
+def _normalize_money_type(mtype: str, desc: str) -> str:
+    mt = (mtype or "").strip().lower()
+    if mt == "offer":
+        return "offer"
+    if mt == "alternative_to":
+        return "alternative_to"
+    if mt == "treble":
+        return "treble"
+    if mt in {"total", "summary_total", "grand_total", "subtotal", "derived_total"} or _SUMMARY_DESC_RE.search(desc or ""):
+        return "total"
+    if mt == "quote" or (_QUOTE_DESC_RE.search(desc or "") and not _RECOVERY_DESC_RE.search(desc or "")):
+        return "quote"
+    if mt in {"paid", "payment_credit"} or (_PAID_DESC_RE.search(desc or "") and not _RECOVERY_DESC_RE.search(desc or "")):
+        return "paid"
+    return "damages"
+
+
+def _mark_derived_totals(items: list[dict[str, Any]]) -> None:
+    """Normalize into 5 canonical types (damages | quote | paid | offer | total) and detect derived totals."""
+    for it in items:
+        it["money_type"] = _normalize_money_type(it.get("money_type", ""), it.get("description", ""))
+
+    damages = [it for it in items if it["money_type"] == "damages" and it["amount"] > 0]
+    if len(damages) >= 3:
+        # If the largest damages row equals the exact sum of the remaining damages rows, it is a stated total.
+        largest = max(damages, key=lambda x: x["amount"])
+        others_sum = round(sum(x["amount"] for x in damages if x is not largest), 2)
         if abs(largest["amount"] - others_sum) < 0.02:
-            largest["money_type"] = "summary_total"
+            largest["money_type"] = "total"
 
 
 def compute_money_ledger(db: Session, case_id: str) -> dict[str, Any]:
-    """Query-computed typed money ledger. Never stores totals; never leaks TRE 408 offers or derived totals into claimed sum."""
+    """Query-computed typed money ledger.
+    Sums ONLY `damages` (plus `treble` base). `quote`, `paid`, `offer` (TRE 408), and `total` are NEVER added into the sum.
+    Any `total` row acts as a cross-check against sum(damages): mismatch flags `total_mismatch=True`.
+    """
     rows = db.scalars(select(MoneyItem).where(MoneyItem.case_id == case_id, MoneyItem.confirmed.is_(True))).all()
 
     items: list[dict[str, Any]] = []
@@ -69,12 +102,7 @@ def compute_money_ledger(db: Session, case_id: str) -> dict[str, Any]:
             if f.amount is None:
                 continue
             role = (f.money_role or "").lower()
-            if role == "offer" or (f.fact_type or "").lower() == "offer":
-                mtype = "offer"
-            elif _is_summary_total(role, f.text or ""):
-                mtype = "summary_total"
-            else:
-                mtype = "claimed"
+            mtype = "offer" if (role == "offer" or (f.fact_type or "").lower() == "offer") else role
             items.append({
                 "id": f.id,
                 "money_type": mtype,
@@ -86,26 +114,47 @@ def compute_money_ledger(db: Session, case_id: str) -> dict[str, Any]:
 
     _mark_derived_totals(items)
 
-    # If all non-offer items were summary totals (user only stated a single total with no breakdown), use that total.
-    claimed_items = [i for i in items if i["money_type"] == "claimed"]
-    summary_items = [i for i in items if i["money_type"] == "summary_total"]
-    if claimed_items:
-        claimed_total = round(sum(i["amount"] for i in claimed_items), 2)
-    elif summary_items:
-        claimed_total = round(max(i["amount"] for i in summary_items), 2)
+    damages_items = [i for i in items if i["money_type"] == "damages"]
+    total_items = [i for i in items if i["money_type"] == "total"]
+    quote_items = [i for i in items if i["money_type"] == "quote"]
+    paid_items = [i for i in items if i["money_type"] == "paid"]
+
+    stated_total = round(max((i["amount"] for i in total_items), default=0.0), 2) if total_items else None
+    damages_sum = round(sum(i["amount"] for i in damages_items), 2)
+
+    if damages_items:
+        claimed_total = damages_sum
+    elif stated_total is not None:
+        claimed_total = stated_total
     else:
         claimed_total = 0.0
 
+    total_mismatch = bool(
+        damages_items and stated_total is not None and abs(damages_sum - stated_total) >= 0.02
+    )
+    mismatch_detail = (
+        f"Damages items sum to ${damages_sum:,.2f} vs stated total ${stated_total:,.2f} — verify which items are damages vs context."
+        if total_mismatch and stated_total is not None
+        else ""
+    )
+
     offer_total = round(sum(i["amount"] for i in items if i["money_type"] == "offer"), 2)
+    quote_total = round(sum(i["amount"] for i in quote_items), 2)
+    paid_total = round(sum(i["amount"] for i in paid_items), 2)
     alternative_total = round(sum(i["amount"] for i in items if i["money_type"] == "alternative_to"), 2)
     treble_base = round(sum(i["amount"] for i in items if i["money_type"] == "treble"), 2)
 
     return {
         "claimed_total": claimed_total,
+        "stated_total": stated_total,
+        "total_mismatch": total_mismatch,
+        "mismatch_detail": mismatch_detail,
         "offer_total_excluded": offer_total,
+        "quote_total_context": quote_total,
+        "paid_total_context": paid_total,
         "alternative_total_excluded": alternative_total,
         "treble_exposure": round(treble_base * 3.0, 2) if treble_base else 0.0,
-        "pleading_items": [i for i in items if i["money_type"] in ("claimed", "treble")],
+        "pleading_items": [i for i in items if i["money_type"] in ("damages", "treble")],
         "all_items": items,
     }
 

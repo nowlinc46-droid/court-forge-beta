@@ -7,7 +7,7 @@ import { useUi } from "../../store";
 
 /** Station 9 actions: Clerk Window 2 — Citation & Service of Process (Plaintiff) or TRCP 21a Answer Service (Defendant). */
 export function S09Service(props: { locked: boolean }) {
-  const { caseData, bumpGate, setServiceBadge } = useUi();
+  const { caseData, setCase, bumpGate, setServiceBadge } = useUi();
   const [data, setData] = useState<S09Data | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -38,6 +38,8 @@ export function S09Service(props: { locked: boolean }) {
     setBusy(true);
     try {
       accept(await fn());
+      const refreshed = await api.getCase(id).catch(() => null);
+      if (refreshed) setCase(refreshed);
       bumpGate();
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : "Something went wrong.");

@@ -27,6 +27,7 @@ export interface PartyCard {
   address: string;
   phone: string;
   email: string;
+  service_agent?: string;
   source: string;
 }
 
@@ -304,8 +305,13 @@ export interface S09Data {
 }
 
 export interface S10Data {
+  notice?: string;
   role: string;
   today: string;
+  fork_status?: "open" | "answer_filed" | "default_filed";
+  answer_filing?: { filed_on: string | null; filename: string } | null;
+  default_filing?: { filed_on: string | null; filename: string } | null;
+  answer_deadline?: { due_date: string; due_display: string; passed: boolean; rule_cite: string } | null;
   packet: {
     scra_checked: boolean;
     last_known_address: boolean;
@@ -346,6 +352,7 @@ export interface BackWingData {
   exhibits?: { id: string; code: string; label: string; affidavit: boolean; claims?: string[]; proof_note?: string }[];
   facts?: { id: string; kind: string; text: string }[];
   witnesses?: { id: string; name: string }[];
+  documents?: Record<string, { filename: string; doc_date: string | null; station_id: string }>;
 }
 
 export class ApiError extends Error {
@@ -488,6 +495,18 @@ export const api = {
   getS10: (id: string) => call<S10Data>(`/cases/${id}/stations/S10`),
   putS10: (id: string, body: Partial<S10Data["packet"]>) =>
     call<S10Data>(`/cases/${id}/stations/S10`, json("PUT", body)),
+  uploadS10Answer: (id: string, file: File, filedOn?: string | null) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    if (filedOn) fd.append("filed_on", filedOn);
+    return call<S10Data>(`/cases/${id}/stations/S10/answer`, { method: "POST", body: fd });
+  },
+  uploadS10DefaultPacket: (id: string, file: File, filedOn?: string | null) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    if (filedOn) fd.append("filed_on", filedOn);
+    return call<S10Data>(`/cases/${id}/stations/S10/default-packet`, { method: "POST", body: fd });
+  },
 
   // Stations 11-15 (M5/M6 Back-Wing Education, Clocks & Interactive Actions)
   getBackWings: (id: string) => call<BackWingData>(`/cases/${id}/m6`),
@@ -509,6 +528,39 @@ export const api = {
   addDiscovery: (id: string, body: { direction: "sent" | "received"; kind: "production" | "interrogatories" | "admissions"; served_on?: string }) =>
     call<BackWingData>(`/cases/${id}/m6/discovery`, json("POST", body)),
   deleteDiscovery: (id: string, itemId: string) => call<BackWingData>(`/cases/${id}/m6/discovery/${itemId}`, { method: "DELETE" }),
+  uploadM6Document: (
+    id: string,
+    stationId: "S12" | "S13" | "S15",
+    docType:
+      | "mediation_order"
+      | "settlement_nonsuit"
+      | "trial_setting"
+      | "final_judgment"
+      | "notice_of_appeal"
+      | "abstract_of_judgment"
+      | "writ_of_execution",
+    file: File,
+    docDate?: string | null,
+  ) => {
+    const fd = new FormData();
+    fd.append("station_id", stationId);
+    fd.append("doc_type", docType);
+    if (docDate) fd.append("doc_date", docDate);
+    fd.append("file", file);
+    return call<BackWingData>(`/cases/${id}/m6/document`, { method: "POST", body: fd });
+  },
+  getExitDoors: (id: string) => call<ExitDoorsData>(`/cases/${id}/services/exit-doors`),
+  getBinderPreview: (id: string) => call<BinderPreviewData>(`/cases/${id}/binder/preview`),
+  parseTrialSetting: (id: string, file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return call<PendingParseResult>(`/cases/${id}/services/trial-setting/parse`, { method: "POST", body: fd });
+  },
+  commitTrialSetting: (id: string, order_id: string, accepted_fields: { field: string; value: string }[]) =>
+    call<{ order_id: string; status: string; written: string[]; notice: string }>(
+      `/cases/${id}/services/trial-setting/commit`,
+      json("POST", { order_id, accepted_fields }),
+    ),
   completeCase: (id: string) => call<{ id: string; current_station: string }>(`/cases/${id}/m6/complete`, { method: "POST" }),
   askAssistant: (id: string, station_id: string, question: string) =>
     call<{ answer: string; provider: string; model: string; pii_masked: number }>(`/cases/${id}/assistant`, json("POST", { station_id, question })),
@@ -522,18 +574,86 @@ export const api = {
   deletePin: (id: string, pinId: string) => call<{ pins: ReviewPin[] }>(`/cases/${id}/pins/${pinId}`, { method: "DELETE" }),
   getRearAssessment: (id: string) => call<RearAssessment>(`/cases/${id}/rear-assessment`),
   getPipeline: (id: string) => call<PipelineData>(`/cases/${id}/pipeline`),
+  getTruth: (id: string) =>
+    call<{
+      money?: {
+        claimed_total: number;
+        stated_total?: number | null;
+        total_mismatch?: boolean;
+        mismatch_detail?: string;
+        offer_total_excluded: number;
+        quote_total_context?: number;
+        paid_total_context?: number;
+      };
+    }>(`/cases/${id}/truth`),
   getGraph: (id: string) => call<CaseGraphData>(`/cases/${id}/graph`),
   confirmStatement: (id: string, sid: string) => call<CaseGraphData>(`/cases/${id}/statements/${sid}`, { method: "PATCH" }),
   deleteStatement: (id: string, sid: string) => call<CaseGraphData>(`/cases/${id}/statements/${sid}`, { method: "DELETE" }),
   confirmConflict: (id: string, cid: string) => call<CaseGraphData>(`/cases/${id}/conflicts/${cid}`, { method: "PATCH" }),
   deleteConflict: (id: string, cid: string) => call<CaseGraphData>(`/cases/${id}/conflicts/${cid}`, { method: "DELETE" }),
-  inspectPreflight: (id: string, file: File, filingCode: string) => {
+  inspectPreflight: (id: string, file: File, filingCode: string, docId?: string) => {
     const fd = new FormData();
     fd.append("file", file);
     fd.append("filing_code", filingCode);
+    if (docId) fd.append("doc_id", docId);
     return call<PreflightScanResult>(`/cases/${id}/preflight/inspect`, { method: "POST", body: fd });
   },
 };
+
+export interface ExitDoorsData {
+  court_tier: string;
+  is_jp: boolean;
+  judgment_amount: number;
+  judgment_on: string | null;
+  door_b_appeal: {
+    rule: string;
+    deadline_days: number;
+    due_date: string | null;
+    roll_note: string;
+    bond_amount: number;
+    bond_formula: string;
+    indigent_option: string;
+  };
+  door_c_enforcement: {
+    abstract_rule: string;
+    abstract_ready: boolean;
+    writ_rule: string;
+    writ_eligible_on: string | null;
+    writ_eligible_now: boolean;
+  };
+}
+
+export interface BinderPreviewData {
+  caption: string;
+  cause_number: string;
+  claimed_total: number;
+  offer_total_excluded: number;
+  accepted_facts: number;
+  exhibits_count: number;
+  estimated_pages: number;
+  price_cents: number;
+  price_display: string;
+  paywall_mode: string;
+  unlocked: boolean;
+  download_url: string;
+}
+
+export interface PendingParseField {
+  field: string;
+  label: string;
+  value: string;
+  page: number;
+  line: number;
+  excerpt: string;
+}
+
+export interface PendingParseResult {
+  order_id: string;
+  status: string;
+  filename: string;
+  pending_fields: PendingParseField[];
+  notice: string;
+}
 
 export interface PreflightCheckItem {
   id: string;

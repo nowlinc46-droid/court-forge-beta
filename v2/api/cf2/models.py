@@ -241,3 +241,19 @@ class CaseConflict(Base):  # Bucket 4 (CONF-01...): Neutral side-by-side record 
     statement_id: Mapped[str] = mapped_column(String(32), default="")
     exhibit_id: Mapped[str] = mapped_column(String(32), default="")
     confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ServiceOrder(Base):  # Integration Law audit log for all 12 services (pending -> completed)
+    __tablename__ = "service_orders"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), index=True)
+    service_kind: Mapped[str] = mapped_column(String(48))  # trial_setting_parse | binder_artifact | sos_lookup | scra | ...
+    station_id: Mapped[str] = mapped_column(String(8), default="")
+    status: Mapped[str] = mapped_column(String(24), default="pending")  # pending | completed | failed | cancelled
+    provider: Mapped[str] = mapped_column(String(64), default="local")
+    external_ref: Mapped[str] = mapped_column(String(120), default="")
+    amount_cents: Mapped[int] = mapped_column(default=0)
+    artifact_key: Mapped[str] = mapped_column(String(300), default="")
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

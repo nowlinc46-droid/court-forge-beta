@@ -35,7 +35,7 @@ LIBRARY_42: list[dict[str, Any]] = [
             ("IV. CAUSES OF ACTION & DAMAGES REQUESTED", 120),
             ("V. PRAYER FOR RELIEF", 75),
         ],
-        "checkboxes": ["Justice Court (≤ $20,000 — TRCP Part V)", "County Court at Law", "District Court", "Jury Trial Demanded"],
+        "checkboxes": ["Justice Court (up to $20,000 - TRCP Part V)", "County Court at Law", "District Court", "Jury Trial Demanded"],
         "cos": False, "verification": False, "conference": False,
     },
     {

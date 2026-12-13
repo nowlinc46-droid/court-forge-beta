@@ -1,0 +1,492 @@
+"""Tier 1 Services Router — Integration Law: every service reads SQLite and writes a verified document/record back.
+
+Provides:
+- RFC 5545 .ics calendar export of all computed Texas deadlines & settings
+- Deterministic Door B (Appeal / Trial De Novo bond) & Door C (Writ of Execution 30-day eligibility) calculators
+- Paid Binder preview + transparent price-shown-first gate (bypassable locally with CF2_PAYWALL_MODE=off)
+- 2-step PENDING Confirmation parser/commit for Trial Setting / Scheduling Order PDFs (zero silent writes)
+- ServiceOrder audit log
+"""
+from __future__ import annotations
+
+import os
+import re
+import uuid
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi.responses import Response
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.services.case_truth import roll_non_court_day
+from cf2 import clocks, deadlines
+from cf2.db import API_ROOT, get_db
+from cf2.models import Case, Clock, DeadlineOverride, Exhibit, Fact, Filing, Party, ServiceOrder
+
+router = APIRouter(prefix="/api/v2/cases/{case_id}")
+MAX_UPLOAD = 25 * 1024 * 1024
+
+_MONTHS = {
+    "january": 1, "jan": 1, "february": 2, "feb": 2, "march": 3, "mar": 3,
+    "april": 4, "apr": 4, "may": 5, "june": 6, "jun": 6, "july": 7, "jul": 7,
+    "august": 8, "aug": 8, "september": 9, "sep": 9, "sept": 9,
+    "october": 10, "oct": 10, "november": 11, "nov": 11, "december": 12, "dec": 12,
+}
+_DATE_PATTERNS = [
+    re.compile(r"\b(20\d{2})-(\d{2})-(\d{2})\b"),
+    re.compile(r"\b(\d{1,2})/(\d{1,2})/(20\d{2})\b"),
+    re.compile(
+        r"\b(January|February|March|April|May|June|July|August|September|October|November|December|"
+        r"Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+(\d{1,2}),?\s+(20\d{2})\b",
+        re.I,
+    ),
+]
+
+
+def _vault_dir() -> Path:
+    return Path(os.environ.get("CF2_VAULT_DIR") or (API_ROOT / "data" / "vault"))
+
+
+def _case(db: Session, case_id: str) -> Case:
+    case = db.get(Case, case_id)
+    if not case:
+        raise HTTPException(404, "Case not found")
+    return case
+
+
+def _ics_escape(txt: str) -> str:
+    return (txt or "").replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
+
+
+def _extract_date_from_line(line: str) -> date | None:
+    m1 = _DATE_PATTERNS[0].search(line)
+    if m1:
+        try:
+            return date(int(m1.group(1)), int(m1.group(2)), int(m1.group(3)))
+        except ValueError:
+            pass
+    m2 = _DATE_PATTERNS[1].search(line)
+    if m2:
+        try:
+            return date(int(m2.group(3)), int(m2.group(1)), int(m2.group(2)))
+        except ValueError:
+            pass
+    m3 = _DATE_PATTERNS[2].search(line)
+    if m3:
+        mon = _MONTHS.get(m3.group(1).lower())
+        if mon:
+            try:
+                return date(int(m3.group(3)), mon, int(m3.group(2)))
+            except ValueError:
+                pass
+    return None
+
+
+@router.get("/calendar.ics")
+def export_calendar_ics(case_id: str, db: Session = Depends(get_db)):
+    """Export all computed Texas deadlines, court overrides, and trial settings as an RFC 5545 .ics calendar."""
+    case = _case(db, case_id)
+    clock_rows = list(db.scalars(select(Clock).where(Clock.case_id == case.id)).all())
+    overrides = list(db.scalars(select(DeadlineOverride).where(DeadlineOverride.case_id == case.id)).all())
+    bw = dict(case.back_wing_dates or {})
+
+    events: list[tuple[str, str, date, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for clk in clock_rows:
+        if not clk.due_date:
+            continue
+        key = (clk.kind or clk.label, clk.due_date.isoformat())
+        if key in seen:
+            continue
+        seen.add(key)
+        desc = f"{clk.basis or ''} ({clk.rule_cite or 'Texas Rules'}) {clk.roll_note or ''}".strip()
+        events.append((f"clk-{clk.id}", clk.label or clk.kind, clk.due_date, desc))
+
+    for ov in overrides:
+        key = (ov.kind or ov.label, ov.due_date.isoformat())
+        if key in seen:
+            continue
+        seen.add(key)
+        events.append((f"ov-{ov.id}", ov.label or ov.kind, ov.due_date, f"{ov.rule_cite} — {ov.note}".strip(" —")))
+
+    bw_labels = [
+        ("trial_on", "Trial Date (Court Setting)", "Court Trial Setting / Docket Call"),
+        ("msj_hearing_on", "Summary Judgment Hearing", "TRCP 166a / TRCP 503.2"),
+        ("judgment_on", "Final Judgment Signed", "Post-Judgment Clock Anchor"),
+    ]
+    for field, lbl, desc in bw_labels:
+        raw = bw.get(field)
+        if not raw:
+            continue
+        try:
+            d_val = date.fromisoformat(str(raw))
+        except ValueError:
+            continue
+        key = (field, d_val.isoformat())
+        if key not in seen:
+            seen.add(key)
+            events.append((f"bw-{field}-{case.id[:8]}", lbl, d_val, desc))
+
+    now_stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//CourtForge TX//Texas Pro Se Deadlines//EN",
+        "CALSCALE:GREGORIAN",
+        "METHOD:PUBLISH",
+        f"X-WR-CALNAME:{_ics_escape(f'CourtForge TX ({case.cause_number or case.county or case.id[:8]})')}",
+    ]
+    for uid, summary, dt, desc in events:
+        dt_start = dt.strftime("%Y%m%d")
+        dt_end = (dt + timedelta(days=1)).strftime("%Y%m%d")
+        lines.extend([
+            "BEGIN:VEVENT",
+            f"UID:{uid}@courtforge.tx",
+            f"DTSTAMP:{now_stamp}",
+            f"DTSTART;VALUE=DATE:{dt_start}",
+            f"DTEND;VALUE=DATE:{dt_end}",
+            f"SUMMARY:{_ics_escape(summary)}",
+            f"DESCRIPTION:{_ics_escape(desc)}",
+            "BEGIN:VALARM",
+            "ACTION:DISPLAY",
+            "TRIGGER:-P3D",
+            f"DESCRIPTION:3-day Texas court deadline reminder: {_ics_escape(summary)}",
+            "END:VALARM",
+            "END:VEVENT",
+        ])
+    lines.append("END:VCALENDAR")
+    ics_body = "\r\n".join(lines) + "\r\n"
+    fname = f"CourtForge_TX_Deadlines_{case.cause_number or case.id[:8]}.ics"
+    return Response(
+        content=ics_body.encode("utf-8"),
+        media_type="text/calendar; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@router.get("/services/exit-doors")
+def get_exit_door_calculators(case_id: str, db: Session = Depends(get_db)):
+    """Deterministic Texas Door B (Appeal / Trial De Novo Bond) & Door C (Writ of Execution) calculators."""
+    case = _case(db, case_id)
+    tier = (case.court_tier or "county").lower()
+    is_jp = tier == "jp"
+    role = (case.role or "plaintiff").lower()
+    st = dict(case.m6_state or {})
+    bw = dict(case.back_wing_dates or {})
+    ledger = deadlines.compute_money_ledger(db, case.id)
+
+    judg_amt = st.get("judgment_amount")
+    if judg_amt is None:
+        judg_amt = float(ledger.get("claimed_total") or 0.0)
+    else:
+        judg_amt = float(judg_amt)
+
+    judg_on: date | None = None
+    if bw.get("judgment_on"):
+        try:
+            judg_on = date.fromisoformat(str(bw["judgment_on"]))
+        except ValueError:
+            judg_on = None
+
+    today = clocks.today_tx()
+
+    # Door B: Appeal / Trial De Novo
+    if is_jp:
+        appeal_days = 21
+        appeal_rule = "TRCP 506.1(a)–(b)"
+        plaintiff_bond = 500.0
+        defendant_bond = round(max(500.0, judg_amt * 2.0), 2)
+        bond_amount = plaintiff_bond if role == "plaintiff" else defendant_bond
+        bond_formula = (
+            "Plaintiff appealing JP judgment: $500.00 bond (TRCP 506.1(b))."
+            if role == "plaintiff"
+            else f"Defendant appealing JP judgment: 2× judgment (${judg_amt:,.2f} × 2 = ${defendant_bond:,.2f}, minimum $500 under TRCP 506.1(b))."
+        )
+    else:
+        appeal_days = 30
+        appeal_rule = "TRAP 26.1 & CPRC § 52.006"
+        bond_amount = round(judg_amt, 2)
+        bond_formula = (
+            f"County/District supersedeas security generally equals compensatory damages (${judg_amt:,.2f}) + estimated interest + costs (CPRC § 52.006); "
+            "Notice of Appeal due 30 days after judgment (90 days if timely Motion for New Trial filed)."
+        )
+
+    appeal_due = None
+    appeal_roll = ""
+    if judg_on:
+        due_d, _, r_note = roll_non_court_day(judg_on + timedelta(days=appeal_days))
+        appeal_due = due_d.isoformat()
+        appeal_roll = r_note.strip()
+
+    # Door C: Judgment Enforcement (Abstract of Judgment + Writ of Execution)
+    writ_eligible_on = None
+    writ_eligible_now = False
+    if judg_on:
+        w_due, _, _ = roll_non_court_day(judg_on + timedelta(days=30))
+        writ_eligible_on = w_due.isoformat()
+        writ_eligible_now = today >= w_due
+
+    return {
+        "court_tier": tier,
+        "is_jp": is_jp,
+        "judgment_amount": round(judg_amt, 2),
+        "judgment_on": judg_on.isoformat() if judg_on else None,
+        "door_b_appeal": {
+            "rule": appeal_rule,
+            "deadline_days": appeal_days,
+            "due_date": appeal_due,
+            "roll_note": appeal_roll,
+            "bond_amount": bond_amount,
+            "bond_formula": bond_formula,
+            "indigent_option": "Statement of Inability to Afford Costs (TRCP 145 / 506.1(d)) may be filed in place of bond.",
+        },
+        "door_c_enforcement": {
+            "abstract_rule": "Tex. Prop. Code § 52.001 — Abstract of Judgment may be requested once Final Judgment is signed.",
+            "abstract_ready": bool(judg_on),
+            "writ_rule": "TRCP 627 — Writ of Execution issues 30 days after Final Judgment is signed.",
+            "writ_eligible_on": writ_eligible_on,
+            "writ_eligible_now": writ_eligible_now,
+        },
+    }
+
+
+@router.get("/binder/preview")
+def get_binder_preview(case_id: str, db: Session = Depends(get_db)):
+    """Transparent price-shown-first preview for the Interactive Case Binder artifact."""
+    case = _case(db, case_id)
+    parties = list(db.scalars(select(Party).where(Party.case_id == case.id, Party.confirmed.is_(True))).all())
+    facts = list(db.scalars(select(Fact).where(Fact.case_id == case.id, Fact.confirmed.is_(True))).all())
+    exhibits = list(db.scalars(select(Exhibit).where(Exhibit.case_id == case.id)).all())
+    ledger = deadlines.compute_money_ledger(db, case.id)
+
+    paywall_mode = (os.getenv("CF2_PAYWALL_MODE") or "off").strip().lower()
+    paid_order = db.scalars(
+        select(ServiceOrder).where(
+            ServiceOrder.case_id == case.id,
+            ServiceOrder.service_kind == "binder_artifact",
+            ServiceOrder.status == "completed",
+        )
+    ).first()
+    unlocked = (paywall_mode == "off") or bool(paid_order)
+
+    p_names = [p.name for p in parties if p.side == "plaintiff" and p.name]
+    d_names = [p.name for p in parties if p.side == "defendant" and p.name]
+    caption = f"{' & '.join(p_names)} v. {' & '.join(d_names)}" if p_names and d_names else "Texas Civil Case Record"
+
+    return {
+        "caption": caption,
+        "cause_number": case.cause_number or "Pending",
+        "claimed_total": float(ledger.get("claimed_total") or 0.0),
+        "offer_total_excluded": float(ledger.get("offer_total_excluded") or 0.0),
+        "accepted_facts": len(facts),
+        "exhibits_count": len(exhibits),
+        "estimated_pages": 9,
+        "price_cents": 1900,
+        "price_display": "$19.00",
+        "paywall_mode": paywall_mode,
+        "unlocked": unlocked,
+        "download_url": f"/api/v2/cases/{case.id}/binder.pdf",
+    }
+
+
+@router.post("/services/trial-setting/parse")
+async def parse_trial_setting_pdf(
+    case_id: str,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    """Step 1 (PENDING Rule): Parse a dropped Trial Setting / Scheduling Order PDF WITHOUT mutating Case/Clock yet."""
+    case = _case(db, case_id)
+    data = await file.read()
+    if not data:
+        raise HTTPException(422, "That file is empty.")
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "File is larger than 25 MB.")
+
+    name = re.sub(r"[^A-Za-z0-9._ -]", "_", file.filename or "trial_setting.pdf")[:120]
+    folder = _vault_dir() / case.id
+    folder.mkdir(parents=True, exist_ok=True)
+    key = f"pending_ts_{uuid.uuid4().hex[:8]}_{name}"
+    (folder / key).write_bytes(data)
+
+    pages_lines: list[list[str]] = []
+    if name.lower().endswith(".pdf") or data.startswith(b"%PDF"):
+        import fitz
+
+        with fitz.open(stream=data, filetype="pdf") as pdf:
+            for page in pdf:
+                pages_lines.append([ln.strip() for ln in (page.get_text("text") or "").splitlines() if ln.strip()])
+    else:
+        txt = data.decode("utf-8", errors="ignore")
+        pages_lines.append([ln.strip() for ln in txt.splitlines() if ln.strip()])
+
+    pending_fields: list[dict] = []
+    seen_fields: set[str] = set()
+    for p_idx, lines in enumerate(pages_lines, start=1):
+        for l_idx, ln in enumerate(lines, start=1):
+            low = ln.lower()
+            dt = _extract_date_from_line(ln)
+            if not dt:
+                continue
+            field_id = ""
+            label = ""
+            if any(k in low for k in ("trial", "jury trial", "bench trial", "docket call")):
+                field_id, label = "trial_on", "Trial Date / Docket Call"
+            elif any(k in low for k in ("mediation", "adr deadline")):
+                field_id, label = "mediation_due", "Court-Ordered Mediation Deadline"
+            elif any(k in low for k in ("pretrial", "pre-trial", "exchange")):
+                field_id, label = "pretrial_due", "Pretrial Conference / Exchange Deadline"
+            elif any(k in low for k in ("discovery", "close of discovery")):
+                field_id, label = "discovery_due", "Discovery Cutoff Date"
+            if field_id and field_id not in seen_fields:
+                seen_fields.add(field_id)
+                pending_fields.append({
+                    "field": field_id,
+                    "label": label,
+                    "value": dt.isoformat(),
+                    "page": p_idx,
+                    "line": l_idx,
+                    "excerpt": ln[:180],
+                })
+
+    order = ServiceOrder(
+        case_id=case.id,
+        service_kind="trial_setting_parse",
+        station_id="S13",
+        status="pending",
+        provider="local_parser",
+        artifact_key=f"{case.id}/{key}",
+        payload={"filename": name, "pending_fields": pending_fields},
+    )
+    db.add(order)
+    db.commit()
+    return {
+        "order_id": order.id,
+        "status": "pending",
+        "filename": name,
+        "pending_fields": pending_fields,
+        "notice": (
+            f"Found {len(pending_fields)} date(s) — tap ✓ Accept on each date you want written to your record."
+            if pending_fields
+            else "PDF stored as pending — no dates auto-detected; tap your trial date manually or confirm to file the notice."
+        ),
+    }
+
+
+class CommitFieldIn(BaseModel):
+    field: str
+    value: str
+
+
+class TrialSettingCommitIn(BaseModel):
+    order_id: str
+    accepted_fields: list[CommitFieldIn] = []
+
+
+@router.post("/services/trial-setting/commit")
+def commit_trial_setting_parse(
+    case_id: str,
+    body: TrialSettingCommitIn,
+    db: Session = Depends(get_db),
+):
+    """Step 2 (PENDING Rule): Write ONLY user-accepted fields from a pending Trial Setting parse into SQLite."""
+    case = _case(db, case_id)
+    order = db.get(ServiceOrder, body.order_id)
+    if not order or order.case_id != case.id or order.service_kind != "trial_setting_parse":
+        raise HTTPException(404, "Pending Trial Setting order not found.")
+
+    bw = dict(case.back_wing_dates or {})
+    written: list[str] = []
+    trial_date_val: date | None = None
+
+    for item in body.accepted_fields:
+        try:
+            dt = date.fromisoformat(item.value.strip())
+        except ValueError:
+            continue
+        if item.field == "trial_on":
+            bw["trial_on"] = dt.isoformat()
+            trial_date_val = dt
+            written.append(f"Trial Date ({dt.isoformat()})")
+        elif item.field in ("mediation_due", "pretrial_due", "discovery_due"):
+            label_map = {
+                "mediation_due": "Court-Ordered Mediation Deadline",
+                "pretrial_due": "Pretrial Conference / Exchange Deadline",
+                "discovery_due": "Discovery Cutoff Date",
+            }
+            db.add(
+                DeadlineOverride(
+                    case_id=case.id,
+                    kind=item.field,
+                    label=label_map[item.field],
+                    due_date=dt,
+                    rule_cite="Court Scheduling Order",
+                    note=f"Confirmed from {(order.payload or {}).get('filename', 'Trial Setting Order')}",
+                )
+            )
+            written.append(f"{label_map[item.field]} ({dt.isoformat()})")
+
+    case.back_wing_dates = bw
+
+    # Record the official Trial Setting Filing in S13
+    fname = (order.payload or {}).get("filename", "trial_setting.pdf")
+    existing = db.scalars(
+        select(Filing).where(Filing.case_id == case.id, Filing.station_id == "S13", Filing.doc_type == "trial_setting")
+    ).first()
+    if existing:
+        existing.status = "filed"
+        existing.file_stamp_date = trial_date_val or clocks.today_tx()
+        existing.receipt_key = order.artifact_key
+        existing.content = {"filename": fname, "doc_date": (trial_date_val or clocks.today_tx()).isoformat()}
+    else:
+        db.add(
+            Filing(
+                case_id=case.id,
+                station_id="S13",
+                filed_by="mine",
+                doc_type="trial_setting",
+                status="filed",
+                file_stamp_date=trial_date_val or clocks.today_tx(),
+                receipt_key=order.artifact_key,
+                content={"filename": fname, "doc_date": (trial_date_val or clocks.today_tx()).isoformat()},
+            )
+        )
+
+    order.status = "completed"
+    order.completed_at = datetime.utcnow()
+    db.commit()
+    return {
+        "order_id": order.id,
+        "status": "completed",
+        "written": written,
+        "notice": (
+            f"✓ Confirmed & written to record: {', '.join(written)}."
+            if written
+            else "✓ Trial Setting notice filed in your record (no dates modified)."
+        ),
+    }
+
+
+@router.get("/services/orders")
+def list_service_orders(case_id: str, db: Session = Depends(get_db)):
+    case = _case(db, case_id)
+    rows = list(db.scalars(select(ServiceOrder).where(ServiceOrder.case_id == case.id)).all())
+    return {
+        "orders": [
+            {
+                "id": o.id,
+                "service_kind": o.service_kind,
+                "station_id": o.station_id,
+                "status": o.status,
+                "provider": o.provider,
+                "amount_cents": o.amount_cents,
+                "artifact_key": o.artifact_key,
+                "created_at": o.created_at.isoformat() if o.created_at else None,
+                "completed_at": o.completed_at.isoformat() if o.completed_at else None,
+            }
+            for o in rows
+        ]
+    }

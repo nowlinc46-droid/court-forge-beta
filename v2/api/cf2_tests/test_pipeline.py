@@ -80,3 +80,57 @@ def test_no_document_no_green_and_stage2_clock_completion(client):
     assert m_by_id["summary_judgment"]["status"] == "triggered"
     assert m_by_id["motion_to_compel"]["status"] == "triggered"
     assert m_by_id["new_trial"]["status"] == "not_triggered"
+
+
+def test_s10_fork_a_answer_and_fork_b_default_green_stage6(client):
+    """Both S10 forks are operable: Fork A (Answer drop) and Fork B (Default packet drop) each green Stage 6 and moot the other."""
+    # Fork A — Answer drop
+    c1 = client.post("/api/v2/cases").json()["id"]
+    client.put(f"/api/v2/cases/{c1}/stations/S01", json={"role": "plaintiff", "court_tier": "jp", "county": "Travis", "posture": "pre_suit", "unlock_prep": True})
+    r_ans = client.post(
+        f"/api/v2/cases/{c1}/stations/S10/answer",
+        files={"file": ("def_answer.pdf", b"%PDF-1.4 Answer", "application/pdf")},
+        data={"filed_on": "2026-12-10"},
+    )
+    assert r_ans.status_code == 200, r_ans.text
+    d1 = r_ans.json()
+    assert d1["fork_status"] == "answer_filed"
+    assert d1["answer_filing"]["filed_on"] == "2026-12-10"
+    p1 = {s["id"]: s for s in client.get(f"/api/v2/cases/{c1}/pipeline").json()["stages"]}
+    assert p1["answer_or_default"]["status"] == "done"
+
+    # Fork B — Default Judgment Packet drop
+    c2 = client.post("/api/v2/cases").json()["id"]
+    client.put(f"/api/v2/cases/{c2}/stations/S01", json={"role": "plaintiff", "court_tier": "jp", "county": "Travis", "posture": "pre_suit", "unlock_prep": True})
+    r_def = client.post(
+        f"/api/v2/cases/{c2}/stations/S10/default-packet",
+        files={"file": ("default_packet.pdf", b"%PDF-1.4 Default", "application/pdf")},
+        data={"filed_on": "2026-12-12"},
+    )
+    assert r_def.status_code == 200, r_def.text
+    d2 = r_def.json()
+    assert d2["fork_status"] == "default_filed"
+    assert d2["default_filing"]["filed_on"] == "2026-12-12"
+    p2 = {s["id"]: s for s in client.get(f"/api/v2/cases/{c2}/pipeline").json()["stages"]}
+    assert p2["answer_or_default"]["status"] == "done"
+
+    # Stage 7 Courtroom drops: Trial Setting (S13) + Signed Final Judgment (S15) -> Stage 7 greens!
+    r_ts = client.post(
+        f"/api/v2/cases/{c1}/m6/document",
+        data={"station_id": "S13", "doc_type": "trial_setting", "doc_date": "2027-02-15"},
+        files={"file": ("trial_setting.pdf", b"%PDF-1.4 Trial Setting", "application/pdf")},
+    )
+    assert r_ts.status_code == 200, r_ts.text
+    assert r_ts.json()["dates"]["trial_on"] == "2027-02-15"
+    assert "trial_setting" in r_ts.json()["documents"]
+
+    r_jg = client.post(
+        f"/api/v2/cases/{c1}/m6/document",
+        data={"station_id": "S15", "doc_type": "final_judgment", "doc_date": "2026-12-13"},
+        files={"file": ("signed_judgment.pdf", b"%PDF-1.4 Final Judgment", "application/pdf")},
+    )
+    assert r_jg.status_code == 200, r_jg.text
+    assert "final_judgment" in r_jg.json()["documents"]
+    assert len(r_jg.json()["clocks"]["S15"]) >= 1
+    p1_final = {s["id"]: s for s in client.get(f"/api/v2/cases/{c1}/pipeline").json()["stages"]}
+    assert p1_final["courtroom"]["status"] == "done", p1_final["courtroom"]

@@ -135,6 +135,8 @@ def generate_json(
         "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
         "generationConfig": {
             "temperature": temperature,
+            "topP": 1.0,
+            "seed": 42,
             "maxOutputTokens": max_tokens,
             "responseMimeType": "application/json",
         },

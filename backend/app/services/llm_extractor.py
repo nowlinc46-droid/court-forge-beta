@@ -251,6 +251,8 @@ def _call_gemini_json(
         "contents": [{"role": "user", "parts": [{"text": prompt_text}]}],
         "generationConfig": {
             "temperature": 0.0,
+            "topP": 1.0,
+            "seed": 42,
             "responseMimeType": "application/json",
         },
     }
@@ -748,7 +750,7 @@ Output STRICT JSON matching this exact schema:
     {"name": "Witness name or relationship (e.g., 'Tom Reyes' or 'Plaintiff's Wife')", "role": "Neighbor / Spouse / Fact Witness / etc.", "notes": "Clean factual note of what they saw or know", "exact_quote": "Short phrase from user text"}
   ],
   "money_amounts": [
-    {"amount_usd": 4800.00, "description": "Short clear label (e.g., 'Unrefunded roof deposit' or 'Total roof contract price')", "entry_type": "demand (exact amount user is seeking to recover/owed) OR expense (out-of-pocket loss) OR offer (total contract price / quote / reference amount NOT directly claimed) OR payment_credit (partial refund or credit already received)", "exact_quote": "Short phrase from user text"}
+    {"amount_usd": 1250.00, "description": "Short clear label (e.g., 'Broken transmission repair' or 'Initial estimate' or 'Amount already paid')", "entry_type": "Pick EXACTLY ONE: damages (actual out-of-pocket loss / unrefunded damages sought in lawsuit) | quote (contract price, bid, or repair estimate kept as context, NOT summed) | paid (amount already paid/credited/refunded as background context, NOT summed) | offer (settlement/compromise offer under TRE 408, excluded) | total (combined/summary total of damages stated by user, used only as a cross-check)", "exact_quote": "Short phrase from user text"}
   ],
   "evidence_mentions": [
     "Clean, short plain-English label for each separate document/photo/message/recording the user says they have (e.g., 'Roofing contract', '$4,800 deposit receipt', 'Text messages with Brad Keller') — NEVER raw chopped sentence fragments"
@@ -761,7 +763,7 @@ Output STRICT JSON matching this exact schema:
 
 CRITICAL RULES:
 - Capture EVERY date the user wrote (even month-day like 'June 21' or 'April 29' — infer the year from context). Deduplicate so each date appears once with a complete, clear third-person title.
-- Separate background totals (like a $9,600 total contract price -> entry_type: 'offer') from the actual money the user wants back ($4,800 deposit -> entry_type: 'demand').
+- Classify EVERY dollar figure strictly into one of 5 entry_type values: 'damages' (only the actual damages/losses sought to recover), 'quote' (estimates/bids/original contract prices), 'paid' (amounts already paid/refunded/credited), 'offer' (settlement offers under TRE 408), or 'total' (a combined/summary total of components). Never mark a quote, paid context, offer, or total as 'damages'.
 - Keep evidence_mentions as clean, distinct item names (one item per entry).
 - NEVER invent facts that contradict the user's story, and NEVER give legal advice.
 - Limit timeline_events to at most 20, claims to at most 15, witnesses to at most 12, money_amounts to at most 12, evidence_mentions to at most 25.
@@ -1125,12 +1127,33 @@ def _extract_deterministic_debrief(safe_text: str, known_user_name: str = "") ->
         if amt in (250000.0, 1000000.0) and re.search(r"\b(trcp\s*47|band|monetary\s+relief|under\s+\$|over\s+\$|or\s+less|jurisdiction)\b", ctx, re.I):
             continue
         sent = _sentence_around(safe_text, m.start(), m.end())
-        etype = "payment_credit" if re.search(r"\b(paid|payment|refund|credit|reimburs)\b", ctx, re.I) else "expense"
+        # Slice a tight local window around THIS dollar figure that never bleeds past a neighboring '$'
+        left_raw = safe_text[max(0, m.start() - 38) : m.start()]
+        right_raw = safe_text[m.end() : min(len(safe_text), m.end() + 30)]
+        if "$" in left_raw:
+            left_raw = left_raw.rsplit("$", 1)[-1]
+        if "$" in right_raw:
+            right_raw = right_raw.split("$", 1)[0]
+        right_raw = re.split(r"[,;]", right_raw, maxsplit=1)[0]
+        local_ctx = f"{left_raw}{m.group(0)}{right_raw}".strip(" ,.;:-")
+
+        # Strict 5-type money classification: offer | total | quote | paid | damages
+        if re.search(r"\b(?:offer(?:ed|ing)?|settl(?:e|ement)|compromise|willing\s+to\s+pay)\b", local_ctx, re.I):
+            etype = "offer"
+        elif re.search(r"\b(?:total(?:ing|s|ed)?|in\s+total|grand\s+total|combined|altogether|sum\s+of|all\s+told)\b", local_ctx, re.I):
+            etype = "total"
+        elif re.search(r"\b(?:quote(?:d)?|estimat(?:e|ed)|bid|contract\s+price|original\s+price|initial\s+price|quoted\s+me)\b", local_ctx, re.I):
+            etype = "quote"
+        elif re.search(r"\b(?:already\s+paid|paid\s+(?:him|her|them|the|a)?|payment\s+of|refund(?:ed)?|credit(?:ed)?|reimburs(?:ed)?)\b", local_ctx, re.I) and not re.search(r"\b(?:unrefunded|never\s+returned|kept\s+my|overcharg|seeking|owes?\s+me|damages?)\b", local_ctx, re.I):
+            etype = "paid"
+        else:
+            etype = "damages"
         mk = (amt, etype)
         if mk in seen_money:
             continue
         seen_money.add(mk)
-        desc = sent[:140] if sent else f"Amount mentioned (${amt:,.2f})"
+        # If the sentence contains multiple dollar figures, use the tight local clause so descriptions never cross-contaminate
+        desc = local_ctx[:140] if (sent and sent.count("$") > 1) else (sent[:140] if sent else f"Amount mentioned (${amt:,.2f})")
         money_amounts.append(
             {
                 "amount_usd": amt,

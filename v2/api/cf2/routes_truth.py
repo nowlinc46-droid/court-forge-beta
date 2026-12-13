@@ -21,7 +21,7 @@ from cf2.models import Case, CaseClaim, CaseConflict, CaseStatement, DeadlineOve
 
 router = APIRouter(prefix="/api/v2")
 
-VALID_MONEY_TYPES = {"claimed", "offer", "alternative_to", "treble"}
+VALID_MONEY_TYPES = {"damages", "quote", "paid", "offer", "total", "claimed", "alternative_to", "treble"}
 
 
 def _case(db: Session, case_id: str) -> Case:
@@ -393,9 +393,10 @@ async def inspect_preflight_pdf(
     case_id: str,
     file: UploadFile = File(...),
     filing_code: str = Form(""),
+    doc_id: str = Form(""),
     db: Session = Depends(get_db),
 ):
-    """Run real page-and-line Texas eFileTexas Pre-Flight inspection on a user's uploaded PDF."""
+    """Run real page-and-line Texas eFileTexas Pre-Flight inspection across any of the 42 library docs."""
     case = _case(db, case_id)
     data = await file.read()
     result = preflight_scanner.inspect_filing_pdf(
@@ -404,9 +405,34 @@ async def inspect_preflight_pdf(
         data,
         file.filename or "filing.pdf",
         filing_code=filing_code,
+        doc_id=doc_id,
     )
     m6 = dict(case.m6_state or {})
     m6["preflight_scan"] = result
     case.m6_state = m6
+    if result.get("ready"):
+        doc_type = doc_id.strip() if doc_id.strip() else ("answer" if case.role == "defendant" else "petition")
+        station_for_doc = "S06" if doc_type in ("petition", "answer", "tx_01_original_petition", "tx_05_original_answer") else "S08"
+        lead = db.scalars(
+            select(Filing).where(Filing.case_id == case.id, Filing.station_id == station_for_doc, Filing.doc_type == doc_type)
+        ).first()
+        if not lead:
+            lead = Filing(
+                case_id=case.id,
+                station_id=station_for_doc,
+                filed_by="mine",
+                doc_type=doc_type,
+                status="final",
+                audit_score=f"{result.get('passed', 6)}/{result.get('total', 6)}",
+            )
+            db.add(lead)
+        else:
+            if lead.status != "filed":
+                lead.status = "final"
+            lead.audit_score = f"{result.get('passed', 6)}/{result.get('total', 6)}"
+        unlocked = list(case.unlocked or ["S01", "S02"])
+        if "S08" not in unlocked:
+            unlocked.append("S08")
+            case.unlocked = unlocked
     db.commit()
     return result

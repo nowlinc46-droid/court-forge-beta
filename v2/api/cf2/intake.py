@@ -104,21 +104,39 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
         r"\b(?:total(?:ing|s|ed)?|in\s+total|grand\s+total|combined\s+total|combined|altogether|sum\s+of|all\s+told|overall\s+total)\b",
         re.I,
     )
+    _QUOTE_RE = re.compile(
+        r"\b(?:quote(?:d)?|estimat(?:e|ed)|bid|contract\s+price|original\s+price|initial\s+price|apprais(?:al|ed))\b",
+        re.I,
+    )
+    _PAID_RE = re.compile(
+        r"\b(?:already\s+paid|paid\s+(?:him|her|them|the|a)?|payment\s+made|partial\s+refund|refunded|credited|reimbursed)\b",
+        re.I,
+    )
+    _RECOVERY_RE = re.compile(
+        r"\b(?:unrefunded|never\s+returned|kept\s+my|overcharg|seeking|owes?\s+me|damages?|out[- ]of[- ]pocket|loss|cost\s+to\s+fix|repair\s+cost|replacement)\b",
+        re.I,
+    )
     for m in d.get("money_amounts") or []:
-        m_role = (m.get("entry_type", "") or "").strip()
+        raw_role = (m.get("entry_type", "") or "").strip().lower()
         desc = _clip(m.get("description", ""))
         quote = _clip(m.get("exact_quote", ""), 500)
         amt = m.get("amount_usd")
-        ftype = _classify_fact_type("money", desc, m_role)
-        is_summary_total = (
-            ftype != "offer"
-            and (
-                m_role.lower() in {"total", "summary_total", "grand_total", "subtotal", "derived_total"}
-                or bool(_SUMMARY_TOTAL_RE.search(desc))
-            )
-        )
-        if is_summary_total:
-            m_role = "summary_total"
+        ftype = _classify_fact_type("money", desc, raw_role)
+        blob = f"{desc} {quote}"
+
+        # Normalize strictly into 5 canonical types: damages | quote | paid | offer | total
+        if ftype == "offer" or raw_role == "offer":
+            m_role = "offer"
+            ftype = "offer"
+        elif raw_role in {"total", "summary_total", "grand_total", "subtotal", "derived_total"} or _SUMMARY_TOTAL_RE.search(desc):
+            m_role = "total"
+        elif raw_role == "quote" or (_QUOTE_RE.search(desc) and not _RECOVERY_RE.search(desc)):
+            m_role = "quote"
+        elif raw_role in {"paid", "payment_credit"} or (_PAID_RE.search(blob) and not _RECOVERY_RE.search(blob)):
+            m_role = "paid"
+        else:
+            m_role = "damages"
+
         db.add(
             Fact(
                 case_id=case.id,
@@ -135,7 +153,7 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
             db.add(
                 MoneyItem(
                     case_id=case.id,
-                    money_type="offer" if ftype == "offer" else ("summary_total" if is_summary_total else "claimed"),
+                    money_type=m_role,
                     amount=float(amt),
                     description=desc,
                     confirmed=False,
@@ -150,7 +168,7 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
 
     if d.get("court_name") and not case.court_name:
         case.court_name = _clip(d["court_name"], 160)
-    # Auto-detect explicit court tier from court_name or raw text (never lets dollar band override named court)
+    # Auto-detect explicit court tier & Precinct from court_name or raw text
     court_blob = f"{case.court_name or ''} {text or ''}".lower()
     if any(k in court_blob for k in ("justice court", "justice of the peace", "jp court", "small claims", "precinct")):
         case.court_tier = "jp"
@@ -158,6 +176,26 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
         case.court_tier = "district"
     elif any(k in court_blob for k in ("county court at law", "county civil court")):
         case.court_tier = "county"
+    pm = re.search(r"\b(?:precinct|pct\.?)\s*(?:no\.?|#)?\s*(\d{1,2}(?:\s*,?\s*place\s*\d{1,2})?)\b", text or "", flags=re.I)
+    if pm:
+        pct_label = f"Precinct {pm.group(1).strip()}"
+        if pct_label.lower() not in (case.court_name or "").lower():
+            base_court = (case.court_name or "Justice Court").strip()
+            case.court_name = _clip(f"{base_court}, {pct_label}", 160)
+
+    # Capture Registered Agent / Service Agent directly into opposing Party.service_agent
+    am = re.search(
+        r"(?i:\b(?:registered\s+agent|service\s+agent|agent\s+for\s+service)\b)\s*(?i:is\b|:)?\s*([A-Z][A-Za-z0-9.,'&\-\s]{2,70}?)(?=[.;,\n]|\s+(?i:at|in|located|who|for)\b|$)",
+        text or "",
+    )
+    if am:
+        agent_name = _clip(am.group(1).strip(" ,.;:"), 160)
+        if agent_name:
+            db.flush()
+            opp_side = OPPOSITE.get(case.role or "plaintiff", "defendant")
+            opp = db.scalars(select(Party).where(Party.case_id == case.id, Party.side == opp_side)).first()
+            if opp and not opp.service_agent:
+                opp.service_agent = agent_name
     if d.get("county_or_city") and not case.county:
         case.county = _clip(d["county_or_city"], 64)
     if d.get("case_number") and not case.cause_number:

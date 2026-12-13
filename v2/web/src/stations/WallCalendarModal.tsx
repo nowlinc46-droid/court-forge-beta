@@ -39,7 +39,7 @@ function saveNotes(caseId: string, notes: Record<string, string>) {
  * Texas deadline computation (Accept / Cut + tap-a-day trigger) so Stage 2 completes itself.
  */
 export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () => void }) {
-  const { caseData, bumpGate } = useUi();
+  const { caseData, bumpGate, gateTick } = useUi();
   const now = new Date();
   const todayIso = toIso(now.getFullYear(), now.getMonth(), now.getDate());
 
@@ -66,7 +66,7 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
 
     api.getS03(id).then(setS03).catch(() => null);
     api.getS02(id).then((d2) => setFacts(d2.facts || [])).catch(() => null);
-  }, [id, todayIso]);
+  }, [id, todayIso, gateTick]);
 
   useEffect(() => {
     setDraftNote(notes[selectedIso] ?? "");
@@ -280,9 +280,14 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
           <span style={{ fontSize: 12.5, letterSpacing: 1.2, color: "#e8c46b", fontWeight: 700 }}>
             📅 CASE WALL CALENDAR {clocks.length > 0 ? `· ${clocks.length} LIVE CLOCK${clocks.length === 1 ? "" : "S"}` : ""}
           </span>
-          <button type="button" className="chip chip-mini" onClick={props.onClose}>
-            ✕ Back to Room
-          </button>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <a className="chip chip-mini doc-link" href={`/api/v2/cases/${id}/calendar.ics`} download>
+              ⬇ Export .ics
+            </a>
+            <button type="button" className="chip chip-mini" onClick={props.onClose}>
+              ✕ Back to Room
+            </button>
+          </div>
         </div>
 
         <div style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 14 }}>

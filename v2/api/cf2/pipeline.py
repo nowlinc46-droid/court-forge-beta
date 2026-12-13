@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from cf2 import clocks
-from cf2.models import Case, CaseClaim, Clock, Exhibit, Fact, Filing, Party, ServiceEvent
+from cf2.models import Case, CaseClaim, Clock, DeadlineOverride, Exhibit, Fact, Filing, Party, ServiceEvent
 
 
 def derive_case_pipeline(db: Session, case: Case) -> dict:
@@ -23,6 +23,7 @@ def derive_case_pipeline(db: Session, case: Case) -> dict:
     facts = list(db.scalars(select(Fact).where(Fact.case_id == case.id)).all())
     claims = list(db.scalars(select(CaseClaim).where(CaseClaim.case_id == case.id)).all())
     clock_rows = list(db.scalars(select(Clock).where(Clock.case_id == case.id)).all())
+    override_rows = list(db.scalars(select(DeadlineOverride).where(DeadlineOverride.case_id == case.id)).all())
     exhibits = list(db.scalars(select(Exhibit).where(Exhibit.case_id == case.id)).all())
     filings = list(db.scalars(select(Filing).where(Filing.case_id == case.id)).all())
     service_events = list(db.scalars(select(ServiceEvent).where(ServiceEvent.case_id == case.id)).all())
@@ -35,7 +36,20 @@ def derive_case_pipeline(db: Session, case: Case) -> dict:
     accepted_parties = [p for p in parties if p.confirmed and p.name]
     accepted_facts = [f for f in facts if f.confirmed]
     accepted_claims = [c for c in claims if c.decision == "applies"]
-    computed_clocks = [c for c in clock_rows if c.due_date is not None]
+    seen_clk: set[tuple[str, str]] = set()
+    computed_clocks: list[tuple[str, str]] = []
+    for c in clock_rows:
+        if c.due_date is None:
+            continue
+        k = (c.kind or c.label, c.due_date.isoformat())
+        if k not in seen_clk:
+            seen_clk.add(k)
+            computed_clocks.append(k)
+    for ov in override_rows:
+        k = (ov.kind or ov.label, ov.due_date.isoformat())
+        if k not in seen_clk:
+            seen_clk.add(k)
+            computed_clocks.append(k)
 
     # Strict document-backed checks ("No Document, No Green")
     has_efile_receipt = any(bool(f.receipt_key) for f in filings)
@@ -58,7 +72,8 @@ def derive_case_pipeline(db: Session, case: Case) -> dict:
         for f in filings
     )
     has_judgment_filing = any(
-        f.status == "filed" and "judgment" in (f.doc_type or "").lower()
+        f.status == "filed"
+        and any(k in (f.doc_type or "").lower() for k in ("judgment", "nonsuit", "settlement"))
         for f in filings
     )
 
