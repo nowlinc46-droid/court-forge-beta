@@ -1,0 +1,542 @@
+import { useEffect, useRef, useState } from "react";
+import type { S02Data } from "../api";
+import { canSpeak, speak, stopSpeaking } from "../edu/speak";
+import { useUi } from "../store";
+
+const SLIDE_SAFETY_MS = 32000;
+
+const fmtMoney = (n: number) =>
+  n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * Room 2 Dual-Mode 16:9 Interactive Projection Screen:
+ * - Act 1 (mode="slideshow"): Auto-playing 4-slide visual diagram slideshow (By-the-Book Flow, Raw Story Input,
+ *   What's Provided ✓, What's NOT Provided ✕) -> auto-opens the Desk Computer with zero block between.
+ * - Act 2 (mode="matrix"): Displays live backend mapping progress while the LLM extracts the raw story,
+ *   then renders the full widescreen Core Matrix Output (Parties · Typed Facts · Ledger · Clocks · Binder Slots).
+ */
+export function Room2Orientation(props: {
+  mode: "slideshow" | "matrix";
+  matrixStatus?: "loading" | "ready";
+  matrixData?: S02Data | null;
+  onComplete: () => void;
+  onDismiss?: () => void;
+  onJumpDeskTab?: (tab: "story" | "preflight" | "support") => void;
+  onJumpStation?: (sid: string) => void;
+  alreadyDone?: boolean;
+}) {
+  const { caseData } = useUi();
+  const [slide, setSlide] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [pulseStep, setPulseStep] = useState(0);
+  const [rolledIn, setRolledIn] = useState(false);
+  const doneRef = useRef(false);
+
+  // Smooth motorized projection-screen roll-down entrance (no abrupt jump)
+  useEffect(() => {
+    const t = setTimeout(() => setRolledIn(true), 60);
+    return () => clearTimeout(t);
+  }, []);
+
+  const isDef = caseData?.role === "defendant";
+  const trackLabel = isDef ? "DEFENDANT · ORIGINAL ANSWER" : "PLAINTIFF · ORIGINAL PETITION";
+
+  const finishSlideshow = () => {
+    if (doneRef.current) return;
+    doneRef.current = true;
+    stopSpeaking();
+    setRolledIn(false);
+    setTimeout(() => props.onComplete(), 520);
+  };
+
+  const slideScripts = [
+    isDef
+      ? "Welcome to the Law Library and Workspace. You chose the Defendant track. Here is the five-step Texas workflow from your story to filing at the Clerk's Office."
+      : "Welcome to the Law Library and Workspace. You chose the Plaintiff track. Here is the five-step Texas workflow from your story to filing at the Clerk's Office.",
+    "Next, at the Desk Computer, simply speak your story in your own words or drop the papers you have. Minimal typing — just tell who is involved, what happened, when, and how much.",
+    "CourtForge: pro se first — organize your case and pre-flight your filing. Our mission is simple: give everyday Texans both complete case organization and eFileTexas pre-flight verification as equal partners, at an unbeatable price.",
+    "Required Texas notice under Texas Government Code section 81 point 101: CourtForge is self-help legal software and is not a substitute for the advice of an attorney. Built-in guardrails keep you in control — blank fillable forms, privacy redaction checks, and side-by-side eFile pre-flight — so you produce a clean, self-established, file-ready output.",
+  ];
+
+  // Auto-narrate each slide & advance smoothly to the next slide (or straight into Desk PC after slide 4)
+  useEffect(() => {
+    if (props.mode !== "slideshow" || paused) return;
+    let advanced = false;
+    const goNext = () => {
+      if (advanced) return;
+      advanced = true;
+      if (slide < 3) {
+        setSlide((s) => s + 1);
+      } else if (!props.alreadyDone) {
+        finishSlideshow();
+      } else {
+        setSlide(0);
+      }
+    };
+
+    let nextTimer: ReturnType<typeof setTimeout> | null = null;
+    if (canSpeak()) {
+      setSpeaking(true);
+      speak(slideScripts[slide], () => {
+        setSpeaking(false);
+        // Voice is the master clock: wait a calm 1.2s beat after the voice finishes, then advance
+        nextTimer = setTimeout(goNext, 1200);
+      });
+    }
+    // Long safety failsafe only if audio never fires onended/onerror (never cuts off speech mid-sentence)
+    const fallback = setTimeout(goNext, SLIDE_SAFETY_MS);
+    return () => {
+      clearTimeout(fallback);
+      if (nextTimer) clearTimeout(nextTimer);
+      stopSpeaking();
+      setSpeaking(false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.mode, slide, paused, props.alreadyDone]);
+
+  // Pulse indicator while LLM maps the backend matrix in Act 2
+  useEffect(() => {
+    if (props.mode !== "matrix" || props.matrixStatus !== "loading") return;
+    const iv = setInterval(() => setPulseStep((n) => (n + 1) % 4), 650);
+    return () => clearInterval(iv);
+  }, [props.mode, props.matrixStatus]);
+
+  useEffect(() => () => stopSpeaking(), []);
+
+  const narrateSlides = () => {
+    if (!canSpeak()) return;
+    if (speaking) {
+      stopSpeaking();
+      setSpeaking(false);
+      return;
+    }
+    setSpeaking(true);
+    const script = isDef
+      ? "Defendant Track. Step one: tell your raw story or drop the petition you were served with at the Desk Computer. Step two: your case matrix, answer clock, and evidence binder organize automatically. Provided: blank two-page fillable forms, deadline math, binder slots, and eFile rejection pre-flight. Not provided: legal advice or app-drafted legal arguments."
+      : "Plaintiff Track. Step one: tell your raw story at the Desk Computer. Step two: your case matrix, wall clock, and evidence binder organize automatically. Provided: blank two-page fillable forms, deadline math, binder slots, and eFile rejection pre-flight. Not provided: legal advice or app-drafted legal arguments.";
+    speak(script, () => setSpeaking(false));
+  };
+
+  const matrix = props.matrixData?.matrix;
+  const parties = (props.matrixData?.parties ?? []).filter((p) => p.name);
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={props.mode === "matrix" ? "Core Case Matrix Screen" : "Room 2 Orientation Slideshow"}
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 80,
+        background: rolledIn ? "rgba(10, 14, 22, 0.94)" : "rgba(10, 14, 22, 0)",
+        backdropFilter: rolledIn ? "blur(6px)" : "blur(0px)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: props.mode === "slideshow" ? 0 : 18,
+        transition: "background 0.65s ease, backdrop-filter 0.65s ease",
+      }}
+    >
+      <div
+        style={{
+          width: props.mode === "slideshow" ? "100vw" : "min(880px, 95vw)",
+          height: props.mode === "slideshow" ? "100vh" : "auto",
+          background: "#141a24",
+          border: props.mode === "slideshow" ? "none" : "2px solid #d4a843",
+          borderRadius: props.mode === "slideshow" ? 0 : 14,
+          boxShadow: "0 24px 70px rgba(0,0,0,0.72)",
+          overflow: "hidden",
+          color: "#f4efe4",
+          display: "flex",
+          flexDirection: "column",
+          transform: rolledIn ? "scale(1)" : "scale(0.62)",
+          opacity: rolledIn ? 1 : 0,
+          transformOrigin: "center center",
+          transition: "transform 0.72s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.5s ease",
+        }}
+      >
+        {/* Top Bar */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            padding: "10px 16px",
+            background: "linear-gradient(90deg, #1f3350, #2c2117)",
+            borderBottom: "1px solid rgba(212,168,67,0.45)",
+          }}
+        >
+          <span style={{ fontSize: 12, letterSpacing: 1.2, color: "#e8c46b", fontWeight: 700 }}>
+            {props.mode === "matrix"
+              ? `CORE MATRIX OUTPUT · ${trackLabel}`
+              : `ROOM 2 SLIDESHOW · ${trackLabel} · SLIDE ${slide + 1} / 4`}
+          </span>
+          <div style={{ display: "flex", gap: 8 }}>
+            {props.mode === "slideshow" ? (
+              <>
+                <button type="button" className="chip chip-mini" onClick={() => setPaused((p) => !p)}>
+                  {paused ? "▶ Play" : "⏸ Pause"}
+                </button>
+                <button type="button" className="chip chip-mini" onClick={narrateSlides}>
+                  {speaking ? "⏹ Mute" : "🔊 Audio"}
+                </button>
+                <button type="button" className="chip chip-mini chip-on" onClick={finishSlideshow}>
+                  Skip →
+                </button>
+              </>
+            ) : null}
+            {(props.mode === "matrix" && props.matrixStatus === "ready") || (props.alreadyDone && props.onDismiss) ? (
+              <button
+                type="button"
+                className="chip chip-mini"
+                onClick={() => {
+                  stopSpeaking();
+                  props.onDismiss?.();
+                }}
+              >
+                ✕ Close
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        {/* ==================== ACT 1: AUTO-PLAYING 4-SLIDE VISUAL SLIDESHOW ==================== */}
+        {props.mode === "slideshow" ? (
+          <div
+            style={{
+              flex: 1,
+              minHeight: 360,
+              padding: "42px min(7vw, 72px) 28px",
+              background: "radial-gradient(circle at top right, rgba(42,74,120,0.38), rgba(11,15,24,0.99))",
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "space-between",
+              gap: 24,
+            }}
+          >
+            {slide === 0 ? (
+              <div>
+                <div style={{ fontSize: 12, color: "#d4a843", fontWeight: 700, letterSpacing: 1, marginBottom: 14 }}>
+                  1 · BY-THE-BOOK TEXAS WORKFLOW
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 10 }}>
+                  {[
+                    { icon: "📄", label: isDef ? "Answer Track" : "Petition Track" },
+                    { icon: "🎙️", label: "Tell Your Story" },
+                    { icon: "📂", label: "Organized Binder" },
+                    { icon: "🔍", label: "eFile Pre-Flight" },
+                    { icon: "🏛️", label: "Clerk Filing" },
+                  ].map((node, i) => (
+                    <div
+                      key={node.label}
+                      style={{
+                        background: "rgba(212,168,67,0.12)",
+                        border: "1px solid rgba(212,168,67,0.5)",
+                        borderRadius: 10,
+                        padding: "18px 8px",
+                        textAlign: "center",
+                      }}
+                    >
+                      <div style={{ fontSize: 30, marginBottom: 8 }}>{node.icon}</div>
+                      <div style={{ fontSize: 11, color: "#d4a843", fontWeight: 700 }}>STEP {i + 1}</div>
+                      <div style={{ fontSize: 13, fontWeight: 600, marginTop: 4 }}>{node.label}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {slide === 1 ? (
+              <div>
+                <div style={{ fontSize: 12, color: "#d4a843", fontWeight: 700, letterSpacing: 1, marginBottom: 18 }}>
+                  2 · TELL YOUR STORY (MINIMAL TYPING)
+                </div>
+                <div
+                  style={{
+                    maxWidth: 520,
+                    margin: "0 auto",
+                    background: "rgba(31,58,95,0.48)",
+                    border: "1px solid rgba(212,168,67,0.55)",
+                    borderRadius: 14,
+                    padding: "32px 28px",
+                    textAlign: "center",
+                  }}
+                >
+                  <div style={{ fontSize: 44, marginBottom: 12 }}>🎙️ · 📎</div>
+                  <div style={{ fontSize: 20, fontWeight: 700, color: "#fff8e8" }}>Speak Your Story or Drop Papers</div>
+                  <div style={{ fontSize: 14, color: "#d5deec", marginTop: 10 }}>
+                    Who is involved · What happened · Key dates · Dollar amounts
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            {slide === 2 ? (
+              <div>
+                <div style={{ fontSize: 12, color: "#d4a843", fontWeight: 700, letterSpacing: 1.2, marginBottom: 10 }}>
+                  3 · COURTFORGE — MOTTO, MISSION &amp; FEATURES
+                </div>
+                <div
+                  style={{
+                    background: "rgba(31,58,95,0.42)",
+                    border: "1px solid rgba(212,168,67,0.55)",
+                    borderRadius: 12,
+                    padding: "16px 20px",
+                    marginBottom: 14,
+                  }}
+                >
+                  <div style={{ fontSize: 19, fontWeight: 700, color: "#fff8e8" }}>
+                    &ldquo;Pro Se First. Organize Your Case. Pre-Flight Your Filing.&rdquo;
+                  </div>
+                  <div style={{ fontSize: 13.5, color: "#d5deec", marginTop: 6, lineHeight: 1.45 }}>
+                    <b>Mission:</b> Give everyday Texans <b>both</b> complete case organization (timeline, deadlines &amp; claim-to-proof binder) and real eFileTexas pre-flight verification as equal partners — built pro se first at an unbeatable price.
+                  </div>
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
+                  {[
+                    "✓ Clean 1–2 Page Fillable Texas Court Forms",
+                    "✓ Side-by-Side eFileTexas Rejection Pre-Flight",
+                    "✓ Voice-First Raw Story Intake (Minimal Typing)",
+                    "✓ Automated Texas Deadlines & Pre-Suit Clocks",
+                    "✓ 500 MB Organized Evidence & Video Binder",
+                    "✓ Gated Supporting Docs, Service & Courtroom Prep",
+                  ].map((item) => (
+                    <div
+                      key={item}
+                      style={{
+                        background: "rgba(95,174,110,0.14)",
+                        border: "1px solid rgba(95,174,110,0.5)",
+                        borderRadius: 10,
+                        padding: "12px 14px",
+                        fontSize: 13.5,
+                        fontWeight: 600,
+                      }}
+                    >
+                      {item}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {slide === 3 ? (
+              <div>
+                <div style={{ fontSize: 12, color: "#e8c46b", fontWeight: 700, letterSpacing: 1.2, marginBottom: 12 }}>
+                  4 · ROLE, DUTY &amp; QUALITY GUARDRAILS (TEX. GOV&apos;T CODE § 81.101(c))
+                </div>
+                {/* Part 1: Conspicuous Required Texas Legal Software Notice */}
+                <div
+                  style={{
+                    background: "rgba(180,58,58,0.16)",
+                    border: "1.5px solid rgba(224,108,108,0.65)",
+                    borderRadius: 12,
+                    padding: "16px 20px",
+                    marginBottom: 14,
+                  }}
+                >
+                  <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: 0.8, color: "#ffb4b4", marginBottom: 6 }}>
+                    REQUIRED TEXAS LEGAL SOFTWARE NOTICE
+                  </div>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: "#fff8e8", lineHeight: 1.45 }}>
+                    CourtForge is self-help legal software and is NOT a substitute for the advice of an attorney.
+                  </div>
+                  <div style={{ fontSize: 13, color: "#e5d8d0", marginTop: 6, lineHeight: 1.45 }}>
+                    <b>Your Duty:</b> You decide which Texas rules apply, fill and sign your own forms, and submit your own filings through eFileTexas.
+                  </div>
+                </div>
+                {/* Part 2: Brief Statement on Guardrails for Self-Established File-Ready Output */}
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
+                  {[
+                    { title: "🛡️ Blank Fillable Forms", sub: "You author & sign your own 1–2 page Texas PDF (TRCP 57)" },
+                    { title: "🔍 eFile Pre-Flight Checks", sub: "Verifies searchable Letter PDF, TRCP 21c privacy & signature" },
+                    { title: "⚖️ Clean Self-Established Output", sub: "Offers isolated (TRE 408) & neutral rule checks for clerk-ready filing" },
+                  ].map((item) => (
+                    <div
+                      key={item.title}
+                      style={{
+                        background: "rgba(95,174,110,0.13)",
+                        border: "1px solid rgba(95,174,110,0.48)",
+                        borderRadius: 10,
+                        padding: "14px 12px",
+                        textAlign: "center",
+                      }}
+                    >
+                      <div style={{ fontSize: 14, fontWeight: 700, color: "#d8f5de" }}>{item.title}</div>
+                      <div style={{ fontSize: 12, color: "#dfd8c8", marginTop: 6, lineHeight: 1.4 }}>{item.sub}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {/* Slide Progress Dots */}
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+              <div style={{ display: "flex", gap: 8 }}>
+                {[0, 1, 2, 3].map((i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    aria-label={`Slide ${i + 1}`}
+                    onClick={() => setSlide(i)}
+                    style={{
+                      width: i === slide ? 34 : 12,
+                      height: 8,
+                      borderRadius: 99,
+                      border: "none",
+                      cursor: "pointer",
+                      background: i <= slide ? "#d4a843" : "rgba(255,255,255,0.2)",
+                      transition: "all 0.25s ease",
+                    }}
+                  />
+                ))}
+              </div>
+              <span style={{ fontSize: 12, color: "#c9c0ae" }}>
+                {paused ? "Paused" : "Opening Desk Computer automatically…"}
+              </span>
+            </div>
+          </div>
+        ) : null}
+
+        {/* ==================== ACT 2: LIVE CORE MATRIX OUTPUT SCREEN ==================== */}
+        {props.mode === "matrix" ? (
+          <div
+            style={{
+              minHeight: 360,
+              padding: "22px 24px",
+              background: "radial-gradient(circle at top right, rgba(42,74,120,0.34), rgba(11,15,24,0.98))",
+            }}
+          >
+            {props.matrixStatus === "loading" ? (
+              <div style={{ padding: "36px 12px", textAlign: "center" }}>
+                <div style={{ fontSize: 13, color: "#d4a843", fontWeight: 700, letterSpacing: 1.1, marginBottom: 18 }}>
+                  MAPPING YOUR RAW STORY TO THE TEXAS JUDICIAL MATRIX…
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 12 }}>
+                  {[
+                    { icon: "👥", label: "Parties" },
+                    { icon: "⚖️", label: "Typed Facts & Ledger" },
+                    { icon: "⏰", label: "Texas Clocks & Claims" },
+                    { icon: "📂", label: "Organized Binder" },
+                  ].map((item, i) => (
+                    <div
+                      key={item.label}
+                      style={{
+                        background: i === pulseStep ? "rgba(212,168,67,0.22)" : "rgba(255,255,255,0.05)",
+                        border: i === pulseStep ? "1px solid #d4a843" : "1px solid rgba(255,255,255,0.12)",
+                        borderRadius: 10,
+                        padding: "18px 10px",
+                        transition: "all 0.25s ease",
+                      }}
+                    >
+                      <div style={{ fontSize: 28, marginBottom: 6 }}>{item.icon}</div>
+                      <div style={{ fontSize: 13, fontWeight: 600 }}>{item.label}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : matrix ? (
+              <div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 12 }}>
+                  {/* Matrix Panel 1: Track & Parties */}
+                  <div style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(212,168,67,0.4)", borderRadius: 10, padding: 14 }}>
+                    <div style={{ fontSize: 11, color: "#d4a843", fontWeight: 700, marginBottom: 6 }}>
+                      TRACK &amp; PARTIES · {matrix.recommended_form}
+                    </div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                      {parties.length ? (
+                        parties.map((p) => (
+                          <span key={p.id} className="chip chip-mini chip-on">
+                            {p.side.toUpperCase()}: {p.name}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="hint">No party names heard yet — add on Desk PC.</span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Matrix Panel 2: Facts & Damages Ledger */}
+                  <div style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(212,168,67,0.4)", borderRadius: 10, padding: 14 }}>
+                    <div style={{ fontSize: 11, color: "#d4a843", fontWeight: 700, marginBottom: 6 }}>
+                      TYPED FACTS &amp; DAMAGES LEDGER
+                    </div>
+                    <div style={{ fontSize: 14, fontWeight: 600 }}>
+                      {matrix.facts_count} Core Facts · {fmtMoney(matrix.claimed_total)} Claimed
+                    </div>
+                    <div style={{ fontSize: 12, color: "#c9d4e3", marginTop: 4 }}>
+                      {matrix.offers_isolated > 0
+                        ? `✓ ${matrix.offers_isolated} settlement offer isolated from pleadings (TRE 408)`
+                        : "✓ Clean factual timeline ready for confirmation"}
+                    </div>
+                  </div>
+
+                  {/* Matrix Panel 3: Candidate Claims & Pre-Suit Clocks */}
+                  <div style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(212,168,67,0.4)", borderRadius: 10, padding: 14 }}>
+                    <div style={{ fontSize: 11, color: "#d4a843", fontWeight: 700, marginBottom: 6 }}>
+                      TEXAS CLOCKS &amp; NEUTRAL RULE OPTIONS (S03)
+                    </div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                      {matrix.candidate_claims.map((c) => (
+                        <span key={c.id} className={"chip chip-mini" + (c.decision === "applies" ? " chip-on" : "")}>
+                          {c.decision === "applies" ? "✓ " : "○ "}{c.label}
+                        </span>
+                      ))}
+                      {matrix.candidate_notices.map((n) => (
+                        <span key={n.id} className={"chip chip-mini" + (n.decision === "applies" ? " chip-on" : "")}>
+                          {n.decision === "applies" ? "✓ " : "○ "}{n.label}
+                        </span>
+                      ))}
+                      {!matrix.candidate_claims.length && !matrix.candidate_notices.length ? (
+                        <span className="hint">Open Wall Clock (S03) to confirm dates.</span>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  {/* Matrix Panel 4: Organized Evidence Binder Slots */}
+                  <div style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(212,168,67,0.4)", borderRadius: 10, padding: 14 }}>
+                    <div style={{ fontSize: 11, color: "#d4a843", fontWeight: 700, marginBottom: 6 }}>
+                      ORGANIZED EVIDENCE BINDER SLOTS (S04)
+                    </div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                      {matrix.binder_slots.length ? (
+                        matrix.binder_slots.map((slot) => (
+                          <span key={slot.id} className={"chip chip-mini" + (slot.uploaded ? " chip-on" : "")}>
+                            {slot.uploaded ? "✓ " : "☐ "}{slot.label}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="hint">Binder ready for receipts, photos, or video (up to 500 MB).</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Action Row from Core Matrix Screen */}
+                <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8, marginTop: 16 }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                    <button type="button" className="chip" onClick={() => props.onJumpStation?.("S03")}>
+                      📅 Wall Calendar (S03)
+                    </button>
+                    <button type="button" className="chip" onClick={() => props.onJumpStation?.("S04")}>
+                      📂 Evidence Binder (S04)
+                    </button>
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                    <button type="button" className="chip" onClick={() => props.onJumpDeskTab?.("story")}>
+                      ✓ Review Cards on Desk PC
+                    </button>
+                    <button type="button" className="tap tap-go" onClick={() => props.onJumpDeskTab?.("preflight")}>
+                      🔍 Go to Pre-Flight &amp; Support Docs →
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}

@@ -105,8 +105,8 @@ export function S07Fees(props: { locked: boolean }) {
           />
 
           {data.waiver_eligible ? (
-            <a className="tap tap-go doc-link" href={data.docx_url} download>
-              ⬇ Download Statement of Inability (TRCP 145 .docx)
+            <a className="tap tap-go doc-link" href="/api/v2/library42/tx_04_statement_of_inability/pdf" download>
+              ⬇ Download Statement of Inability (TRCP 145 Blank Fillable .pdf)
             </a>
           ) : null}
         </div>

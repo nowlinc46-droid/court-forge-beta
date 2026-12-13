@@ -138,3 +138,33 @@ def test_s10_defendant_craddock_set_aside_clock_and_docx(client):
 
     adv = client.post(f"/api/v2/cases/{cid}/advance", json={"event": "SET_ASIDE"})
     assert adv.status_code == 200 and adv.json()["current_station"] == "S11"
+
+
+def test_s08_searchable_letter_pdf_and_clerk_rejection_cure_loop(client):
+    import fitz
+
+    cid = _seed_clerk(client, role="plaintiff", tier="jp", draft_status="final")
+    # Step [3]: Searchable 8.5x11 Letter-size PDF
+    pdf_resp = client.get(f"/api/v2/cases/{cid}/stations/S08/pdf")
+    assert pdf_resp.status_code == 200 and pdf_resp.content.startswith(b"%PDF")
+    with fitz.open(stream=pdf_resp.content, filetype="pdf") as doc:
+        assert doc[0].rect.width == 612 and doc[0].rect.height == 792
+        txt = "\n".join(p.get_text() for p in doc)
+        assert "PLAINTIFF'S ORIGINAL PETITION" in txt
+        assert "SHA" not in txt and "[MISSING" not in txt
+
+    # Steps [5], [8], [9]: Filing Code Guide + Clerk Rejection cure -> Clerk Accepted
+    s08 = client.get(f"/api/v2/cases/{cid}/stations/S08").json()
+    assert "Original Petition" in s08["filing_code_guide"]["primary"]
+
+    rej = client.put(
+        f"/api/v2/cases/{cid}/stations/S08/checklist",
+        json={"envelope_status": "accepted", "clerk_status": "clerk_rejected", "rejection_reason": "wrong_code"},
+    ).json()
+    assert "TRCP 21(f)(6)" in rej["rejection_cure"]["fix"]
+
+    acc = client.put(
+        f"/api/v2/cases/{cid}/stations/S08/checklist",
+        json={"clerk_status": "accepted", "file_stamp_date": "2026-12-10"},
+    ).json()
+    assert acc["filing_status"] == "filed" and acc["file_stamp_date"] == "2026-12-10"

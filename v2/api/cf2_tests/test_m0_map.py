@@ -64,6 +64,8 @@ def _satisfy(cid, sid):
             db.add(ServiceEvent(case_id=cid, method="constable", served_on=date(2026, 1, 6)))
         elif sid == "S10":
             case.default_packet = {"scra_checked": True, "last_known_address": True, "accident_mistake": True, "meritorious_defense": True, "no_delay": True}
+        elif sid in ("S11", "S12", "S13", "S14"):
+            case.m6_state = {"discovery_mode": "jp_none", "mediation_status": "no_settlement", "trial_mode": "bench", "rehearsed_steps": [1, 2]}
         db.commit()
 
 

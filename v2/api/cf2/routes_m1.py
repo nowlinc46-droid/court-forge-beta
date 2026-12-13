@@ -12,9 +12,9 @@ from pydantic import BaseModel
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from cf2 import clocks, intake
+from cf2 import clocks, intake, rear_assessor, s03_analyzer
 from cf2.db import API_ROOT, get_db
-from cf2.models import Case, Clock, Exhibit, Fact, Party
+from cf2.models import Case, CaseClaim, Clock, Exhibit, Fact, Filing, MoneyItem, Party
 
 router = APIRouter(prefix="/api/v2/cases/{case_id}")
 VAULT = Path(os.environ.get("CF2_VAULT_DIR") or (API_ROOT / "data" / "vault"))
@@ -44,6 +44,16 @@ def _fact_out(f: Fact) -> dict:
 def _s02_out(db: Session, case: Case, run: dict | None = None) -> dict:
     parties = db.scalars(select(Party).where(Party.case_id == case.id)).all()
     facts = db.scalars(select(Fact).where(Fact.case_id == case.id).order_by(Fact.occurred_on)).all()
+    exhibits = db.scalars(select(Exhibit).where(Exhibit.case_id == case.id).order_by(Exhibit.locker_no)).all()
+    claims = db.scalars(select(CaseClaim).where(CaseClaim.case_id == case.id)).all()
+    s03_opt = (case.m6_state or {}).get("s03_options") or {}
+    notices_map = s03_opt.get("notices") or {}
+    linked_ids = {fid for ex in exhibits for fid in (ex.linked_fact_ids or [])}
+    evidence_facts = [f for f in facts if f.kind == "evidence"]
+    money_facts = [f for f in facts if f.kind == "money"]
+    claimed_total = round(sum(float(f.amount or 0) for f in money_facts if f.money_role != "offer" and f.fact_type != "offer"), 2)
+    offers_isolated = sum(1 for f in facts if f.money_role == "offer" or f.fact_type == "offer")
+    me = next((p for p in parties if p.is_user and p.side == case.role), None)
     return {
         "run": run,
         "story_runs": case.story_runs or 0,
@@ -53,6 +63,41 @@ def _s02_out(db: Session, case: Case, run: dict | None = None) -> dict:
         "served_on_suggested": case.served_on_suggested.isoformat() if case.served_on_suggested else None,
         "parties": [_party_out(p) for p in parties],
         "facts": [_fact_out(f) for f in facts],
+        "matrix": {
+            "track": case.role or "plaintiff",
+            "recommended_form": "Doc #5 · Original Answer" if case.role == "defendant" else "Doc #1 · Original Petition",
+            "parties_count": len([p for p in parties if p.name]),
+            "facts_count": len([f for f in facts if f.kind == "event"]),
+            "offers_isolated": offers_isolated,
+            "claimed_total": claimed_total,
+            "candidate_claims": [
+                {
+                    "id": c.family,
+                    "label": clocks.CLAIM_FAMILIES.get(c.family, {}).get("label", c.family),
+                    "decision": c.decision,
+                }
+                for c in claims
+            ],
+            "candidate_notices": [
+                {
+                    "id": nid,
+                    "label": clocks.PRE_SUIT_NOTICES.get(nid, {}).get("label", nid),
+                    "decision": (nv or {}).get("decision", "undecided"),
+                }
+                for nid, nv in notices_map.items()
+            ],
+            "binder_slots": [
+                {"id": f.id, "label": f.text, "uploaded": f.id in linked_ids}
+                for f in evidence_facts
+            ],
+            "uploaded_exhibits": len(exhibits),
+            "preflight_checks": {
+                "has_parties": len([p for p in parties if p.name]) >= 2,
+                "has_facts": len([f for f in facts if f.kind == "event"]) >= 1,
+                "has_binder_slots": len(evidence_facts) > 0 or len(exhibits) > 0,
+                "has_contact": bool(me and me.address and me.phone and me.email),
+            },
+        },
     }
 
 
@@ -64,6 +109,7 @@ class StoryIn(BaseModel):
 class ConfirmIn(BaseModel):
     confirmed: bool = True
     text: str | None = None  # optional pencil edit
+    money_role: str | None = None  # demand | offer
 
 
 class NewPartyIn(BaseModel):
@@ -79,6 +125,154 @@ class ContactIn(BaseModel):
 @router.get("/stations/S02")
 def get_s02(case_id: str, db: Session = Depends(get_db)):
     return _s02_out(db, _case(db, case_id))
+
+
+@router.get("/rear-assessment")
+def get_rear_assessment(case_id: str, db: Session = Depends(get_db)):
+    """Automatic rear-end completeness assessment: timeline gaps, claim-to-proof gaps, and tailored Texas court expectations & rules (strictly non-UPL)."""
+    case = _case(db, case_id)
+    parties = db.scalars(select(Party).where(Party.case_id == case.id)).all()
+    facts = db.scalars(select(Fact).where(Fact.case_id == case.id).order_by(Fact.occurred_on)).all()
+    exhibits = db.scalars(select(Exhibit).where(Exhibit.case_id == case.id)).all()
+    claims = db.scalars(select(CaseClaim).where(CaseClaim.case_id == case.id)).all()
+
+    role = case.role or "plaintiff"
+    tier = case.court_tier or "county"
+    is_def = role == "defendant"
+    other_side = "plaintiff" if is_def else "defendant"
+
+    gaps: list[dict] = []
+    # 1. Party & Service address gaps
+    other_party = next((p for p in parties if p.side == other_side and p.name), None)
+    if not other_party:
+        gaps.append({
+            "id": "gap_other_party",
+            "category": "Party",
+            "question": f"What is the exact full legal name of the {'Plaintiff' if is_def else 'Defendant'}?",
+        })
+    elif not is_def and not (other_party.address or other_party.service_agent):
+        gaps.append({
+            "id": "gap_service_addr",
+            "category": "Service (TRCP 99)",
+            "question": f"What is the street address or Registered Agent address where {other_party.name} can be served with citation?",
+        })
+
+    # 2. County gap
+    if not case.county:
+        gaps.append({
+            "id": "gap_county",
+            "category": "Venue",
+            "question": "Which Texas county did this happen in (or where is the other party located)?",
+        })
+
+    # 3. Timeline gaps (undated events or missing core date)
+    events = [f for f in facts if f.kind == "event"]
+    undated = [f for f in events if not f.occurred_on]
+    if not events:
+        gaps.append({
+            "id": "gap_core_date",
+            "category": "Timeline",
+            "question": "What exact date were you served with the lawsuit papers?" if is_def else "What exact date did the main event or breach happen?",
+        })
+    elif undated:
+        sample = undated[0].text[:85]
+        gaps.append({
+            "id": f"gap_date_{undated[0].id}",
+            "category": "Timeline",
+            "question": f"On your timeline, what exact or approximate date did this happen: \"{sample}\"?",
+        })
+
+    # 4. Money / Damages gap
+    money_facts = [f for f in facts if f.kind == "money" and f.money_role != "offer" and f.fact_type != "offer"]
+    claimed_total = round(sum(float(f.amount or 0) for f in money_facts), 2)
+    if not money_facts:
+        gaps.append({
+            "id": "gap_money",
+            "category": "Damages Ledger",
+            "question": "What exact dollar amount is being claimed (excluding any settlement offers)?",
+        })
+
+    # 5. Claim-to-Proof gaps (active/candidate claims or mentioned evidence without uploaded exhibits)
+    linked_claim_ids = {cid for ex in exhibits for cid in (ex.linked_claim_ids or [])}
+    unproved_claims = [c for c in claims if c.decision != "not_applicable" and c.family not in linked_claim_ids]
+    if unproved_claims:
+        lbl = clocks.CLAIM_FAMILIES.get(unproved_claims[0].family, {}).get("label", unproved_claims[0].family)
+        gaps.append({
+            "id": f"gap_proof_{unproved_claims[0].family}",
+            "category": "Claim-to-Proof",
+            "question": f"For your {lbl} item, what document, receipt, contract, photo, or video proves it? (Drop it into the hub or name it.)",
+        })
+    elif not exhibits and events:
+        gaps.append({
+            "id": "gap_proof_any",
+            "category": "Claim-to-Proof",
+            "question": "Do you have a contract, receipt, invoice, text message, or photo supporting your facts? Drop it onto the Desk PC or describe it.",
+        })
+
+    # Tailored Texas Court Expectations & Governing Rules (based on actual tier, role, claimed total & claims)
+    if tier == "jp":
+        court_label = "Texas Justice Court (JP · Up to $20,000)"
+        discovery_rule = "TRCP 500.9 — Pretrial discovery in JP Court requires judge's permission (leave of court) first."
+        answer_rule = "TRCP 502.5 — Defendant's Answer is due 14 days after service."
+    elif tier == "district":
+        court_label = "Texas District Court"
+        discovery_rule = (
+            "TRCP 47(c)(1) & 190.2 — Level 1 Expedited Action ($250,000 or less: 180-day discovery, 15 ROGs, 15 RFPs, 20h deps)."
+            if claimed_total <= 250_000
+            else "TRCP 190.3 — Level 2 Discovery Control Plan (9 months or 30 days before trial, 25 ROGs, 50h deps)."
+        )
+        answer_rule = "TRCP 99(b) — Defendant's Answer is due Monday at 10:00 a.m. after 20 days from service."
+    else:
+        court_label = "Texas County Court at Law"
+        discovery_rule = (
+            "TRCP 47(c)(1) & 190.2 — Level 1 Expedited Action ($250,000 or less: 180-day discovery, 15 ROGs, 15 RFPs, 20h deps)."
+            if claimed_total <= 250_000
+            else "TRCP 190.3 — Level 2 Discovery Control Plan (9 months or 30 days before trial, 25 ROGs, 50h deps)."
+        )
+        answer_rule = "TRCP 99(b) — Defendant's Answer is due Monday at 10:00 a.m. after 20 days from service."
+
+    expectations = (
+        [
+            f"File Original Answer (#5) + Certificate of Service (#13 · TRCP 21a) before deadline ({answer_rule}).",
+            "Check Due-Order of Pleading before filing: Special Appearance (TRCP 120a) & Transfer Venue (TRCP 86) are waived if filed after an Answer.",
+            "Standalone Original Answer has $0 filing fee (fee or TRCP 145 #4 applies only to Counterclaims or Jury Demand).",
+            "Required Initial Disclosures are due 30 days after the first Answer is filed (TRCP 194.2).",
+        ]
+        if is_def
+        else [
+            f"Initial eFileTexas envelope: Original Petition (#1) + {'Citation Request (#3)' if tier == 'jp' else 'Civil Case Info Sheet (#2 · TRCP 78a) + Citation Request (#3)'} + Fee Payment or TRCP 145 Waiver (#4).",
+            f"Formal service of citation by constable, sheriff, or private server (TRCP 99/107) — Plaintiff cannot serve personally. {answer_rule}",
+            "Settlement offers are automatically excluded from pleadings under TRE 408.",
+            "Required Initial Disclosures are due 30 days after Defendant files an Answer (TRCP 194.2).",
+        ]
+    )
+
+    tailored_rules = [
+        {"cite": "TRCP 21 / 21c / 21d", "summary": "Every filing must be signed (TRCP 57), redacted of SSN/DL/bank numbers, and submitted as a searchable 8.5×11 Letter PDF."},
+        {"cite": "Discovery", "summary": discovery_rule},
+        {"cite": "TRE 901 / 902", "summary": "Authenticate receipts, contracts, photos, and videos before trial (or use a Business Records / Personal Knowledge Affidavit)."},
+    ]
+    for c in claims:
+        if c.decision == "not_applicable":
+            continue
+        meta = clocks.CLAIM_FAMILIES.get(c.family)
+        if meta:
+            tailored_rules.append({
+                "cite": meta.get("cite", c.family),
+                "summary": f"{meta['label']}: {meta['years']}-year Texas limitations window (confirm accrual date on Wall Clock S03).",
+            })
+
+    fallback = {
+        "court_label": court_label,
+        "track": role,
+        "claimed_total": claimed_total,
+        "gaps": gaps,
+        "court_expectations": expectations,
+        "tailored_rules": tailored_rules,
+    }
+    result = rear_assessor.run_rear_assessment(db, case, parties, facts, exhibits, claims, fallback)
+    db.commit()
+    return result
 
 
 @router.post("/stations/S02/story")
@@ -136,6 +330,8 @@ def confirm_fact(case_id: str, fact_id: str, body: ConfirmIn, db: Session = Depe
     if body.text is not None and body.text.strip():
         f.text = intake._clip(body.text, 240)
         f.source = "manual"
+    if body.money_role is not None and body.money_role in ("demand", "offer", "expense", "payment_credit"):
+        f.money_role = body.money_role
     f.confirmed = body.confirmed
     db.commit()
     return _s02_out(db, case)
@@ -213,34 +409,230 @@ def put_contact(case_id: str, body: ContactIn, db: Session = Depends(get_db)):
 
 
 # ---------------- Station 3
+class ClaimDecisionIn(BaseModel):
+    id: str
+    decision: str  # applies | not_applicable | undecided
+    trigger_date: date | None = None
+
+
+class NoticeDecisionIn(BaseModel):
+    id: str
+    decision: str  # applies | not_applicable | undecided
+    status: str | None = None  # sent | not_yet
+    trigger_date: date | None = None
+
+
 class S03In(BaseModel):
     served_on: date | None = None
     incident_on: date | None = None
     claim_family: str | None = None
     dtpa_notice: str | None = None
     dtpa_notice_on: date | None = None
+    claim_decision: ClaimDecisionIn | None = None
+    notice_decision: NoticeDecisionIn | None = None
+
+
+def _get_s03_state(case: Case) -> dict:
+    raw = (case.m6_state or {}).get("s03_options")
+    if isinstance(raw, dict):
+        return {
+            "provider": raw.get("provider", "none"),
+            "story_runs_analyzed": int(raw.get("story_runs_analyzed", -1)),
+            "claims": dict(raw.get("claims") or {}),
+            "notices": dict(raw.get("notices") or {}),
+        }
+    return {"provider": "none", "story_runs_analyzed": -1, "claims": {}, "notices": {}}
+
+
+def _save_s03_state(case: Case, state: dict) -> None:
+    case.m6_state = {**(case.m6_state or {}), "s03_options": state}
+
+
+def _merge_analyzed_options(case: Case, db: Session, force: bool = False) -> dict:
+    state = _get_s03_state(case)
+    has_facts = db.scalars(select(Fact.id).where(Fact.case_id == case.id)).first() is not None
+    if not has_facts:
+        return state
+    if not force and state["story_runs_analyzed"] == (case.story_runs or 0) and (state["claims"] or state["notices"]):
+        return state
+
+    analyzed = s03_analyzer.analyze_s03_options(db, case)
+    claims = dict(state["claims"])
+    notices = dict(state["notices"])
+
+    for item in analyzed.get("claim_options") or []:
+        cid = item["id"]
+        existing = dict(claims.get(cid) or {})
+        claims[cid] = {
+            "id": cid,
+            "reason": item["reason"],
+            "suggested_date": item.get("suggested_date") or existing.get("suggested_date"),
+            "decision": existing.get("decision", "undecided"),
+            "trigger_date": existing.get("trigger_date"),
+            "source": item.get("source", "llm"),
+        }
+    for item in analyzed.get("notice_options") or []:
+        nid = item["id"]
+        existing = dict(notices.get(nid) or {})
+        notices[nid] = {
+            "id": nid,
+            "reason": item["reason"],
+            "suggested_date": item.get("suggested_date") or existing.get("suggested_date"),
+            "decision": existing.get("decision", "undecided"),
+            "status": existing.get("status", ""),
+            "trigger_date": existing.get("trigger_date"),
+            "source": item.get("source", "llm"),
+        }
+
+    if analyzed.get("served_on_suggested") and not case.served_on_suggested:
+        try:
+            case.served_on_suggested = date.fromisoformat(analyzed["served_on_suggested"])
+        except ValueError:
+            pass
+
+    state = {
+        "provider": analyzed.get("provider", "offline"),
+        "story_runs_analyzed": case.story_runs or 0,
+        "claims": claims,
+        "notices": notices,
+    }
+    _save_s03_state(case, state)
+    return state
+
+
+def _parse_iso(val: str | None) -> date | None:
+    if not val:
+        return None
+    try:
+        return date.fromisoformat(val)
+    except ValueError:
+        return None
 
 
 def compute_clocks(db: Session, case: Case) -> list[dict]:
     results: list[clocks.ClockResult] = []
+    state = _get_s03_state(case)
+    claims_map = state.get("claims") or {}
+    notices_map = state.get("notices") or {}
+
     if case.served_on and case.court_tier:
         results.append(clocks.answer_deadline(case.court_tier, case.served_on))
-    if case.role == "plaintiff" and case.claim_family in clocks.CLAIM_FAMILIES and case.incident_on:
+
+    # Multi-claim limitations clocks for every claim the user explicitly marked "applies"
+    applied_claims = [c for c in claims_map.values() if c.get("decision") == "applies" and c.get("id") in clocks.CLAIM_FAMILIES]
+    seen_claim_ids: set[str] = set()
+    for item in applied_claims:
+        cid = item["id"]
+        trig = _parse_iso(item.get("trigger_date")) or case.incident_on
+        if not trig:
+            continue
+        seen_claim_ids.add(cid)
+        if case.role == "defendant":
+            results.append(clocks.defendant_limitations_check(trig, cid))
+        else:
+            r = clocks.limitations_deadline(cid, trig)
+            if len(applied_claims) > 1:
+                r.kind = f"limitations:{cid}"
+            results.append(r)
+
+    # Legacy single-claim compatibility (when set directly without claim_decision)
+    if case.role == "plaintiff" and case.claim_family in clocks.CLAIM_FAMILIES and case.incident_on and case.claim_family not in seen_claim_ids:
         results.append(clocks.limitations_deadline(case.claim_family, case.incident_on))
-    if case.role == "plaintiff" and case.claim_family == "dtpa" and case.dtpa_notice == "sent" and case.dtpa_notice_on:
-        results.append(clocks.dtpa_notice_clock(case.dtpa_notice_on))
-    if case.role == "defendant" and case.incident_on:
+    if case.role == "defendant" and case.incident_on and not seen_claim_ids:
         results.append(clocks.defendant_limitations_check(case.incident_on))
+
+    # Multi-notice clocks for every pre-suit notice the user explicitly marked "applies"
+    seen_notices: set[str] = set()
+    for nid, item in notices_map.items():
+        if item.get("decision") != "applies" or nid not in clocks.PRE_SUIT_NOTICES:
+            continue
+        spec = clocks.PRE_SUIT_NOTICES[nid]
+        if spec["mode"] == "wait_before_filing":
+            if item.get("status") == "sent":
+                trig = _parse_iso(item.get("trigger_date")) or (case.dtpa_notice_on if nid == "dtpa_60" else None)
+                if trig:
+                    seen_notices.add(nid)
+                    results.append(clocks.notice_deadline(nid, trig))
+        else:
+            trig = _parse_iso(item.get("trigger_date")) or case.incident_on
+            if trig:
+                seen_notices.add(nid)
+                results.append(clocks.notice_deadline(nid, trig))
+
+    # Legacy DTPA notice compatibility
+    if (
+        case.role == "plaintiff"
+        and case.claim_family == "dtpa"
+        and case.dtpa_notice == "sent"
+        and case.dtpa_notice_on
+        and "dtpa_60" not in seen_notices
+    ):
+        results.append(clocks.dtpa_notice_clock(case.dtpa_notice_on))
 
     db.execute(delete(Clock).where(Clock.case_id == case.id, Clock.station_id == "S03"))
     for r in results:
         db.add(Clock(case_id=case.id, station_id="S03", kind=r.kind, label=r.label, basis=r.basis, roll_note=r.roll_note,
                      trigger_date=r.trigger_date, due_date=r.due_date, rule_cite=r.rule_cite))
     as_of = clocks.today_tx()
-    return [r.as_dict(as_of) for r in results]
+    s06_filed = (
+        db.scalars(select(Filing.id).where(Filing.case_id == case.id, Filing.station_id == "S06", Filing.status == "filed")).first()
+        is not None
+    )
+    out = []
+    for r in results:
+        d = r.as_dict(as_of)
+        if r.kind == "answer" and case.role == "defendant" and s06_filed:
+            d["status"] = "satisfied"
+            d["label"] = f"SATISFIED · {d['label']}"
+        elif (r.kind == "limitations" or r.kind.startswith("limitations:")) and case.role == "plaintiff" and s06_filed:
+            d["status"] = "satisfied"
+            d["label"] = f"SATISFIED · Filed within {r.label}"
+        elif (r.kind == "dtpa_notice" or r.kind.startswith("notice:")) and not r.label.startswith("Deadline to send") and as_of >= r.due_date:
+            d["status"] = "satisfied"
+            d["label"] = f"SATISFIED · {r.label} — clear to file"
+        out.append(d)
+    return out
 
 
 def _s03_out(case: Case, clock_list: list[dict]) -> dict:
+    state = _get_s03_state(case)
+    claim_options = []
+    for cid, item in (state.get("claims") or {}).items():
+        if cid not in clocks.CLAIM_FAMILIES:
+            continue
+        spec = clocks.CLAIM_FAMILIES[cid]
+        claim_options.append({
+            "id": cid,
+            "label": spec["label"],
+            "years": spec["years"],
+            "cite": spec["cite"],
+            "reason": item.get("reason", ""),
+            "suggested_date": item.get("suggested_date"),
+            "decision": item.get("decision", "undecided"),
+            "trigger_date": item.get("trigger_date"),
+            "source": item.get("source", "llm"),
+        })
+
+    notice_options = []
+    for nid, item in (state.get("notices") or {}).items():
+        if nid not in clocks.PRE_SUIT_NOTICES:
+            continue
+        spec = clocks.PRE_SUIT_NOTICES[nid]
+        notice_options.append({
+            "id": nid,
+            "label": spec["label"],
+            "wait_days": spec["wait_days"],
+            "mode": spec["mode"],
+            "cite": spec["cite"],
+            "date_prompt": spec["date_prompt"],
+            "reason": item.get("reason", ""),
+            "suggested_date": item.get("suggested_date"),
+            "decision": item.get("decision", "undecided"),
+            "status": item.get("status", ""),
+            "trigger_date": item.get("trigger_date"),
+            "source": item.get("source", "llm"),
+        })
+
     return {
         "served_on": case.served_on.isoformat() if case.served_on else None,
         "served_on_suggested": case.served_on_suggested.isoformat() if case.served_on_suggested else None,
@@ -248,7 +640,14 @@ def _s03_out(case: Case, clock_list: list[dict]) -> dict:
         "claim_family": case.claim_family,
         "dtpa_notice": case.dtpa_notice,
         "dtpa_notice_on": case.dtpa_notice_on.isoformat() if case.dtpa_notice_on else None,
-        "claim_families": [{"id": k, "label": v["label"], "years": v["years"]} for k, v in clocks.CLAIM_FAMILIES.items()],
+        "claim_families": [{"id": k, "label": v["label"], "years": v["years"], "cite": v["cite"]} for k, v in clocks.CLAIM_FAMILIES.items()],
+        "all_notices": [
+            {"id": k, "label": v["label"], "wait_days": v["wait_days"], "mode": v["mode"], "cite": v["cite"], "date_prompt": v["date_prompt"], "basis": v["basis"]}
+            for k, v in clocks.PRE_SUIT_NOTICES.items()
+        ],
+        "claim_options": claim_options,
+        "notice_options": notice_options,
+        "analyzer_provider": state.get("provider", "none"),
         "today": clocks.today_tx().isoformat(),
         "clocks": clock_list,
     }
@@ -257,6 +656,16 @@ def _s03_out(case: Case, clock_list: list[dict]) -> dict:
 @router.get("/stations/S03")
 def get_s03(case_id: str, db: Session = Depends(get_db)):
     case = _case(db, case_id)
+    _merge_analyzed_options(case, db, force=False)
+    out = _s03_out(case, compute_clocks(db, case))
+    db.commit()
+    return out
+
+
+@router.post("/stations/S03/analyze")
+def analyze_s03(case_id: str, db: Session = Depends(get_db)):
+    case = _case(db, case_id, "S03")
+    _merge_analyzed_options(case, db, force=True)
     out = _s03_out(case, compute_clocks(db, case))
     db.commit()
     return out
@@ -272,14 +681,119 @@ def put_s03(case_id: str, body: S03In, db: Session = Depends(get_db)):
             if v > today:
                 raise HTTPException(422, "That date is in the future. Tap a date on or before today.")
             setattr(case, field, v)
+
+    state = _get_s03_state(case)
+    claims_map = dict(state["claims"])
+    notices_map = dict(state["notices"])
+
     if body.claim_family is not None:
         if body.claim_family not in clocks.CLAIM_FAMILIES:
             raise HTTPException(422, "Unknown claim type")
         case.claim_family = body.claim_family
+        existing = dict(claims_map.get(body.claim_family) or {"id": body.claim_family, "source": "manual"})
+        existing["decision"] = "applies"
+        if case.incident_on and not existing.get("trigger_date"):
+            existing["trigger_date"] = case.incident_on.isoformat()
+        claims_map[body.claim_family] = existing
+
     if body.dtpa_notice is not None:
         if body.dtpa_notice not in ("sent", "not_yet"):
             raise HTTPException(422, "Unknown notice answer")
         case.dtpa_notice = body.dtpa_notice
+        existing_n = dict(notices_map.get("dtpa_60") or {"id": "dtpa_60", "source": "manual"})
+        existing_n["decision"] = "applies"
+        existing_n["status"] = body.dtpa_notice
+        if case.dtpa_notice_on:
+            existing_n["trigger_date"] = case.dtpa_notice_on.isoformat()
+        notices_map["dtpa_60"] = existing_n
+
+    if body.claim_decision is not None:
+        cd = body.claim_decision
+        if cd.id not in clocks.CLAIM_FAMILIES:
+            raise HTTPException(422, "Unknown claim type")
+        if cd.decision not in ("applies", "not_applicable", "undecided"):
+            raise HTTPException(422, "Unknown decision")
+        if cd.trigger_date is not None and cd.trigger_date > today:
+            raise HTTPException(422, "That date is in the future. Tap a date on or before today.")
+        existing = dict(claims_map.get(cd.id) or {
+            "id": cd.id,
+            "reason": f"General {clocks.CLAIM_FAMILIES[cd.id]['years']}-year Texas limitations rule.",
+            "source": "manual",
+        })
+        existing["decision"] = cd.decision
+        if cd.trigger_date is not None:
+            existing["trigger_date"] = cd.trigger_date.isoformat()
+            if not case.incident_on:
+                case.incident_on = cd.trigger_date
+        claims_map[cd.id] = existing
+
+        # Sync primary legacy claim_family with the first applied claim
+        applied_ids = [k for k, v in claims_map.items() if v.get("decision") == "applies"]
+        if applied_ids:
+            if case.claim_family not in applied_ids:
+                case.claim_family = applied_ids[0]
+        elif case.claim_family == cd.id and cd.decision != "applies":
+            case.claim_family = ""
+
+    if body.notice_decision is not None:
+        nd = body.notice_decision
+        if nd.id not in clocks.PRE_SUIT_NOTICES:
+            raise HTTPException(422, "Unknown pre-suit notice type")
+        if nd.decision not in ("applies", "not_applicable", "undecided"):
+            raise HTTPException(422, "Unknown decision")
+        if nd.status is not None and nd.status not in ("", "sent", "not_yet"):
+            raise HTTPException(422, "Unknown notice status")
+        if nd.trigger_date is not None and nd.trigger_date > today:
+            raise HTTPException(422, "That date is in the future. Tap a date on or before today.")
+        existing_n = dict(notices_map.get(nd.id) or {
+            "id": nd.id,
+            "reason": clocks.PRE_SUIT_NOTICES[nd.id]["basis"],
+            "source": "manual",
+        })
+        existing_n["decision"] = nd.decision
+        if nd.status is not None:
+            existing_n["status"] = nd.status
+        if nd.trigger_date is not None:
+            existing_n["trigger_date"] = nd.trigger_date.isoformat()
+        notices_map[nd.id] = existing_n
+
+        # Sync legacy dtpa_notice fields if this is dtpa_60
+        if nd.id == "dtpa_60":
+            if nd.decision == "applies":
+                if nd.status in ("sent", "not_yet"):
+                    case.dtpa_notice = nd.status
+                if nd.trigger_date is not None:
+                    case.dtpa_notice_on = nd.trigger_date
+            elif nd.decision == "not_applicable":
+                case.dtpa_notice = "n/a"
+
+    state["claims"] = claims_map
+    state["notices"] = notices_map
+    _save_s03_state(case, state)
+
+    # Sync first-class CaseClaim rows (so /truth and on-read deadlines read directly from `claims`)
+    for cid, citem in claims_map.items():
+        if cid not in clocks.CLAIM_FAMILIES:
+            continue
+        row = db.scalars(select(CaseClaim).where(CaseClaim.case_id == case.id, CaseClaim.family == cid)).first()
+        accrual = _parse_iso(citem.get("trigger_date")) or (case.incident_on if citem.get("decision") == "applies" else None)
+        sugg = _parse_iso(citem.get("suggested_date"))
+        if row:
+            row.decision = citem.get("decision", "undecided")
+            row.accrual_date = accrual
+            row.suggested_date = sugg
+            row.reason = str(citem.get("reason") or "")
+        else:
+            db.add(CaseClaim(
+                case_id=case.id,
+                family=cid,
+                decision=citem.get("decision", "undecided"),
+                accrual_date=accrual,
+                suggested_date=sugg,
+                reason=str(citem.get("reason") or ""),
+                source=str(citem.get("source") or "llm"),
+            ))
+
     out = _s03_out(case, compute_clocks(db, case))
     db.commit()
     return out

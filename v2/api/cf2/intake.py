@@ -14,7 +14,8 @@ from sqlalchemy.orm import Session
 
 from app.services.efile_preflight import redact_sensitive_text
 from app.services.llm_extractor import run_clerical_intake_debrief
-from cf2.models import Case, Fact, Party
+from cf2 import s03_analyzer
+from cf2.models import Case, CaseClaim, Fact, MoneyItem, Party
 
 OPPOSITE = {"plaintiff": "defendant", "defendant": "plaintiff"}
 
@@ -48,6 +49,17 @@ def _upsert_party(db: Session, case: Case, side: str, name: str, is_user: bool, 
     db.add(Party(case_id=case.id, side=side, name=name, is_user=is_user, source=source))
 
 
+def _classify_fact_type(kind: str, text: str, money_role: str = "") -> str:
+    low = (text or "").lower()
+    if money_role == "offer" or any(k in low for k in ("settlement offer", "offered to settle", "compromise offer", "offered $")):
+        return "offer"
+    if any(k in low for k in ("pre-suit notice", "demand letter", "60-day notice", "dtpa notice", "30-day demand", "certified notice")):
+        return "notice"
+    if any(k in low for k in ("filed petition", "original petition", "original answer", "served with citation", "citation served")):
+        return "filing"
+    return "fact"
+
+
 def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> dict:
     result = run_clerical_intake_debrief(text, user_role_hint=case.role)
     if result.get("status") != "ok":
@@ -56,46 +68,179 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
 
     # Re-running replaces only the unconfirmed suggestions from earlier runs.
     db.execute(delete(Fact).where(Fact.case_id == case.id, Fact.confirmed.is_(False)))
+    db.execute(delete(MoneyItem).where(MoneyItem.case_id == case.id, MoneyItem.confirmed.is_(False)))
     db.execute(delete(Party).where(Party.case_id == case.id, Party.confirmed.is_(False), Party.side == "witness"))
 
     role = case.role or "plaintiff"
-    _upsert_party(db, case, role, d.get("user_name", ""), True, source)
-    _upsert_party(db, case, OPPOSITE[role], d.get("other_party_name", ""), False, source)
+    people_added = 0
+    if d.get("user_name"):
+        _upsert_party(db, case, role, d.get("user_name", ""), True, source)
+        people_added += 1
+    if d.get("other_party_name"):
+        _upsert_party(db, case, OPPOSITE[role], d.get("other_party_name", ""), False, source)
+        people_added += 1
     for w in d.get("witnesses") or []:
         name = w.get("name") if isinstance(w, dict) else str(w)
-        _upsert_party(db, case, "witness", name or "", False, source)
+        if name:
+            _upsert_party(db, case, "witness", name, False, source)
+            people_added += 1
 
     added = 0
     for ev in d.get("timeline_events") or []:
-        db.add(Fact(case_id=case.id, kind="event", text=_clip(ev.get("title") or ev.get("exact_quote", "")),
-                    quote=_clip(ev.get("exact_quote", ""), 500), occurred_on=_iso(ev.get("date_iso")), source=source))
+        txt = _clip(ev.get("title") or ev.get("exact_quote", ""))
+        db.add(
+            Fact(
+                case_id=case.id,
+                kind="event",
+                fact_type=_classify_fact_type("event", txt),
+                text=txt,
+                quote=_clip(ev.get("exact_quote", ""), 500),
+                occurred_on=_iso(ev.get("date_iso")),
+                source=source,
+            )
+        )
         added += 1
     for m in d.get("money_amounts") or []:
-        db.add(Fact(case_id=case.id, kind="money", text=_clip(m.get("description", "")), quote=_clip(m.get("exact_quote", ""), 500),
-                    amount=m.get("amount_usd"), money_role=m.get("entry_type", ""), source=source))
+        m_role = m.get("entry_type", "") or ""
+        desc = _clip(m.get("description", ""))
+        amt = m.get("amount_usd")
+        ftype = _classify_fact_type("money", desc, m_role)
+        db.add(
+            Fact(
+                case_id=case.id,
+                kind="money",
+                fact_type=ftype,
+                text=desc,
+                quote=_clip(m.get("exact_quote", ""), 500),
+                amount=amt,
+                money_role=m_role,
+                source=source,
+            )
+        )
+        if isinstance(amt, (int, float)) and amt > 0:
+            db.add(
+                MoneyItem(
+                    case_id=case.id,
+                    money_type="offer" if ftype == "offer" else "claimed",
+                    amount=float(amt),
+                    description=desc,
+                    confirmed=False,
+                )
+            )
         added += 1
     for e in d.get("evidence_mentions") or []:
         label = e.get("label") if isinstance(e, dict) else str(e)
         if label:
-            db.add(Fact(case_id=case.id, kind="evidence", text=_clip(label), source=source))
+            db.add(Fact(case_id=case.id, kind="evidence", fact_type="fact", text=_clip(label), source=source))
             added += 1
 
     if d.get("court_name") and not case.court_name:
         case.court_name = _clip(d["court_name"], 160)
+    # Auto-detect explicit court tier from court_name or raw text (never lets dollar band override named court)
+    court_blob = f"{case.court_name or ''} {text or ''}".lower()
+    if any(k in court_blob for k in ("justice court", "justice of the peace", "jp court", "small claims", "precinct")):
+        case.court_tier = "jp"
+    elif any(k in court_blob for k in ("district court", "judicial district")):
+        case.court_tier = "district"
+    elif any(k in court_blob for k in ("county court at law", "county civil court")):
+        case.court_tier = "county"
     if d.get("county_or_city") and not case.county:
         case.county = _clip(d["county_or_city"], 64)
     if d.get("case_number") and not case.cause_number:
         case.cause_number = _clip(d["case_number"], 64)
+    # Also scan raw text for a Cause Number pattern if extractor missed it
+    if not case.cause_number:
+        cm = re.search(r"(?:cause|case)\s*(?:no\.?|number|#)\s*[:.]?\s*([A-Z0-9]{1,6}[-/][A-Z0-9\-/]{3,24})", text, flags=re.I)
+        if cm:
+            case.cause_number = _clip(cm.group(1), 64)
+
     served = _iso(d.get("date_served_iso"))
     if served:
         case.served_on_suggested = served
+
+    # Auto-detect Already-Filed / Served / Answered posture from dropped papers or raw story
+    low_text = (text or "").lower()
+    has_answer = any(k in low_text for k in ("defendant's original answer", "defendants original answer", "general denial", "affirmative defenses", "opposing answer", "filed an answer", "answer was filed"))
+    has_filed = bool(case.cause_number) or any(k in low_text for k in ("already filed", "file-stamped", "file stamped", "petition was filed", "filed suit on", "cause no."))
+    has_served = bool(served) or any(k in low_text for k in ("served with citation", "return of service", "was served on"))
+
+    unlocked = list(case.unlocked or ["S01", "S02"])
+    def _ensure_unlocked(ids: list[str]) -> None:
+        for sid in ids:
+            if sid not in unlocked:
+                unlocked.append(sid)
+
+    if has_answer:
+        case.posture = "answered"
+        _ensure_unlocked(["S02", "S03", "S04", "S05", "S06", "S07", "S08", "S09", "S10", "S11"])
+    elif has_served and (case.posture or "pre_suit") == "pre_suit":
+        case.posture = "served"
+        _ensure_unlocked(["S02", "S03", "S04", "S05", "S06", "S07", "S08", "S09", "S10"])
+    elif has_filed and (case.posture or "pre_suit") == "pre_suit":
+        case.posture = "filed"
+        _ensure_unlocked(["S02", "S03", "S04", "S05", "S06", "S07", "S08", "S09"])
+    case.unlocked = unlocked
+
     case.story_runs = (case.story_runs or 0) + 1
+    db.flush()
+
+    # Auto-map the S03 Texas Claims & Pre-Suit Notice Matrix (neutral 'undecided' options for user confirmation).
+    analysis = s03_analyzer.analyze_s03_options(db, case)
+    existing_claims = {c.family: c for c in db.scalars(select(CaseClaim).where(CaseClaim.case_id == case.id)).all()}
+    m6 = dict(case.m6_state or {})
+    s03_state = dict(m6.get("s03_options") or {})
+    claims_map = dict(s03_state.get("claims") or {})
+    notices_map = dict(s03_state.get("notices") or {})
+    for item in analysis.get("claim_options") or []:
+        cid = item["id"]
+        if cid not in claims_map:
+            claims_map[cid] = {
+                "id": cid,
+                "reason": item.get("reason", ""),
+                "suggested_date": item.get("suggested_date"),
+                "decision": "undecided",
+                "trigger_date": None,
+                "source": item.get("source", analysis.get("provider", "offline")),
+            }
+        if cid not in existing_claims:
+            db.add(
+                CaseClaim(
+                    case_id=case.id,
+                    family=cid,
+                    decision="undecided",
+                    suggested_date=_iso(item.get("suggested_date")),
+                    reason=_clip(item.get("reason", ""), 240),
+                )
+            )
+    for item in analysis.get("notice_options") or []:
+        nid = item["id"]
+        if nid not in notices_map:
+            notices_map[nid] = {
+                "id": nid,
+                "reason": item.get("reason", ""),
+                "suggested_date": item.get("suggested_date"),
+                "decision": "undecided",
+                "status": "",
+                "trigger_date": None,
+                "source": item.get("source", analysis.get("provider", "offline")),
+            }
+    m6["s03_options"] = {
+        "provider": analysis.get("provider", "offline"),
+        "story_runs_analyzed": case.story_runs,
+        "claims": claims_map,
+        "notices": notices_map,
+    }
+    case.m6_state = m6
 
     return {
         "status": "ok",
         "provider": "gemini" if result.get("provider") == "google_gemini" else "offline",
         "pii_masked": result.get("pii_masked_before_send", 0),
-        "added": added,
+        "added": people_added + added,
+        "people_added": people_added,
+        "facts_added": added,
+        "claims_mapped": len(claims_map),
+        "notices_mapped": len(notices_map),
         "missing_questions": d.get("missing_basic_questions") or [],
     }
 

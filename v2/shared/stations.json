@@ -15,14 +15,14 @@
     {
       "id": "S01", "n": 1, "wing": "W1",
       "stage": "Role, Court Tier & Posture",
-      "element": "Two Carved Benches + Court-Seal Floor",
+      "element": "Courthouse Lobby: Plaintiff & Defendant Entry Doors + Court-Seal Floor",
       "rules": ["Tex. Gov't Code \u00a7 27.031", "TRCP 500.3", "TRCP Parts I\u2013III"],
       "inputs": ["PickList", "Toggle"],
       "edu": {
         "what": "First you pick your side. The person who files the lawsuit is the Plaintiff. The person being sued is the Defendant.",
         "why": "Texas has different courts for different amounts. Justice Court handles cases up to twenty thousand dollars with simpler rules. County and District Courts handle larger cases with stricter rules.",
         "missed": "If a case is filed in a court that cannot hear it, it can be dismissed and you may have to start over.",
-        "options": "Tap your bench, tap the amount range, then tap where your case stands today: not filed yet, already served, already answered, hearing set, or judgment entered."
+        "options": "Walk through your entry door (Plaintiff or Defendant), tap the amount range, then tap where your case stands today: not filed yet, already served, already answered, hearing set, or judgment entered."
       },
       "roleNotes": {
         "plaintiff": "As Plaintiff, you carry the burden to prove each part of your claim.",

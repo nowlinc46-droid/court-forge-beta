@@ -105,7 +105,6 @@ def test_story_creates_unconfirmed_cards_and_gate_lists_them(client):
     assert all(not f["confirmed"] for f in body["facts"])
     missing = _missing(client, cid, "S02")
     assert any("remaining card" in m for m in missing)
-    assert any("TRCP 57" in m for m in missing)
 
 
 def test_s02_gate_passes_after_taps_and_spoken_contact(client):

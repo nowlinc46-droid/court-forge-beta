@@ -42,17 +42,19 @@ class Case(Base):  # S01, S08
     # S08 & S10
     efile_checklist: Mapped[dict] = mapped_column(JSON, default=dict)
     default_packet: Mapped[dict] = mapped_column(JSON, default=dict)
-    # S11-S15 back-wing clock trigger dates
+    # S11-S15 back-wing clock trigger dates & M6 state
     back_wing_dates: Mapped[dict] = mapped_column(JSON, default=dict)
+    m6_state: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
-class Party(Base):  # S01, S02
+class Party(Base):  # S01, S02 — mine & opposing, with service agent & address
     __tablename__ = "parties"
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
     case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), index=True)
     side: Mapped[str] = mapped_column(String(16))  # plaintiff | defendant | opposing_counsel | witness
     name: Mapped[str] = mapped_column(String(200), default="")
+    service_agent: Mapped[str] = mapped_column(String(200), default="")
     is_user: Mapped[bool] = mapped_column(Boolean, default=False)
     confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
     source: Mapped[str] = mapped_column(String(16), default="voice")
@@ -61,11 +63,12 @@ class Party(Base):  # S01, S02
     email: Mapped[str] = mapped_column(String(200), default="")
 
 
-class Fact(Base):  # S02
+class Fact(Base):  # S02 — dated events typed: fact | offer | notice | filing (keeps TRE 408 offers out of pleadings)
     __tablename__ = "facts"
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
     case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), index=True)
     kind: Mapped[str] = mapped_column(String(16), default="event")  # event | money | evidence
+    fact_type: Mapped[str] = mapped_column(String(16), default="fact")  # fact | offer | notice | filing
     text: Mapped[str] = mapped_column(Text)
     quote: Mapped[str] = mapped_column(Text, default="")  # the user's own words it came from
     occurred_on: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -73,6 +76,43 @@ class Fact(Base):  # S02
     money_role: Mapped[str] = mapped_column(String(24), default="")
     source: Mapped[str] = mapped_column(String(16), default="voice")  # voice | doc | manual
     confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class MoneyItem(Base):  # Typed money ledger (claimed | offer | alternative_to | treble) — total is ALWAYS a query
+    __tablename__ = "money"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), index=True)
+    money_type: Mapped[str] = mapped_column(String(24), default="claimed")  # claimed | offer | alternative_to | treble
+    amount: Mapped[float] = mapped_column(Float, default=0.0)
+    description: Mapped[str] = mapped_column(Text, default="")
+    alternative_of_id: Mapped[str] = mapped_column(String(32), default="")
+    occurred_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    source_fact_id: Mapped[str] = mapped_column(String(32), default="")
+    confirmed: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class CaseClaim(Base):  # S03 — claim family, applies or not, accrual date (limitations computed on read)
+    __tablename__ = "claims"
+    __table_args__ = (UniqueConstraint("case_id", "family"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), index=True)
+    family: Mapped[str] = mapped_column(String(48))
+    decision: Mapped[str] = mapped_column(String(20), default="undecided")  # undecided | applies | not_applicable
+    accrual_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    suggested_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    reason: Mapped[str] = mapped_column(Text, default="")
+    source: Mapped[str] = mapped_column(String(16), default="llm")
+
+
+class DeadlineOverride(Base):  # Optional judge-signed Scheduling Order / Docket Control date override
+    __tablename__ = "deadline_overrides"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(48))
+    label: Mapped[str] = mapped_column(String(160), default="")
+    due_date: Mapped[date] = mapped_column(Date)
+    rule_cite: Mapped[str] = mapped_column(String(120), default="Court Scheduling Order")
+    note: Mapped[str] = mapped_column(Text, default="")
 
 
 class Clock(Base):  # S03, S09, S10, S12, S13, S15 (engine-computed only)
@@ -89,18 +129,22 @@ class Clock(Base):  # S03, S09, S10, S12, S13, S15 (engine-computed only)
     rule_cite: Mapped[str] = mapped_column(String(80), default="")
 
 
-class Exhibit(Base):  # S04
+class Exhibit(Base):  # S04 — exhibits (mine & opposing), linked to claims & facts, silent sha256 on upload
     __tablename__ = "exhibits"
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
     case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), index=True)
     locker_no: Mapped[int] = mapped_column(default=0)
+    owner: Mapped[str] = mapped_column(String(16), default="mine")  # mine | opposing
     label: Mapped[str] = mapped_column(String(200), default="")
     filename: Mapped[str] = mapped_column(String(260), default="")
     storage_key: Mapped[str] = mapped_column(String(300), default="")
+    sha256: Mapped[str] = mapped_column(String(64), default="")  # backend integrity only — never displayed in UI
     mime: Mapped[str] = mapped_column(String(80), default="")
     size_bytes: Mapped[int] = mapped_column(default=0)
     is_image: Mapped[bool] = mapped_column(Boolean, default=False)
     linked_fact_ids: Mapped[list] = mapped_column(JSON, default=list)
+    linked_claim_ids: Mapped[list] = mapped_column(JSON, default=list)
+    proof_note: Mapped[str] = mapped_column(Text, default="")
     matched_evidence_fact_id: Mapped[str] = mapped_column(String(32), default="")
     affidavit: Mapped[bool] = mapped_column(Boolean, default=False)
     affidavit_type: Mapped[str] = mapped_column(String(32), default="")  # "" | business_records | personal_knowledge
@@ -117,13 +161,19 @@ class ClaimDefense(Base):  # S06
     rule_cite: Mapped[str] = mapped_column(String(80), default="")
 
 
-class Filing(Base):  # S06-S15
+class Filing(Base):  # S06-S15 — document, filed_by (mine/opposing), audit_score, envelope, file-stamp, receipt
     __tablename__ = "filings"
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
     case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), index=True)
     station_id: Mapped[str] = mapped_column(String(8))
+    filed_by: Mapped[str] = mapped_column(String(16), default="mine")  # mine | opposing
     doc_type: Mapped[str] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(16), default="draft")  # draft | final | filed
+    audit_score: Mapped[str] = mapped_column(String(24), default="")
+    envelope_id: Mapped[str] = mapped_column(String(64), default="")
+    envelope_status: Mapped[str] = mapped_column(String(24), default="")
+    clerk_status: Mapped[str] = mapped_column(String(24), default="")
+    file_stamp_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     content: Mapped[dict] = mapped_column(JSON, default=dict)
     receipt_key: Mapped[str] = mapped_column(String(300), default="")
     amount: Mapped[float | None] = mapped_column(Float, nullable=True)

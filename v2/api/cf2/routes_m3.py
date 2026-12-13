@@ -1,17 +1,20 @@
 """M3 routes: Law Library & Drafting Room (Stations 5, 6, and 7)."""
 from __future__ import annotations
 
+import os
 import re
+import uuid
+from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.services.motion_drawer_pdfs import TEXAS_DRAWER_MOTIONS, generate_blank_motion_pdf
-from cf2 import docx_builder
-from cf2.db import get_db
+from cf2 import docx_builder, library_42, workshop
+from cf2.db import API_ROOT, get_db
 from cf2.models import Case, ClaimDefense, Exhibit, Fact, Filing, Party
 
 router = APIRouter(prefix="/api/v2")
@@ -73,6 +76,8 @@ PLAINTIFF_CLAIMS: list[dict] = [
     {"code": "security_deposit", "kind": "claim", "label": "Wrongful Withholding of Security Deposit", "rule_cite": "Tex. Prop. Code § 92.109"},
     {"code": "property_damage", "kind": "claim", "label": "Property Damage / Negligence", "rule_cite": "Tex. Civ. Prac. & Rem. Code § 16.003"},
     {"code": "fraud", "kind": "claim", "label": "Fraud / Misrepresentation", "rule_cite": "Tex. Civ. Prac. & Rem. Code § 16.004(a)(4)"},
+    {"code": "tortious_interference", "kind": "claim", "label": "Tortious Interference with Contract", "rule_cite": "Tex. Civ. Prac. & Rem. Code § 16.003 / Common Law"},
+    {"code": "conversion", "kind": "claim", "label": "Conversion / Wrongful Taking of Property", "rule_cite": "Tex. Civ. Prac. & Rem. Code § 16.003"},
 ]
 
 DEFENDANT_DEFENSES: list[dict] = [
@@ -183,15 +188,16 @@ def _s06_out(db: Session, case: Case, notice: str = "") -> dict:
     selected_codes = {c.code for c in claims}
     me = next((p for p in parties if p.is_user and p.side == case.role), None)
 
-    drawers = []
-    for dm in DRAWER_META:
-        items = [
-            {"id": m["id"], "title": m["title"], "rule_citation": m["rule_citation"], "party_tag": m["party_tag"],
-             "pdf_url": f"/api/v2/motion-templates/{m['id']}/pdf"}
-            for m in TEXAS_DRAWER_MOTIONS
-            if m["drawer_id"] == dm["id"]
-        ]
-        drawers.append({**dm, "templates": items})
+    drawers = library_42.list_library_42_grouped()
+
+    pleading_facts = [
+        {"id": f.id, "kind": f.kind, "text": f.text, "occurred_on": f.occurred_on.isoformat() if f.occurred_on else None, "amount": f.amount}
+        for f in facts
+        if f.kind == "event" or (f.kind == "money" and (f.money_role or "") != "offer")
+    ]
+    money_confirmed = [f for f in facts if f.kind == "money" and f.amount is not None]
+    claimed_total = sum(float(f.amount or 0) for f in money_confirmed if (f.money_role or "") != "offer")
+    offers_total = sum(float(f.amount or 0) for f in money_confirmed if (f.money_role or "") == "offer")
 
     return {
         "notice": notice,
@@ -200,10 +206,12 @@ def _s06_out(db: Session, case: Case, notice: str = "") -> dict:
         "status": filing.status,  # draft | final | filed
         "docx_url": f"/api/v2/cases/{case.id}/stations/S06/docx",
         "catalog": [{**item, "selected": item["code"] in selected_codes} for item in catalog],
-        "facts": [
-            {"id": f.id, "kind": f.kind, "text": f.text, "occurred_on": f.occurred_on.isoformat() if f.occurred_on else None, "amount": f.amount}
-            for f in facts if f.kind in ("event", "money")
-        ],
+        "facts": pleading_facts,
+        "damages_summary": {"claimed_total": round(claimed_total, 2), "offers_total": round(offers_total, 2)},
+        "verified_example": workshop.verified_example_for(case.role or "plaintiff", case.court_tier or "jp"),
+        "build_map": workshop.compile_build_map(case, parties, facts, claims, exhibits),
+        "pdf_compare": (filing.content or {}).get("pdf_compare"),
+        "user_pdf_uploaded": bool((filing.content or {}).get("user_pdf_key")),
         "exhibits": [{"id": ex.id, "code": f"EX-{ex.locker_no:02d}", "label": ex.label or ex.filename, "affidavit": bool(ex.affidavit)} for ex in exhibits],
         "contact": {
             "name": me.name if me else "",
@@ -285,6 +293,39 @@ def promote_draft_to_final(case_id: str, db: Session = Depends(get_db)):
     return _s06_out(db, case, notice="Moved to FINAL notebook — ready to download and eFile.")
 
 
+@router.post("/cases/{case_id}/stations/S06/compare-pdf")
+async def compare_user_built_pdf(case_id: str, file: UploadFile = File(...), db: Session = Depends(get_db)):
+    """Step 3 of the Drafting Workshop: compare the user's own built PDF for eFile readiness."""
+    case = _case(db, case_id, require_station="S06")
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(422, "That file is empty.")
+    parties = db.scalars(select(Party).where(Party.case_id == case.id)).all()
+    report = workshop.compare_user_pdf(raw, case, parties)
+
+    vault = Path(os.environ.get("CF2_VAULT_DIR") or (API_ROOT / "data" / "vault")) / case.id
+    vault.mkdir(parents=True, exist_ok=True)
+    safe_name = re.sub(r"[^A-Za-z0-9._ -]", "_", file.filename or "my_filing.pdf")[:100]
+    key = f"user_pleading_{uuid.uuid4().hex[:8]}_{safe_name}"
+    (vault / key).write_bytes(raw)
+
+    filing = _get_or_create_s06_filing(db, case)
+    content = dict(filing.content or {})
+    content["pdf_compare"] = report
+    content["user_pdf_key"] = f"{case.id}/{key}"
+    filing.content = content
+    if report["ready"]:
+        filing.status = "final"
+    db.commit()
+
+    notice = (
+        f"PDF Readiness Check Passed ({report['score']}) — moved to FINAL and ready for Clerk Window 1!"
+        if report["ready"]
+        else f"PDF Readiness Check: {report['score']} — review the items marked ✕ below and re-drop your updated PDF."
+    )
+    return _s06_out(db, case, notice=notice)
+
+
 @router.get("/cases/{case_id}/stations/S06/docx")
 def download_s06_docx(case_id: str, db: Session = Depends(get_db)):
     case = _case(db, case_id)
@@ -307,6 +348,39 @@ def download_motion_template_pdf(motion_id: str):
     except KeyError:
         raise HTTPException(404, "Motion template not found")
     return FileResponse(path, media_type="application/pdf", filename=path.name)
+
+
+@router.get("/library42")
+def list_library_42(station: str | None = None, role: str | None = None):
+    """List all 42 blank fillable Texas AcroForm PDFs, optionally filtered by station or role."""
+    groups = library_42.list_library_42_grouped()
+    if station or role:
+        role_l = (role or "").lower()
+        filtered = []
+        for g in groups:
+            items = [
+                t for t in g["templates"]
+                if (not station or t["station"] == station)
+                and (not role_l or t["party_tag"].lower() in ("both", role_l))
+            ]
+            if items:
+                filtered.append({**g, "templates": items})
+        return {"total": sum(len(g["templates"]) for g in filtered), "drawers": filtered}
+    return {"total": len(library_42.LIBRARY_42), "drawers": groups}
+
+
+@router.get("/library42/{doc_id}/pdf")
+def download_library_42_pdf(doc_id: str):
+    """Stream a blank, interactive, court-formatted AcroForm PDF (user fills in Acrobat/browser)."""
+    try:
+        blob, filename = library_42.generate_library_42_pdf(doc_id)
+    except KeyError:
+        raise HTTPException(404, "Library form not found")
+    return Response(
+        content=blob,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+    )
 
 
 # ---------- Station 7: Court Costs Balance Scale (TRCP 145)

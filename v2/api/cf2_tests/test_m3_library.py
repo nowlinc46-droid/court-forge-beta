@@ -161,3 +161,41 @@ def test_s07_trcp145_fee_waiver_docx_and_gate(client):
 
     adv = client.post(f"/api/v2/cases/{cid}/advance", json={})
     assert adv.status_code == 200 and adv.json()["current_station"] == "S08"
+
+
+def test_s06_verified_example_build_map_and_pdf_comparator(client):
+    import fitz
+
+    cid = _seed_library(client, role="defendant", tier="jp", with_contact=True)
+    s06 = client.get(f"/api/v2/cases/{cid}/stations/S06").json()
+    assert "Verified Example" in s06["verified_example"]["title"]
+    assert len(s06["build_map"]) >= 5
+
+    # 1. User uploads a PDF with an unredacted SSN and missing Certificate of Service -> fails readiness
+    bad_doc = fitz.open()
+    bad_doc.new_page(width=612, height=792).insert_text((72, 72), "My Answer. SSN 123-45-6789.")
+    r_bad = client.post(f"/api/v2/cases/{cid}/stations/S06/compare-pdf", files={"file": ("bad.pdf", bad_doc.tobytes(), "application/pdf")})
+    assert r_bad.status_code == 200
+    cmp_bad = r_bad.json()["pdf_compare"]
+    assert cmp_bad["ready"] is False
+    by_id = {c["id"]: c["ok"] for c in cmp_bad["checks"]}
+    assert by_id["redaction"] is False
+
+    # 2. User uploads a clean, complete Letter-size PDF -> passes 8/8 and auto-promotes to FINAL
+    good_doc = fitz.open()
+    good_text = (
+        "CAUSE NO. 26-JC2-01877\n"
+        "MIDLAND CREST FUNDING LLC, Plaintiff v. DENISE OKAFOR, Defendant\n"
+        "IN THE JUSTICE COURT, BEXAR COUNTY, TEXAS\n\n"
+        "DEFENDANT'S ORIGINAL ANSWER\n"
+        "Pursuant to TRCP 92, Defendant generally denies all allegations.\n"
+        "Respectfully submitted,\n/s/ Denise Okafor\n1204 Elm St, San Antonio, TX 78201\n(210) 555-1234 | denise@example.com\n\n"
+        "CERTIFICATE OF SERVICE (TRCP 21a)\nServed on Plaintiff via eFileTexas."
+    )
+    good_doc.new_page(width=612, height=792).insert_textbox(fitz.Rect(72, 72, 540, 720), good_text)
+    r_good = client.post(f"/api/v2/cases/{cid}/stations/S06/compare-pdf", files={"file": ("answer.pdf", good_doc.tobytes(), "application/pdf")})
+    assert r_good.status_code == 200
+    body = r_good.json()
+    assert body["pdf_compare"]["ready"] is True
+    assert body["pdf_compare"]["score"] == "8 / 8"
+    assert body["status"] == "final"

@@ -1,5 +1,6 @@
 export interface CaseData {
   id: string;
+  caption?: string;
   role: string;
   court_tier: string;
   county: string;
@@ -46,8 +47,39 @@ export interface StoryRun {
   provider: string;
   pii_masked?: number;
   added: number;
+  people_added?: number;
+  facts_added?: number;
   vault_locker?: number;
   missing_questions?: string[];
+}
+
+export interface S02Matrix {
+  track: string;
+  recommended_form: string;
+  parties_count: number;
+  facts_count: number;
+  offers_isolated: number;
+  claimed_total: number;
+  candidate_claims: { id: string; label: string; decision: string }[];
+  candidate_notices: { id: string; label: string; decision: string }[];
+  binder_slots: { id: string; label: string; uploaded: boolean }[];
+  uploaded_exhibits: number;
+  preflight_checks: {
+    has_parties: boolean;
+    has_facts: boolean;
+    has_binder_slots: boolean;
+    has_contact: boolean;
+  };
+}
+
+export interface RearAssessment {
+  court_label: string;
+  track: string;
+  claimed_total: number;
+  provider?: string;
+  gaps: { id: string; category: string; question: string }[];
+  court_expectations: string[];
+  tailored_rules: { cite: string; summary: string }[];
 }
 
 export interface S02Data {
@@ -59,6 +91,7 @@ export interface S02Data {
   served_on_suggested: string | null;
   parties: PartyCard[];
   facts: FactCard[];
+  matrix?: S02Matrix;
 }
 
 export interface ClockCard {
@@ -68,10 +101,37 @@ export interface ClockCard {
   due_date: string;
   due_display: string;
   days_left: number;
-  status: "overdue" | "today" | "soon" | "open";
+  status: "overdue" | "today" | "soon" | "open" | "satisfied";
   rule_cite: string;
   basis: string;
   roll_note: string;
+}
+
+export interface S03ClaimOption {
+  id: string;
+  label: string;
+  years: number;
+  cite: string;
+  reason: string;
+  suggested_date: string | null;
+  decision: "undecided" | "applies" | "not_applicable";
+  trigger_date: string | null;
+  source: string;
+}
+
+export interface S03NoticeOption {
+  id: string;
+  label: string;
+  wait_days: number;
+  mode: "wait_before_filing" | "deadline_after_incident";
+  cite: string;
+  date_prompt: string;
+  reason: string;
+  suggested_date: string | null;
+  decision: "undecided" | "applies" | "not_applicable";
+  status: "" | "sent" | "not_yet";
+  trigger_date: string | null;
+  source: string;
 }
 
 export interface S03Data {
@@ -81,9 +141,23 @@ export interface S03Data {
   claim_family: string;
   dtpa_notice: string;
   dtpa_notice_on: string | null;
-  claim_families: { id: string; label: string; years: number }[];
+  claim_families: { id: string; label: string; years: number; cite?: string }[];
+  all_notices?: { id: string; label: string; wait_days: number; mode: "wait_before_filing" | "deadline_after_incident"; cite: string; date_prompt: string; basis: string }[];
+  claim_options?: S03ClaimOption[];
+  notice_options?: S03NoticeOption[];
+  analyzer_provider?: string;
   today: string;
   clocks: ClockCard[];
+}
+
+export interface S03PutBody {
+  served_on?: string | null;
+  incident_on?: string | null;
+  claim_family?: string;
+  dtpa_notice?: string;
+  dtpa_notice_on?: string | null;
+  claim_decision?: { id: string; decision: "applies" | "not_applicable" | "undecided"; trigger_date?: string | null };
+  notice_decision?: { id: string; decision: "applies" | "not_applicable" | "undecided"; status?: "sent" | "not_yet"; trigger_date?: string | null };
 }
 
 export interface ExhibitCard {
@@ -95,8 +169,12 @@ export interface ExhibitCard {
   mime: string;
   size_bytes: number;
   is_image: boolean;
+  is_video?: boolean;
+  is_audio?: boolean;
   file_url: string;
   linked_fact_ids: string[];
+  linked_claim_ids?: string[];
+  proof_note?: string;
   matched_evidence_fact_id: string;
   affidavit: boolean;
   affidavit_type: "" | "business_records" | "personal_knowledge";
@@ -120,6 +198,7 @@ export interface DeclaredEvidenceItem {
 export interface S04Data {
   notice: string;
   vault_deferred: boolean;
+  claims?: { id: string; label: string; cite: string }[];
   exhibits: ExhibitCard[];
   facts: VaultFact[];
   declared_evidence: DeclaredEvidenceItem[];
@@ -152,7 +231,7 @@ export interface MotionDrawer {
   cabinet: number;
   drawer: number;
   label: string;
-  templates: { id: string; title: string; rule_citation: string; party_tag: string; pdf_url: string }[];
+  templates: { num?: number; id: string; title: string; rule_citation: string; party_tag: string; station?: string; tiers?: string[]; pdf_url: string }[];
 }
 
 export interface S06Data {
@@ -163,6 +242,11 @@ export interface S06Data {
   docx_url: string;
   catalog: ClaimOption[];
   facts: VaultFact[];
+  damages_summary?: { claimed_total: number; offers_total: number };
+  verified_example?: { title: string; rule_basis: string; sections: { heading: string; sample: string; why: string }[] };
+  build_map?: { step: number; heading: string; rule: string; copy_text: string; ready: boolean }[];
+  pdf_compare?: { ready: boolean; page_count: number; score: string; checks: { id: string; label: string; ok: boolean; detail: string }[] } | null;
+  user_pdf_uploaded?: boolean;
   exhibits: { id: string; code: string; label: string; affidavit: boolean }[];
   contact: { name: string; address: string; phone: string; email: string };
   checks: { id: string; label: string; ok: boolean }[];
@@ -184,12 +268,30 @@ export interface S08Data {
   filing_status: string;
   has_final_draft: boolean;
   docx_url: string;
+  pdf_url?: string;
   has_waiver: boolean;
   waiver_docx_url: string;
   cause_number: string;
+  file_stamp_date?: string | null;
+  today?: string;
   receipt_uploaded: boolean;
   filed_outside_app: boolean;
-  checklist: { downloaded: boolean; redacted: boolean; submitted: boolean };
+  filing_code_guide?: { primary: string; companion: string };
+  preflight?: {
+    signed: boolean;
+    redacted: boolean;
+    format_pdf: boolean;
+    court_cause: boolean;
+    court_cause_note: string;
+    filing_code_confirmed: boolean;
+    fee_attached: boolean;
+  };
+  envelope_status?: "" | "accepted" | "tech_rejected";
+  clerk_status?: "" | "accepted" | "clerk_rejected";
+  rejection_reason?: string;
+  rejection_cure?: { label: string; fix: string } | null;
+  rejection_options?: { id: string; label: string }[];
+  checklist: { downloaded: boolean; redacted: boolean; submitted: boolean; filing_code_confirmed?: boolean };
 }
 
 export interface S09Data {
@@ -230,6 +332,20 @@ export interface BackWingData {
   };
   clocks: { S11: ClockCard[]; S12: ClockCard[]; S13: ClockCard[]; S15: ClockCard[] };
   trial_order: { n: number; title: string; cite: string; detail: string }[];
+  state?: {
+    discovery_mode: string;
+    mediation_status: string;
+    msj_status: string;
+    trial_mode: string;
+    rehearsed_steps: number[];
+    post_door: string;
+    judgment_outcome?: string;
+    judgment_amount?: number | null;
+  };
+  discovery_items?: { id: string; direction: string; kind: string; served_on: string | null; due_on: string | null }[];
+  exhibits?: { id: string; code: string; label: string; affidavit: boolean; claims?: string[]; proof_note?: string }[];
+  facts?: { id: string; kind: string; text: string }[];
+  witnesses?: { id: string; name: string }[];
 }
 
 export class ApiError extends Error {
@@ -264,7 +380,7 @@ export const api = {
   createCase: () => call<CaseData>("/cases", { method: "POST" }),
   getCase: (id: string) => call<CaseData>(`/cases/${id}`),
   hear: (id: string, sid: string) => call<CaseData>(`/cases/${id}/edu/${sid}`, { method: "POST" }),
-  saveS01: (id: string, body: Partial<Pick<CaseData, "role" | "court_tier" | "posture" | "county">>) =>
+  saveS01: (id: string, body: Partial<Pick<CaseData, "role" | "court_tier" | "posture" | "county">> & { unlock_prep?: boolean }) =>
     call<CaseData>(`/cases/${id}/stations/S01`, json("PUT", body)),
   gate: (id: string, sid: string) => call<GateResult>(`/cases/${id}/gate/${sid}`),
   advance: (id: string, event?: string) => call<CaseData>(`/cases/${id}/advance`, json("POST", { event: event ?? null })),
@@ -277,8 +393,8 @@ export const api = {
     fd.append("file", file);
     return call<S02Data>(`/cases/${id}/stations/S02/document`, { method: "POST", body: fd });
   },
-  confirmFact: (id: string, fid: string, text?: string) =>
-    call<S02Data>(`/cases/${id}/facts/${fid}`, json("PATCH", { confirmed: true, text: text ?? null })),
+  confirmFact: (id: string, fid: string, text?: string, money_role?: string) =>
+    call<S02Data>(`/cases/${id}/facts/${fid}`, json("PATCH", { confirmed: true, text: text ?? null, money_role: money_role ?? null })),
   rejectFact: (id: string, fid: string) => call<S02Data>(`/cases/${id}/facts/${fid}`, { method: "DELETE" }),
   addParty: (id: string, side: string, spoken: string) => call<S02Data>(`/cases/${id}/parties`, json("POST", { side, spoken })),
   confirmParty: (id: string, pid: string, text?: string) =>
@@ -289,7 +405,8 @@ export const api = {
 
   // Station 3
   getS03: (id: string) => call<S03Data>(`/cases/${id}/stations/S03`),
-  putS03: (id: string, body: Partial<Pick<S03Data, "served_on" | "incident_on" | "claim_family" | "dtpa_notice" | "dtpa_notice_on">>) =>
+  analyzeS03: (id: string) => call<S03Data>(`/cases/${id}/stations/S03/analyze`, { method: "POST" }),
+  putS03: (id: string, body: S03PutBody) =>
     call<S03Data>(`/cases/${id}/stations/S03`, json("PUT", body)),
 
   // Station 4 (Evidence Vault)
@@ -302,7 +419,7 @@ export const api = {
   patchExhibit: (
     id: string,
     exId: string,
-    body: Partial<{ linked_fact_ids: string[]; affidavit_type: string; matched_evidence_fact_id: string; label: string }>,
+    body: Partial<{ linked_fact_ids: string[]; linked_claim_ids: string[]; proof_note: string; affidavit_type: string; matched_evidence_fact_id: string; label: string }>,
   ) => call<S04Data>(`/cases/${id}/exhibits/${exId}`, json("PATCH", body)),
   deleteExhibit: (id: string, exId: string) => call<S04Data>(`/cases/${id}/exhibits/${exId}`, { method: "DELETE" }),
   deferVault: (id: string, deferred: boolean) => call<S04Data>(`/cases/${id}/stations/S04/defer`, json("PUT", { deferred })),
@@ -316,6 +433,11 @@ export const api = {
   toggleClaim: (id: string, code: string) => call<S06Data>(`/cases/${id}/stations/S06/claims`, json("POST", { code })),
   addDraftFact: (id: string, text: string) => call<S06Data>(`/cases/${id}/stations/S06/facts`, json("POST", { text })),
   promoteS06: (id: string) => call<S06Data>(`/cases/${id}/stations/S06/promote`, { method: "POST" }),
+  compareS06Pdf: (id: string, file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return call<S06Data>(`/cases/${id}/stations/S06/compare-pdf`, { method: "POST", body: fd });
+  },
 
   // Station 7 (TRCP 145 Fee Scale)
   getS07: (id: string) => call<S07Data>(`/cases/${id}/stations/S07`),
@@ -324,8 +446,19 @@ export const api = {
 
   // Station 8 (Clerk Window 1 — E-Filing & Cause Number)
   getS08: (id: string) => call<S08Data>(`/cases/${id}/stations/S08`),
-  putS08Checklist: (id: string, body: Partial<{ downloaded: boolean; redacted: boolean; submitted: boolean }>) =>
-    call<S08Data>(`/cases/${id}/stations/S08/checklist`, json("PUT", body)),
+  putS08Checklist: (
+    id: string,
+    body: Partial<{
+      downloaded: boolean;
+      redacted: boolean;
+      submitted: boolean;
+      filing_code_confirmed: boolean;
+      envelope_status: string;
+      clerk_status: string;
+      rejection_reason: string;
+      file_stamp_date: string;
+    }>,
+  ) => call<S08Data>(`/cases/${id}/stations/S08/checklist`, json("PUT", body)),
   uploadS08Receipt: (id: string, file: File) => {
     const fd = new FormData();
     fd.append("file", file);
@@ -333,6 +466,13 @@ export const api = {
   },
   confirmS08Filed: (id: string, body: { cause_number?: string; filed_outside_app?: boolean }) =>
     call<S08Data>(`/cases/${id}/stations/S08/confirm-filed`, json("POST", body)),
+  getS08MotionStandards: (id: string) =>
+    call<{ motions: MotionStandard[]; audits?: Record<string, MotionAuditResult> }>(`/cases/${id}/stations/S08/motion-standards`),
+  checkS08MotionPdf: (id: string, motionId: string, file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return call<MotionAuditResult>(`/cases/${id}/stations/S08/motion-check/${motionId}`, { method: "POST", body: fd });
+  },
 
   // Station 9 (Clerk Window 2 — Service of Process)
   getS09: (id: string) => call<S09Data>(`/cases/${id}/stations/S09`),
@@ -349,8 +489,80 @@ export const api = {
   putS10: (id: string, body: Partial<S10Data["packet"]>) =>
     call<S10Data>(`/cases/${id}/stations/S10`, json("PUT", body)),
 
-  // Stations 11-15 (M5 Back-Wing Education & Statutory Clocks)
-  getBackWings: (id: string) => call<BackWingData>(`/cases/${id}/back-wings`),
+  // Stations 11-15 (M5/M6 Back-Wing Education, Clocks & Interactive Actions)
+  getBackWings: (id: string) => call<BackWingData>(`/cases/${id}/m6`),
   putBackWings: (id: string, body: Partial<BackWingData["dates"]>) =>
     call<BackWingData>(`/cases/${id}/back-wings`, json("PUT", body)),
+  putM6State: (
+    id: string,
+    body: Partial<{
+      discovery_mode: string;
+      mediation_status: string;
+      msj_status: string;
+      trial_mode: string;
+      rehearse_step: number;
+      post_door: string;
+      judgment_outcome: string;
+      judgment_amount: number;
+    }>,
+  ) => call<BackWingData>(`/cases/${id}/m6/state`, json("PUT", body)),
+  addDiscovery: (id: string, body: { direction: "sent" | "received"; kind: "production" | "interrogatories" | "admissions"; served_on?: string }) =>
+    call<BackWingData>(`/cases/${id}/m6/discovery`, json("POST", body)),
+  deleteDiscovery: (id: string, itemId: string) => call<BackWingData>(`/cases/${id}/m6/discovery/${itemId}`, { method: "DELETE" }),
+  completeCase: (id: string) => call<{ id: string; current_station: string }>(`/cases/${id}/m6/complete`, { method: "POST" }),
+  askAssistant: (id: string, station_id: string, question: string) =>
+    call<{ answer: string; provider: string; model: string; pii_masked: number }>(`/cases/${id}/assistant`, json("POST", { station_id, question })),
+
+  // Review Pins (Keep / Edit / Cut + Note bar across all 15 stations)
+  listPins: (id: string) => call<{ pins: ReviewPin[] }>(`/cases/${id}/pins`),
+  createPin: (id: string, body: { station_id: string; target_text: string; action: "keep" | "edit" | "cut"; note: string }) =>
+    call<{ pin: ReviewPin; pins: ReviewPin[] }>(`/cases/${id}/pins`, json("POST", body)),
+  updatePin: (id: string, pinId: string, body: Partial<{ action: "keep" | "edit" | "cut"; note: string; target_text: string }>) =>
+    call<{ pin: ReviewPin; pins: ReviewPin[] }>(`/cases/${id}/pins/${pinId}`, json("PATCH", body)),
+  deletePin: (id: string, pinId: string) => call<{ pins: ReviewPin[] }>(`/cases/${id}/pins/${pinId}`, { method: "DELETE" }),
+  getRearAssessment: (id: string) => call<RearAssessment>(`/cases/${id}/rear-assessment`),
 };
+
+export interface ReviewPin {
+  id: string;
+  station_id: string;
+  target_text: string;
+  action: "keep" | "edit" | "cut";
+  note: string;
+  created_at: string;
+}
+
+export interface MotionCriticalPoint {
+  id: string;
+  label: string;
+  rule: string;
+  edu_tip: string;
+  met?: boolean;
+  finding?: string;
+}
+
+export interface MotionStandard {
+  num: number;
+  id: string;
+  title: string;
+  rule: string;
+  filing_code: string;
+  what_is_it: string;
+  pdf_url: string;
+  critical_points: MotionCriticalPoint[];
+}
+
+export interface MotionAuditResult {
+  motion_id: string;
+  motion_title: string;
+  rule: string;
+  filename: string;
+  page_count: number;
+  provider: string;
+  passed: number;
+  total: number;
+  ready: boolean;
+  efile_checks: { id: string; label: string; met: boolean }[];
+  critical_points: MotionCriticalPoint[];
+  disclaimer: string;
+}

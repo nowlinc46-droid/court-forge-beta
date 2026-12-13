@@ -28,6 +28,8 @@ export function S04Vault(props: { locked: boolean }) {
   const [err, setErr] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editLabel, setEditLabel] = useState("");
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [editNote, setEditNote] = useState("");
 
   const accept = (d: S04Data) => {
     setData(d);
@@ -66,6 +68,24 @@ export function S04Vault(props: { locked: boolean }) {
     void run(() => api.patchExhibit(id, ex.id, { linked_fact_ids: next }));
   };
 
+  const toggleClaim = (ex: ExhibitCard, claimId: string) => {
+    const cur = ex.linked_claim_ids ?? [];
+    const has = cur.includes(claimId);
+    const next = has ? cur.filter((x) => x !== claimId) : [...cur, claimId];
+    void run(() => api.patchExhibit(id, ex.id, { linked_claim_ids: next }));
+  };
+
+  const toggleDeclared = (ex: ExhibitCard, declId: string) => {
+    const next = ex.matched_evidence_fact_id === declId ? "" : declId;
+    void run(() => api.patchExhibit(id, ex.id, { matched_evidence_fact_id: next }));
+  };
+
+  const saveNote = (ex: ExhibitCard) => {
+    const trimmed = editNote.trim();
+    setEditingNoteId(null);
+    void run(() => api.patchExhibit(id, ex.id, { proof_note: trimmed }));
+  };
+
   const saveLabel = (ex: ExhibitCard) => {
     const trimmed = editLabel.trim();
     setEditingId(null);
@@ -77,9 +97,9 @@ export function S04Vault(props: { locked: boolean }) {
       <h4 className="step">1 · Drop files into lockers</h4>
       <DropZone
         busy={busy}
-        label="Drag photos, PDFs, texts, or receipts here — or tap to pick"
-        hint="Each file gets its own numbered locker and matches at most one item you mentioned."
-        accept="image/*,.pdf,.txt,.doc,.docx"
+        label="Drag photos, videos, audio, PDFs, texts, or receipts here — or tap to pick"
+        hint="Supports photos, videos (MP4/MOV/WebM up to 500 MB), audio, PDFs, and documents. Each file gets its own numbered locker."
+        accept="image/*,video/*,audio/*,.mp4,.mov,.webm,.m4v,.avi,.mkv,.mp3,.wav,.m4a,.pdf,.txt,.doc,.docx"
         onFile={(f) => void run(() => api.uploadExhibit(id, f))}
       />
 
@@ -112,6 +132,10 @@ export function S04Vault(props: { locked: boolean }) {
                 <a className="thumb-wrap" href={ex.file_url} target="_blank" rel="noreferrer" title={`Open ${ex.filename}`}>
                   {ex.is_image ? (
                     <img src={ex.file_url} alt={ex.label} className="vault-thumb" />
+                  ) : ex.is_video ? (
+                    <span className="doc-thumb">🎬 VID</span>
+                  ) : ex.is_audio ? (
+                    <span className="doc-thumb">🔊 AUD</span>
                   ) : (
                     <span className="doc-thumb">{ex.filename.toLowerCase().endsWith(".pdf") ? "PDF" : "FILE"}</span>
                   )}
@@ -162,6 +186,62 @@ export function S04Vault(props: { locked: boolean }) {
                 </div>
               </div>
 
+              {ex.is_video ? (
+                <video controls preload="metadata" className="vault-video" src={ex.file_url} />
+              ) : ex.is_audio ? (
+                <audio controls preload="metadata" className="vault-audio" src={ex.file_url} />
+              ) : null}
+
+              {(data.claims ?? []).length ? (
+                <div className="locker-sec">
+                  <div className="locker-sec-label">Link to claim(s) this exhibit supports:</div>
+                  <div className="pick-row">
+                    {(data.claims ?? []).map((cl) => {
+                      const on = (ex.linked_claim_ids ?? []).includes(cl.id);
+                      return (
+                        <button
+                          key={cl.id}
+                          type="button"
+                          className={"chip chip-mini" + (on ? " chip-on" : "")}
+                          aria-pressed={on}
+                          disabled={busy}
+                          onClick={() => toggleClaim(ex, cl.id)}
+                        >
+                          <span>{on ? "✓ " : "+ "}{cl.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+
+              {data.declared_evidence.length ? (
+                <div className="locker-sec">
+                  <div className="locker-sec-label">Manual match to mentioned evidence (1-to-1):</div>
+                  <div className="pick-row">
+                    {data.declared_evidence.map((item) => {
+                      const on = ex.matched_evidence_fact_id === item.id;
+                      const otherLocker = item.sealed_by_exhibit_id && !on
+                        ? data.exhibits.find((e) => e.id === item.sealed_by_exhibit_id)
+                        : null;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className={"chip chip-mini" + (on ? " chip-on" : "")}
+                          aria-pressed={on}
+                          disabled={busy || Boolean(otherLocker)}
+                          onClick={() => toggleDeclared(ex, item.id)}
+                        >
+                          <span>{on ? "✓ " : "+ "}{item.text.length > 48 ? item.text.slice(0, 47) + "…" : item.text}</span>
+                          {otherLocker ? <small>Locker #{otherLocker.locker_no}</small> : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+
               {data.facts.length ? (
                 <div className="locker-sec">
                   <div className="locker-sec-label">Tap which fact this proves:</div>
@@ -186,6 +266,38 @@ export function S04Vault(props: { locked: boolean }) {
                   </div>
                 </div>
               ) : null}
+
+              <div className="locker-sec">
+                <div className="locker-sec-label">What does this exhibit prove? (optional note):</div>
+                {editingNoteId === ex.id ? (
+                  <div className="voice-row">
+                    <input
+                      data-optional-edit
+                      className="edit-box"
+                      value={editNote}
+                      placeholder="e.g., Shows damage at 1:12 timestamp"
+                      onChange={(e) => setEditNote(e.target.value)}
+                      aria-label="Proof note (optional)"
+                    />
+                    <button type="button" className="yes" aria-label="Save proof note" onClick={() => saveNote(ex)}>✓</button>
+                  </div>
+                ) : (
+                  <div className="voice-row">
+                    <span className="hint" style={{ margin: 0 }}>{ex.proof_note || "No proof note added yet."}</span>
+                    <button
+                      type="button"
+                      className="pencil"
+                      aria-label={`Edit proof note for Locker ${ex.locker_no}`}
+                      onClick={() => {
+                        setEditingNoteId(ex.id);
+                        setEditNote(ex.proof_note ?? "");
+                      }}
+                    >
+                      ✎ {ex.proof_note ? "Edit note" : "Add proof note"}
+                    </button>
+                  </div>
+                )}
+              </div>
 
               <div className="locker-sec">
                 <div className="locker-sec-label">Affidavit Stamp Desk:</div>

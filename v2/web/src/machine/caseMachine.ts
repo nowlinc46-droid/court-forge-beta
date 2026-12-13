@@ -45,9 +45,9 @@ function buildStates(): Record<string, StateNode> {
     } else if (nexts.length) {
       on.NEXT = { target: nexts[0], guard: "gatePassed", actions: "resetGate" };
     }
-    states[s.id] = nexts.length ? { on } : { on, type: "final" };
+    states[s.id] = { on };
   }
-  states[CLOSED] = { on: {}, type: "final" };
+  states[CLOSED] = { on: {} };
   return states;
 }
 

@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { api, ApiError, type GateResult } from "../api";
 import { canSpeak, speak, stopSpeaking } from "../edu/speak";
+import { STATION_QA } from "../edu/stationQa";
 import { TapButton } from "../input/primitives";
-import { branchesFor, CLOSED, eduScript, MAP, stationById, wingById } from "../map";
-import { statusOf, useUi } from "../store";
+import { VoiceCapture } from "../input/VoiceCapture";
+import { branchesFor, CLOSED, eduScript, MAP, roomForStation, stationById, stationsInRoom } from "../map";
+import { STATUS_COLOR, statusOf, useUi } from "../store";
 import { BackWingClocks } from "./BackWingClocks";
 import { S01Role } from "./S01/S01Role";
 import { S02Story } from "./S02/S02Story";
@@ -24,7 +26,12 @@ const MILESTONE: Record<string, string> = {
 
 const STATUS_LABEL = { current: "You are here", done: "Completed", review: "Review (skipped by your posture)", locked: "Locked — lesson available" };
 
-export function StationPanel(props: { onSynced: (station: string) => void; canMove: (evt?: string) => boolean; onGate: (passed: boolean) => void }) {
+export function StationPanel(props: {
+  onSynced: (station: string) => void;
+  canMove: (evt?: string) => boolean;
+  onGate: (passed: boolean) => void;
+  onClose?: () => void;
+}) {
   const { caseData, viewing, setCase, view, gateTick } = useUi();
   const s = stationById(viewing);
   const status = statusOf(caseData, viewing);
@@ -32,6 +39,15 @@ export function StationPanel(props: { onSynced: (station: string) => void; canMo
   const [gate, setGate] = useState<GateResult | null>(null);
   const [error, setError] = useState<string>("");
   const [speaking, setSpeaking] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [guideAnswer, setGuideAnswer] = useState<{ text: string; provider: string } | null>(null);
+  const [guideBusy, setGuideBusy] = useState(false);
+  const [qaFilter, setQaFilter] = useState<"all" | "motions" | "efile">("all");
+  const [qaIndex, setQaIndex] = useState(0);
+  const [clerkScreenOpen, setClerkScreenOpen] = useState(false);
+
+  const cutStationLesson = s?.id === "S02" || s?.id === "S06" || s?.id === "S08" || s?.id === "S09" || s?.id === "S10";
+  const hasClerkOrientationScreen = s?.id === "S08" || s?.id === "S09";
 
   const markHeard = async () => {
     if (!caseData || caseData.edu_heard.includes(viewing)) return;
@@ -48,10 +64,19 @@ export function StationPanel(props: { onSynced: (station: string) => void; canMo
     });
   };
 
-  // Spoken automatically the first time a user opens a station.
+  // Spoken automatically the first time a user opens a station (skip S02 after Room 2 Orientation, and cut S08/S09/S10 static lesson).
   useEffect(() => {
     setError("");
-    if (s && caseData && !caseData.edu_heard.includes(s.id)) play();
+    setGuideAnswer(null);
+    setQaFilter("all");
+    setQaIndex(0);
+    setClerkScreenOpen(false);
+    if (!s || !caseData) return () => stopSpeaking();
+    if (s.id === "S02" || s.id === "S06" || s.id === "S08" || s.id === "S09" || s.id === "S10") {
+      if (!caseData.edu_heard.includes(s.id)) void markHeard();
+      return () => stopSpeaking();
+    }
+    if (!caseData.edu_heard.includes(s.id)) play();
     return () => stopSpeaking();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewing, caseData?.id]);
@@ -78,7 +103,8 @@ export function StationPanel(props: { onSynced: (station: string) => void; canMo
     );
   }
 
-  const wing = wingById(s.wing);
+  const homeRoom = roomForStation(s.id);
+  const roomStations = stationsInRoom(homeRoom.id);
   const branches = branchesFor(s.id);
   const nextId = MAP.transitions[s.id]?.[0];
 
@@ -102,35 +128,178 @@ export function StationPanel(props: { onSynced: (station: string) => void; canMo
       <div className="panel-top">
         <span className="badge">Station {s.n} of 15</span>
         <span className={"status status-" + status}>{STATUS_LABEL[status]}</span>
+        {props.onClose ? (
+          <button type="button" className="panel-close" aria-label="Hide station card" onClick={props.onClose}>
+            ✕
+          </button>
+        ) : null}
       </div>
       <h2>{s.stage}</h2>
       <p className="where">
-        {wing?.name} · <em>{s.element}</em>
+        {homeRoom.name} · <em>{s.element}</em>
       </p>
+      <div className="room-substations" role="navigation" aria-label={`${homeRoom.name} stations`}>
+        {roomStations.map((rs) => {
+          const rst = statusOf(caseData, rs.id);
+          return (
+            <button
+              key={rs.id}
+              type="button"
+              className={"sub-tab" + (rs.id === s.id ? " sub-tab-on" : "")}
+              onClick={() => view(rs.id)}
+            >
+              <span className="room-dot" style={{ background: STATUS_COLOR[rst] }} />
+              <span>{rs.n}. {rs.stage.split(" ")[0]}</span>
+            </button>
+          );
+        })}
+      </div>
 
-      <section className="edu">
-        <div className="edu-head">
-          <h3>Lesson</h3>
-          <TapButton onTap={speaking ? () => { stopSpeaking(); setSpeaking(false); } : play}>
-            {speaking ? "■ Stop" : heard ? "🔊 Replay" : "🔊 Listen"}
-          </TapButton>
+      {hasClerkOrientationScreen ? (
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+          <span className="hint" style={{ margin: 0 }}>
+            {s.id === "S08" ? "E-Filing & Cause Number Orientation" : "Citation & Service Orientation"}
+          </span>
+          <button
+            type="button"
+            className="chip chip-mini chip-on"
+            onClick={() => {
+              setClerkScreenOpen(true);
+              play();
+            }}
+          >
+            🎬 Orientation Screen
+          </button>
         </div>
-        <p><b>What:</b> {s.edu.what}</p>
-        <p><b>Why:</b> {s.edu.why}</p>
-        <p><b>If missed:</b> {s.edu.missed}</p>
-        {roleNote ? <p className="role-note">{roleNote}</p> : null}
-        <p><b>Your options:</b> {s.edu.options}</p>
-        <div className="rules">
-          {s.rules.map((r) => (
-            <span key={r} className="rule">{r}</span>
-          ))}
+      ) : null}
+
+      {clerkScreenOpen && hasClerkOrientationScreen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${s.stage} Orientation Screen`}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 85,
+            background: "rgba(10, 14, 22, 0.86)",
+            backdropFilter: "blur(6px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 18,
+          }}
+        >
+          <div
+            style={{
+              width: "min(780px, 94vw)",
+              background: "#141a24",
+              border: "2px solid #d4a843",
+              borderRadius: 14,
+              overflow: "hidden",
+              color: "#f4efe4",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                padding: "10px 16px",
+                background: "linear-gradient(90deg, #1f3350, #2c2117)",
+                borderBottom: "1px solid rgba(212,168,67,0.45)",
+              }}
+            >
+              <span style={{ fontSize: 12, letterSpacing: 1.2, color: "#e8c46b", fontWeight: 700 }}>
+                ROOM 1 · {s.stage.toUpperCase()} ORIENTATION
+              </span>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button
+                  type="button"
+                  className="chip chip-mini"
+                  onClick={() => (speaking ? (stopSpeaking(), setSpeaking(false)) : play())}
+                >
+                  {speaking ? "⏹ Stop Audio" : "🔊 Play Audio"}
+                </button>
+                <button
+                  type="button"
+                  className="chip chip-mini"
+                  onClick={() => {
+                    stopSpeaking();
+                    setSpeaking(false);
+                    setClerkScreenOpen(false);
+                  }}
+                >
+                  ✕ Close
+                </button>
+              </div>
+            </div>
+            <div
+              style={{
+                padding: "28px 22px",
+                background: "radial-gradient(circle at top right, rgba(42,74,120,0.34), rgba(11,15,24,0.98))",
+                display: "grid",
+                gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+                gap: 12,
+              }}
+            >
+              {(s.id === "S08"
+                ? [
+                    { icon: "🔍", title: "1 · Pre-Flight PDF", sub: "Signed · Redacted · Letter" },
+                    { icon: "📤", title: "2 · Submit eFileTexas", sub: "Pay Fee or TRCP 145 (#4)" },
+                    { icon: "🏛️", title: "3 · Bind File-Stamp", sub: "Cause No. + Receipt Stored" },
+                  ]
+                : [
+                    { icon: "📜", title: "1 · Clerk Issues Citation", sub: "TRCP 99 Service Address" },
+                    { icon: "📬", title: "2 · Formal Service", sub: "Constable · Sheriff · Server" },
+                    { icon: "✓", title: "3 · Return of Service", sub: "TRCP 107 Anchors Answer Clock" },
+                  ]
+              ).map((tile) => (
+                <div
+                  key={tile.title}
+                  style={{
+                    background: "rgba(212,168,67,0.12)",
+                    border: "1px solid rgba(212,168,67,0.45)",
+                    borderRadius: 10,
+                    padding: "20px 12px",
+                    textAlign: "center",
+                  }}
+                >
+                  <div style={{ fontSize: 32, marginBottom: 8 }}>{tile.icon}</div>
+                  <div style={{ fontSize: 14, fontWeight: 700 }}>{tile.title}</div>
+                  <div style={{ fontSize: 12, color: "#c9d4e3", marginTop: 4 }}>{tile.sub}</div>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
-        {!heard ? (
-          <TapButton onTap={() => void markHeard()}>✓ I read / heard this lesson</TapButton>
-        ) : (
-          <p className="heard">✓ Lesson heard</p>
-        )}
-      </section>
+      ) : null}
+
+      {!cutStationLesson ? (
+        <section className="edu">
+          <div className="edu-head">
+            <h3>Lesson</h3>
+            <TapButton onTap={speaking ? () => { stopSpeaking(); setSpeaking(false); } : play}>
+              {speaking ? "■ Stop" : heard ? "🔊 Replay" : "🔊 Listen"}
+            </TapButton>
+          </div>
+          <p><b>What:</b> {s.edu.what}</p>
+          <p><b>Why:</b> {s.edu.why}</p>
+          <p><b>If missed:</b> {s.edu.missed}</p>
+          {roleNote ? <p className="role-note">{roleNote}</p> : null}
+          <p><b>Your options:</b> {s.edu.options}</p>
+          <div className="rules">
+            {s.rules.map((r) => (
+              <span key={r} className="rule">{r}</span>
+            ))}
+          </div>
+          {!heard ? (
+            <TapButton onTap={() => void markHeard()}>✓ I read / heard this lesson</TapButton>
+          ) : (
+            <p className="heard">✓ Lesson heard</p>
+          )}
+        </section>
+      ) : null}
 
       <section className="actions">
         <h3>Actions</h3>
@@ -139,13 +308,13 @@ export function StationPanel(props: { onSynced: (station: string) => void; canMo
         ) : s.id === "S02" ? (
           <S02Story locked={status === "locked"} />
         ) : s.id === "S03" ? (
-          <S03Clock locked={status === "locked"} />
+          <S03Clock locked={!caseData?.unlocked.includes("S02") && status === "locked"} />
         ) : s.id === "S04" ? (
-          <S04Vault locked={status === "locked"} />
+          <S04Vault locked={!caseData?.unlocked.includes("S02") && status === "locked"} />
         ) : s.id === "S05" ? (
-          <S05Rules locked={status === "locked"} />
+          <S05Rules locked={!caseData?.unlocked.includes("S02") && status === "locked"} />
         ) : s.id === "S06" ? (
-          <S06Pleading locked={status === "locked"} />
+          <S06Pleading locked={!caseData?.unlocked.includes("S02") && status === "locked"} />
         ) : s.id === "S07" ? (
           <S07Fees locked={status === "locked"} />
         ) : s.id === "S08" ? (
@@ -155,7 +324,7 @@ export function StationPanel(props: { onSynced: (station: string) => void; canMo
         ) : s.id === "S10" ? (
           <S10Default locked={status === "locked"} />
         ) : s.id === "S11" || s.id === "S12" || s.id === "S13" || s.id === "S14" || s.id === "S15" ? (
-          <BackWingClocks stationId={s.id} />
+          <BackWingClocks stationId={s.id} locked={status === "locked"} />
         ) : (
           <p className="soon">
             Tap-and-voice actions for this station arrive in milestone {MILESTONE[s.id]}. Inputs planned: {s.inputs.join(", ")}.
@@ -185,11 +354,132 @@ export function StationPanel(props: { onSynced: (station: string) => void; canMo
               Continue → {s.id === "S01" ? "enter the courthouse" : `Station ${stationById(nextId)?.n}`}
             </TapButton>
           ) : (
-            <p>End of the map for this case.</p>
+            <TapButton
+              tone="go"
+              disabled={!gate?.passed}
+              onTap={async () => {
+                if (!caseData) return;
+                await api.completeCase(caseData.id);
+                const refreshed = await api.getCase(caseData.id);
+                setCase(refreshed);
+                props.onSynced(CLOSED);
+              }}
+            >
+              ✓ Mark Case Complete
+            </TapButton>
           )}
           {error ? <p className="error">{error}</p> : null}
         </section>
       ) : null}
+
+      <section className="guide-box">
+        <div className="edu-head">
+          <h3>Texas Guide (AI)</h3>
+          <TapButton onTap={() => setGuideOpen((v) => !v)}>{guideOpen ? "Hide" : "💬 Example Q&A & Ask"}</TapButton>
+        </div>
+        {guideOpen ? (() => {
+          const allQa = STATION_QA[s.id] ?? [];
+          const hasGroups = allQa.some((x) => x.group);
+          const filteredQa = hasGroups && qaFilter !== "all" ? allQa.filter((x) => x.group === qaFilter) : allQa;
+          const safeIdx = filteredQa.length ? Math.min(qaIndex, filteredQa.length - 1) : 0;
+          const activeQa = filteredQa[safeIdx];
+          return (
+            <>
+              {filteredQa.length ? (
+                <div className="qa-index-card">
+                  <div className="edu-head">
+                    <div className="locker-sec-label" style={{ margin: 0 }}>
+                      Example Q&amp;A ({safeIdx + 1} of {filteredQa.length})
+                    </div>
+                    {hasGroups ? (
+                      <div className="qa-filter-row">
+                        <button type="button" className={qaFilter === "all" ? "pill pill-on" : "pill"} onClick={() => { setQaFilter("all"); setQaIndex(0); }}>All ({allQa.length})</button>
+                        <button type="button" className={qaFilter === "motions" ? "pill pill-on" : "pill"} onClick={() => { setQaFilter("motions"); setQaIndex(0); }}>Top 10 Motions</button>
+                        <button type="button" className={qaFilter === "efile" ? "pill pill-on" : "pill"} onClick={() => { setQaFilter("efile"); setQaIndex(0); }}>eFile Rejections</button>
+                      </div>
+                    ) : null}
+                  </div>
+                  <div className="qa-index-pills" aria-label="Q&A index">
+                    {filteredQa.map((item, idx) => (
+                      <button
+                        key={item.q}
+                        type="button"
+                        className={"qa-idx-btn" + (idx === safeIdx ? " qa-idx-on" : "")}
+                        onClick={() => setQaIndex(idx)}
+                      >
+                        {idx + 1}
+                      </button>
+                    ))}
+                  </div>
+                  {activeQa ? (
+                    <div className="qa-single">
+                      <div className="edu-head">
+                        <b>❓ {activeQa.q}</b>
+                        <button
+                          type="button"
+                          className="pencil"
+                          aria-label="Read Q&A aloud"
+                          onClick={() => speak(`${activeQa.q} ${activeQa.a}`)}
+                        >
+                          🔊
+                        </button>
+                      </div>
+                      <p style={{ margin: "6px 0" }}>{activeQa.a}</p>
+                      <div className="qa-index-nav">
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          disabled={safeIdx === 0}
+                          onClick={() => setQaIndex((i) => Math.max(0, i - 1))}
+                        >
+                          ◀ Prev
+                        </button>
+                        <span className="hint" style={{ margin: 0 }}>{safeIdx + 1} / {filteredQa.length}</span>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          disabled={safeIdx >= filteredQa.length - 1}
+                          onClick={() => setQaIndex((i) => Math.min(filteredQa.length - 1, i + 1))}
+                        >
+                          Next ▶
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+              <VoiceCapture
+                busy={guideBusy}
+                label="Or ask your own question by voice (TRCP 21c redacted · § 81.101(c))"
+                submitLabel="💬 Ask AI Guide"
+                onText={async (q) => {
+                  if (!caseData) return;
+                  setGuideBusy(true);
+                  try {
+                    const res = await api.askAssistant(caseData.id, s.id, q);
+                    setGuideAnswer({ text: res.answer, provider: res.provider });
+                    speak(res.answer);
+                  } finally {
+                    setGuideBusy(false);
+                  }
+                }}
+              />
+              {guideAnswer ? (
+                <div className="guide-reply">
+                  <p>{guideAnswer.text}</p>
+                  <small>
+                    {guideAnswer.provider === "gemini"
+                      ? "Answered by Gemini · Procedural education only"
+                      : guideAnswer.provider === "curated"
+                        ? "Texas procedural Q&A · Spoken aloud · Non-UPL (§ 81.101(c))"
+                        : "Offline procedural guide"}
+                  </small>
+                </div>
+              ) : null}
+            </>
+          );
+        })() : null}
+      </section>
 
       <p className="disclaimer">{MAP.disclaimer}</p>
     </aside>

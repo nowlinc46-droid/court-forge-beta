@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { api, ApiError, type BackWingData, type ClockCard } from "../api";
 import { speak } from "../edu/speak";
-import { DateTap } from "../input/DateTap";
+import { DateTap, prettyDate } from "../input/DateTap";
+import { PickList } from "../input/primitives";
+import { VoiceCapture } from "../input/VoiceCapture";
 import { useUi } from "../store";
 
 function ClockMini({ c }: { c: ClockCard }) {
@@ -21,11 +23,12 @@ function ClockMini({ c }: { c: ClockCard }) {
   );
 }
 
-/** M5: Back-wing spoken education + deterministic statutory clocks for Stations 11-15 (document actions locked in v1). */
-export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14" | "S15" }) {
-  const { caseData, setAppealBadge } = useUi();
+/** M6: Full interactive back-wing stations (Stations 11-15) — clocks, tap actions, and clerk-acceptable .docx downloads. */
+export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14" | "S15"; locked?: boolean }) {
+  const { caseData, bumpGate, setAppealBadge } = useUi();
   const [data, setData] = useState<BackWingData | null>(null);
   const [openStep, setOpenStep] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
   const accept = (d: BackWingData) => {
@@ -35,111 +38,323 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
   };
 
   useEffect(() => {
-    if (caseData) api.getBackWings(caseData.id).then(accept).catch(() => setErr("Could not load statutory clocks."));
+    if (caseData) api.getBackWings(caseData.id).then(accept).catch(() => setErr("Could not load station data."));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [caseData?.id, props.stationId]);
 
   if (!caseData) return null;
-  if (!data) return <p className="soon">Loading Texas statutory clocks…</p>;
+  if (props.locked) return <p className="soon">Actions unlock when you reach this station. Its spoken lesson is open above.</p>;
+  if (!data) return <p className="soon">Loading station…</p>;
 
-  const save = async (body: Partial<BackWingData["dates"]>) => {
+  const id = caseData.id;
+  const isJp = data.court_tier === "jp";
+  const st = data.state ?? { discovery_mode: "", mediation_status: "", msj_status: "", trial_mode: "", rehearsed_steps: [], post_door: "" };
+  const docUrl = (kind: string) => `/api/v2/cases/${id}/m6/docx/${kind}`;
+
+  const run = async (fn: () => Promise<BackWingData>) => {
     setErr("");
+    setBusy(true);
     try {
-      accept(await api.putBackWings(caseData.id, body));
+      accept(await fn());
+      bumpGate();
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "Could not compute clock.");
+      setErr(e instanceof ApiError ? e.message : "Something went wrong.");
+    } finally {
+      setBusy(false);
     }
   };
 
-  const isJp = data.court_tier === "jp";
+  const saveDate = (body: Partial<BackWingData["dates"]>) =>
+    void run(async () => {
+      await api.putBackWings(id, body);
+      return api.getBackWings(id);
+    });
 
   return (
     <div className="station-actions">
-      <p className="role-note">
-        <b>v1 Education &amp; Statutory Clocks Active</b> · Full document-assembly actions for Wings 6–8 unlock in Milestone M6.
-      </p>
-
+      {/* ---------- STATION 11: DISCOVERY ---------- */}
       {props.stationId === "S11" ? (
         <>
           {isJp ? (
-            <p className="hint">
-              <b>TRCP 500.9 (Justice Court):</b> There is no automatic discovery in Justice Court — you must ask the judge in writing for permission first.
-            </p>
+            <>
+              <p className="role-note">
+                <b>TRCP 500.9 (Justice Court):</b> Discovery requires the judge's written permission first.
+              </p>
+              <PickList
+                label="1 · Justice Court discovery path"
+                disabled={busy}
+                value={st.discovery_mode}
+                choices={[
+                  { id: "jp_leave", label: "Request Judge's Permission (Motion for Leave)", hint: "Builds TRCP 500.9 motion" },
+                  { id: "jp_none", label: "No pretrial discovery needed", hint: "Proceed straight to trial/mediation" },
+                ]}
+                onPick={(discovery_mode) => void run(() => api.putM6State(id, { discovery_mode }))}
+              />
+              {st.discovery_mode === "jp_leave" ? (
+                <a className="tap tap-go doc-link" href={docUrl("jp_discovery_leave")} download>
+                  ⬇ Download Motion for Leave (TRCP 500.9 .docx)
+                </a>
+              ) : null}
+            </>
           ) : (
-            <DateTap
-              label="County / District: tap the date the first Answer was filed (computes 30-day Initial Disclosures)"
-              value={data.dates.answer_filed_on}
-              defaultDate={data.today}
-              onPick={(answer_filed_on) => void save({ answer_filed_on })}
-            />
+            <>
+              <PickList
+                label="1 · Required Initial Disclosures (TRCP 194.2)"
+                disabled={busy}
+                value={st.discovery_mode}
+                choices={[
+                  { id: "disclosures_ready", label: "Assemble Initial Disclosures Packet", hint: "Pulls parties, witnesses & exhibits" },
+                ]}
+                onPick={(discovery_mode) => void run(() => api.putM6State(id, { discovery_mode }))}
+              />
+              {st.discovery_mode === "disclosures_ready" ? (
+                <a className="tap tap-go doc-link" href={docUrl("initial_disclosures")} download>
+                  ⬇ Download Initial Disclosures (TRCP 194.2 .docx)
+                </a>
+              ) : null}
+              <DateTap
+                label="Tap the date the first Answer was filed (30-day Disclosures clock)"
+                value={data.dates.answer_filed_on}
+                defaultDate={data.today}
+                onPick={(answer_filed_on) => saveDate({ answer_filed_on })}
+              />
+            </>
           )}
+
+          <h4 className="step">2 · Log Discovery Sent or Received (30-Day Clocks)</h4>
+          <div className="pick-row">
+            <button type="button" className="chip chip-mini" disabled={busy} onClick={() => void run(() => api.addDiscovery(id, { direction: "received", kind: "admissions" }))}>
+              <span>+ Received Admissions (TRCP 198)</span>
+            </button>
+            <button type="button" className="chip chip-mini" disabled={busy} onClick={() => void run(() => api.addDiscovery(id, { direction: "sent", kind: "production" }))}>
+              <span>+ Sent Production (TRCP 196)</span>
+            </button>
+            <button type="button" className="chip chip-mini" disabled={busy} onClick={() => void run(() => api.addDiscovery(id, { direction: "sent", kind: "interrogatories" }))}>
+              <span>+ Sent Interrogatories (TRCP 197)</span>
+            </button>
+          </div>
+          {(data.discovery_items ?? []).length ? (
+            <ul className="decl-list">
+              {(data.discovery_items ?? []).map((it) => (
+                <li key={it.id} className="decl-item">
+                  <span className="decl-text">
+                    <b>{it.direction.toUpperCase()}</b> · {it.kind} {it.due_on ? `(Due ${prettyDate(it.due_on)})` : ""}
+                  </span>
+                  <button type="button" className="no" aria-label="Remove discovery item" onClick={() => void run(() => api.deleteDiscovery(id, it.id))}>✕</button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+
           <DateTap
-            label="Tap the date discovery requests were served (computes 30-day response / Deemed Admissions clock)"
+            label="Tap discovery served date (30-day response / Deemed Admissions clock)"
             value={data.dates.discovery_received_on}
             defaultDate={data.today}
-            onPick={(discovery_received_on) => void save({ discovery_received_on })}
+            onPick={(discovery_received_on) => saveDate({ discovery_received_on })}
           />
           {data.clocks.S11.map((c) => <ClockMini key={c.kind} c={c} />)}
         </>
       ) : null}
 
+      {/* ---------- STATION 12: DISPOSITIVE & MEDIATION ---------- */}
       {props.stationId === "S12" ? (
         <>
-          <DateTap
-            label="Tap the Summary Judgment hearing date (computes strict 7-day response deadline)"
-            value={data.dates.msj_hearing_on}
-            defaultDate={data.today}
-            onPick={(msj_hearing_on) => void save({ msj_hearing_on })}
+          <PickList
+            label="1 · Mediation & Settlement Round Table (CPRC Ch. 154)"
+            disabled={busy}
+            value={st.mediation_status}
+            choices={[
+              { id: "scheduled", label: "Mediation scheduled" },
+              { id: "settled", label: "Case Settled (TRCP 162 Nonsuit)", hint: "Generates dismissal packet" },
+              { id: "no_settlement", label: "No settlement — going to trial" },
+            ]}
+            onPick={(mediation_status) => void run(() => api.putM6State(id, { mediation_status }))}
           />
-          {data.clocks.S12.map((c) => <ClockMini key={c.kind} c={c} />)}
+          {st.mediation_status === "settled" ? (
+            <a className="tap tap-go doc-link" href={docUrl("nonsuit")} download>
+              ⬇ Download Notice of Nonsuit / Dismissal (TRCP 162 .docx)
+            </a>
+          ) : null}
+
+          <PickList
+            label="2 · Summary Judgment Stand (TRCP 166a / TRCP 503.2)"
+            disabled={busy}
+            value={st.msj_status}
+            choices={[
+              { id: "none", label: "No Summary Judgment motion" },
+              { id: "traditional", label: "Traditional MSJ (TRCP 166a(c))" },
+              { id: "no_evidence", label: "No-Evidence MSJ (TRCP 166a(i))" },
+              { id: "jp_summary", label: "JP Summary Disposition (TRCP 503.2)" },
+            ]}
+            onPick={(msj_status) => void run(() => api.putM6State(id, { msj_status }))}
+          />
+          {st.msj_status && st.msj_status !== "none" ? (
+            <>
+              <DateTap
+                label="Tap the Summary Judgment hearing date (strict 7-day response deadline)"
+                value={data.dates.msj_hearing_on}
+                defaultDate={data.today}
+                onPick={(msj_hearing_on) => saveDate({ msj_hearing_on })}
+              />
+              {data.clocks.S12.map((c) => <ClockMini key={c.kind} c={c} />)}
+              <a className="tap tap-go doc-link" href={docUrl("msj_response")} download>
+                ⬇ Download MSJ Response Outline (TRCP 166a .docx)
+              </a>
+            </>
+          ) : null}
         </>
       ) : null}
 
+      {/* ---------- STATION 13: TRIAL PREP & JURY DEMAND ---------- */}
       {props.stationId === "S13" ? (
         <>
+          <PickList
+            label="1 · Bench Trial (Judge) vs. Jury Trial"
+            disabled={busy}
+            value={st.trial_mode}
+            choices={[
+              { id: "bench", label: "Bench Trial (Judge decides)", hint: "No jury fee required" },
+              { id: "jury", label: "Jury Trial Demand", hint: isJp ? "Due 14 days before trial (TRCP 504.1)" : "Due 30 days before trial (TRCP 216)" },
+            ]}
+            onPick={(trial_mode) => void run(() => api.putM6State(id, { trial_mode }))}
+          />
           <DateTap
-            label={`Tap your trial date (computes ${isJp ? "14-day JP" : "30-day County/District"} Jury Demand deadline)`}
+            label={`2 · Tap your trial date (${isJp ? "14-day JP" : "30-day County/District"} Jury Demand clock)`}
             value={data.dates.trial_on}
             defaultDate={data.today}
-            onPick={(trial_on) => void save({ trial_on })}
+            onPick={(trial_on) => saveDate({ trial_on })}
           />
           {data.clocks.S13.map((c) => <ClockMini key={c.kind} c={c} />)}
+          {st.trial_mode === "jury" ? (
+            <a className="tap tap-go doc-link" href={docUrl("jury_demand")} download>
+              ⬇ Download Jury Demand (.docx)
+            </a>
+          ) : null}
+
+          <h4 className="step">3 · Trial Binder ({(data.exhibits ?? []).length} exhibits · {(data.witnesses ?? []).length} witnesses)</h4>
+          <a className="tap tap-plain doc-link" href={docUrl("trial_binder")} download>
+            ⬇ Download Trial Exhibit &amp; Witness List (.docx)
+          </a>
         </>
       ) : null}
 
+      {/* ---------- STATION 14: TRIAL FLOOR (ORDER OF PROOF + CUE CARDS) ---------- */}
       {props.stationId === "S14" ? (
         <div className="shelf-list">
-          <p className="hint">Tap any stage of a Texas civil trial to hear what happens at that station:</p>
-          {data.trial_order.map((st) => (
-            <button
-              key={st.n}
-              type="button"
-              className={"rule-book" + (openStep === st.n ? " rule-book-open" : "")}
-              onClick={() => {
-                setOpenStep(st.n);
-                speak(`Step ${st.n}. ${st.title}. ${st.detail}`);
-              }}
-            >
-              <div className="rule-book-top">
-                <span className="badge">{st.n}</span>
-                <b>{st.title}</b>
-                <span className="rule">{st.cite}</span>
-              </div>
-              {openStep === st.n ? <p className="rule-book-body">{st.detail}</p> : null}
-            </button>
-          ))}
+          <p className="hint">
+            Tap at least 2 trial stations to rehearse the Order of Proof ({st.rehearsed_steps.length} of {data.trial_order.length} rehearsed):
+          </p>
+          {data.trial_order.map((step) => {
+            const done = st.rehearsed_steps.includes(step.n);
+            return (
+              <button
+                key={step.n}
+                type="button"
+                className={"rule-book" + (done ? " rule-book-done" : "") + (openStep === step.n ? " rule-book-open" : "")}
+                onClick={() => {
+                  setOpenStep(step.n);
+                  speak(`Step ${step.n}. ${step.title}. ${step.detail}`);
+                  if (!done) void run(() => api.putM6State(id, { rehearse_step: step.n }));
+                }}
+              >
+                <div className="rule-book-top">
+                  <span className="badge">{step.n}</span>
+                  <b>{step.title}</b>
+                  <span className="rule">{done ? "✓" : step.cite}</span>
+                </div>
+                {openStep === step.n ? (
+                  <div className="rule-book-body">
+                    <p>{step.detail}</p>
+                    {(step.n === 3 || step.n === 5) && (data.exhibits ?? []).length ? (
+                      <div className="hint" style={{ marginTop: 6 }}>
+                        <b>Your Vault Exhibits ready to offer:</b>
+                        <ul className="check-list" style={{ marginTop: 4 }}>
+                          {(data.exhibits ?? []).map((e) => (
+                            <li key={e.id} className="chk-ok">
+                              <b>{e.code}</b> — {e.label}
+                              {e.claims && e.claims.length ? ` · Supports: ${e.claims.join(", ")}` : ""}
+                              {e.proof_note ? ` · Proves: ${e.proof_note}` : ""}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+              </button>
+            );
+          })}
         </div>
       ) : null}
 
+      {/* ---------- STATION 15: POST-JUDGMENT & 3 EXIT DOORS ---------- */}
       {props.stationId === "S15" ? (
         <>
+          <PickList
+            label="1 · Record the Judgment Outcome"
+            disabled={busy}
+            value={st.judgment_outcome ?? ""}
+            choices={[
+              { id: "plaintiff_won", label: "Judgment for Plaintiff" },
+              { id: "defendant_won", label: "Take-Nothing Judgment (Defendant won)" },
+              { id: "agreed", label: "Agreed Judgment" },
+            ]}
+            onPick={(judgment_outcome) => void run(() => api.putM6State(id, { judgment_outcome }))}
+          />
+          {st.judgment_amount != null ? (
+            <div className="ledger-bar">
+              <b>Judgment Amount Recorded:</b>{" "}
+              ${st.judgment_amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </div>
+          ) : null}
+          <VoiceCapture
+            busy={busy}
+            label="Say the Judgment dollar amount (optional — carried into Abstract of Judgment)"
+            prompt="Example: 4800 or 3412.60"
+            submitLabel="✓ Save Judgment Amount"
+            onText={async (spoken) => {
+              const num = Number(spoken.replace(/[^0-9.]/g, ""));
+              if (!Number.isFinite(num)) {
+                setErr("I didn't catch a dollar number. Try saying a number like 4800.");
+                return;
+              }
+              await run(() => api.putM6State(id, { judgment_amount: num }));
+            }}
+          />
+
           <DateTap
-            label="Tap the date the Final Judgment was signed (computes all 3 Exit Door clocks)"
+            label="2 · Tap the date the Final Judgment was signed (lights up all 3 Exit Doors)"
             value={data.dates.judgment_on}
             max={data.today}
-            onPick={(judgment_on) => void save({ judgment_on })}
+            onPick={(judgment_on) => saveDate({ judgment_on })}
           />
           {data.clocks.S15.map((c) => <ClockMini key={c.kind} c={c} />)}
+
+          <PickList
+            label="3 · Choose your Exit Door packet"
+            disabled={busy}
+            value={st.post_door}
+            choices={[
+              { id: "new_trial", label: "Door A · Motion for New Trial", hint: isJp ? "TRCP 505.3 (14 days)" : "TRCP 329b (30 days)" },
+              { id: "appeal", label: "Door B · Notice of Appeal", hint: isJp ? "TRCP 506.1 (21d Trial De Novo)" : "TRAP 26.1 (30d / 90d)" },
+              { id: "enforcement", label: "Door C · Judgment Enforcement", hint: "Abstract of Judgment & Writ of Execution" },
+            ]}
+            onPick={(post_door) => void run(() => api.putM6State(id, { post_door }))}
+          />
+
+          {st.post_door === "new_trial" ? (
+            <a className="tap tap-go doc-link" href={docUrl("new_trial")} download>
+              ⬇ Download Motion for New Trial (.docx)
+            </a>
+          ) : st.post_door === "appeal" ? (
+            <a className="tap tap-go doc-link" href={docUrl("notice_of_appeal")} download>
+              ⬇ Download Notice of Appeal (.docx)
+            </a>
+          ) : st.post_door === "enforcement" ? (
+            <a className="tap tap-go doc-link" href={docUrl("abstract_of_judgment")} download>
+              ⬇ Download Abstract of Judgment &amp; Writ Request (.docx)
+            </a>
+          ) : null}
         </>
       ) : null}
 

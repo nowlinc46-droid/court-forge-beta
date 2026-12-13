@@ -1,6 +1,7 @@
 """M2 routes: Station 4 (Evidence Vault — lockers, thumbnails, fact linking, strict 1-to-1 match, affidavit stamp)."""
 from __future__ import annotations
 
+import hashlib
 import mimetypes
 import os
 import re
@@ -14,12 +15,16 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.services.matrix_orchestrator import score_declared_evidence_match
+from cf2 import clocks
 from cf2.db import API_ROOT, get_db
 from cf2.models import Case, Exhibit, Fact
 
 router = APIRouter(prefix="/api/v2/cases/{case_id}")
-MAX_UPLOAD = 25 * 1024 * 1024
+MAX_UPLOAD = 500 * 1024 * 1024  # 500 MB (supports video/audio exhibits)
+CHUNK_SIZE = 1024 * 1024
 IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")
+VIDEO_EXTS = (".mp4", ".mov", ".webm", ".m4v", ".avi", ".mkv")
+AUDIO_EXTS = (".mp3", ".wav", ".m4a", ".ogg", ".aac")
 AFFIDAVIT_TYPES = {
     "": "",
     "business_records": "Business Records Affidavit (Tex. R. Evid. 902(10))",
@@ -48,6 +53,14 @@ def _clean_label(filename: str) -> str:
 
 def _is_image(filename: str, mime: str) -> bool:
     return (mime or "").lower().startswith("image/") or (filename or "").lower().endswith(IMAGE_EXTS)
+
+
+def _is_video(filename: str, mime: str) -> bool:
+    return (mime or "").lower().startswith("video/") or (filename or "").lower().endswith(VIDEO_EXTS)
+
+
+def _is_audio(filename: str, mime: str) -> bool:
+    return (mime or "").lower().startswith("audio/") or (filename or "").lower().endswith(AUDIO_EXTS)
 
 
 def _match_one_declared(db: Session, case_id: str, filename: str, label: str) -> tuple[str, str]:
@@ -88,10 +101,25 @@ def _s04_out(db: Session, case: Case, notice: str = "") -> dict:
     ).all()
 
     sealed_by = {ex.matched_evidence_fact_id: ex.id for ex in exhibits if ex.matched_evidence_fact_id}
+    m6 = case.m6_state or {}
+    exhibit_claims_map = m6.get("exhibit_claims") or {}
+    exhibit_notes_map = m6.get("exhibit_notes") or {}
+
+    # Gather claims from Station 3 applied options + case.claim_family (or all Texas claim families if none chosen yet)
+    s03_claims = (m6.get("s03_options") or {}).get("claims") or {}
+    applied_ids = [cid for cid, item in s03_claims.items() if item.get("decision") == "applies" and cid in clocks.CLAIM_FAMILIES]
+    if case.claim_family and case.claim_family in clocks.CLAIM_FAMILIES and case.claim_family not in applied_ids:
+        applied_ids.insert(0, case.claim_family)
+    claim_ids_for_ui = applied_ids if applied_ids else list(clocks.CLAIM_FAMILIES.keys())
+    claims_out = [
+        {"id": cid, "label": clocks.CLAIM_FAMILIES[cid]["label"], "cite": clocks.CLAIM_FAMILIES[cid]["cite"]}
+        for cid in claim_ids_for_ui
+    ]
 
     return {
         "notice": notice,
         "vault_deferred": bool(case.vault_deferred),
+        "claims": claims_out,
         "exhibits": [
             {
                 "id": ex.id,
@@ -102,8 +130,12 @@ def _s04_out(db: Session, case: Case, notice: str = "") -> dict:
                 "mime": ex.mime,
                 "size_bytes": ex.size_bytes or 0,
                 "is_image": bool(ex.is_image or _is_image(ex.filename, ex.mime)),
+                "is_video": _is_video(ex.filename, ex.mime),
+                "is_audio": _is_audio(ex.filename, ex.mime),
                 "file_url": f"/api/v2/cases/{case.id}/exhibits/{ex.id}/file",
                 "linked_fact_ids": list(ex.linked_fact_ids or []),
+                "linked_claim_ids": list(exhibit_claims_map.get(ex.id) or []),
+                "proof_note": str(exhibit_notes_map.get(ex.id) or ""),
                 "matched_evidence_fact_id": ex.matched_evidence_fact_id or "",
                 "affidavit": bool(ex.affidavit),
                 "affidavit_type": ex.affidavit_type or "",
@@ -134,6 +166,8 @@ def _s04_out(db: Session, case: Case, notice: str = "") -> dict:
 
 class ExhibitPatchIn(BaseModel):
     linked_fact_ids: list[str] | None = None
+    linked_claim_ids: list[str] | None = None
+    proof_note: str | None = None
     affidavit_type: str | None = None
     matched_evidence_fact_id: str | None = None
     label: str | None = None
@@ -151,18 +185,41 @@ def get_s04(case_id: str, db: Session = Depends(get_db)):
 @router.post("/stations/S04/exhibits", status_code=201)
 async def upload_exhibit(case_id: str, file: UploadFile = File(...), db: Session = Depends(get_db)):
     case = _case(db, case_id, require_unlocked=True)
-    data = await file.read()
-    if not data:
-        raise HTTPException(422, "That file is empty.")
-    if len(data) > MAX_UPLOAD:
-        raise HTTPException(413, "File is larger than 25 MB.")
-
     name = re.sub(r"[^A-Za-z0-9._ -]", "_", file.filename or "exhibit")[:120]
     mime = file.content_type or mimetypes.guess_type(name)[0] or "application/octet-stream"
+    if mime == "application/octet-stream":
+        guessed = mimetypes.guess_type(name)[0]
+        if guessed:
+            mime = guessed
     folder = _vault_dir() / case.id
     folder.mkdir(parents=True, exist_ok=True)
     key = f"{uuid.uuid4().hex[:10]}_{name}"
-    (folder / key).write_bytes(data)
+    dest = folder / key
+
+    total_bytes = 0
+    hasher = hashlib.sha256()
+    try:
+        with dest.open("wb") as out_f:
+            while True:
+                chunk = await file.read(CHUNK_SIZE)
+                if not chunk:
+                    break
+                total_bytes += len(chunk)
+                if total_bytes > MAX_UPLOAD:
+                    out_f.close()
+                    dest.unlink(missing_ok=True)
+                    raise HTTPException(413, "File is larger than 500 MB.")
+                hasher.update(chunk)
+                out_f.write(chunk)
+    except HTTPException:
+        raise
+    except Exception:
+        dest.unlink(missing_ok=True)
+        raise HTTPException(500, "Could not save uploaded file.")
+
+    if total_bytes == 0:
+        dest.unlink(missing_ok=True)
+        raise HTTPException(422, "That file is empty.")
 
     existing = db.scalars(select(Exhibit.locker_no).where(Exhibit.case_id == case.id)).all()
     next_locker = (max(existing) if existing else 0) + 1
@@ -176,8 +233,9 @@ async def upload_exhibit(case_id: str, file: UploadFile = File(...), db: Session
         label=label,
         filename=name,
         storage_key=f"{case.id}/{key}",
+        sha256=hasher.hexdigest(),
         mime=mime,
-        size_bytes=len(data),
+        size_bytes=total_bytes,
         is_image=_is_image(name, mime),
         matched_evidence_fact_id=matched_id,
         origin="upload",
@@ -204,7 +262,8 @@ def read_exhibit_file(case_id: str, exhibit_id: str, db: Session = Depends(get_d
     target = (base / ex.storage_key).resolve()
     if base not in target.parents or not target.is_file():
         raise HTTPException(404, "Exhibit file missing on disk")
-    return FileResponse(target, media_type=ex.mime or "application/octet-stream", filename=ex.filename)
+    media = ex.mime or mimetypes.guess_type(ex.filename)[0] or "application/octet-stream"
+    return FileResponse(target, media_type=media)
 
 
 @router.patch("/exhibits/{exhibit_id}")
@@ -247,6 +306,24 @@ def update_exhibit(case_id: str, exhibit_id: str, body: ExhibitPatchIn, db: Sess
 
     if body.label is not None and body.label.strip():
         ex.label = re.sub(r"\s+", " ", body.label.strip())[:180]
+
+    if body.linked_claim_ids is not None:
+        clean_claims = [cid for cid in dict.fromkeys(body.linked_claim_ids) if cid in clocks.CLAIM_FAMILIES]
+        ex.linked_claim_ids = clean_claims
+        m6 = dict(case.m6_state or {})
+        ec = dict(m6.get("exhibit_claims") or {})
+        ec[ex.id] = clean_claims
+        m6["exhibit_claims"] = ec
+        case.m6_state = m6
+
+    if body.proof_note is not None:
+        clean_note = re.sub(r"\s+", " ", body.proof_note.strip())[:300]
+        ex.proof_note = clean_note
+        m6 = dict(case.m6_state or {})
+        en = dict(m6.get("exhibit_notes") or {})
+        en[ex.id] = clean_note
+        m6["exhibit_notes"] = en
+        case.m6_state = m6
 
     db.commit()
     return _s04_out(db, case)

@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from cf2 import registry
-from cf2.models import Case, Clock, EduProgress, Exhibit, Fact, Filing, Party, ServiceEvent, StationGate
+from cf2.models import Case, Clock, DiscoveryItem, EduProgress, Exhibit, Fact, Filing, Party, ServiceEvent, StationGate
 
 VALID_ROLES = {"plaintiff", "defendant"}
 VALID_TIERS = {"jp", "county", "district"}
@@ -50,10 +50,6 @@ def _gate_s02(case: Case, db: Session) -> list[str]:
     for side, label in (("plaintiff", "Plaintiff"), ("defendant", "Defendant")):
         if not any(p.side == side and p.confirmed and p.name for p in parties):
             missing.append(f"Confirm the {label}'s name")
-    me = next((p for p in parties if p.is_user and p.side == case.role), None)
-    for field, label in (("address", "mailing address"), ("phone", "phone number"), ("email", "email")):
-        if not (me and getattr(me, field)):
-            missing.append(f"Say your {label} (TRCP 57 signature block)")
     if not any(f.confirmed and f.kind == "event" for f in facts):
         missing.append("Confirm at least one event from your story")
     pending = sum(1 for f in facts if not f.confirmed) + sum(1 for p in parties if not p.confirmed and p.name)
@@ -64,19 +60,34 @@ def _gate_s02(case: Case, db: Session) -> list[str]:
 
 def _gate_s03(case: Case, db: Session) -> list[str]:
     missing: list[str] = []
+    s03_state = (case.m6_state or {}).get("s03_options") or {}
+    claims_map = s03_state.get("claims") or {}
+    notices_map = s03_state.get("notices") or {}
+    applied_claims = [c for c in claims_map.values() if c.get("decision") == "applies"]
+
     if case.role == "defendant":
         if case.posture != "pre_suit" and not case.served_on:
             missing.append("Tap the date you were served")
     else:
-        if not case.claim_family:
-            missing.append("Pick what kind of claim this is")
-        if not case.incident_on:
+        if not case.claim_family and not applied_claims:
+            missing.append("Tap 'Applies' on at least one Texas claim option")
+        has_date = bool(case.incident_on) or any(c.get("trigger_date") for c in applied_claims)
+        if not has_date:
             missing.append("Tap the date it happened")
-        if case.claim_family == "dtpa" and case.posture == "pre_suit":
+        dtpa_opt = notices_map.get("dtpa_60") or {}
+        if case.claim_family == "dtpa" and case.posture == "pre_suit" and dtpa_opt.get("decision") != "not_applicable":
             if case.dtpa_notice not in ("sent", "not_yet"):
-                missing.append("Answer whether a DTPA notice letter was sent")
+                missing.append("Answer whether a DTPA notice letter was sent (or tap Does not apply)")
             elif case.dtpa_notice == "sent" and not case.dtpa_notice_on:
                 missing.append("Tap the date the notice letter was sent")
+        if case.posture == "pre_suit":
+            for nid, nitem in notices_map.items():
+                if nitem.get("decision") != "applies":
+                    continue
+                if nid == "dtpa_60" and case.claim_family == "dtpa":
+                    continue  # already checked above
+                if nitem.get("status") == "sent" and not nitem.get("trigger_date"):
+                    missing.append(f"Tap the date sent for {nid}")
     if not missing and not db.scalars(select(Clock).where(Clock.case_id == case.id, Clock.station_id == "S03")).first():
         if case.role != "defendant" or case.posture != "pre_suit":
             missing.append("Clock has not been computed yet")
@@ -155,6 +166,36 @@ def _gate_s10(case: Case, _db: Session) -> list[str]:
     return []
 
 
+def _gate_s11(case: Case, db: Session) -> list[str]:
+    st = case.m6_state or {}
+    has_items = db.scalars(select(DiscoveryItem.id).where(DiscoveryItem.case_id == case.id)).first() is not None
+    if st.get("discovery_mode") or has_items:
+        return []
+    return ["Pick your discovery path or log a discovery item"]
+
+
+def _gate_s12(case: Case, _db: Session) -> list[str]:
+    st = case.m6_state or {}
+    if st.get("mediation_status") or st.get("msj_status"):
+        return []
+    return ["Tap your mediation or summary judgment status"]
+
+
+def _gate_s13(case: Case, _db: Session) -> list[str]:
+    st = case.m6_state or {}
+    if st.get("trial_mode") in ("bench", "jury"):
+        return []
+    return ["Choose Bench Trial (Judge) or Jury Trial"]
+
+
+def _gate_s14(case: Case, _db: Session) -> list[str]:
+    st = case.m6_state or {}
+    steps = st.get("rehearsed_steps") or []
+    if len(steps) >= 2:
+        return []
+    return ["Tap at least 2 trial stages to rehearse the Order of Proof"]
+
+
 GATE_CHECKS: dict[str, Callable[[Case, Session], list[str]]] = {
     "S01": _gate_s01,
     "S02": _gate_s02,
@@ -166,6 +207,10 @@ GATE_CHECKS: dict[str, Callable[[Case, Session], list[str]]] = {
     "S08": _gate_s08,
     "S09": _gate_s09,
     "S10": _gate_s10,
+    "S11": _gate_s11,
+    "S12": _gate_s12,
+    "S13": _gate_s13,
+    "S14": _gate_s14,
 }
 
 

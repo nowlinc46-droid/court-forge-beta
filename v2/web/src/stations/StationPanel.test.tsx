@@ -57,7 +57,7 @@ describe("StationPanel", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     render(<StationPanel onSynced={noop} canMove={() => true} onGate={noop} />);
-    fireEvent.click(screen.getByRole("button", { name: /Defendant bench/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Defendant door/ }));
     await waitFor(() => expect(useUi.getState().caseData?.role).toBe("defendant"));
     expect(document.querySelectorAll("input[type=text], textarea").length).toBe(0);
   });
@@ -69,5 +69,13 @@ describe("StationPanel", () => {
     expect(screen.getByText(/Locked — lesson available/)).toBeTruthy();
     expect(screen.getByText(/Trial \(Order of Proof/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Continue/ })).toBeNull();
+  });
+
+  it("shows door-specific Example Q&A inside the Texas Guide for each station", () => {
+    vi.stubGlobal("fetch", mockFetch({ "/gate/": { station_id: "S01", passed: false, missing: [] } }));
+    render(<StationPanel onSynced={noop} canMove={() => true} onGate={noop} />);
+    fireEvent.click(screen.getByText(/Example Q&A & Ask/));
+    fireEvent.click(screen.getByText(/Which entry door is mine/));
+    expect(screen.getByText(/choose the Plaintiff door/i)).toBeTruthy();
   });
 });

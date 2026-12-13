@@ -23,6 +23,11 @@ const bw: BackWingData = {
     { n: 1, title: "Voir Dire & Jury Swearing", cite: "TRCP 221–236", detail: "Pick an impartial jury." },
     { n: 4, title: "Defendant's Motion for Directed Verdict", cite: "TRCP 268", detail: "Ask the judge to rule if no evidence." },
   ],
+  state: { discovery_mode: "jp_leave", mediation_status: "settled", msj_status: "none", trial_mode: "jury", rehearsed_steps: [1], post_door: "appeal" },
+  discovery_items: [],
+  exhibits: [{ id: "e1", code: "EX-01", label: "Bank Statement", affidavit: true }],
+  facts: [],
+  witnesses: [],
 };
 
 beforeEach(() => {
@@ -38,7 +43,7 @@ describe("M5 Back Wings (Stations 11-15)", () => {
   it("S11 shows JP TRCP 500.9 notice and 30-day discovery response clock", async () => {
     render(<BackWingClocks stationId="S11" />);
     await waitFor(() => expect(screen.getByText("Mon, Jan 4, 2027")).toBeTruthy());
-    expect(screen.getByText(/TRCP 500\.9/)).toBeTruthy();
+    expect(screen.getAllByText(/TRCP 500\.9/).length).toBeGreaterThan(0);
   });
 
   it("S14 renders clickable Order of Proof steps", async () => {
@@ -48,9 +53,16 @@ describe("M5 Back Wings (Stations 11-15)", () => {
     expect(screen.getByText(/Ask the judge to rule/)).toBeTruthy();
   });
 
-  it("S15 renders appeal door clock and updates 3D appeal badge", async () => {
+  it("S15 renders appeal door clock, Notice of Appeal download, and updates 3D appeal badge", async () => {
     render(<BackWingClocks stationId="S15" />);
     await waitFor(() => expect(screen.getByText("Tue, Dec 22, 2026")).toBeTruthy());
+    expect(screen.getByText(/Download Notice of Appeal/)).toBeTruthy();
     expect(useUi.getState().appealBadge).toBe("Appeal due Tue, Dec 22, 2026");
+  });
+
+  it("S13 renders Jury Demand and Trial Binder downloads", async () => {
+    render(<BackWingClocks stationId="S13" />);
+    await waitFor(() => expect(screen.getByText(/Download Jury Demand/)).toBeTruthy());
+    expect(screen.getByText(/Download Trial Exhibit & Witness List/)).toBeTruthy();
   });
 });

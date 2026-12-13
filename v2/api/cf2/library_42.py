@@ -1,0 +1,726 @@
+"""Professional, court-formatted, blank interactive AcroForm PDF library (42 Texas Civil Documents).
+
+18 Foundation Documents + 24 Motions across 5 drawers — every document:
+- Standard 8.5 x 11 inch (612 x 792 pt) Letter size, text-searchable (TRCP 21(f) compliant)
+- Formal Texas court typography (Times-Roman / Times-Bold), clean Texas caption block
+- Real interactive AcroForm text & checkbox widgets ready to fill & save in Adobe Acrobat
+- Neutral, formal Texas court language (Tex. Gov't Code § 81.101(c) non-UPL)
+- Zero SHA/hash strings or unfilled [MISSING] tokens
+"""
+from __future__ import annotations
+
+from typing import Any
+
+import fitz  # PyMuPDF
+
+DRAWER_CATEGORIES: list[dict[str, Any]] = [
+    {"id": "foundation", "cabinet": 1, "drawer": 1, "label": "Foundation Documents (1–18)"},
+    {"id": "pleading_motions", "cabinet": 1, "drawer": 2, "label": "Pleading-Stage Motions (19–25)"},
+    {"id": "discovery_motions", "cabinet": 1, "drawer": 3, "label": "Discovery Motions (26–28)"},
+    {"id": "dispositive_pretrial", "cabinet": 2, "drawer": 1, "label": "Dispositive & Pretrial Motions (29–34)"},
+    {"id": "trial_post_judgment", "cabinet": 2, "drawer": 2, "label": "Trial & Post-Judgment Motions (35–42)"},
+]
+
+LIBRARY_42: list[dict[str, Any]] = [
+    # ── FOUNDATION DOCUMENTS (1–18) ──
+    {
+        "num": 1, "id": "tx_01_original_petition", "category": "foundation", "station": "S06",
+        "title": "Original Petition", "rule": "TRCP 47, 79 & 502.2", "party": "Plaintiff",
+        "heading": "PLAINTIFF'S ORIGINAL PETITION",
+        "intro": "TO THE HONORABLE JUDGE OF SAID COURT: Plaintiff, appearing pro se, files this Original Petition and respectfully shows the Court as follows:",
+        "sections": [
+            ("I. DISCOVERY CONTROL PLAN & MONETARY RELIEF (TRCP 190 & TRCP 47 / TRCP 502.2)", 75),
+            ("II. PARTIES, JURISDICTION & VENUE", 85),
+            ("III. STATEMENT OF FACTS (Chronological — Provable Facts Only)", 155),
+            ("IV. CAUSES OF ACTION & DAMAGES REQUESTED", 120),
+            ("V. PRAYER FOR RELIEF", 75),
+        ],
+        "checkboxes": ["Justice Court (≤ $20,000 — TRCP Part V)", "County Court at Law", "District Court", "Jury Trial Demanded"],
+        "cos": False, "verification": False, "conference": False,
+    },
+    {
+        "num": 2, "id": "tx_02_civil_case_info_sheet", "category": "foundation", "station": "S08",
+        "title": "Civil Case Information Sheet", "rule": "TRCP 78a (Texas Supreme Court Form)", "party": "Plaintiff",
+        "heading": "CIVIL CASE INFORMATION SHEET",
+        "intro": "Required with an Original Petition in Texas County and District Courts (not required in Justice Court).",
+        "sections": [
+            ("1. CONTACT INFORMATION FOR PERSON COMPLETING CASE INFORMATION SHEET", 75),
+            ("2. NAMES OF ALL PARTIES IN CASE (Plaintiffs & Defendants)", 95),
+            ("3. CASE TYPE & SUBCATEGORY (Contract, Debt/Consumer, Tort, Real Property, Other)", 85),
+            ("4. DAMAGES / RELIEF SOUGHT & PROCEDURES / REMEDIES REQUESTED", 95),
+        ],
+        "checkboxes": ["Less than $250,000 (excluding interest/fees)", "$250,000 or less including damages/fees", "Over $250,000 but not more than $1,000,000", "Over $1,000,000", "Non-monetary relief"],
+        "cos": False, "verification": False, "conference": False, "no_caption": False,
+    },
+    {
+        "num": 3, "id": "tx_03_request_for_citation", "category": "foundation", "station": "S09",
+        "title": "Request for Citation / Service Instructions", "rule": "TRCP 99, 103 & 501.1", "party": "Plaintiff",
+        "heading": "REQUEST FOR ISSUANCE OF CITATION AND SERVICE INSTRUCTIONS",
+        "intro": "TO THE CLERK OF SAID COURT: Plaintiff respectfully requests issuance of Citation for service upon the following Defendant(s):",
+        "sections": [
+            ("1. DEFENDANT FULL LEGAL NAME & REGISTERED AGENT (IF BUSINESS ENTITY)", 85),
+            ("2. PHYSICAL STREET ADDRESS FOR PERSONAL SERVICE (No P.O. Boxes)", 85),
+            ("3. DOCUMENT(S) TO BE SERVED WITH CITATION", 75),
+            ("4. SPECIAL SERVICE INSTRUCTIONS / BEST HOURS FOR SERVICE", 85),
+        ],
+        "checkboxes": ["Serve via County Constable", "Serve via County Sheriff", "Return Citation to Plaintiff for Certified Process Server", "Serve via Clerk Certified Mail (TRCP 106(a)(2))"],
+        "cos": False, "verification": False, "conference": False,
+    },
+    {
+        "num": 4, "id": "tx_04_statement_of_inability", "category": "foundation", "station": "S07",
+        "title": "Statement of Inability to Afford Court Costs", "rule": "TRCP 145 & TRCP 502.3", "party": "Both",
+        "heading": "STATEMENT OF INABILITY TO AFFORD PAYMENT OF COURT COSTS",
+        "intro": "Pursuant to Rule 145 of the Texas Rules of Civil Procedure, Declarant states under penalty of perjury that Declarant cannot afford to pay court costs:",
+        "sections": [
+            ("1. HOUSEHOLD SIZE & DEPENDENTS", 65),
+            ("2. MONTHLY NET INCOME & PUBLIC BENEFITS RECEIVED", 95),
+            ("3. MONTHLY NECESSARY LIVING EXPENSES (Housing, Food, Utilities, Medical)", 95),
+            ("4. NON-EXEMPT ASSETS / BANK BALANCES & EXPLANATION OF INABILITY TO PAY", 95),
+        ],
+        "checkboxes": ["Receive public benefits (SNAP, Medicaid, SSI, TANF, WIC, Housing)", "Represented by Legal Aid / Pro Bono", "Household income below poverty threshold / cannot pay without skipping necessities"],
+        "cos": False, "verification": True, "conference": False,
+    },
+    {
+        "num": 5, "id": "tx_05_original_answer", "category": "foundation", "station": "S06",
+        "title": "Original Answer (General Denial, TRCP 93 & 94)", "rule": "TRCP 92, 93, 94 & 185", "party": "Defendant",
+        "heading": "DEFENDANT'S ORIGINAL ANSWER",
+        "intro": "TO THE HONORABLE JUDGE OF SAID COURT: Defendant, appearing pro se, files this Original Answer to Plaintiff's Original Petition:",
+        "sections": [
+            ("I. GENERAL DENIAL (TRCP 92 — Denies all allegations and demands strict proof)", 75),
+            ("II. VERIFIED / SPECIFIC DENIALS (TRCP 93 / Sworn Account TRCP 185 — Attach Declaration below)", 105),
+            ("III. AFFIRMATIVE DEFENSES (TRCP 94 — Limitations, Payment, Standing, Fraud, Estoppel, etc.)", 115),
+            ("IV. PRAYER FOR RELIEF", 70),
+        ],
+        "checkboxes": ["General Denial (TRCP 92)", "Statute of Limitations (TRCP 94)", "Payment / Accord & Satisfaction (TRCP 94)", "Lack of Standing / Assignment (TRCP 93)", "Verified Denial of Sworn Account (TRCP 185)"],
+        "cos": True, "verification": True, "conference": False,
+    },
+    {
+        "num": 6, "id": "tx_06_counterclaim_crossclaim", "category": "foundation", "station": "S06",
+        "title": "Counterclaim / Cross-Claim", "rule": "TRCP 97", "party": "Defendant",
+        "heading": "DEFENDANT'S ORIGINAL COUNTERCLAIM / CROSS-CLAIM",
+        "intro": "Pursuant to Rule 97 of the Texas Rules of Civil Procedure, Counter-Plaintiff asserts the following affirmative claim(s):",
+        "sections": [
+            ("I. PARTIES & NATURE OF COUNTERCLAIM / CROSS-CLAIM", 80),
+            ("II. FACTUAL BASIS", 130),
+            ("III. CAUSES OF ACTION & DAMAGES SOUGHT", 110),
+            ("IV. PRAYER FOR RELIEF", 70),
+        ],
+        "checkboxes": ["Compulsory Counterclaim (TRCP 97(a))", "Permissive Counterclaim (TRCP 97(b))", "Cross-Claim Against Co-Party (TRCP 97(e))"],
+        "cos": True, "verification": False, "conference": False,
+    },
+    {
+        "num": 7, "id": "tx_07_special_appearance", "category": "foundation", "station": "S06",
+        "title": "Special Appearance", "rule": "TRCP 120a", "party": "Defendant",
+        "heading": "DEFENDANT'S SPECIAL APPEARANCE (TRCP 120a)",
+        "intro": "MUST BE FILED BEFORE ANY OTHER PLEADING OR MOTION. Defendant enters this Special Appearance solely to object to personal jurisdiction:",
+        "sections": [
+            ("I. OBJECTION TO PERSONAL JURISDICTION OVER DEFENDANT IN TEXAS", 110),
+            ("II. LACK OF MINIMUM CONTACTS / NON-RESIDENT FACTS", 130),
+            ("III. PRAYER FOR DISMISSAL FOR LACK OF PERSONAL JURISDICTION", 75),
+        ],
+        "checkboxes": ["Entire Proceeding Challenged", "Severable Claim Challenged"],
+        "cos": True, "verification": True, "conference": False,
+    },
+    {
+        "num": 8, "id": "tx_08_return_of_service", "category": "foundation", "station": "S09",
+        "title": "Affidavit / Return of Service", "rule": "TRCP 107 & TRCP 501.3", "party": "Plaintiff",
+        "heading": "RETURN OF SERVICE (TRCP 107)",
+        "intro": "To be completed and signed ONLY by the Constable, Sheriff, or Certified Process Server (never by a party to the lawsuit, TRCP 103):",
+        "sections": [
+            ("1. DATE, TIME & EXACT ADDRESS OF DELIVERY", 80),
+            ("2. PERSON SERVED & MANNER OF DELIVERY (Personal, Certified Mail, Substituted Order)", 95),
+            ("3. DOCUMENTS DELIVERED WITH CITATION", 75),
+            ("4. PROCESS SERVER NAME, JBCC CERTIFICATION NUMBER & EXPIRATION DATE", 85),
+        ],
+        "checkboxes": ["Personal Delivery (TRCP 106(a)(1))", "Certified Mail Return Receipt Attached (TRCP 106(a)(2))", "Substituted Service per Court Order (TRCP 106(b))"],
+        "cos": False, "verification": True, "conference": False,
+    },
+    {
+        "num": 9, "id": "tx_09_cert_last_known_address", "category": "foundation", "station": "S10",
+        "title": "Certificate of Last Known Address", "rule": "TRCP 239a", "party": "Plaintiff",
+        "heading": "CERTIFICATE OF LAST KNOWN MAILING ADDRESS (TRCP 239a)",
+        "intro": "Required for Clerk notice whenever requesting a Default Judgment under Texas Rule of Civil Procedure 239a:",
+        "sections": [
+            ("1. DEFENDANT FULL LEGAL NAME", 65),
+            ("2. DEFENDANT'S LAST KNOWN MAILING ADDRESS (Street, City, State, ZIP)", 95),
+            ("3. BASIS / SOURCE OF LAST KNOWN ADDRESS", 85),
+        ],
+        "checkboxes": [],
+        "cos": False, "verification": False, "conference": False,
+    },
+    {
+        "num": 10, "id": "tx_10_military_status_affidavit", "category": "foundation", "station": "S10",
+        "title": "Military Status Affidavit", "rule": "SCRA, 50 U.S.C. § 3931", "party": "Plaintiff",
+        "heading": "SERVICEMEMBERS CIVIL RELIEF ACT (SCRA) MILITARY STATUS AFFIDAVIT",
+        "intro": "Required by federal law (50 U.S.C. § 3931) before entry of any Default Judgment against an individual Defendant:",
+        "sections": [
+            ("1. DEFENDANT FULL NAME & VERIFICATION DETAILS (DMDC Status Report Attached)", 95),
+            ("2. FACTS SUPPORTING MILITARY STATUS DETERMINATION", 110),
+        ],
+        "checkboxes": ["Defendant is NOT in military service (DMDC report attached)", "Defendant IS in military service", "Unable to determine military status after diligent search"],
+        "cos": False, "verification": True, "conference": False,
+    },
+    {
+        "num": 11, "id": "tx_11_verification", "category": "foundation", "station": "S06",
+        "title": "Verification (Where Required)", "rule": "TRCP 93, 185 & CPRC § 132.001", "party": "Both",
+        "heading": "VERIFICATION",
+        "intro": "Attach to any pleading or motion requiring sworn verification (such as TRCP 93 verified denials, TRCP 185 sworn accounts, or TRCP 251 continuances):",
+        "sections": [
+            ("1. TITLE OF PLEADING / MOTION BEING VERIFIED", 75),
+            ("2. STATEMENT OF PERSONAL KNOWLEDGE & TRUTH OF FACTS", 120),
+        ],
+        "checkboxes": ["Executed by Unsworn Declaration (CPRC § 132.001)", "Executed before Notary Public"],
+        "cos": False, "verification": True, "conference": False,
+    },
+    {
+        "num": 12, "id": "tx_12_unsworn_declaration", "category": "foundation", "station": "S04",
+        "title": "Affidavit / Unsworn Declaration", "rule": "Tex. Civ. Prac. & Rem. Code § 132.001", "party": "Both",
+        "heading": "UNSWORN DECLARATION UNDER PENALTY OF PERJURY (CPRC § 132.001)",
+        "intro": "Under Tex. Civ. Prac. & Rem. Code § 132.001, an unsworn declaration may be used in place of a notarized affidavit in most Texas civil filings:",
+        "sections": [
+            ("1. DECLARANT'S PERSONAL KNOWLEDGE & STATEMENT OF FACTS", 190),
+            ("2. EXHIBITS AUTHENTICATED / ATTACHED (e.g., EX-01, EX-02)", 95),
+        ],
+        "checkboxes": [],
+        "cos": False, "verification": True, "conference": False,
+    },
+    {
+        "num": 13, "id": "tx_13_certificate_of_service", "category": "foundation", "station": "S09",
+        "title": "Certificate of Service", "rule": "TRCP 21a", "party": "Both",
+        "heading": "CERTIFICATE OF SERVICE (TRCP 21a)",
+        "intro": "Certifies that a true and correct copy of a filed document was delivered to all other parties or their counsel of record:",
+        "sections": [
+            ("1. EXACT TITLE OF DOCUMENT SERVED & DATE OF SERVICE", 80),
+            ("2. RECIPIENT NAME(S), ADDRESS(ES) & EMAIL(S) SERVED", 110),
+        ],
+        "checkboxes": ["eFileTexas Electronic Service", "Certified Mail, Return Receipt Requested", "Email Service", "Commercial Delivery / Hand Delivery"],
+        "cos": False, "verification": False, "conference": False,
+    },
+    {
+        "num": 14, "id": "tx_14_certificate_of_conference", "category": "foundation", "station": "S11",
+        "title": "Certificate of Conference", "rule": "TRCP 191.2 & Local Rules", "party": "Both",
+        "heading": "CERTIFICATE OF CONFERENCE (TRCP 191.2)",
+        "intro": "Certifies that the filing party made a reasonable effort to resolve the motion with the opposing party before asking the Court to intervene:",
+        "sections": [
+            ("1. TITLE OF MOTION & DATE(S) OF ATTEMPTED CONFERENCE", 85),
+            ("2. SUMMARY OF CONFERENCE / OPPOSING PARTY'S POSITION", 120),
+        ],
+        "checkboxes": ["Opposed", "Unopposed", "No response received after reasonable attempts"],
+        "cos": False, "verification": False, "conference": False,
+    },
+    {
+        "num": 15, "id": "tx_15_notice_of_hearing", "category": "foundation", "station": "S12",
+        "title": "Notice of Hearing", "rule": "TRCP 21(b) (3-Day Minimum Notice)", "party": "Both",
+        "heading": "NOTICE OF HEARING",
+        "intro": "PLEASE TAKE NOTICE that the following motion has been set for hearing before the Court:",
+        "sections": [
+            ("1. EXACT TITLE OF MOTION SET FOR HEARING", 75),
+            ("2. HEARING DATE, TIME, COURTROOM / ZOOM LINK & ESTIMATED DURATION", 105),
+        ],
+        "checkboxes": ["In-Person Hearing", "Remote / Zoom Hearing (TRCP 21d)", "Submission Docket (No Oral Argument)"],
+        "cos": True, "verification": False, "conference": False,
+    },
+    {
+        "num": 16, "id": "tx_16_proposed_order", "category": "foundation", "station": "S06",
+        "title": "Proposed Order", "rule": "Texas Local Rules (Companion to Motions)", "party": "Both",
+        "heading": "ORDER",
+        "intro": "On this day, the Court considered the motion described below, the response (if any), and the evidence on file, and is of the opinion that the motion should be ruled upon as follows:",
+        "sections": [
+            ("1. EXACT TITLE OF MOTION CONSIDERED", 70),
+            ("2. SPECIFIC RELIEF ORDERED BY THE COURT", 145),
+        ],
+        "checkboxes": ["GRANTED", "GRANTED IN PART", "DENIED"],
+        "cos": False, "verification": False, "conference": False, "judge_sig": True,
+    },
+    {
+        "num": 17, "id": "tx_17_proposed_judgment", "category": "foundation", "station": "S15",
+        "title": "Proposed Final Judgment", "rule": "TRCP 301 & TRCP 505.1", "party": "Both",
+        "heading": "FINAL JUDGMENT",
+        "intro": "On this day came on to be heard the above-styled and numbered cause. The Court, having considered the pleadings, evidence, and arguments, enters this Final Judgment:",
+        "sections": [
+            ("1. PREVAILING PARTY & PRINCIPAL DAMAGES AWARDED (OR TAKE-NOTHING RULING)", 110),
+            ("2. COURT COSTS, PRE-/POST-JUDGMENT INTEREST RATE & OTHER RELIEF", 110),
+            ("3. FINALITY LANGUAGE (Disposes of all parties and claims and is appealable)", 70),
+        ],
+        "checkboxes": ["Judgment for Plaintiff", "Take-Nothing Judgment for Defendant", "Agreed Judgment", "Default Judgment"],
+        "cos": False, "verification": False, "conference": False, "judge_sig": True,
+    },
+    {
+        "num": 18, "id": "tx_18_abstract_of_judgment", "category": "foundation", "station": "S15",
+        "title": "Abstract of Judgment (Request)", "rule": "Tex. Prop. Code § 52.001–52.003", "party": "Both",
+        "heading": "REQUEST FOR ISSUANCE OF ABSTRACT OF JUDGMENT",
+        "intro": "TO THE CLERK OF SAID COURT: Judgment Creditor requests issuance of an Abstract of Judgment pursuant to Tex. Prop. Code § 52.003:",
+        "sections": [
+            ("1. JUDGMENT DEBTOR NAME, LAST KNOWN ADDRESS & LAST 3 DIGITS OF DL / SSN (IF KNOWN)", 95),
+            ("2. DATE OF JUDGMENT, PRINCIPAL AMOUNT, INTEREST RATE & CREDITS PAID", 105),
+            ("3. COUNTY(IES) WHERE ABSTRACT WILL BE RECORDED", 75),
+        ],
+        "checkboxes": [],
+        "cos": False, "verification": False, "conference": False,
+    },
+
+    # ── PLEADING-STAGE MOTIONS (19–25) ──
+    {
+        "num": 19, "id": "tx_19_special_exceptions", "category": "pleading_motions", "station": "S06",
+        "title": "Special Exceptions", "rule": "TRCP 90 & TRCP 91", "party": "Both",
+        "heading": "SPECIAL EXCEPTIONS (TRCP 91)",
+        "intro": "Movant specially excepts to the opposing party's pleading for failing to give fair notice of the claims or defenses asserted:",
+        "sections": [
+            ("I. SPECIFIC PARAGRAPH(S) EXCEPTED TO & DEFECT / OMISSION IDENTIFIED", 130),
+            ("II. RELIEF REQUESTED (Order to Replead Within Specified Days or Strike)", 95),
+        ],
+        "checkboxes": [], "cos": True, "verification": False, "conference": True,
+    },
+    {
+        "num": 20, "id": "tx_20_rule_91a_dismiss", "category": "pleading_motions", "station": "S06",
+        "title": "Motion to Dismiss Baseless Claims", "rule": "TRCP 91a (Within 60 Days of First Pleading)", "party": "Defendant",
+        "heading": "RULE 91a MOTION TO DISMISS BASELESS CAUSE OF ACTION",
+        "intro": "Pursuant to TRCP 91a (County/District Court only), Movant moves to dismiss the following cause(s) of action having no basis in law or fact:",
+        "sections": [
+            ("I. SPECIFIC CAUSE(S) OF ACTION CHALLENGED", 90),
+            ("II. REASONS EACH CAUSE OF ACTION HAS NO BASIS IN LAW OR FACT", 145),
+        ],
+        "checkboxes": ["No basis in law", "No basis in fact"], "cos": True, "verification": False, "conference": False,
+    },
+    {
+        "num": 21, "id": "tx_21_plea_to_jurisdiction", "category": "pleading_motions", "station": "S06",
+        "title": "Plea to the Jurisdiction", "rule": "TRCP 85 & Subject-Matter Jurisdiction", "party": "Defendant",
+        "heading": "DEFENDANT'S PLEA TO THE JURISDICTION",
+        "intro": "Defendant challenges the Court's subject-matter jurisdiction to hear the claims asserted in this cause:",
+        "sections": [
+            ("I. JURISDICTIONAL DEFECT (Amount in Controversy, Standing, Immunity, or Statutory Bar)", 130),
+            ("II. SUPPORTING FACTS & EXHIBITS", 105),
+        ],
+        "checkboxes": ["Exceeds Justice Court $20,000 cap", "Lack of standing / ripeness", "Governmental immunity / statutory bar"], "cos": True, "verification": False, "conference": False,
+    },
+    {
+        "num": 22, "id": "tx_22_transfer_venue", "category": "pleading_motions", "station": "S06",
+        "title": "Motion to Transfer Venue", "rule": "TRCP 86–87 & TRCP 502.4", "party": "Defendant",
+        "heading": "MOTION TO TRANSFER VENUE (TRCP 86)",
+        "intro": "MUST BE FILED PRIOR TO OR CONCURRENTLY WITH ORIGINAL ANSWER. Defendant objects to venue in this county/precinct:",
+        "sections": [
+            ("I. SPECIFIC DENIAL OF PLAINTIFF'S VENUE FACTS", 110),
+            ("II. PROPER TEXAS COUNTY / PRECINCT & MANDATORY OR PERMISSIVE VENUE BASIS", 120),
+        ],
+        "checkboxes": ["Mandatory Venue", "Permissive Venue (Defendant's residence / where events occurred)"], "cos": True, "verification": False, "conference": False,
+    },
+    {
+        "num": 23, "id": "tx_23_substituted_service", "category": "pleading_motions", "station": "S09",
+        "title": "Motion for Substituted Service", "rule": "TRCP 106(b) & TRCP 501.2(e)", "party": "Plaintiff",
+        "heading": "MOTION FOR SUBSTITUTED SERVICE (TRCP 106(b))",
+        "intro": "Plaintiff requests Court authorization for substituted service after diligent personal service attempts failed (attach server's sworn statement):",
+        "sections": [
+            ("I. SUMMARY OF PRIOR SERVICE ATTEMPTS (Dates, Times & Address Verified)", 115),
+            ("II. REQUESTED ALTERNATIVE SERVICE METHOD REASONABLY EFFECTIVE TO GIVE NOTICE", 110),
+        ],
+        "checkboxes": ["Leave with anyone over 16 at residence/business", "Affix securely to front door", "Electronic service (email / social media)"], "cos": False, "verification": True, "conference": False,
+    },
+    {
+        "num": 24, "id": "tx_24_default_judgment", "category": "pleading_motions", "station": "S10",
+        "title": "Motion for Default Judgment", "rule": "TRCP 239–243 & TRCP 503.1", "party": "Plaintiff",
+        "heading": "PLAINTIFF'S MOTION FOR DEFAULT JUDGMENT",
+        "intro": "Defendant was duly served with Citation, the Return of Service is on file, and Defendant failed to file an Answer by the statutory deadline:",
+        "sections": [
+            ("I. PROOF OF SERVICE, RETURN DATE & EXPIRATION OF ANSWER DEADLINE", 105),
+            ("II. PROOF OF DAMAGES (Liquidated Written Instrument — TRCP 241, or Hearing — TRCP 243)", 120),
+        ],
+        "checkboxes": ["Return of Service on file", "SCRA Military Affidavit attached", "TRCP 239a Last Known Address attached", "Liquidated Damages", "Unliquidated (Hearing Requested)"], "cos": False, "verification": False, "conference": False,
+    },
+    {
+        "num": 25, "id": "tx_25_set_aside_craddock", "category": "pleading_motions", "station": "S10",
+        "title": "Motion to Set Aside Default (Craddock)", "rule": "TRCP 329b & Craddock v. Sunshine Bus Lines", "party": "Defendant",
+        "heading": "DEFENDANT'S MOTION TO SET ASIDE DEFAULT JUDGMENT AND FOR NEW TRIAL",
+        "intro": "Defendant moves to set aside the Default Judgment and grant a new trial under the three-part Texas Craddock standard:",
+        "sections": [
+            ("I. FAILURE TO ANSWER WAS ACCIDENT OR MISTAKE (Not Intentional / Conscious Indifference)", 95),
+            ("II. MERITORIOUS DEFENSE SUPPORTED BY FACTS / EXHIBITS", 105),
+            ("III. NO UNDUE DELAY OR INJURY TO PLAINTIFF", 75),
+        ],
+        "checkboxes": ["Filed within 30 days (County/District TRCP 329b)", "Filed within 14 days (Justice Court TRCP 505.3)"], "cos": True, "verification": True, "conference": False,
+    },
+
+    # ── DISCOVERY MOTIONS (26–28) ──
+    {
+        "num": 26, "id": "tx_26_motion_to_compel", "category": "discovery_motions", "station": "S11",
+        "title": "Motion to Compel Discovery", "rule": "TRCP 215.1", "party": "Both",
+        "heading": "MOTION TO COMPEL DISCOVERY RESPONSES (TRCP 215.1)",
+        "intro": "Movant served timely discovery requests and conferred under TRCP 191.2, but the opposing party failed to respond or asserted improper objections:",
+        "sections": [
+            ("I. DISCOVERY REQUESTS SERVED, DUE DATE & DEFICIENT / MISSING RESPONSES", 120),
+            ("II. SPECIFIC ORDER REQUESTED FROM THE COURT", 100),
+        ],
+        "checkboxes": ["Initial Disclosures (TRCP 194)", "Production (TRCP 196)", "Interrogatories (TRCP 197)", "Admissions (TRCP 198)"], "cos": True, "verification": False, "conference": True,
+    },
+    {
+        "num": 27, "id": "tx_27_protective_order", "category": "discovery_motions", "station": "S11",
+        "title": "Motion for Protective Order", "rule": "TRCP 192.6", "party": "Both",
+        "heading": "MOTION FOR PROTECTIVE ORDER (TRCP 192.6)",
+        "intro": "Movant requests protection from discovery that is unduly burdensome, harassing, overbroad, or seeks privileged/confidential information:",
+        "sections": [
+            ("I. SPECIFIC DISCOVERY REQUESTS AT ISSUE", 100),
+            ("II. FACTS SHOWING UNDUE BURDEN, HARASSMENT, OR PRIVILEGE", 125),
+        ],
+        "checkboxes": ["Undue burden / expense", "Harassment / invasion of privacy", "Confidential / trade secret information"], "cos": True, "verification": False, "conference": True,
+    },
+    {
+        "num": 28, "id": "tx_28_motion_for_sanctions", "category": "discovery_motions", "station": "S11",
+        "title": "Motion for Sanctions", "rule": "TRCP 215 / TRCP 13 / CPRC Ch. 10", "party": "Both",
+        "heading": "MOTION FOR SANCTIONS",
+        "intro": "Movant requests appropriate Court sanctions for discovery abuse or groundless/bad-faith filings:",
+        "sections": [
+            ("I. SPECIFIC CONDUCT OR COURT ORDER VIOLATED", 120),
+            ("II. PROPORTIONATE SANCTION REQUESTED", 105),
+        ],
+        "checkboxes": ["Discovery abuse (TRCP 215)", "Groundless / bad-faith pleading (TRCP 13 / CPRC Ch. 10)"], "cos": True, "verification": False, "conference": True,
+    },
+
+    # ── DISPOSITIVE & PRETRIAL MOTIONS (29–34) ──
+    {
+        "num": 29, "id": "tx_29_traditional_msj", "category": "dispositive_pretrial", "station": "S12",
+        "title": "Traditional Motion for Summary Judgment", "rule": "TRCP 166a(c) (21 Days Notice)", "party": "Both",
+        "heading": "TRADITIONAL MOTION FOR SUMMARY JUDGMENT (TRCP 166a(c))",
+        "intro": "Movant shows that there is no genuine issue as to any material fact and Movant is entitled to judgment as a matter of law:",
+        "sections": [
+            ("I. SUMMARY JUDGMENT EVIDENCE ATTACHED (Exhibits, Affidavits, Admissions)", 100),
+            ("II. UNDISPUTED MATERIAL FACTS & LEGAL GROUNDS", 145),
+        ],
+        "checkboxes": ["Full Summary Judgment", "Partial Summary Judgment"], "cos": True, "verification": False, "conference": False,
+    },
+    {
+        "num": 30, "id": "tx_30_no_evidence_msj", "category": "dispositive_pretrial", "station": "S12",
+        "title": "No-Evidence Motion for Summary Judgment", "rule": "TRCP 166a(i) (After Adequate Discovery)", "party": "Both",
+        "heading": "NO-EVIDENCE MOTION FOR SUMMARY JUDGMENT (TRCP 166a(i))",
+        "intro": "After an adequate time for discovery, Movant states that the opposing party has no evidence of one or more essential elements of their claim or defense:",
+        "sections": [
+            ("I. ADEQUATE TIME FOR DISCOVERY HAS PASSED", 80),
+            ("II. SPECIFIC ESSENTIAL ELEMENT(S) FOR WHICH THERE IS NO EVIDENCE", 155),
+        ],
+        "checkboxes": [], "cos": True, "verification": False, "conference": False,
+    },
+    {
+        "num": 31, "id": "tx_31_jp_summary_disposition", "category": "dispositive_pretrial", "station": "S12",
+        "title": "Justice Court Motion for Summary Disposition", "rule": "TRCP 503.2 (14 Days Notice in JP)", "party": "Both",
+        "heading": "MOTION FOR SUMMARY DISPOSITION (JUSTICE COURT — TRCP 503.2)",
+        "intro": "Pursuant to TRCP 503.2, Movant requests summary disposition because there are no genuinely disputed facts that would prevent a judgment:",
+        "sections": [
+            ("I. SPECIFIC CLAIMS / DEFENSES & UNDISPUTED FACTS", 125),
+            ("II. ATTACHED SUPPORTING DOCUMENTS / SWORN STATEMENTS", 105),
+        ],
+        "checkboxes": [], "cos": True, "verification": False, "conference": False,
+    },
+    {
+        "num": 32, "id": "tx_32_motion_in_limine", "category": "dispositive_pretrial", "station": "S13",
+        "title": "Motion in Limine", "rule": "TRE 103, 403 & 408", "party": "Both",
+        "heading": "MOTION IN LIMINE",
+        "intro": "Movant requests an order instructing the opposing party and witnesses not to mention the following prejudicial or inadmissible topics before the jury without first approaching the bench:",
+        "sections": [
+            ("I. SPECIFIC TOPICS TO EXCLUDE BEFORE BENCH RULING (e.g., Settlement Offers — TRE 408, Insurance — TRE 411)", 175),
+        ],
+        "checkboxes": ["Settlement offers / negotiations (TRE 408)", "Liability insurance (TRE 411)", "Undisclosed witnesses or exhibits (TRCP 193.6)"], "cos": True, "verification": False, "conference": True,
+    },
+    {
+        "num": 33, "id": "tx_33_exclude_expert", "category": "dispositive_pretrial", "station": "S13",
+        "title": "Motion to Strike / Exclude Expert", "rule": "Tex. R. Evid. 702 (Robinson / Daubert)", "party": "Both",
+        "heading": "MOTION TO STRIKE OR EXCLUDE EXPERT TESTIMONY (TRE 702)",
+        "intro": "Movant moves to exclude the opposing party's proffered expert testimony as unqualified, unreliable, irrelevant, or untimely disclosed:",
+        "sections": [
+            ("I. EXPERT IDENTIFIED & CHALLENGED OPINIONS", 100),
+            ("II. REASONS TESTIMONY FAILS TRE 702 / UNTIMELY DISCLOSURE (TRCP 193.6)", 135),
+        ],
+        "checkboxes": ["Lack of qualification", "Unreliable methodology", "Untimely disclosure (TRCP 193.6)"], "cos": True, "verification": False, "conference": True,
+    },
+    {
+        "num": 34, "id": "tx_34_continuance", "category": "dispositive_pretrial", "station": "S13",
+        "title": "Motion for Continuance", "rule": "TRCP 251–254 & TRCP 503.3(b)", "party": "Both",
+        "heading": "VERIFIED MOTION FOR CONTINUANCE (TRCP 251)",
+        "intro": "Movant requests a continuance of the scheduled hearing or trial for good cause and not for delay only (verification required under TRCP 251):",
+        "sections": [
+            ("I. CURRENT HEARING / TRIAL DATE & REQUESTED RESET WINDOW", 85),
+            ("II. SPECIFIC GOOD CAUSE (Missing Witness, Medical Emergency, Pending Discovery)", 135),
+        ],
+        "checkboxes": ["Agreed Continuance", "Opposed Continuance", "First Request for Continuance"], "cos": True, "verification": True, "conference": True,
+    },
+
+    # ── TRIAL & POST-JUDGMENT MOTIONS (35–42) ──
+    {
+        "num": 35, "id": "tx_35_directed_verdict_jnov", "category": "trial_post_judgment", "station": "S14",
+        "title": "Motion for Directed Verdict / JNOV", "rule": "TRCP 268 & TRCP 301", "party": "Both",
+        "heading": "MOTION FOR DIRECTED VERDICT / JUDGMENT NOTWITHSTANDING THE VERDICT (JNOV)",
+        "intro": "Movant requests judgment as a matter of law because no legally sufficient evidence supports an essential element of the opposing party's claim or defense:",
+        "sections": [
+            ("I. SPECIFIC ELEMENT(S) LACKING LEGALLY SUFFICIENT EVIDENCE", 130),
+            ("II. RELIEF REQUESTED UNDER TRCP 268 / TRCP 301", 95),
+        ],
+        "checkboxes": ["Motion for Directed Verdict (TRCP 268 — at Trial)", "Motion for JNOV (TRCP 301 — Post-Verdict)"], "cos": True, "verification": False, "conference": False,
+    },
+    {
+        "num": 36, "id": "tx_36_new_trial", "category": "trial_post_judgment", "station": "S15",
+        "title": "Motion for New Trial", "rule": "TRCP 320–329b & TRCP 505.3", "party": "Both",
+        "heading": "MOTION FOR NEW TRIAL",
+        "intro": "Movant timely requests that the Court set aside the Final Judgment and grant a new trial in the interest of justice:",
+        "sections": [
+            ("I. DATE FINAL JUDGMENT SIGNED & TIMELINESS (14 Days JP / 30 Days County-District)", 80),
+            ("II. GROUNDS FOR NEW TRIAL (Legal/Factual Insufficiency, Newly Discovered Evidence, Error)", 145),
+        ],
+        "checkboxes": ["Justice Court (14 days — TRCP 505.3)", "County / District Court (30 days — TRCP 329b)"], "cos": True, "verification": False, "conference": False,
+    },
+    {
+        "num": 37, "id": "tx_37_findings_of_fact", "category": "trial_post_judgment", "station": "S15",
+        "title": "Request for Findings of Fact & Conclusions of Law", "rule": "TRCP 296–299 (Within 20 Days of Bench Judgment)", "party": "Both",
+        "heading": "REQUEST FOR FINDINGS OF FACT AND CONCLUSIONS OF LAW (TRCP 296)",
+        "intro": "Following a bench trial in County or District Court, Movant timely requests written Findings of Fact and Conclusions of Law within 20 days after judgment:",
+        "sections": [
+            ("1. DATE OF BENCH TRIAL & DATE FINAL JUDGMENT SIGNED", 95),
+            ("2. ISSUES / CLAIMS ON WHICH FINDINGS ARE REQUESTED", 120),
+        ],
+        "checkboxes": [], "cos": True, "verification": False, "conference": False,
+    },
+    {
+        "num": 38, "id": "tx_38_modify_judgment", "category": "trial_post_judgment", "station": "S15",
+        "title": "Motion to Modify, Correct, or Reform Judgment", "rule": "TRCP 329b(g) (Within 30 Days)", "party": "Both",
+        "heading": "MOTION TO MODIFY, CORRECT, OR REFORM JUDGMENT (TRCP 329b)",
+        "intro": "Movant requests modification or correction of the Final Judgment signed in this cause:",
+        "sections": [
+            ("I. SPECIFIC ERROR / OMISSION IN JUDGMENT (Calculation, Clerical Error, Interest, Costs)", 125),
+            ("II. EXACT MODIFIED LANGUAGE REQUESTED", 105),
+        ],
+        "checkboxes": [], "cos": True, "verification": False, "conference": False,
+    },
+    {
+        "num": 39, "id": "tx_39_set_aside_jp_default", "category": "trial_post_judgment", "station": "S10",
+        "title": "Motion to Set Aside JP Default Judgment", "rule": "TRCP 505.3(b) (Within 14 Days in Justice Court)", "party": "Defendant",
+        "heading": "MOTION TO SET ASIDE DEFAULT JUDGMENT (JUSTICE COURT — TRCP 505.3)",
+        "intro": "Pursuant to TRCP 505.3(b), Defendant moves within 14 days after the Justice Court Default Judgment was signed to set it aside for good cause:",
+        "sections": [
+            ("I. DATE DEFAULT JUDGMENT SIGNED & GOOD CAUSE FOR MISSING DEADLINE / HEARING", 115),
+            ("II. MERITORIOUS DEFENSE TO PLAINTIFF'S CLAIM", 115),
+        ],
+        "checkboxes": [], "cos": True, "verification": True, "conference": False,
+    },
+    {
+        "num": 40, "id": "tx_40_jp_appeal_bond", "category": "trial_post_judgment", "station": "S15",
+        "title": "JP Appeal Bond / Statement of Inability (Trial De Novo)", "rule": "TRCP 506.1–506.3 (21 Days JP; 5 Days Eviction)", "party": "Both",
+        "heading": "NOTICE OF APPEAL & APPEAL BOND / STATEMENT OF INABILITY (TRCP 506.1)",
+        "intro": "Appellant gives notice of appeal from the Justice Court Final Judgment to the County Court at Law for a Trial De Novo:",
+        "sections": [
+            ("1. DATE OF JUSTICE COURT JUDGMENT & AMOUNT OF JUDGMENT", 85),
+            ("2. METHOD OF PERFECTING APPEAL (Bond, Cash Deposit, or TRCP 145 Statement of Inability)", 110),
+        ],
+        "checkboxes": ["Appeal Bond Posted", "Cash Deposit in Lieu of Bond", "Statement of Inability to Afford Costs (TRCP 145 / 506.1(d))"], "cos": True, "verification": False, "conference": False,
+    },
+    {
+        "num": 41, "id": "tx_41_turnover_enforcement", "category": "trial_post_judgment", "station": "S15",
+        "title": "Application for Turnover Order / Post-Judgment Enforcement", "rule": "Tex. Civ. Prac. & Rem. Code § 31.002", "party": "Both",
+        "heading": "APPLICATION FOR TURNOVER ORDER (CPRC § 31.002)",
+        "intro": "Judgment Creditor applies for Court assistance under Tex. Civ. Prac. & Rem. Code § 31.002 to reach non-exempt property that cannot readily be attached by ordinary execution:",
+        "sections": [
+            ("I. UNSATISFIED FINAL JUDGMENT DETAILS (Date, Principal, Credits, Balance Due)", 100),
+            ("II. DESCRIPTION OF NON-EXEMPT PROPERTY & REQUESTED TURNOVER RELIEF", 130),
+        ],
+        "checkboxes": [], "cos": True, "verification": False, "conference": False,
+    },
+    {
+        "num": 42, "id": "tx_42_writ_execution_garnishment", "category": "trial_post_judgment", "station": "S15",
+        "title": "Request for Writ of Execution / Garnishment", "rule": "TRCP 621, 627 & TRCP 657–658", "party": "Both",
+        "heading": "REQUEST FOR ISSUANCE OF WRIT OF EXECUTION / POST-JUDGMENT GARNISHMENT",
+        "intro": "TO THE CLERK OF SAID COURT: More than 30 days have elapsed since the Final Judgment was signed (TRCP 627), and Judgment Creditor requests enforcement writ:",
+        "sections": [
+            ("1. JUDGMENT DEBTOR NAME, ADDRESS & UNPAID JUDGMENT BALANCE", 95),
+            ("2. WRIT REQUESTED & KNOWN NON-EXEMPT PROPERTY / GARNISHEE BANK DETAILS", 125),
+        ],
+        "checkboxes": ["Writ of Execution (TRCP 621 — Constable/Sheriff Levy)", "Application for Post-Judgment Writ of Garnishment (TRCP 658 — Separate Affidavit Required)"], "cos": False, "verification": False, "conference": False,
+    },
+]
+
+
+def get_library_42_spec(doc_id: str) -> dict[str, Any] | None:
+    return next((d for d in LIBRARY_42 if d["id"] == doc_id), None)
+
+
+JP_ONLY_IDS = {"tx_31_jp_summary_disposition", "tx_39_set_aside_jp_default", "tx_40_jp_appeal_bond"}
+CD_ONLY_IDS = {"tx_02_civil_case_info_sheet", "tx_20_rule_91a_dismiss", "tx_37_findings_of_fact"}
+
+
+def tiers_for(doc_id: str) -> list[str]:
+    if doc_id in JP_ONLY_IDS:
+        return ["jp"]
+    if doc_id in CD_ONLY_IDS:
+        return ["county", "district"]
+    return ["jp", "county", "district"]
+
+
+def list_library_42_grouped() -> list[dict[str, Any]]:
+    out = []
+    for cat in DRAWER_CATEGORIES:
+        items = [
+            {
+                "num": d["num"],
+                "id": d["id"],
+                "title": d["title"],
+                "rule_citation": d["rule"],
+                "party_tag": d["party"],
+                "station": d["station"],
+                "tiers": tiers_for(d["id"]),
+                "pdf_url": f"/api/v2/library42/{d['id']}/pdf",
+            }
+            for d in LIBRARY_42
+            if d["category"] == cat["id"]
+        ]
+        out.append({**cat, "templates": items})
+    return out
+
+
+def _add_text(page: fitz.Page, name: str, rect: fitz.Rect, multiline: bool = False) -> None:
+    w = fitz.Widget()
+    w.field_type = fitz.PDF_WIDGET_TYPE_TEXT
+    w.field_name = name
+    w.rect = rect
+    w.text_font = "TiRo"
+    w.text_fontsize = 11.0
+    w.border_color = (0.78, 0.78, 0.78) if multiline else (1.0, 1.0, 1.0)
+    w.border_width = 0.5 if multiline else 0.0
+    w.fill_color = (1.0, 1.0, 1.0)
+    if multiline:
+        w.field_flags = fitz.PDF_TX_FIELD_IS_MULTILINE
+    else:
+        page.draw_line((rect.x0, rect.y1), (rect.x1, rect.y1), color=(0.15, 0.15, 0.15), width=0.6)
+    page.add_widget(w)
+
+
+def _add_check(page: fitz.Page, name: str, x: float, y: float) -> None:
+    w = fitz.Widget()
+    w.field_type = fitz.PDF_WIDGET_TYPE_CHECKBOX
+    w.field_name = name
+    w.rect = fitz.Rect(x, y, x + 11, y + 11)
+    w.border_color = (0.15, 0.15, 0.15)
+    w.border_width = 0.8
+    w.fill_color = (1.0, 1.0, 1.0)
+    page.add_widget(w)
+
+
+def _footer(page: fitz.Page, num: int, rule: str) -> None:
+    # Minimalist, clean court layout — keep footer unobtrusive at bottom margin
+    page.insert_text(
+        (72, 768),
+        f"Texas Civil Form #{num:02d} ({rule}) — Blank Fillable Template (Tex. Gov't Code § 81.101(c))",
+        fontsize=7.5,
+        fontname="tiro",
+        color=(0.48, 0.48, 0.48),
+    )
+
+
+def generate_library_42_pdf(doc_id: str) -> tuple[bytes, str]:
+    """Generate a concise, clean 1-2 page blank interactive AcroForm PDF matching Texas court standard."""
+    spec = get_library_42_spec(doc_id)
+    if not spec:
+        raise KeyError(f"Unknown Texas library document '{doc_id}'")
+
+    pdf = fitz.open()
+    p1 = pdf.new_page(width=612, height=792)  # Standard 8.5 x 11 inch Letter
+    m = 72.0
+
+    # ── 1. Clean Minimalist Texas Court Header (matches user's court-accepted standard) ──
+    p1.insert_text((m, 78), "IN THE", fontsize=11.5, fontname="tibo")
+    _add_text(p1, "court_name", fitz.Rect(118, 65, 360, 82))
+    p1.insert_text((m, 102), "COUNTY OF", fontsize=11.5, fontname="tibo")
+    _add_text(p1, "county_name", fitz.Rect(148, 89, 310, 106))
+    p1.insert_text((316, 102), ", TEXAS", fontsize=11.5, fontname="tibo")
+
+    p1.insert_text((370, 124), "CASE NO.:", fontsize=10.5, fontname="tibo")
+    _add_text(p1, "cause_number", fitz.Rect(432, 111, 540, 128))
+
+    p1.insert_text((m, 144), "PLAINTIFF:", fontsize=10.5, fontname="tibo")
+    _add_text(p1, "plaintiff_name", fitz.Rect(140, 131, 355, 148))
+    p1.insert_text((m, 166), "DEFENDANT:", fontsize=10.5, fontname="tibo")
+    _add_text(p1, "defendant_name", fitz.Rect(150, 153, 355, 170))
+
+    # ── 2. Clean Bold Document Heading ──
+    p1.insert_textbox(fitz.Rect(m, 182, 540, 206), spec["heading"], fontsize=13.5, fontname="tibo", align=0)
+    p1.insert_textbox(fitz.Rect(m, 208, 540, 236), spec["intro"], fontsize=10, fontname="tiro", align=0)
+
+    y = 242.0
+    cur_page = p1
+
+    # ── 3. Concise Checkboxes ──
+    if spec.get("checkboxes"):
+        for idx, cb_label in enumerate(spec["checkboxes"]):
+            if y > 710:
+                _footer(cur_page, spec["num"], spec["rule"])
+                cur_page = pdf.new_page(width=612, height=792)
+                y = 72.0
+            _add_check(cur_page, f"opt_{idx + 1}", m, y)
+            cur_page.insert_text((m + 18, y + 10), cb_label, fontsize=10, fontname="tiro")
+            y += 18.0
+        y += 6.0
+
+    # ── 4. Concise Fillable Sections (capped compactly so documents stay 1-2 pages) ──
+    for idx, (sec_label, raw_h) in enumerate(spec["sections"], start=1):
+        box_h = min(raw_h, 88)
+        if y + box_h + 22 > 730:
+            _footer(cur_page, spec["num"], spec["rule"])
+            cur_page = pdf.new_page(width=612, height=792)
+            y = 72.0
+        cur_page.insert_text((m, y), sec_label, fontsize=10.5, fontname="tibo")
+        y += 6.0
+        _add_text(cur_page, f"section_{idx}", fitz.Rect(m, y, 540, y + box_h), multiline=True)
+        y += box_h + 14.0
+
+    # ── 5. Compact Signature / Declaration / Certificate of Service (keeps total <= 2 pages) ──
+    needed = 110 + (95 if spec.get("verification") else 0) + (55 if spec.get("conference") else 0) + (80 if spec.get("cos") else 0)
+    if y + min(needed, 160) > 730 and len(pdf) < 2:
+        _footer(cur_page, spec["num"], spec["rule"])
+        cur_page = pdf.new_page(width=612, height=792)
+        y = 72.0
+
+    if spec.get("judge_sig"):
+        cur_page.insert_text((m, y + 12), "SIGNED on this _____ day of ________________________, 20____.", fontsize=10.5, fontname="tiro")
+        y += 44.0
+        cur_page.draw_line((300, y), (540, y), color=(0.15, 0.15, 0.15), width=0.8)
+        cur_page.insert_text((300, y + 14), "JUDGE PRESIDING", fontsize=10.5, fontname="tibo")
+    else:
+        if spec.get("verification"):
+            cur_page.insert_text((m, y + 10), "DECLARATION UNDER PENALTY OF PERJURY (CPRC § 132.001)", fontsize=11, fontname="tibo")
+            y += 26.0
+            cur_page.insert_text((m, y), "My name is", fontsize=10, fontname="tiro")
+            _add_text(cur_page, "decl_name", fitz.Rect(126, y - 12, 310, y + 3))
+            cur_page.insert_text((316, y), "DOB:", fontsize=10, fontname="tiro")
+            _add_text(cur_page, "decl_dob", fitz.Rect(346, y - 12, 430, y + 3))
+            y += 20.0
+            cur_page.insert_text((m, y), "Address:", fontsize=10, fontname="tiro")
+            _add_text(cur_page, "decl_address", fitz.Rect(118, y - 12, 540, y + 3))
+            y += 20.0
+            cur_page.insert_text((m, y), "I declare under penalty of perjury that the foregoing is true and correct. Executed in", fontsize=9.8, fontname="tiro")
+            y += 18.0
+            _add_text(cur_page, "decl_county_date", fitz.Rect(m, y - 12, 340, y + 3))
+            y += 18.0
+
+        cur_page.insert_text((m, y + 12), "Signature:", fontsize=10.5, fontname="tibo")
+        _add_text(cur_page, "sig_name", fitz.Rect(128, y - 1, 345, y + 15))
+        cur_page.insert_text((352, y + 12), "Date:", fontsize=10.5, fontname="tibo")
+        _add_text(cur_page, "sig_date", fitz.Rect(386, y - 1, 540, y + 15))
+        y += 24.0
+        cur_page.insert_text((m, y + 10), "Address / Phone / Email:", fontsize=9.8, fontname="tiro")
+        _add_text(cur_page, "sig_address", fitz.Rect(178, y - 2, 540, y + 13))
+        y += 24.0
+
+    if spec.get("conference") and y < 680:
+        cur_page.insert_text((m, y + 8), "CERTIFICATE OF CONFERENCE (TRCP 191.2)", fontsize=10, fontname="tibo")
+        _add_text(cur_page, "cert_conference", fitz.Rect(m, y + 14, 540, y + 44), multiline=True)
+        y += 52.0
+
+    if spec.get("cos") and y < 670:
+        cur_page.insert_text((m, y + 8), "CERTIFICATE OF SERVICE (TRCP 21a)", fontsize=10.5, fontname="tibo")
+        y += 18.0
+        cur_page.insert_text((m, y + 6), "I certify a true copy was served on all parties by:", fontsize=9.8, fontname="tiro")
+        y += 14.0
+        for idx, method in enumerate(("eFileTexas", "Certified Mail", "Email", "Hand Delivery"), start=1):
+            cx = m + (idx - 1) * 115
+            _add_check(cur_page, f"cos_m_{idx}", cx, y)
+            cur_page.insert_text((cx + 15, y + 10), method, fontsize=9.5, fontname="tiro")
+        y += 18.0
+        cur_page.insert_text((m, y + 10), "Date & Recipient:", fontsize=9.5, fontname="tiro")
+        _add_text(cur_page, "cert_service", fitz.Rect(150, y - 2, 540, y + 13))
+
+    _footer(cur_page, spec["num"], spec["rule"])
+    filename = f"TX_{spec['num']:02d}_{spec['id'].split('_', 2)[-1]}_Fillable.pdf"
+    return pdf.tobytes(), filename

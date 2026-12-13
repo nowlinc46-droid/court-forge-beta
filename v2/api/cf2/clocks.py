@@ -24,6 +24,68 @@ CLAIM_FAMILIES: dict[str, dict] = {
     "personal_injury": {"label": "Personal injury", "years": 2, "cite": "Tex. Civ. Prac. & Rem. Code § 16.003"},
     "fraud": {"label": "Fraud", "years": 4, "cite": "Tex. Civ. Prac. & Rem. Code § 16.004(a)(4)"},
     "deposit": {"label": "Security deposit not returned", "years": 4, "cite": "Tex. Civ. Prac. & Rem. Code § 16.004; Tex. Prop. Code § 92.109"},
+    "tortious_interference": {"label": "Tortious interference with contract", "years": 2, "cite": "Tex. Civ. Prac. & Rem. Code § 16.003"},
+    "conversion": {"label": "Conversion / wrongful taking of property", "years": 2, "cite": "Tex. Civ. Prac. & Rem. Code § 16.003"},
+}
+
+# Texas statutory pre-suit notice rules (user decides whether each applies; Python computes exact dates).
+PRE_SUIT_NOTICES: dict[str, dict] = {
+    "dtpa_60": {
+        "label": "DTPA 60-Day Pre-Suit Notice",
+        "wait_days": 60,
+        "mode": "wait_before_filing",
+        "cite": "Tex. Bus. & Com. Code § 17.505(a)",
+        "basis": "A written DTPA notice letter must be given at least 60 days before filing suit.",
+        "date_prompt": "When was the DTPA notice letter sent?",
+    },
+    "ch38_30": {
+        "label": "Chapter 38 Attorney's Fees Demand (30-Day Presentment)",
+        "wait_days": 30,
+        "mode": "wait_before_filing",
+        "cite": "Tex. Civ. Prac. & Rem. Code § 38.002",
+        "basis": "To seek attorney's fees on a contract or sworn-account claim, the claim must be presented and remain unpaid for 30 days.",
+        "date_prompt": "When was the written demand presented?",
+    },
+    "insurance_60": {
+        "label": "Texas Insurance Code 60-Day Pre-Suit Notice",
+        "wait_days": 60,
+        "mode": "wait_before_filing",
+        "cite": "Tex. Ins. Code § 541.154; § 542A.003",
+        "basis": "Written notice of an unfair-settlement or weather-claim dispute must be given at least 60 days before filing suit.",
+        "date_prompt": "When was the insurance notice letter sent?",
+    },
+    "rcla_60": {
+        "label": "Residential Construction (RCLA) 60-Day Notice",
+        "wait_days": 60,
+        "mode": "wait_before_filing",
+        "cite": "Tex. Prop. Code § 27.004",
+        "basis": "Before suing a contractor over a residential construction defect, certified written notice must be sent at least 60 days before filing.",
+        "date_prompt": "When was the RCLA certified notice sent?",
+    },
+    "healthcare_60": {
+        "label": "Health Care Liability 60-Day Notice",
+        "wait_days": 60,
+        "mode": "wait_before_filing",
+        "cite": "Tex. Civ. Prac. & Rem. Code § 74.051",
+        "basis": "Written notice and medical authorization must be sent to each health care provider at least 60 days before filing suit.",
+        "date_prompt": "When was the Chapter 74 notice sent?",
+    },
+    "ttca_180": {
+        "label": "Texas Tort Claims Act (Gov't Unit) 6-Month Notice",
+        "wait_days": 180,
+        "mode": "deadline_after_incident",
+        "cite": "Tex. Civ. Prac. & Rem. Code § 101.101",
+        "basis": "A governmental unit generally must receive notice of a claim within 6 months (180 days) after the incident (some city charters are shorter).",
+        "date_prompt": "When did the incident with the government unit happen?",
+    },
+    "deposit_30": {
+        "label": "Security Deposit 30-Day Landlord Return Window",
+        "wait_days": 30,
+        "mode": "wait_before_filing",
+        "cite": "Tex. Prop. Code § 92.103; § 92.109",
+        "basis": "A landlord has 30 days after surrender and receipt of the tenant's written forwarding address to refund or itemize a security deposit.",
+        "date_prompt": "When did you give your written forwarding address (and move out)?",
+    },
 }
 
 
@@ -107,21 +169,34 @@ def limitations_deadline(family: str, incident_on: date) -> ClockResult:
 
 
 def dtpa_notice_clock(notice_on: date) -> ClockResult:
+    return notice_deadline("dtpa_60", notice_on)
+
+
+def notice_deadline(notice_id: str, trigger_on: date) -> ClockResult:
+    spec = PRE_SUIT_NOTICES[notice_id]
+    raw = trigger_on + timedelta(days=int(spec["wait_days"]))
+    due, _, note = roll_non_court_day(raw)
+    if spec["mode"] == "deadline_after_incident":
+        label = f"Deadline to send {spec['label']}"
+    else:
+        label = f"Earliest date after {spec['label']}"
+    kind = "dtpa_notice" if notice_id == "dtpa_60" else f"notice:{notice_id}"
     return ClockResult(
-        "dtpa_notice", "Earliest day to file a DTPA suit", notice_on, notice_on + timedelta(days=60),
-        "Tex. Bus. & Com. Code § 17.505(a)",
-        "A written notice letter must be given at least 60 days before filing a DTPA suit.",
+        kind, label, trigger_on, due, spec["cite"], spec["basis"], note.strip(),
     )
 
 
-def defendant_limitations_check(default_on: date) -> ClockResult:
-    """Informational for a Defendant sued on a debt: when the general 4-year period would have run."""
-    raw = add_years(default_on, 4)
+def defendant_limitations_check(default_on: date, family: str = "debt_contract") -> ClockResult:
+    """Informational for a Defendant: when the general limitations period for a claim family would have run."""
+    fam = CLAIM_FAMILIES.get(family, CLAIM_FAMILIES["debt_contract"])
+    years = int(fam["years"])
+    raw = add_years(default_on, years)
     due, _, note = roll_non_court_day(raw)
+    kind = "limitations_check" if family == "debt_contract" else f"limitations_check:{family}"
     return ClockResult(
-        "limitations_check", "Debt limitations date (for your review)", default_on, due,
-        "Tex. Civ. Prac. & Rem. Code § 16.004(a)(3)",
-        "If a debt suit is filed after the general 4-year period, limitations may be a defense you can raise in your answer.",
+        kind, f"Limitations defense check: {fam['label']} ({years} yrs)", default_on, due,
+        f"{fam['cite']}; CPRC § 16.072",
+        f"If this suit was filed after the general {years}-year period, statute of limitations may be an affirmative defense (TRCP 94) to raise in your answer.",
         note.strip(),
     )
 

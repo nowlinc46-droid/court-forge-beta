@@ -80,7 +80,7 @@ describe("Station 2", () => {
   it("shows cards with 2-decimal money and confirms with one tap", async () => {
     stub([[/facts\/f1/, { ...s02, facts: [{ ...s02.facts[0], confirmed: true }] }], [/stations\/S02/, s02]]);
     render(<S02Story locked={false} />);
-    await waitFor(() => expect(screen.getByText(/\$3,412\.60/)).toBeTruthy());
+    await waitFor(() => expect(screen.getAllByText(/\$3,412\.60/).length).toBeGreaterThan(0));
     expect(screen.getByText(/1 private numbers hidden/)).toBeTruthy();
     const yes = screen.getAllByLabelText("Confirm");
     fireEvent.click(yes[yes.length - 1]);

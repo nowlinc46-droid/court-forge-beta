@@ -1,0 +1,206 @@
+"""Pure on-read Texas deadline & typed money-ledger query engine.
+
+- Deadlines are NEVER stale stored answers: computed live from anchor dates across
+  Case, CaseClaim, Filing (mine & opposing), ServiceEvent, DiscoveryItem, and DeadlineOverride.
+- Money ledger totals are ALWAYS a query over typed MoneyItem rows
+  (claimed | offer | alternative_to | treble) — never a stored number.
+"""
+from __future__ import annotations
+
+from datetime import date
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from cf2 import clocks
+from cf2.models import Case, CaseClaim, DeadlineOverride, DiscoveryItem, Fact, Filing, MoneyItem, ServiceEvent
+
+
+def compute_money_ledger(db: Session, case_id: str) -> dict[str, Any]:
+    """Query-computed typed money ledger. Never stores totals; never leaks TRE 408 offers into claimed sum."""
+    rows = db.scalars(select(MoneyItem).where(MoneyItem.case_id == case_id, MoneyItem.confirmed.is_(True))).all()
+
+    items: list[dict[str, Any]] = []
+    if rows:
+        for r in rows:
+            items.append({
+                "id": r.id,
+                "money_type": r.money_type,
+                "amount": round(float(r.amount or 0.0), 2),
+                "description": r.description,
+                "alternative_of_id": r.alternative_of_id,
+                "occurred_on": r.occurred_on.isoformat() if r.occurred_on else None,
+            })
+    else:
+        # Seamless read fallback for cases whose money cards only exist in Fact(kind='money')
+        facts = db.scalars(
+            select(Fact).where(Fact.case_id == case_id, Fact.confirmed.is_(True), Fact.kind == "money")
+        ).all()
+        for f in facts:
+            if f.amount is None:
+                continue
+            mtype = "offer" if (f.money_role or "") == "offer" else "claimed"
+            items.append({
+                "id": f.id,
+                "money_type": mtype,
+                "amount": round(float(f.amount), 2),
+                "description": f.text,
+                "alternative_of_id": "",
+                "occurred_on": f.occurred_on.isoformat() if f.occurred_on else None,
+            })
+
+    claimed_total = round(sum(i["amount"] for i in items if i["money_type"] == "claimed"), 2)
+    offer_total = round(sum(i["amount"] for i in items if i["money_type"] == "offer"), 2)
+    alternative_total = round(sum(i["amount"] for i in items if i["money_type"] == "alternative_to"), 2)
+    treble_base = round(sum(i["amount"] for i in items if i["money_type"] == "treble"), 2)
+
+    return {
+        "claimed_total": claimed_total,
+        "offer_total_excluded": offer_total,
+        "alternative_total_excluded": alternative_total,
+        "treble_exposure": round(treble_base * 3.0, 2) if treble_base else 0.0,
+        "pleading_items": [i for i in items if i["money_type"] in ("claimed", "treble")],
+        "all_items": items,
+    }
+
+
+def compute_all_deadlines(db: Session, case: Case, as_of: date | None = None) -> list[dict[str, Any]]:
+    """Compute every active & satisfied Texas deadline on read from anchor dates in the record."""
+    today = as_of or clocks.today_tx()
+    filings = db.scalars(select(Filing).where(Filing.case_id == case.id)).all()
+    claims = db.scalars(select(CaseClaim).where(CaseClaim.case_id == case.id)).all()
+    services = db.scalars(select(ServiceEvent).where(ServiceEvent.case_id == case.id)).all()
+    disc_items = db.scalars(select(DiscoveryItem).where(DiscoveryItem.case_id == case.id)).all()
+    overrides = db.scalars(select(DeadlineOverride).where(DeadlineOverride.case_id == case.id)).all()
+
+    my_opening_filed = any(
+        f.filed_by == "mine" and f.station_id == "S06" and f.status == "filed" for f in filings
+    )
+    opposing_answer = next(
+        (f for f in filings if f.filed_by == "opposing" and "answer" in (f.doc_type or "").lower()),
+        None,
+    )
+
+    out: list[dict[str, Any]] = []
+    override_by_kind = {o.kind: o for o in overrides}
+
+    def emit(res: clocks.ClockResult, station_id: str, satisfied_label: str | None = None) -> None:
+        if res.kind in override_by_kind:
+            ov = override_by_kind[res.kind]
+            res = clocks.ClockResult(
+                res.kind,
+                ov.label or res.label,
+                res.trigger_date,
+                ov.due_date,
+                ov.rule_cite or "Court Scheduling Order",
+                ov.note or "Judge-ordered date overrides default TRCP deadline.",
+            )
+        d = res.as_dict(today)
+        d["station_id"] = station_id
+        if satisfied_label:
+            d["status"] = "satisfied"
+            d["label"] = satisfied_label
+        out.append(d)
+
+    # 1. Answer deadline from Service anchor (S03 / S09)
+    served_anchor = case.served_on or next((s.served_on for s in services if s.served_on), None)
+    if served_anchor and case.court_tier:
+        ans = clocks.answer_deadline(case.court_tier, served_anchor)
+        sat = None
+        if case.role == "defendant" and my_opening_filed:
+            sat = f"SATISFIED · {ans.label}"
+        elif case.role == "plaintiff" and opposing_answer is not None:
+            sat = "SATISFIED · Opposing Answer filed"
+        emit(ans, "S03" if case.role == "defendant" else "S09", sat)
+
+    # 2. Limitations computed on read from CaseClaim rows (or legacy case.claim_family)
+    applied_claims = [c for c in claims if c.decision == "applies" and c.family in clocks.CLAIM_FAMILIES]
+    seen_fams: set[str] = set()
+    for cl in applied_claims:
+        accrual = cl.accrual_date or case.incident_on
+        if not accrual:
+            continue
+        seen_fams.add(cl.family)
+        if case.role == "defendant":
+            emit(clocks.defendant_limitations_check(accrual, cl.family), "S03")
+        else:
+            r = clocks.limitations_deadline(cl.family, accrual)
+            r.kind = f"limitations:{cl.family}"
+            sat = f"SATISFIED · Filed within {r.label}" if my_opening_filed else None
+            emit(r, "S03", sat)
+
+    if case.role == "plaintiff" and case.claim_family in clocks.CLAIM_FAMILIES and case.incident_on and case.claim_family not in seen_fams:
+        r = clocks.limitations_deadline(case.claim_family, case.incident_on)
+        emit(r, "S03", f"SATISFIED · Filed within {r.label}" if my_opening_filed else None)
+
+    # 3. Pre-suit notice deadlines (from m6_state.s03_options.notices or legacy dtpa_notice_on)
+    s03_notices = ((case.m6_state or {}).get("s03_options") or {}).get("notices") or {}
+    seen_notices: set[str] = set()
+    for nid, nitem in s03_notices.items():
+        if nitem.get("decision") != "applies" or nid not in clocks.PRE_SUIT_NOTICES:
+            continue
+        spec = clocks.PRE_SUIT_NOTICES[nid]
+        trig_raw = nitem.get("trigger_date")
+        trig = date.fromisoformat(trig_raw) if isinstance(trig_raw, str) and len(trig_raw) >= 10 else None
+        if spec["mode"] == "wait_before_filing" and nitem.get("status") != "sent":
+            continue
+        trig = trig or (case.incident_on if spec["mode"] == "deadline_after_incident" else None)
+        if not trig:
+            continue
+        seen_notices.add(nid)
+        r = clocks.notice_deadline(nid, trig)
+        sat = f"SATISFIED · {r.label} — clear to file" if (spec["mode"] == "wait_before_filing" and today >= r.due_date) else None
+        emit(r, "S03", sat)
+
+    if case.dtpa_notice == "sent" and case.dtpa_notice_on and "dtpa_60" not in seen_notices:
+        r = clocks.dtpa_notice_clock(case.dtpa_notice_on)
+        sat = f"SATISFIED · {r.label} — clear to file" if today >= r.due_date else None
+        emit(r, "S03", sat)
+
+    # 4. Back-wing statutory deadlines from anchor dates (Opposing Answer date, MSJ hearing, Trial, Judgment)
+    bw = case.back_wing_dates or {}
+    answer_anchor_str = bw.get("answer_on")
+    answer_anchor = (
+        opposing_answer.file_stamp_date
+        if opposing_answer and opposing_answer.file_stamp_date
+        else (date.fromisoformat(answer_anchor_str) if isinstance(answer_anchor_str, str) and len(answer_anchor_str) >= 10 else None)
+    )
+    if answer_anchor and case.court_tier in ("county", "district"):
+        emit(clocks.initial_disclosures_clock(answer_anchor), "S11")
+
+    for di in disc_items:
+        if di.served_on:
+            r = clocks.discovery_response_clock(di.served_on)
+            r.kind = f"discovery:{di.id}"
+            r.label = f"{di.kind.title()} response due ({di.direction})"
+            emit(r, "S11")
+
+    for key, fn, st_id in (
+        ("msj_hearing_on", clocks.msj_response_clock, "S12"),
+    ):
+        raw = bw.get(key)
+        if isinstance(raw, str) and len(raw) >= 10:
+            emit(fn(date.fromisoformat(raw)), st_id)
+
+    trial_raw = bw.get("trial_on")
+    if isinstance(trial_raw, str) and len(trial_raw) >= 10 and case.court_tier:
+        emit(clocks.jury_demand_clock(case.court_tier, date.fromisoformat(trial_raw)), "S13")
+
+    judg_raw = bw.get("judgment_on")
+    if isinstance(judg_raw, str) and len(judg_raw) >= 10 and case.court_tier:
+        for pj in clocks.post_judgment_clocks(case.court_tier, date.fromisoformat(judg_raw)):
+            emit(pj, "S15")
+
+    # 5. Any standalone judge-ordered Scheduling Order overrides not matched to an existing kind
+    emitted_kinds = {c["kind"] for c in out}
+    for ov in overrides:
+        if ov.kind not in emitted_kinds:
+            r = clocks.ClockResult(
+                ov.kind, ov.label or ov.kind, today, ov.due_date, ov.rule_cite or "Court Scheduling Order", ov.note or "Judge-ordered deadline."
+            )
+            d = r.as_dict(today)
+            d["station_id"] = "S11"
+            out.append(d)
+
+    return out

@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 import re
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -14,9 +14,9 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.services.case_truth import roll_non_court_day
-from cf2 import clocks, docx_builder
+from cf2 import clocks, docx_builder, motion_audit
 from cf2.db import API_ROOT, get_db
-from cf2.models import Case, Clock, Filing, Party, ServiceEvent
+from cf2.models import Case, ClaimDefense, Clock, Exhibit, Fact, Filing, Party, ServiceEvent
 
 router = APIRouter(prefix="/api/v2/cases/{case_id}")
 MAX_UPLOAD = 25 * 1024 * 1024
@@ -64,25 +64,95 @@ def _s06_filing(db: Session, case: Case) -> Filing | None:
     return db.scalars(select(Filing).where(Filing.case_id == case.id, Filing.station_id == "S06")).first()
 
 
-# ---------- Station 8: Clerk Window 1 — E-Filing & Cause Number (Gate C)
+REJECTION_CURE_GUIDES: dict[str, dict] = {
+    "wrong_code": {
+        "label": "Wrong Filing Code (#1 rejection cause)",
+        "fix": "In eFileTexas, pick the exact Filing Code matching your document type and court (e.g., Original Petition vs. Original Answer) and resubmit promptly under TRCP 21(f)(6).",
+    },
+    "missing_signature": {
+        "label": "Missing Signature or TRCP 57 Contact Info",
+        "fix": "Return to Station 6, verify your /s/ signature, address, phone, and email are complete, re-download the PDF, and resubmit.",
+    },
+    "redaction": {
+        "label": "Unredacted Sensitive Data (TRCP 21c)",
+        "fix": "Remove any SSN, driver's license, bank/card account numbers, or minor names from your text or attached exhibits, then resubmit.",
+    },
+    "fee_waiver": {
+        "label": "Missing Filing Fee or TRCP 145 Waiver",
+        "fix": "Attach your TRCP 145 Statement of Inability from Station 7 or select a payment account in eFileTexas before resubmitting.",
+    },
+    "wrong_court": {
+        "label": "Wrong Court or Cause Number",
+        "fix": "Verify the exact Texas county, court tier (JP / County / District), and Cause Number (blank for new suits) and resubmit.",
+    },
+}
+
+
+def _filing_code_guide(case: Case) -> dict:
+    if case.role == "defendant":
+        primary = "Answer — Original Answer / General Denial"
+    elif case.court_tier == "jp":
+        primary = "Original Petition — Small Claims / Debt Claim (Justice Court)"
+    else:
+        primary = "Original Petition — Civil (New Case)"
+    companion = "Statement of Inability to Afford Payment of Court Costs (TRCP 145)" if case.fee_path == "fee_waiver" else ""
+    return {"primary": primary, "companion": companion}
+
+
+# ---------- Station 8: Clerk Window 1 — 12-Step eFileTexas Pre-Flight & Clerk-Review Loop (Gate C)
 def _s08_out(db: Session, case: Case, notice: str = "") -> dict:
     filing = _s06_filing(db, case)
     chk = dict(case.efile_checklist or {})
+    parties = db.scalars(select(Party).where(Party.case_id == case.id)).all()
+    me = next((p for p in parties if p.is_user and p.side == case.role), None)
+    signed_ok = bool(
+        filing and filing.status in ("final", "filed")
+        and me and me.name.strip() and me.address.strip() and me.phone.strip() and me.email.strip()
+    )
+    is_new_case = case.posture == "pre_suit"
+    court_cause_ok = bool(case.court_tier) and (is_new_case or bool(case.cause_number.strip()))
+    fee_ok = case.fee_path in ("pay_fee", "fee_waiver")
+    code_guide = _filing_code_guide(case)
+    rej_reason = chk.get("rejection_reason", "")
+
     return {
         "notice": notice,
         "doc_title": "Defendant's Original Answer" if case.role == "defendant" else "Plaintiff's Original Petition",
         "filing_status": filing.status if filing else "missing",
         "has_final_draft": bool(filing and filing.status in ("final", "filed")),
         "docx_url": f"/api/v2/cases/{case.id}/stations/S06/docx",
+        "pdf_url": f"/api/v2/cases/{case.id}/stations/S08/pdf",
         "has_waiver": case.fee_path == "fee_waiver",
         "waiver_docx_url": f"/api/v2/cases/{case.id}/stations/S07/docx",
         "cause_number": case.cause_number or "",
+        "file_stamp_date": chk.get("file_stamp_date") or None,
+        "today": clocks.today_tx().isoformat(),
         "receipt_uploaded": bool(filing and filing.receipt_key),
         "filed_outside_app": bool(chk.get("filed_outside_app")),
+        "filing_code_guide": code_guide,
+        "preflight": {
+            "signed": signed_ok,
+            "redacted": True,
+            "format_pdf": bool(filing and filing.status in ("final", "filed")),
+            "court_cause": court_cause_ok,
+            "court_cause_note": (
+                "New case: cause number stays blank — clerk assigns at filing."
+                if is_new_case
+                else (f"Existing case: Cause No. {case.cause_number}" if case.cause_number else "Existing case: enter exact Cause Number below.")
+            ),
+            "filing_code_confirmed": bool(chk.get("filing_code_confirmed")),
+            "fee_attached": fee_ok,
+        },
+        "envelope_status": chk.get("envelope_status", ""),  # "" | accepted | tech_rejected
+        "clerk_status": chk.get("clerk_status", ""),  # "" | accepted | clerk_rejected
+        "rejection_reason": rej_reason,
+        "rejection_cure": REJECTION_CURE_GUIDES.get(rej_reason),
+        "rejection_options": [{"id": k, "label": v["label"]} for k, v in REJECTION_CURE_GUIDES.items()],
         "checklist": {
             "downloaded": bool(chk.get("downloaded")),
             "redacted": bool(chk.get("redacted")),
             "submitted": bool(chk.get("submitted")),
+            "filing_code_confirmed": bool(chk.get("filing_code_confirmed")),
         },
     }
 
@@ -91,6 +161,11 @@ class S08ChecklistIn(BaseModel):
     downloaded: bool | None = None
     redacted: bool | None = None
     submitted: bool | None = None
+    filing_code_confirmed: bool | None = None
+    envelope_status: str | None = None
+    clerk_status: str | None = None
+    rejection_reason: str | None = None
+    file_stamp_date: date | None = None
 
 
 class S08ConfirmIn(BaseModel):
@@ -103,14 +178,120 @@ def get_s08(case_id: str, db: Session = Depends(get_db)):
     return _s08_out(db, _case(db, case_id))
 
 
+@router.get("/stations/S08/pdf")
+def download_s08_pdf(case_id: str, db: Session = Depends(get_db)):
+    """Step [3]: Text-searchable 8.5x11 Letter-size PDF ready for eFileTexas."""
+    case = _case(db, case_id)
+    parties = db.scalars(select(Party).where(Party.case_id == case.id)).all()
+    facts = db.scalars(select(Fact).where(Fact.case_id == case.id, Fact.confirmed.is_(True)).order_by(Fact.occurred_on)).all()
+    claims = db.scalars(select(ClaimDefense).where(ClaimDefense.case_id == case.id)).all()
+    exhibits = db.scalars(select(Exhibit).where(Exhibit.case_id == case.id).order_by(Exhibit.locker_no)).all()
+    blob, filename = docx_builder.build_pleading_pdf(case, parties, facts, claims, exhibits)
+    return Response(
+        content=blob,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/stations/S08/motion-standards")
+def get_s08_motion_standards(case_id: str, db: Session = Depends(get_db)):
+    """1-to-1 Top 10 Foundational Motions catalog + saved audit history for Station 8 Side-by-Side Edu UI."""
+    case = _case(db, case_id)
+    audits = (case.m6_state or {}).get("motion_audits") or {}
+    return {"motions": motion_audit.list_motion_standards(), "audits": audits}
+
+
+@router.post("/stations/S08/motion-check/{motion_id}")
+async def check_s08_motion_pdf(
+    case_id: str,
+    motion_id: str,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    """Side-by-side procedural completeness check of a user-drafted motion PDF — persisted to case Filing record."""
+    case = _case(db, case_id)
+    if not motion_audit.get_motion_standard(motion_id):
+        raise HTTPException(404, "Unknown foundational motion.")
+    data = await file.read()
+    if not data or not data.startswith(b"%PDF"):
+        raise HTTPException(422, "Please upload a valid .pdf file.")
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "PDF is larger than 25 MB.")
+
+    result = motion_audit.audit_user_motion_pdf(motion_id, data, file.filename or "motion.pdf")
+    result["checked_at"] = datetime.now(timezone.utc).isoformat()
+
+    # Persist into Case.m6_state["motion_audits"] AND upsert Filing row for this motion
+    m6 = dict(case.m6_state or {})
+    audits = dict(m6.get("motion_audits") or {})
+    audits[motion_id] = result
+    m6["motion_audits"] = audits
+    case.m6_state = m6
+
+    existing_filing = db.scalars(
+        select(Filing).where(Filing.case_id == case.id, Filing.station_id == "S08", Filing.doc_type == motion_id)
+    ).first()
+    new_status = "final" if result["ready"] else "draft"
+    filing_meta = {
+        "filename": result["filename"],
+        "passed": result["passed"],
+        "total": result["total"],
+        "ready": result["ready"],
+        "checked_at": result["checked_at"],
+    }
+    score_str = f"{result['passed']}/{result['total']}"
+    if existing_filing:
+        if existing_filing.status != "filed":
+            existing_filing.status = new_status
+        existing_filing.audit_score = score_str
+        existing_filing.content = filing_meta
+    else:
+        db.add(Filing(
+            case_id=case.id,
+            station_id="S08",
+            filed_by="mine",
+            doc_type=motion_id,
+            status=new_status,
+            audit_score=score_str,
+            content=filing_meta,
+        ))
+
+    db.commit()
+    return result
+
+
 @router.put("/stations/S08/checklist")
 def put_s08_checklist(case_id: str, body: S08ChecklistIn, db: Session = Depends(get_db)):
     case = _case(db, case_id, require_station="S08")
     chk = dict(case.efile_checklist or {})
-    for k in ("downloaded", "redacted", "submitted"):
+    for k in ("downloaded", "redacted", "submitted", "filing_code_confirmed"):
         v = getattr(body, k)
         if v is not None:
             chk[k] = v
+    if body.envelope_status is not None:
+        if body.envelope_status not in ("", "accepted", "tech_rejected"):
+            raise HTTPException(422, "Invalid envelope status")
+        chk["envelope_status"] = body.envelope_status
+        if body.envelope_status == "tech_rejected":
+            chk["clerk_status"] = ""
+    if body.clerk_status is not None:
+        if body.clerk_status not in ("", "accepted", "clerk_rejected"):
+            raise HTTPException(422, "Invalid clerk status")
+        chk["clerk_status"] = body.clerk_status
+        if body.clerk_status == "accepted":
+            chk["rejection_reason"] = ""
+            filing = _s06_filing(db, case)
+            if filing and filing.status == "final":
+                filing.status = "filed"
+    if body.rejection_reason is not None:
+        if body.rejection_reason and body.rejection_reason not in REJECTION_CURE_GUIDES:
+            raise HTTPException(422, "Unknown rejection reason")
+        chk["rejection_reason"] = body.rejection_reason
+    if body.file_stamp_date is not None:
+        if body.file_stamp_date > clocks.today_tx():
+            raise HTTPException(422, "File-stamp date cannot be in the future.")
+        chk["file_stamp_date"] = body.file_stamp_date.isoformat()
     case.efile_checklist = chk
     db.commit()
     return _s08_out(db, case)

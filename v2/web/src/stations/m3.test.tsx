@@ -81,8 +81,9 @@ describe("M3 Law Library & Drafting Room", () => {
     stub([[/promote/, { ...s06Draft, status: "final" }], [/stations\/S06/, s06Draft]]);
     render(<S06Pleading locked={false} />);
     await waitFor(() => expect(screen.getByText(/General Denial/)).toBeTruthy());
+    fireEvent.click(screen.getByText(/I attest & sign as/));
     fireEvent.click(screen.getByText(/Promote DRAFT → FINAL/));
-    await waitFor(() => expect(screen.getByText(/Download Defendant's Original Answer/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Download Blank Fillable Defendant's Original Answer/)).toBeTruthy());
     expect(useUi.getState().draftBadge).toBe("FINAL · Answer");
 
     // Motion cabinet drawer opens blank PDF link
