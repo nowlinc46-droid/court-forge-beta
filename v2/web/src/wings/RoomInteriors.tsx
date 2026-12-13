@@ -243,7 +243,7 @@ export function SideWingFurniture({
                 </mesh>
                 <Html position={[0, 1.44, 0.1]} center distanceFactor={11} zIndexRange={[10, 0]}>
                   <div
-                    className={"wing-sign wing-door" + (role === "plaintiff" ? " door-picked" : "")}
+                    className={"wing-sign wing-door" + (role === "plaintiff" && caseData?.cause_number ? " door-picked" : "")}
                     onClick={(e) => {
                       e.stopPropagation();
                       void chooseTrack("plaintiff");
@@ -293,7 +293,7 @@ export function SideWingFurniture({
                 </mesh>
                 <Html position={[0, 1.44, 0.1]} center distanceFactor={11} zIndexRange={[10, 0]}>
                   <div
-                    className={"wing-sign wing-door" + (role === "defendant" ? " door-picked" : "")}
+                    className={"wing-sign wing-door" + (role === "defendant" && caseData?.cause_number ? " door-picked" : "")}
                     onClick={(e) => {
                       e.stopPropagation();
                       void chooseTrack("defendant");

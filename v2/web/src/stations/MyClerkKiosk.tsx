@@ -232,6 +232,8 @@ export function MyClerkKiosk(props: {
     try {
       const d2 = await api.confirmParty(id, pid);
       setS02(d2);
+      const refreshed = await api.getCase(id).catch(() => null);
+      if (refreshed) setCase(refreshed);
       bumpGate();
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : "Could not accept party.");
@@ -245,6 +247,8 @@ export function MyClerkKiosk(props: {
     try {
       const d2 = await api.rejectParty(id, pid);
       setS02(d2);
+      const refreshed = await api.getCase(id).catch(() => null);
+      if (refreshed) setCase(refreshed);
       bumpGate();
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : "Could not cut party.");
@@ -258,6 +262,8 @@ export function MyClerkKiosk(props: {
     try {
       const d2 = await api.confirmFact(id, fid);
       setS02(d2);
+      const refreshed = await api.getCase(id).catch(() => null);
+      if (refreshed) setCase(refreshed);
       bumpGate();
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : "Could not accept fact.");
@@ -385,7 +391,10 @@ export function MyClerkKiosk(props: {
   const clocks = s03?.clocks ?? [];
 
   const indexCount = parties.length + facts.length + statements.length + conflicts.length + exhibits.length;
-  const deadlineCount = claimOptions.length + noticeOptions.length + clocks.length;
+  const undecidedDeadlines =
+    claimOptions.filter((o) => o.decision !== "applies").length +
+    noticeOptions.filter((o) => o.decision !== "applies").length;
+  const deadlineCount = undecidedDeadlines + clocks.length;
 
   const copyRedactedIndex = async () => {
     const lines: string[] = [

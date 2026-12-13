@@ -100,18 +100,32 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
             )
         )
         added += 1
+    _SUMMARY_TOTAL_RE = re.compile(
+        r"\b(?:total(?:ing|s|ed)?|in\s+total|grand\s+total|combined\s+total|combined|altogether|sum\s+of|all\s+told|overall\s+total)\b",
+        re.I,
+    )
     for m in d.get("money_amounts") or []:
-        m_role = m.get("entry_type", "") or ""
+        m_role = (m.get("entry_type", "") or "").strip()
         desc = _clip(m.get("description", ""))
+        quote = _clip(m.get("exact_quote", ""), 500)
         amt = m.get("amount_usd")
         ftype = _classify_fact_type("money", desc, m_role)
+        is_summary_total = (
+            ftype != "offer"
+            and (
+                m_role.lower() in {"total", "summary_total", "grand_total", "subtotal", "derived_total"}
+                or bool(_SUMMARY_TOTAL_RE.search(desc))
+            )
+        )
+        if is_summary_total:
+            m_role = "summary_total"
         db.add(
             Fact(
                 case_id=case.id,
                 kind="money",
                 fact_type=ftype,
                 text=desc,
-                quote=_clip(m.get("exact_quote", ""), 500),
+                quote=quote,
                 amount=amt,
                 money_role=m_role,
                 source=source,
@@ -121,7 +135,7 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
             db.add(
                 MoneyItem(
                     case_id=case.id,
-                    money_type="offer" if ftype == "offer" else "claimed",
+                    money_type="offer" if ftype == "offer" else ("summary_total" if is_summary_total else "claimed"),
                     amount=float(amt),
                     description=desc,
                     confirmed=False,

@@ -1,65 +1,114 @@
 import { useEffect, useState } from "react";
-import { api, ApiError, type S06Data } from "../api";
+import { api, ApiError, type PreflightScanResult, type S08Data } from "../api";
 import { DropZone } from "../input/cards";
 import { useUi } from "../store";
-import { SupportingDocsQueue } from "./S06/SupportingDocsQueue";
-import { S08EFile } from "./S08/S08EFile";
+
+interface PacketDoc {
+  tab: string;
+  title: string;
+  rule: string;
+  pdfUrl: string;
+  isLead?: boolean;
+}
+
+const FILING_CODES_PLAINTIFF = [
+  "Original Petition — Civil (New Case)",
+  "Small Claims Petition (Justice Court)",
+  "Debt Claim Petition (Justice Court)",
+];
+
+const FILING_CODES_DEFENDANT = [
+  "Answer / Original Answer",
+  "Original Answer with Counterclaim",
+];
 
 /**
- * Room 2 Desk Computer — Pure Texas eFile Workbench (Non-UPL, Tex. Gov't Code § 81.101(c)).
- * Raw case intake & redaction live in Room 1's My Clerk Kiosk; this workstation is 100% eFile-focused:
- *  1) PDF Pre-Flight & Doc Ready Gate (blank 2-page PDF + 8-point eFileTexas rejection check)
- *  2) Supporting Docs & Court Costs Queue (1-at-a-time gated packet)
- *  3) eFileTexas Submit, Filing Code Guide, Cause Number & File-Stamped Receipt
+ * Room 2 Desk Computer — Literal Texas Clerk's Window & Live Scanner Inspection Counter.
+ * - Left Side: Her filing packet stacked in Texas filing order with Bates-style tabs + live Scanner Bar.
+ * - Right Side: Vertical eFileTexas rail (Filing Code -> Fee/Waiver -> Service -> Preflight -> Submit -> Receipt),
+ *   pre-answered from SQLite and 1-tap editable, zero redundant typing.
+ * - Strictly Non-UPL (Tex. Gov't Code § 81.101(c)): Blank fillable PDFs + real page/line recomputation.
  */
 export function EFileWorkbench(props: {
   initialTab?: "preflight" | "support" | "submit";
   onOpenKiosk?: () => void;
   onNextStep?: () => void;
 } = {}) {
-  const { caseData, setCase, bumpGate, deskTabReq, setDeskTabReq } = useUi();
-  const [tab, setTab] = useState<"preflight" | "support" | "submit">(props.initialTab ?? "preflight");
-  const [s06, setS06] = useState<S06Data | null>(null);
+  const { caseData, setCase, bumpGate } = useUi();
+  const [s08, setS08] = useState<S08Data | null>(null);
+  const [feeMode, setFeeMode] = useState<"pay_fee" | "fee_waiver">("pay_fee");
+  const [serviceMethod, setServiceMethod] = useState<"constable" | "process_server" | "eservice">("constable");
+  const [filingCode, setFilingCode] = useState("");
+  const [scan, setScan] = useState<PreflightScanResult | null>(null);
+  const [scanStep, setScanStep] = useState<number>(0);
+  const [scanning, setScanning] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [notice, setNotice] = useState("");
 
-  useEffect(() => {
-    if (!caseData) return;
-    api.getS06(caseData.id).then(setS06).catch(() => null);
-  }, [caseData?.id]);
+  const id = caseData?.id ?? "";
+  const isDef = caseData?.role === "defendant";
+  const tier = (caseData?.court_tier || "county").toLowerCase();
+  const isJp = tier === "jp";
 
   useEffect(() => {
-    if (deskTabReq === "preflight") {
-      setTab("preflight");
-      setDeskTabReq(null);
-    } else if (deskTabReq === "support") {
-      setTab("support");
-      setDeskTabReq(null);
+    if (!id) return;
+    api.getS08(id).then((d) => {
+      setS08(d);
+      if (d.has_waiver) setFeeMode("fee_waiver");
+      if (d.filing_code_guide?.primary) setFilingCode(d.filing_code_guide.primary);
+    }).catch(() => null);
+  }, [id]);
+
+  useEffect(() => {
+    if (!filingCode) {
+      setFilingCode(
+        isDef
+          ? FILING_CODES_DEFENDANT[0]
+          : isJp
+            ? FILING_CODES_PLAINTIFF[1]
+            : FILING_CODES_PLAINTIFF[0],
+      );
     }
-  }, [deskTabReq, setDeskTabReq]);
+    if (isDef) setServiceMethod("eservice");
+  }, [isDef, isJp, filingCode]);
 
   if (!caseData) return null;
-  const id = caseData.id;
-  const isDef = caseData.role === "defendant";
-  const blankPdfUrl = isDef
-    ? "/api/v2/library42/tx_05_original_answer/pdf"
-    : "/api/v2/library42/tx_01_original_petition/pdf";
-  const blankPdfLabel = isDef
-    ? "⬇ Download Blank 2-Page Original Answer (Doc #5 .pdf)"
-    : "⬇ Download Blank 2-Page Original Petition (Doc #1 .pdf)";
 
   const alreadyFiled =
     Boolean(caseData.cause_number) ||
+    s08?.filing_status === "filed" ||
     ["filed", "served", "answered", "discovery", "mediation", "trial", "post_judgment"].includes(caseData.posture || "");
 
-  const switchTier = async (tier: "jp" | "county" | "district") => {
-    if (tier === caseData.court_tier) return;
+  const packetDocs: PacketDoc[] = isDef
+    ? [
+        { tab: "PKT-01", title: "Original Answer (Lead Document)", rule: "TRCP 92–94", pdfUrl: "/api/v2/library42/tx_05_original_answer/pdf", isLead: true },
+        { tab: "PKT-02", title: "Certificate of Service", rule: "TRCP 21a", pdfUrl: "/api/v2/library42/tx_13_certificate_of_service/pdf" },
+        ...(feeMode === "fee_waiver"
+          ? [{ tab: "PKT-03", title: "Statement of Inability to Afford Costs", rule: "TRCP 145", pdfUrl: "/api/v2/library42/tx_04_statement_of_inability/pdf" }]
+          : []),
+      ]
+    : [
+        { tab: "PKT-01", title: "Original Petition (Lead Document)", rule: isJp ? "TRCP 502.2" : "TRCP 47 & 79", pdfUrl: "/api/v2/library42/tx_01_original_petition/pdf", isLead: true },
+        ...(!isJp
+          ? [{ tab: "PKT-02", title: "Civil Case Information Sheet (CIS)", rule: "TRCP 78a", pdfUrl: "/api/v2/library42/tx_02_civil_case_info_sheet/pdf" }]
+          : []),
+        { tab: isJp ? "PKT-02" : "PKT-03", title: "Request for Citation / Service", rule: isJp ? "TRCP 501.1" : "TRCP 99", pdfUrl: "/api/v2/library42/tx_03_request_for_citation/pdf" },
+        ...(feeMode === "fee_waiver"
+          ? [{ tab: isJp ? "PKT-03" : "PKT-04", title: "Statement of Inability to Afford Costs", rule: "TRCP 145", pdfUrl: "/api/v2/library42/tx_04_statement_of_inability/pdf" }]
+          : []),
+      ];
+
+  const switchTier = async (nextTier: "jp" | "county" | "district") => {
+    if (nextTier === tier) return;
     setBusy(true);
     setErr("");
     try {
-      const updated = await api.saveS01(id, { court_tier: tier, unlock_prep: true });
+      const updated = await api.saveS01(id, { court_tier: nextTier, unlock_prep: true });
       setCase(updated);
+      if (!isDef) {
+        setFilingCode(nextTier === "jp" ? FILING_CODES_PLAINTIFF[1] : FILING_CODES_PLAINTIFF[0]);
+      }
       bumpGate();
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : "Could not switch court tier.");
@@ -68,33 +117,73 @@ export function EFileWorkbench(props: {
     }
   };
 
-  const handlePreflightPdf = async (file: File) => {
+  const toggleFeeMode = async (mode: "pay_fee" | "fee_waiver") => {
+    setFeeMode(mode);
+    try {
+      await api.putS07(id, { fee_path: mode });
+      bumpGate();
+    } catch {
+      // non-fatal if S07 not yet unlocked
+    }
+  };
+
+  const runLiveScanner = async (file: File) => {
+    setBusy(true);
+    setScanning(true);
+    setScanStep(0);
+    setErr("");
+    setNotice("");
+    try {
+      const result = await api.inspectPreflight(id, file, filingCode);
+      setScan(result);
+      // Step the physical scanner bar visibly through each real check, halting on the first failure
+      for (let i = 0; i < result.checks.length; i++) {
+        setScanStep(i + 1);
+        await new Promise((r) => setTimeout(r, 170));
+        if (!result.checks[i].passed) break;
+      }
+      bumpGate();
+      if (result.ready) {
+        setNotice("✓ EARNED STAMP — All 6 Texas eFileTexas checks passed real recomputation.");
+      } else if (result.halted_on) {
+        const h = result.halted_on;
+        setNotice(
+          `⛔ Scanner halted on "${h.label}"${h.page ? ` (Page ${h.page}${h.line ? `, Line ${h.line}` : ""})` : ""} — fix and re-scan.`,
+        );
+      }
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : "Could not inspect that PDF.");
+    } finally {
+      setScanning(false);
+      setBusy(false);
+    }
+  };
+
+  const handleReceiptUpload = async (file: File) => {
     setBusy(true);
     setErr("");
     setNotice("");
     try {
-      const d6 = await api.compareS06Pdf(id, file);
-      setS06(d6);
+      const d8 = await api.uploadS08Receipt(id, file);
+      setS08(d8);
+      const refreshed = await api.getCase(id).catch(() => null);
+      if (refreshed) setCase(refreshed);
       bumpGate();
-      if (d6.pdf_compare?.ready) {
-        setNotice("✓ PDF passed eFileTexas Rejection Pre-Flight! Doc Ready Gate is now unlocked.");
-      } else {
-        setNotice("Pre-Flight check completed — fix any flagged items below before submitting.");
-      }
+      setNotice(d8.notice || "✓ File-stamped receipt recorded — Stage 4 is now green.");
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "Could not run eFile pre-flight on that PDF.");
+      setErr(e instanceof ApiError ? e.message : "Could not upload file-stamped receipt.");
     } finally {
       setBusy(false);
     }
   };
 
-  const pdfCheck = s06?.pdf_compare ?? null;
-  const docReady = Boolean(pdfCheck?.ready);
+  const docReady = Boolean(scan?.ready);
   const canProceedToService = (docReady || alreadyFiled) && caseData.unlocked.includes("S09");
+  const codeOptions = isDef ? FILING_CODES_DEFENDANT : FILING_CODES_PLAINTIFF;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      {/* Compact Court Tier + Track Header */}
+      {/* Clerk Window Counter Top Bar */}
       <div
         style={{
           display: "flex",
@@ -102,18 +191,18 @@ export function EFileWorkbench(props: {
           alignItems: "center",
           justifyContent: "space-between",
           gap: 10,
-          padding: "10px 12px",
+          padding: "10px 14px",
           borderRadius: 10,
-          background: "rgba(31,58,95,0.28)",
-          border: "1px solid rgba(212,168,67,0.4)",
+          background: "linear-gradient(90deg, rgba(31,58,95,0.42), rgba(44,33,23,0.55))",
+          border: "1px solid rgba(212,168,67,0.45)",
         }}
       >
         <div>
-          <div style={{ fontSize: 13, fontWeight: 700, color: "#f2c14e" }}>
-            {isDef ? "Defendant Track · Original Answer (Doc #5)" : "Plaintiff Track · Original Petition (Doc #1)"}
+          <div style={{ fontSize: 13, fontWeight: 800, color: "#f2c14e", letterSpacing: 0.6 }}>
+            🏛️ CLERK&apos;S WINDOW COUNTER · {isDef ? "DEFENDANT ANSWER PACKET" : "PLAINTIFF PETITION PACKET"}
           </div>
           <div className="hint" style={{ margin: 0 }}>
-            Texas eFile Workbench · Blank fillable PDFs, 8-point rejection check, supporting packet &amp; eFileTexas gate
+            Left: your stacked packet &amp; live scanner bar · Right: pre-answered eFileTexas rail (tap any step to change)
           </div>
         </div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -123,142 +212,344 @@ export function EFileWorkbench(props: {
               ["county", "County Court"],
               ["district", "District Court"],
             ] as const
-          ).map(([tier, label]) => (
+          ).map(([t, lbl]) => (
             <button
-              key={tier}
+              key={t}
               type="button"
               disabled={busy}
-              className={caseData.court_tier === tier ? "chip chip-mini chip-on" : "chip chip-mini"}
-              onClick={() => void switchTier(tier)}
+              className={tier === t ? "chip chip-mini chip-on" : "chip chip-mini"}
+              onClick={() => void switchTier(t)}
             >
-              {label}
+              {lbl}
             </button>
           ))}
         </div>
       </div>
 
-      {alreadyFiled ? (
-        <div
-          style={{
-            padding: "10px 12px",
-            borderRadius: 10,
-            background: "rgba(212,168,67,0.14)",
-            border: "1px solid rgba(212,168,67,0.5)",
-            fontSize: 12.5,
-            color: "#f7e7c0",
-          }}
-        >
-          <b>📌 Already-Filed Case Detected</b>
-          {caseData.cause_number ? ` (Cause No. ${caseData.cause_number})` : ""} — You can jump straight to{" "}
-          <b>3 · eFileTexas Submit &amp; Cause #</b> or pre-flight any motion/response PDF below.
-        </div>
-      ) : null}
-
-      {/* 3 Pure eFile Workbench Tabs */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
-        <button
-          type="button"
-          className={tab === "preflight" ? "chip chip-on" : "chip"}
-          onClick={() => setTab("preflight")}
-        >
-          🔍 1 · PDF Pre-Flight
-        </button>
-        <button
-          type="button"
-          className={tab === "support" ? "chip chip-on" : "chip"}
-          onClick={() => setTab("support")}
-        >
-          📋 2 · Support Docs
-        </button>
-        <button
-          type="button"
-          className={tab === "submit" ? "chip chip-on" : "chip"}
-          onClick={() => setTab("submit")}
-        >
-          📤 3 · eFileTexas Gate
-        </button>
-      </div>
-
       {notice ? <p className="run-badge" style={{ margin: 0 }}>{notice}</p> : null}
       {err ? <p className="error" style={{ margin: 0 }}>{err}</p> : null}
 
-      {tab === "preflight" ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <div style={{ fontSize: 13.5, lineHeight: 1.5, color: "#e2e8f0" }}>
-            Download your blank 2-page fillable Texas PDF, fill &amp; sign it using your organized case index, then drop your finished PDF below to verify every Texas eFileTexas rejection standard.
+      {/* LITERAL TWO-SIDE CLERK'S WINDOW: LEFT = STACKED PACKET + SCANNER | RIGHT = VERTICAL RAIL */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 14, alignItems: "start" }}>
+        {/* ================= LEFT SIDE: PACKET STACK + PHYSICAL SCANNER BAR ================= */}
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 12,
+            padding: 14,
+            borderRadius: 12,
+            background: "rgba(15, 22, 34, 0.92)",
+            border: "1px solid rgba(212,168,67,0.38)",
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <b style={{ fontSize: 12, letterSpacing: 0.9, color: "#e8c46b" }}>
+              📚 FILING PACKET (IN TEXAS FILING ORDER)
+            </b>
+            <span style={{ fontSize: 11, color: "#94a3b8" }}>{packetDocs.length} separate PDFs</span>
           </div>
 
-          <a className="tap tap-go doc-link" href={blankPdfUrl} download style={{ textAlign: "center" }}>
-            {blankPdfLabel}
-          </a>
-
-          <DropZone
-            busy={busy}
-            label="📄 Drop your finished PDF here for 8-Point eFile Rejection Pre-Flight"
-            hint="Checks 8.5×11 Letter PDF, searchable text, TRCP 21c redaction, caption, TRCP 57 signature, and required sections."
-            accept=".pdf"
-            onFile={(f) => void handlePreflightPdf(f)}
-          />
-
-          {pdfCheck ? (
-            <div
-              style={{
-                padding: 12,
-                borderRadius: 10,
-                background: "rgba(18,25,38,0.92)",
-                border: pdfCheck.ready ? "1px solid rgba(74,222,128,0.55)" : "1px solid rgba(248,113,113,0.5)",
-              }}
-            >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-                <b style={{ color: pdfCheck.ready ? "#86efac" : "#fca5a5" }}>
-                  {pdfCheck.ready ? "✓ eFile Pre-Flight PASSED" : "⚠ eFile Pre-Flight Needs Fixes"} ({pdfCheck.score})
-                </b>
-                <span style={{ fontSize: 12, color: "#cbd5e1" }}>{pdfCheck.page_count} page(s)</span>
+          {/* Stacked Packet with Bates-Style Tabs */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
+            {packetDocs.map((doc) => (
+              <div
+                key={doc.tab}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  padding: "8px 10px",
+                  borderRadius: 8,
+                  background: doc.isLead ? "rgba(31,58,95,0.4)" : "rgba(255,255,255,0.04)",
+                  border: doc.isLead ? "1px solid rgba(212,168,67,0.55)" : "1px solid rgba(255,255,255,0.12)",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                  <span
+                    style={{
+                      fontSize: 10.5,
+                      fontWeight: 800,
+                      padding: "2px 6px",
+                      borderRadius: 4,
+                      border: "1px solid #dc2626",
+                      color: "#fca5a5",
+                      background: "rgba(185,28,28,0.18)",
+                      flexShrink: 0,
+                    }}
+                  >
+                    {doc.tab}
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 12.5, fontWeight: 700, color: "#f8fafc" }}>{doc.title}</div>
+                    <div style={{ fontSize: 11, color: "#94a3b8" }}>{doc.rule}</div>
+                  </div>
+                </div>
+                <a className="chip chip-mini doc-link" href={doc.pdfUrl} download style={{ flexShrink: 0 }}>
+                  ⬇ Blank PDF
+                </a>
               </div>
-              <ul className="check-list" style={{ margin: 0 }}>
-                {pdfCheck.checks.map((c) => (
-                  <li key={c.id} className={c.ok ? "chk-ok" : "chk-no"}>
-                    {c.ok ? "✓" : "✕"} <b>{c.label}:</b> {c.detail}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
+            ))}
+          </div>
 
-          {/* Doc Ready Gate */}
+          {/* Physical Inspection Scanner Counter */}
           <div
             style={{
               padding: 12,
               borderRadius: 10,
-              background: docReady ? "rgba(34,197,94,0.14)" : "rgba(44,33,23,0.45)",
-              border: docReady ? "1px solid rgba(74,222,128,0.55)" : "1px solid rgba(212,168,67,0.4)",
+              background: "rgba(10, 14, 22, 0.92)",
+              border: docReady
+                ? "1.5px solid #22c55e"
+                : scan?.halted_on
+                  ? "1.5px solid #ef4444"
+                  : "1px dashed rgba(212,168,67,0.5)",
               display: "flex",
               flexDirection: "column",
-              gap: 8,
+              gap: 10,
             }}
           >
-            <div style={{ fontSize: 13, fontWeight: 700, color: docReady ? "#86efac" : "#f2c14e" }}>
-              {docReady
-                ? "🔓 DOC READY GATE UNLOCKED — Primary PDF Passed Pre-Flight"
-                : "🔒 DOC READY GATE — Drop your filled PDF above to pass eFile Pre-Flight"}
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <b style={{ fontSize: 12, color: docReady ? "#86efac" : scan?.halted_on ? "#fca5a5" : "#f2c14e" }}>
+                {scanning
+                  ? "🔦 SCANNING PACKET…"
+                  : docReady
+                    ? "✓ STAMPED READY FOR eFILETEXAS"
+                    : scan?.halted_on
+                      ? "⛔ SCANNER HALTED — FIX DEFECT"
+                      : "🔦 PHYSICAL PRE-FLIGHT SCANNER"}
+              </b>
+              {scan ? (
+                <span style={{ fontSize: 11, color: "#cbd5e1" }}>
+                  {scan.passed}/{scan.total} · {scan.page_count}p
+                </span>
+              ) : null}
             </div>
-            <button
-              type="button"
-              className="tap tap-go"
-              disabled={!docReady && !alreadyFiled}
-              onClick={() => setTab("support")}
-            >
-              {docReady || alreadyFiled ? "Continue to Supporting Docs Queue →" : "🔒 Pass Pre-Flight First"}
-            </button>
+
+            {/* Scanner Bar Progress Track */}
+            <div style={{ height: 6, borderRadius: 99, background: "rgba(255,255,255,0.1)", overflow: "hidden" }}>
+              <div
+                style={{
+                  height: "100%",
+                  width: scan
+                    ? `${Math.round((Math.min(scanStep || scan.total, scan.total) / Math.max(1, scan.total)) * 100)}%`
+                    : "0%",
+                  background: docReady ? "#22c55e" : scan?.halted_on ? "#ef4444" : "#38bdf8",
+                  transition: "width 0.25s ease",
+                }}
+              />
+            </div>
+
+            <DropZone
+              busy={busy}
+              label="📄 Slide filled PDF under Scanner Bar for Inspection"
+              hint="Recomputes: 8.5×11 OCR PDF · TRCP 21c Redaction · Caption · TRCP 57 Signature · Ledger Total · Filing Code"
+              accept=".pdf"
+              onFile={(f) => void runLiveScanner(f)}
+            />
+
+            {/* Live Check Rows — Lights Green Only on Real Recomputation; Halts with Exact Page & Line */}
+            {scan ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                {scan.checks.map((chk, idx) => {
+                  const revealed = idx < (scanStep || scan.checks.length);
+                  const isHalt = scan.halted_on?.id === chk.id;
+                  return (
+                    <div
+                      key={chk.id}
+                      style={{
+                        padding: "7px 9px",
+                        borderRadius: 7,
+                        background: !revealed
+                          ? "rgba(255,255,255,0.03)"
+                          : chk.passed
+                            ? "rgba(34,197,94,0.12)"
+                            : "rgba(239,68,68,0.16)",
+                        border: !revealed
+                          ? "1px solid rgba(255,255,255,0.08)"
+                          : chk.passed
+                            ? "1px solid rgba(74,222,128,0.4)"
+                            : "1px solid rgba(248,113,113,0.65)",
+                        fontSize: 12,
+                      }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                        <b>
+                          {!revealed ? "○" : chk.passed ? "✓" : "✕"} {chk.label}
+                        </b>
+                        <span style={{ fontSize: 10.5, color: "#cbd5e1" }}>{chk.rule}</span>
+                      </div>
+                      {revealed ? (
+                        <div style={{ fontSize: 11.5, color: chk.passed ? "#cbd5e1" : "#fecaca", marginTop: 2 }}>
+                          {!chk.passed && chk.page ? (
+                            <b>
+                              Page {chk.page}
+                              {chk.line ? `, Line ${chk.line}` : ""}:{" "}
+                            </b>
+                          ) : null}
+                          {chk.detail}
+                        </div>
+                      ) : null}
+                      {isHalt && chk.excerpt ? (
+                        <div style={{ fontSize: 11, color: "#fde68a", marginTop: 2 }}>
+                          Found: <code>{chk.excerpt}</code>
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
           </div>
         </div>
-      ) : tab === "support" ? (
-        <SupportingDocsQueue />
-      ) : (
-        <S08EFile locked={false} />
-      )}
 
-      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8, paddingTop: 4 }}>
+        {/* ================= RIGHT SIDE: VERTICAL eFILETEXAS RAIL ================= */}
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 10,
+            padding: 14,
+            borderRadius: 12,
+            background: "rgba(15, 22, 34, 0.92)",
+            border: "1px solid rgba(212,168,67,0.38)",
+          }}
+        >
+          <b style={{ fontSize: 12, letterSpacing: 0.9, color: "#e8c46b" }}>
+            📋 eFILETEXAS VERTICAL RAIL (PRE-ANSWERED · TAP TO CHANGE)
+          </b>
+
+          {/* 1. Filing Code */}
+          <div style={{ padding: "9px 10px", borderRadius: 8, background: "rgba(31,58,95,0.28)", border: "1px solid rgba(255,255,255,0.12)" }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color: "#93c5fd", marginBottom: 4 }}>1 · FILING CODE (#1 REJECTION CAUSE)</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              {codeOptions.map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  className={filingCode === code ? "chip chip-mini chip-on" : "chip chip-mini"}
+                  onClick={() => setFilingCode(code)}
+                >
+                  {code}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 2. Fee / Waiver */}
+          <div style={{ padding: "9px 10px", borderRadius: 8, background: "rgba(31,58,95,0.28)", border: "1px solid rgba(255,255,255,0.12)" }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color: "#93c5fd", marginBottom: 4 }}>2 · COURT COSTS OR TRCP 145 WAIVER</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              <button
+                type="button"
+                className={feeMode === "pay_fee" ? "chip chip-mini chip-on" : "chip chip-mini"}
+                onClick={() => void toggleFeeMode("pay_fee")}
+              >
+                {isDef ? "$0 Answer Fee" : isJp ? "Pay JP Costs (~$54+)" : "Pay Court Costs (~$350+)"}
+              </button>
+              <button
+                type="button"
+                className={feeMode === "fee_waiver" ? "chip chip-mini chip-on" : "chip chip-mini"}
+                onClick={() => void toggleFeeMode("fee_waiver")}
+              >
+                TRCP 145 Statement of Inability (#4)
+              </button>
+            </div>
+          </div>
+
+          {/* 3. Service */}
+          <div style={{ padding: "9px 10px", borderRadius: 8, background: "rgba(31,58,95,0.28)", border: "1px solid rgba(255,255,255,0.12)" }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color: "#93c5fd", marginBottom: 4 }}>3 · SERVICE METHOD</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              <button
+                type="button"
+                className={serviceMethod === "constable" ? "chip chip-mini chip-on" : "chip chip-mini"}
+                onClick={() => setServiceMethod("constable")}
+              >
+                Constable / Sheriff (TRCP 103)
+              </button>
+              <button
+                type="button"
+                className={serviceMethod === "process_server" ? "chip chip-mini chip-on" : "chip chip-mini"}
+                onClick={() => setServiceMethod("process_server")}
+              >
+                Certified Process Server
+              </button>
+              <button
+                type="button"
+                className={serviceMethod === "eservice" ? "chip chip-mini chip-on" : "chip chip-mini"}
+                onClick={() => setServiceMethod("eservice")}
+              >
+                eService (TRCP 21a)
+              </button>
+            </div>
+          </div>
+
+          {/* 4. Preflight Status */}
+          <div
+            style={{
+              padding: "9px 10px",
+              borderRadius: 8,
+              background: docReady ? "rgba(34,197,94,0.14)" : "rgba(31,58,95,0.28)",
+              border: docReady ? "1px solid rgba(74,222,128,0.5)" : "1px solid rgba(255,255,255,0.12)",
+            }}
+          >
+            <div style={{ fontSize: 11, fontWeight: 700, color: docReady ? "#86efac" : "#f2c14e" }}>
+              4 · PRE-FLIGHT SCAN STAMP
+            </div>
+            <div style={{ fontSize: 12.5, marginTop: 3 }}>
+              {docReady
+                ? "✓ Earned Green Stamp — All 6 Texas checks passed."
+                : scan?.halted_on
+                  ? `⛔ Halted on ${scan.halted_on.label} — fix & re-scan on the left.`
+                  : "Drop your filled PDF under the Scanner Bar on the left to earn the stamp."}
+            </div>
+          </div>
+
+          {/* 5. Submit on eFileTexas */}
+          <div style={{ padding: "9px 10px", borderRadius: 8, background: "rgba(31,58,95,0.28)", border: "1px solid rgba(255,255,255,0.12)" }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color: "#93c5fd", marginBottom: 6 }}>5 · SUBMIT ENVELOPE</div>
+            <a
+              className="tap tap-go doc-link"
+              href="https://www.efiletexas.gov/"
+              target="_blank"
+              rel="noreferrer"
+              style={{ textAlign: "center", opacity: docReady || alreadyFiled ? 1 : 0.65 }}
+            >
+              ↗ Open eFileTexas.gov ({filingCode})
+            </a>
+          </div>
+
+          {/* 6. File-Stamped Receipt */}
+          <div
+            style={{
+              padding: "9px 10px",
+              borderRadius: 8,
+              background: alreadyFiled ? "rgba(34,197,94,0.14)" : "rgba(31,58,95,0.28)",
+              border: alreadyFiled ? "1px solid rgba(74,222,128,0.5)" : "1px solid rgba(255,255,255,0.12)",
+            }}
+          >
+            <div style={{ fontSize: 11, fontWeight: 700, color: alreadyFiled ? "#86efac" : "#93c5fd", marginBottom: 4 }}>
+              6 · FILE-STAMPED RECEIPT &amp; CAUSE #
+            </div>
+            {caseData.cause_number ? (
+              <div style={{ fontSize: 12.5, color: "#86efac", marginBottom: 6 }}>
+                ✓ Cause No. <b>{caseData.cause_number}</b> on record
+              </div>
+            ) : null}
+            <DropZone
+              busy={busy}
+              label="📥 Drop File-Stamped Copy / eFileTexas Receipt"
+              hint="Auto-captures Cause Number and turns Stage 4 green."
+              accept=".pdf,.txt,image/*"
+              onFile={(f) => void handleReceiptUpload(f)}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom Footer Actions */}
+      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8, paddingTop: 2 }}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           {props.onOpenKiosk ? (
             <button type="button" className="chip chip-mini" onClick={props.onOpenKiosk}>
@@ -277,11 +568,11 @@ export function EFileWorkbench(props: {
             title={
               canProceedToService
                 ? "Proceed to Citation & Return of Service (S09)"
-                : "Pass PDF Pre-Flight and record your filing/Cause # to unlock Service (S09)"
+                : "Earn the Pre-Flight Stamp and record your filing to unlock Service (S09)"
             }
             onClick={props.onNextStep}
           >
-            {canProceedToService ? "Continue to Service (S09) →" : "🔒 Finish eFile Gate to Unlock Service"}
+            {canProceedToService ? "Continue to Service (S09) →" : "🔒 Earn Stamp & Record Filing to Unlock Service"}
           </button>
         ) : null}
       </div>

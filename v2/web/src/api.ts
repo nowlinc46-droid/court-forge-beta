@@ -527,7 +527,34 @@ export const api = {
   deleteStatement: (id: string, sid: string) => call<CaseGraphData>(`/cases/${id}/statements/${sid}`, { method: "DELETE" }),
   confirmConflict: (id: string, cid: string) => call<CaseGraphData>(`/cases/${id}/conflicts/${cid}`, { method: "PATCH" }),
   deleteConflict: (id: string, cid: string) => call<CaseGraphData>(`/cases/${id}/conflicts/${cid}`, { method: "DELETE" }),
+  inspectPreflight: (id: string, file: File, filingCode: string) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("filing_code", filingCode);
+    return call<PreflightScanResult>(`/cases/${id}/preflight/inspect`, { method: "POST", body: fd });
+  },
 };
+
+export interface PreflightCheckItem {
+  id: string;
+  label: string;
+  rule: string;
+  passed: boolean;
+  page: number | null;
+  line: number | null;
+  excerpt: string;
+  detail: string;
+}
+
+export interface PreflightScanResult {
+  filename: string;
+  page_count: number;
+  passed: number;
+  total: number;
+  ready: boolean;
+  halted_on: PreflightCheckItem | null;
+  checks: PreflightCheckItem[];
+}
 
 export interface CaseStatementCard {
   id: string;

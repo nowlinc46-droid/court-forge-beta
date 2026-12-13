@@ -121,7 +121,7 @@ def generate_json(
     user_prompt: str,
     *,
     max_tokens: int = 1200,
-    temperature: float = 0.2,
+    temperature: float = 0.0,
     timeout: float = 24.0,
 ) -> tuple[dict | None, str]:
     """Call the unified Gemini model in JSON mode and return (parsed_dict, model_name)."""
@@ -181,7 +181,7 @@ def extract_statements_and_conflicts(raw_text: str) -> dict:
             _SIX_BUCKET_SYSTEM,
             f"USER TEXT (TRCP 21c REDACTED):\n{clean[:6000]}\n\nReturn JSON with 'statements' (max 6) and 'conflicts' (max 5).",
             max_tokens=1100,
-            temperature=0.15,
+            temperature=0.0,
             timeout=22.0,
         )
         if isinstance(parsed, dict):

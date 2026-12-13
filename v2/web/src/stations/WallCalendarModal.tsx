@@ -90,6 +90,29 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
     return map;
   }, [clocks, facts]);
 
+  const earliestFactIso = useMemo(() => {
+    const dated = facts
+      .map((f) => f.occurred_on)
+      .filter((d): d is string => typeof d === "string" && d.length > 0 && d <= todayIso)
+      .sort();
+    return dated[0] ?? null;
+  }, [facts, todayIso]);
+
+  const uniqueClockChips = useMemo(() => {
+    const byDue = new Map<string, { due_date: string; due_display: string; count: number; labels: string[] }>();
+    for (const ck of clocks) {
+      if (!ck.due_date) continue;
+      const cur = byDue.get(ck.due_date);
+      if (cur) {
+        cur.count += 1;
+        cur.labels.push(ck.label);
+      } else {
+        byDue.set(ck.due_date, { due_date: ck.due_date, due_display: ck.due_display, count: 1, labels: [ck.label] });
+      }
+    }
+    return Array.from(byDue.values());
+  }, [clocks]);
+
   if (!caseData) return null;
 
   const firstDow = new Date(year, month, 1).getDay();
@@ -138,7 +161,9 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
     setTimeout(() => setSavedFlash(false), 1600);
   };
 
-  const triggerDateForAction = selectedIso <= todayIso ? selectedIso : todayIso;
+  const triggerDateForAction = selectedIso !== todayIso && selectedIso <= todayIso
+    ? selectedIso
+    : earliestFactIso ?? (selectedIso <= todayIso ? selectedIso : todayIso);
 
   const applyClaim = async (cid: string, decision: "applies" | "not_applicable", suggestedDate?: string | null) => {
     setBusy(true);
@@ -278,16 +303,17 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
               </button>
             </div>
 
-            {clocks.length > 0 ? (
+            {uniqueClockChips.length > 0 ? (
               <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                {clocks.slice(0, 3).map((ck, i) => (
+                {uniqueClockChips.slice(0, 4).map((ck) => (
                   <button
-                    key={`${ck.kind}-${i}`}
+                    key={ck.due_date}
                     type="button"
+                    title={ck.labels.join(" · ")}
                     className="chip chip-mini chip-on"
                     onClick={() => jumpToIso(ck.due_date)}
                   >
-                    ⏰ {ck.due_display}
+                    ⏰ {ck.due_display}{ck.count > 1 ? ` (${ck.count})` : ""}
                   </button>
                 ))}
               </div>
@@ -483,11 +509,11 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
                 <div>
                   <b>{opt.label}</b>{" "}
                   <span style={{ color: "#cbd5e1", fontSize: 11.5 }}>
-                    ({opt.years} yr · {opt.suggested_date || triggerDateForAction})
+                    ({opt.years} yr · {opt.trigger_date || opt.suggested_date || triggerDateForAction})
                   </span>
                 </div>
                 <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-                  {opt.decision !== "applies" || !opt.trigger_date ? (
+                  {opt.decision !== "applies" ? (
                     <button
                       type="button"
                       className="chip chip-mini chip-on"
@@ -495,6 +521,15 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
                       onClick={() => void applyClaim(opt.id, "applies", opt.suggested_date)}
                     >
                       ✓ Accept &amp; Compute
+                    </button>
+                  ) : !opt.trigger_date ? (
+                    <button
+                      type="button"
+                      className="chip chip-mini"
+                      disabled={busy}
+                      onClick={() => void applyClaim(opt.id, "applies", triggerDateForAction)}
+                    >
+                      ✓ Accepted · Set Date ({triggerDateForAction})
                     </button>
                   ) : (
                     <span style={{ fontSize: 11.5, color: "#86efac", alignSelf: "center" }}>✓ Active</span>

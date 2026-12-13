@@ -189,7 +189,7 @@ def _call_gemini_options(summary: str) -> dict | None:
         ANALYZER_SYSTEM,
         prompt,
         max_tokens=1400,
-        temperature=0.15,
+        temperature=0.0,
         timeout=24.0,
     )
     return parsed

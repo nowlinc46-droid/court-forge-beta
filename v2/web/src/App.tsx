@@ -28,17 +28,9 @@ export function App() {
 
   const orientKey = caseData ? `cf2.r2orient.${caseData.id}` : "";
   const orientDone = orientKey ? localStorage.getItem(orientKey) === "1" : false;
-  const inRoom2 = !hallView && ["S02", "S03", "S04", "S05", "S06"].includes(viewing);
 
-  // On first arrival into Room 2: frame front view of the Wall Screen first, then expand full-screen for orientation
-  useEffect(() => {
-    if (caseData && inRoom2 && !orientDone && !orientationOpen) {
-      setPanelOpen(false);
-      setFocusScreen(true);
-      const t = setTimeout(() => setOrientationOpen(true), 1600);
-      return () => clearTimeout(t);
-    }
-  }, [caseData?.id, inRoom2, orientDone, orientationOpen]);
+  // Orientation is triggered explicitly via onLaunchTrack (Room 1 Wall Plaques) or clicking the Wall Screen,
+  // never hijacking direct "Continue to Wall Calendar" or Case Pipeline Bar handoffs.
 
   // Load or create the case, then mirror server position into the machine.
   useEffect(() => {
@@ -117,11 +109,15 @@ export function App() {
             setKioskOpen(true);
           }}
           onLaunchTrack={() => {
-            view("S02");
+            view("S03");
             setHallView(false);
-            setPanelOpen(false);
-            setFocusScreen(true);
-            setTimeout(() => setOrientationOpen(true), 1600);
+            if (!orientDone) {
+              setPanelOpen(false);
+              setFocusScreen(true);
+              setTimeout(() => setOrientationOpen(true), 900);
+            } else {
+              setPanelOpen(true);
+            }
           }}
         />
         <div className="float-tools">
@@ -215,7 +211,7 @@ export function App() {
       </div>
       {panelOpen && !orientationOpen && matrixOverlay === "closed" && viewing !== "S01" && viewing !== "S05" && viewing !== "S06" ? (
         viewing === "S02" || viewing === "S08" ? (
-          orientDone || viewing === "S08" ? (
+          (
           <div
             role="dialog"
             aria-modal="true"
@@ -282,7 +278,7 @@ export function App() {
               </div>
             </div>
           </div>
-          ) : null
+          )
         ) : viewing === "S03" ? (
           <WallCalendarModal
             onClose={() => setPanelOpen(false)}

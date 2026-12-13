@@ -8,14 +8,14 @@ import subprocess
 from datetime import date
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.services.llm_extractor import resolve_gemini_api_key
-from cf2 import binder_compiler, clocks, deadlines, pipeline
+from cf2 import binder_compiler, clocks, deadlines, pipeline, preflight_scanner
 from cf2.db import API_ROOT, get_db
 from cf2.models import Case, CaseClaim, CaseConflict, CaseStatement, DeadlineOverride, Exhibit, Fact, Filing, MoneyItem, Party
 
@@ -386,3 +386,27 @@ def export_case_binder_pdf(case_id: str, db: Session = Depends(get_db)):
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@router.post("/cases/{case_id}/preflight/inspect")
+async def inspect_preflight_pdf(
+    case_id: str,
+    file: UploadFile = File(...),
+    filing_code: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    """Run real page-and-line Texas eFileTexas Pre-Flight inspection on a user's uploaded PDF."""
+    case = _case(db, case_id)
+    data = await file.read()
+    result = preflight_scanner.inspect_filing_pdf(
+        db,
+        case,
+        data,
+        file.filename or "filing.pdf",
+        filing_code=filing_code,
+    )
+    m6 = dict(case.m6_state or {})
+    m6["preflight_scan"] = result
+    case.m6_state = m6
+    db.commit()
+    return result

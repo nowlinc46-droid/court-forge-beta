@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import re
 from datetime import date
 from typing import Any
 
@@ -17,8 +18,35 @@ from cf2 import clocks
 from cf2.models import Case, CaseClaim, DeadlineOverride, DiscoveryItem, Fact, Filing, MoneyItem, ServiceEvent
 
 
+_SUMMARY_DESC_RE = re.compile(
+    r"\b(?:total(?:ing|s|ed)?|in\s+total|grand\s+total|combined\s+total|combined|altogether|sum\s+of|all\s+told|overall\s+total)\b",
+    re.I,
+)
+
+
+def _is_summary_total(mtype: str, desc: str) -> bool:
+    if (mtype or "").lower() in {"summary_total", "total", "grand_total", "subtotal", "derived_total"}:
+        return True
+    return bool(_SUMMARY_DESC_RE.search(desc or ""))
+
+
+def _mark_derived_totals(items: list[dict[str, Any]]) -> None:
+    """Ensure a derived total row is never summed on top of the line items that produce it."""
+    for it in items:
+        if it["money_type"] == "claimed" and _is_summary_total(it["money_type"], it.get("description", "")):
+            it["money_type"] = "summary_total"
+
+    claimed = [it for it in items if it["money_type"] == "claimed" and it["amount"] > 0]
+    if len(claimed) >= 3:
+        # If the largest claimed row equals the exact sum of the remaining claimed rows, it is a derived total.
+        largest = max(claimed, key=lambda x: x["amount"])
+        others_sum = round(sum(x["amount"] for x in claimed if x is not largest), 2)
+        if abs(largest["amount"] - others_sum) < 0.02:
+            largest["money_type"] = "summary_total"
+
+
 def compute_money_ledger(db: Session, case_id: str) -> dict[str, Any]:
-    """Query-computed typed money ledger. Never stores totals; never leaks TRE 408 offers into claimed sum."""
+    """Query-computed typed money ledger. Never stores totals; never leaks TRE 408 offers or derived totals into claimed sum."""
     rows = db.scalars(select(MoneyItem).where(MoneyItem.case_id == case_id, MoneyItem.confirmed.is_(True))).all()
 
     items: list[dict[str, Any]] = []
@@ -40,7 +68,13 @@ def compute_money_ledger(db: Session, case_id: str) -> dict[str, Any]:
         for f in facts:
             if f.amount is None:
                 continue
-            mtype = "offer" if (f.money_role or "") == "offer" else "claimed"
+            role = (f.money_role or "").lower()
+            if role == "offer" or (f.fact_type or "").lower() == "offer":
+                mtype = "offer"
+            elif _is_summary_total(role, f.text or ""):
+                mtype = "summary_total"
+            else:
+                mtype = "claimed"
             items.append({
                 "id": f.id,
                 "money_type": mtype,
@@ -50,7 +84,18 @@ def compute_money_ledger(db: Session, case_id: str) -> dict[str, Any]:
                 "occurred_on": f.occurred_on.isoformat() if f.occurred_on else None,
             })
 
-    claimed_total = round(sum(i["amount"] for i in items if i["money_type"] == "claimed"), 2)
+    _mark_derived_totals(items)
+
+    # If all non-offer items were summary totals (user only stated a single total with no breakdown), use that total.
+    claimed_items = [i for i in items if i["money_type"] == "claimed"]
+    summary_items = [i for i in items if i["money_type"] == "summary_total"]
+    if claimed_items:
+        claimed_total = round(sum(i["amount"] for i in claimed_items), 2)
+    elif summary_items:
+        claimed_total = round(max(i["amount"] for i in summary_items), 2)
+    else:
+        claimed_total = 0.0
+
     offer_total = round(sum(i["amount"] for i in items if i["money_type"] == "offer"), 2)
     alternative_total = round(sum(i["amount"] for i in items if i["money_type"] == "alternative_to"), 2)
     treble_base = round(sum(i["amount"] for i in items if i["money_type"] == "treble"), 2)
