@@ -393,7 +393,7 @@ export function Room2Orientation(props: {
                 ))}
               </div>
               <span style={{ fontSize: 12, color: "#c9c0ae" }}>
-                {paused ? "Paused" : "Opening Desk Computer automatically…"}
+                {paused ? "Paused" : "Opening Wall Calendar automatically…"}
               </span>
             </div>
           </div>

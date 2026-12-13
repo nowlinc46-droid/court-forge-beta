@@ -15,6 +15,7 @@ import { useUi } from "../store";
 export function MyClerkKiosk(props: {
   onClose: () => void;
   onJumpStation?: (sid: string) => void;
+  onNextStep?: () => void;
 }) {
   const { caseData, setCase, bumpGate } = useUi();
   const [micListening, setMicListening] = useState(false);
@@ -834,6 +835,21 @@ export function MyClerkKiosk(props: {
               </div>
             )}
           </div>
+
+          {props.onNextStep ? (
+            <div style={{ display: "flex", justifyContent: "flex-end", paddingTop: 2 }}>
+              <button
+                type="button"
+                className="tap tap-go"
+                onClick={() => {
+                  stopSpeaking();
+                  props.onNextStep?.();
+                }}
+              >
+                Continue to Wall Calendar →
+              </button>
+            </div>
+          ) : null}
         </div>
       </div>
     </div>

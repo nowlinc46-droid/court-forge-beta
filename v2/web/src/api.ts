@@ -521,7 +521,39 @@ export const api = {
     call<{ pin: ReviewPin; pins: ReviewPin[] }>(`/cases/${id}/pins/${pinId}`, json("PATCH", body)),
   deletePin: (id: string, pinId: string) => call<{ pins: ReviewPin[] }>(`/cases/${id}/pins/${pinId}`, { method: "DELETE" }),
   getRearAssessment: (id: string) => call<RearAssessment>(`/cases/${id}/rear-assessment`),
+  getPipeline: (id: string) => call<PipelineData>(`/cases/${id}/pipeline`),
 };
+
+export interface PipelineStage {
+  id: string;
+  num: number;
+  label: string;
+  room: "R1" | "R2" | "R3";
+  target: string;
+  status: "done" | "current" | "ready";
+  truth_doc: string;
+  next_hint: string;
+}
+
+export interface MotionTrigger {
+  id: string;
+  title: string;
+  rule: string;
+  status: "triggered" | "not_triggered";
+  reason: string;
+}
+
+export interface PipelineData {
+  case_id: string;
+  role: string;
+  court_tier: string;
+  is_jp: boolean;
+  active_stage: string;
+  completed_count: number;
+  total_stages: number;
+  stages: PipelineStage[];
+  motion_triggers: MotionTrigger[];
+}
 
 export interface ReviewPin {
   id: string;

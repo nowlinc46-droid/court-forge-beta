@@ -15,7 +15,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.services.llm_extractor import resolve_gemini_api_key
-from cf2 import clocks, deadlines
+from cf2 import clocks, deadlines, pipeline
 from cf2.db import API_ROOT, get_db
 from cf2.models import Case, CaseClaim, DeadlineOverride, Exhibit, Fact, Filing, MoneyItem, Party
 
@@ -283,3 +283,10 @@ def add_deadline_override(case_id: str, body: DeadlineOverrideIn, db: Session = 
     db.add(ov)
     db.commit()
     return {"override_id": ov.id, "deadlines": deadlines.compute_all_deadlines(db, case)}
+
+
+@router.get("/cases/{case_id}/pipeline")
+def get_case_pipeline(case_id: str, db: Session = Depends(get_db)):
+    """Return the document-driven 7-stage Texas litigation pipeline and objective motion trigger checks."""
+    case = _case(db, case_id)
+    return pipeline.derive_case_pipeline(db, case)

@@ -37,7 +37,7 @@ function saveNotes(caseId: string, notes: Record<string, string>) {
  * Interactive Monthly Wall Calendar (Room 2 · S03).
  * Opens directly to the interactive calendar grid + daily notes only (zero lesson wall of text).
  */
-export function WallCalendarModal(props: { onClose: () => void }) {
+export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () => void }) {
   const { caseData } = useUi();
   const now = new Date();
   const todayIso = toIso(now.getFullYear(), now.getMonth(), now.getDate());
@@ -357,6 +357,14 @@ export function WallCalendarModal(props: { onClose: () => void }) {
               </button>
             </div>
           </div>
+
+          {props.onNextStep ? (
+            <div style={{ display: "flex", justifyContent: "flex-end" }}>
+              <button type="button" className="tap tap-go" onClick={props.onNextStep}>
+                Continue to Evidence Binder →
+              </button>
+            </div>
+          ) : null}
         </div>
       </div>
     </div>

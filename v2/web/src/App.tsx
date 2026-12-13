@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import { caseMachine } from "./machine/caseMachine";
 import { CLOSED, COURTHOUSE_ROOMS, stationsInRoom } from "./map";
+import { CasePipelineBar } from "./stations/CasePipelineBar";
 import { EFileWorkbench } from "./stations/EFileWorkbench";
 import { MyClerkKiosk } from "./stations/MyClerkKiosk";
 import { Room2Orientation } from "./stations/Room2Orientation";
@@ -190,6 +191,26 @@ export function App() {
           })}
         </nav>
 
+        <CasePipelineBar
+          onSelectStage={(st) => {
+            setHallView(false);
+            if (st.target === "kiosk") {
+              setPanelOpen(false);
+              view("S01");
+              setKioskOpen(true);
+              return;
+            }
+            setKioskOpen(false);
+            view(st.target);
+            if (st.target === "S02" && !orientDone) {
+              setPanelOpen(false);
+              setFocusScreen(true);
+              setOrientationOpen(true);
+            } else {
+              setPanelOpen(true);
+            }
+          }}
+        />
         {loadError ? <div className="load-error">{loadError}</div> : null}
       </div>
       {panelOpen && !orientationOpen && matrixOverlay === "closed" && viewing !== "S01" && viewing !== "S05" && viewing !== "S06" ? (
@@ -244,13 +265,32 @@ export function App() {
                 </button>
               </div>
               <div style={{ padding: "16px 20px" }}>
-                <EFileWorkbench initialTab={viewing === "S08" ? "submit" : "preflight"} />
+                <EFileWorkbench
+                  initialTab={viewing === "S08" ? "submit" : "preflight"}
+                  onOpenKiosk={() => {
+                    setPanelOpen(false);
+                    setHallView(false);
+                    view("S01");
+                    setKioskOpen(true);
+                  }}
+                  onNextStep={() => {
+                    view("S09");
+                    setHallView(false);
+                    setPanelOpen(true);
+                  }}
+                />
               </div>
             </div>
           </div>
           ) : null
         ) : viewing === "S03" ? (
-          <WallCalendarModal onClose={() => setPanelOpen(false)} />
+          <WallCalendarModal
+            onClose={() => setPanelOpen(false)}
+            onNextStep={() => {
+              view("S04");
+              setPanelOpen(true);
+            }}
+          />
         ) : viewing === "S04" ? (
           <div
             role="dialog"
@@ -300,8 +340,26 @@ export function App() {
                   ✕ Back to Room
                 </button>
               </div>
-              <div style={{ padding: "16px 20px" }}>
+              <div style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 14 }}>
                 <S04Vault locked={false} />
+                <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                  <button
+                    type="button"
+                    className="tap tap-go"
+                    onClick={() => {
+                      view("S02");
+                      if (!orientDone) {
+                        setPanelOpen(false);
+                        setFocusScreen(true);
+                        setOrientationOpen(true);
+                      } else {
+                        setPanelOpen(true);
+                      }
+                    }}
+                  >
+                    Continue to eFile Workbench →
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -329,9 +387,9 @@ export function App() {
             }
             setOrientationOpen(false);
             setFocusScreen(false);
-            view("S02");
+            view("S03");
             setHallView(false);
-            // Smoothly open the dark Desk Computer Click & Drop Hub automatically for intake
+            // Follow the 7-stage track: Orientation opens the Wall Calendar (2 · Clocks) next
             setTimeout(() => setPanelOpen(true), 450);
           }}
         />
@@ -358,6 +416,12 @@ export function App() {
       {kioskOpen ? (
         <MyClerkKiosk
           onClose={() => setKioskOpen(false)}
+          onNextStep={() => {
+            setKioskOpen(false);
+            setHallView(false);
+            view("S03");
+            setPanelOpen(true);
+          }}
           onJumpStation={(sid) => {
             setKioskOpen(false);
             view(sid);

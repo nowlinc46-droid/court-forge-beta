@@ -12,7 +12,11 @@ import { S08EFile } from "./S08/S08EFile";
  *  2) Supporting Docs & Court Costs Queue (1-at-a-time gated packet)
  *  3) eFileTexas Submit, Filing Code Guide, Cause Number & File-Stamped Receipt
  */
-export function EFileWorkbench(props: { initialTab?: "preflight" | "support" | "submit" } = {}) {
+export function EFileWorkbench(props: {
+  initialTab?: "preflight" | "support" | "submit";
+  onOpenKiosk?: () => void;
+  onNextStep?: () => void;
+} = {}) {
   const { caseData, setCase, bumpGate, deskTabReq, setDeskTabReq } = useUi();
   const [tab, setTab] = useState<"preflight" | "support" | "submit">(props.initialTab ?? "preflight");
   const [s06, setS06] = useState<S06Data | null>(null);
@@ -252,6 +256,19 @@ export function EFileWorkbench(props: { initialTab?: "preflight" | "support" | "
       ) : (
         <S08EFile locked={false} />
       )}
+
+      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8, paddingTop: 4 }}>
+        {props.onOpenKiosk ? (
+          <button type="button" className="chip chip-mini" onClick={props.onOpenKiosk}>
+            🎙️ Open My Clerk Kiosk (Intake &amp; Redact)
+          </button>
+        ) : <span />}
+        {props.onNextStep ? (
+          <button type="button" className="tap tap-go" onClick={props.onNextStep}>
+            Continue to Service (S09) →
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }
