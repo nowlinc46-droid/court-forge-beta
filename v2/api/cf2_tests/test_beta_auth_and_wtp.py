@@ -1,0 +1,107 @@
+"""Tests for Passwordless Magic Link Auth + Invite Code + 1-Case Unlimited + Pipeline-Earned WTP Binder Unlock."""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import fitz
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+
+@pytest.fixture()
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("CF2_DATABASE_URL", f"sqlite:///{(tmp_path / 'cf2.db').as_posix()}")
+    monkeypatch.setenv("CF2_VAULT_DIR", str(tmp_path / "vault"))
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    monkeypatch.setenv("CF2_AUTH_REQUIRED", "on")
+    monkeypatch.setenv("CF2_BETA_INVITE_CODE", "TXBETA26")
+    monkeypatch.setenv("CF2_PAYWALL_MODE", "beta_earned")
+    monkeypatch.setenv("CF2_BINDER_PRICE_CENTS", "4900")
+    monkeypatch.setenv("CF2_MAX_CASES_PER_USER", "1")
+    monkeypatch.setenv("CF2_RATE_LIMIT_PER_MIN", "0")
+    monkeypatch.setenv("CF2_ADMIN_TOKEN", "beta-secret")
+    for mod in [m for m in list(sys.modules) if m == "cf2" or m.startswith("cf2.")]:
+        del sys.modules[mod]
+    from fastapi.testclient import TestClient
+    from cf2.main import app
+
+    with TestClient(app) as c:
+        yield c
+
+
+def _make_pdf(lines: list[str]) -> bytes:
+    doc = fitz.open()
+    p = doc.new_page(width=612, height=792)
+    y = 72
+    for ln in lines:
+        p.insert_text((72, y), ln, fontsize=10, fontname="helv")
+        y += 16
+    blob = doc.tobytes()
+    doc.close()
+    return blob
+
+
+def test_magic_link_invite_code_one_case_unlimited_and_earned_wtp_unlock(client):
+    # 1. Unauthenticated case creation blocked when CF2_AUTH_REQUIRED=on
+    assert client.post("/api/v2/cases").status_code == 401
+
+    # 2. New signup without valid invite code rejected (403)
+    bad_inv = client.post("/api/v2/auth/request-link", json={"email": "tamara@example.com", "invite_code": "WRONG"})
+    assert bad_inv.status_code == 403
+
+    # 3. Valid invite code issues 6-digit dev_code & magic link -> verify sets cookie + creates 1 free case
+    req = client.post("/api/v2/auth/request-link", json={"email": "tamara@example.com", "invite_code": "TXBETA26"})
+    assert req.status_code == 200, req.text
+    dev_code = req.json()["dev_code"]
+
+    ver = client.post("/api/v2/auth/verify", json={"email": "tamara@example.com", "code": dev_code})
+    assert ver.status_code == 200, ver.text
+    cid = ver.json()["active_case_id"]
+    assert cid
+
+    # 4. 1 Free Case per User enforced (2nd POST /cases returns 402)
+    assert client.post("/api/v2/cases").status_code == 402
+
+    # 5. Before pipeline earned (Intake + Clocks + 6/6 Scanner), binder.pdf is 402 & beta-unlock is 409
+    assert client.get(f"/api/v2/cases/{cid}/binder.pdf").status_code == 402
+    assert client.post(f"/api/v2/cases/{cid}/billing/beta-unlock", json={"wtp_answer": "yes_anchor"}).status_code == 409
+
+    # 6. Complete Intake + Clocks + 6/6 Scanner
+    client.put(f"/api/v2/cases/{cid}/stations/S01", json={"role": "plaintiff", "court_tier": "jp", "county": "Travis", "posture": "pre_suit", "unlock_prep": True})
+    client.post(f"/api/v2/cases/{cid}/parties", json={"side": "plaintiff", "spoken": "Tamara Ellis"})
+    s02 = client.get(f"/api/v2/cases/{cid}/stations/S02").json()
+    for p in s02["parties"]:
+        client.patch(f"/api/v2/cases/{cid}/parties/{p['id']}", json={"confirmed": True})
+    client.put(f"/api/v2/cases/{cid}/stations/S03", json={"claim_decision": {"id": "debt_contract", "decision": "applies", "trigger_date": "2026-06-01"}})
+    pet_pdf = _make_pdf([
+        "IN THE JUSTICE COURT OF TRAVIS COUNTY, TEXAS",
+        "Tamara Ellis v. Lone Star Movers LLC",
+        "PLAINTIFF'S ORIGINAL PETITION",
+        "/s/ Tamara Ellis · tamara@example.com · 512-555-0199",
+    ])
+    scan = client.post(
+        f"/api/v2/cases/{cid}/preflight/inspect",
+        files={"file": ("pet.pdf", pet_pdf, "application/pdf")},
+        data={"filing_code": "Small Claims Petition (Justice Court)"},
+    ).json()
+    assert scan["ready"] is True, scan
+
+    # 7. Value Moment WTP tap unlocks UNLIMITED Binder recompiles for this case!
+    unlock = client.post(f"/api/v2/cases/{cid}/billing/beta-unlock", json={"wtp_answer": "yes_anchor"})
+    assert unlock.status_code == 200, unlock.text
+    assert unlock.json()["unlocked"] is True
+
+    # Multiple recompiles on the same case succeed (200)
+    assert client.get(f"/api/v2/cases/{cid}/binder.pdf").status_code == 200
+    assert client.get(f"/api/v2/cases/{cid}/binder.pdf").status_code == 200
+
+    # 8. WTP signal appears in PII-free beta summary
+    summary = client.get("/api/v2/beta/summary?admin_token=beta-secret").json()
+    assert summary["wtp_total"] == 1
+    assert summary["wtp_breakdown"]["yes_anchor"] == 1
+
+    # 9. Returning user can request a new magic link WITHOUT re-entering invite code
+    req2 = client.post("/api/v2/auth/request-link", json={"email": "tamara@example.com"})
+    assert req2.status_code == 200

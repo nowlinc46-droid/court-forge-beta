@@ -265,6 +265,7 @@ def get_binder_preview(case_id: str, db: Session = Depends(get_db)):
 
     paywall_mode = (os.getenv("CF2_PAYWALL_MODE") or "off").strip().lower()
     unlocked = routes_billing.is_binder_unlocked(db, case.id)
+    earned_info = routes_billing.check_pipeline_earned(db, case)
     cents = routes_billing.binder_price_cents()
 
     p_names = [p.name for p in parties if p.side == "plaintiff" and p.name]
@@ -283,6 +284,8 @@ def get_binder_preview(case_id: str, db: Session = Depends(get_db)):
         "price_display": routes_billing.binder_price_display(),
         "paywall_mode": paywall_mode,
         "unlocked": unlocked,
+        "pipeline_earned": earned_info["earned"],
+        "pipeline_missing": earned_info["missing"],
         "download_url": f"/api/v2/cases/{case.id}/binder.pdf",
     }
 
@@ -728,10 +731,18 @@ def get_beta_summary(admin_token: str = "", db: Session = Depends(get_db)):
 
     ai_flags = [o for o in orders if o.service_kind == "ai_flag"]
     paid_binders = [o for o in orders if o.service_kind == "binder_artifact" and o.status == "completed"]
+    wtp_orders = [o for o in orders if o.service_kind == "wtp_signal"]
+    wtp_breakdown = {"yes_anchor": 0, "lower_29": 0, "only_free": 0, "skip": 0}
+    for w in wtp_orders:
+        a = str((w.payload or {}).get("answer") or "skip")
+        if a in wtp_breakdown:
+            wtp_breakdown[a] += 1
     return {
         "total_cases": len(cases),
         "tracks": tracks,
         "top_scanner_halts": scanner_halts,
         "ai_flags_count": len(ai_flags),
         "completed_binder_orders": len(paid_binders),
+        "wtp_total": len(wtp_orders),
+        "wtp_breakdown": wtp_breakdown,
     }

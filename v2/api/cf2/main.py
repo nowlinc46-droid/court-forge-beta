@@ -37,6 +37,7 @@ from cf2.models import (
     ServiceOrder,
     StationGate,
 )
+from cf2.routes_auth import auth_required, get_current_user, router as auth_router
 from cf2.routes_billing import router as billing_router
 from cf2.routes_legal import router as legal_router
 from cf2.routes_m1 import router as m1_router
@@ -58,6 +59,7 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="CourtForge v2 API", version="5.0.0-beta", lifespan=lifespan)
+app.include_router(auth_router)
 app.include_router(legal_router)
 app.include_router(billing_router)
 app.include_router(beta_router)
@@ -74,12 +76,12 @@ app.include_router(services_router)
 app.include_router(truth_router)
 
 _RATE_BUCKETS: dict[str, list[float]] = defaultdict(list)
-_HEAVY_SUFFIXES = ("/story", "/assistant", "/preflight/inspect")
+_HEAVY_SUFFIXES = ("/story", "/assistant", "/preflight/inspect", "/auth/request-link", "/auth/verify")
 
 
 @app.middleware("http")
 async def _beta_rate_limit(request: Request, call_next):
-    limit = int((os.getenv("CF2_RATE_LIMIT_PER_MIN") or "60").strip() or "60")
+    limit = int((os.getenv("CF2_RATE_LIMIT_PER_MIN") or "15").strip() or "15")
     if limit > 0 and request.method == "POST" and any(request.url.path.endswith(s) for s in _HEAVY_SUFFIXES):
         ip = request.client.host if request.client else "unknown"
         now = time.time()
@@ -150,16 +152,35 @@ def get_map():
 
 
 @app.post("/api/v2/cases", status_code=201)
-def create_case(db: Session = Depends(get_db)):
-    case = Case()
+def create_case(request: Request, db: Session = Depends(get_db)):
+    user = get_current_user(request, db)
+    if auth_required() and not user:
+        raise HTTPException(401, "Sign in with your Magic Link to create a case.")
+    if user:
+        max_cases = int((os.getenv("CF2_MAX_CASES_PER_USER") or "1").strip() or "1")
+        existing = list(db.scalars(select(Case).where(Case.user_id == user.id)).all())
+        if max_cases > 0 and len(existing) >= max_cases:
+            raise HTTPException(
+                402,
+                {
+                    "detail": "Beta accounts include 1 full case with unlimited edits, scans, and Binder recompiles.",
+                    "active_case_id": existing[0].id,
+                },
+            )
+    case = Case(user_id=user.id if user else "")
     db.add(case)
     db.commit()
     return _case_out(db, case)
 
 
 @app.get("/api/v2/cases/{case_id}")
-def read_case(case_id: str, db: Session = Depends(get_db)):
-    return _case_out(db, _case(db, case_id))
+def read_case(case_id: str, request: Request, db: Session = Depends(get_db)):
+    case = _case(db, case_id)
+    if auth_required():
+        user = get_current_user(request, db)
+        if not user or (case.user_id and case.user_id != user.id):
+            raise HTTPException(403, "Sign in to access this case.")
+    return _case_out(db, case)
 
 
 @app.delete("/api/v2/cases/{case_id}")

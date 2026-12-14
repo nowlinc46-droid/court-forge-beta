@@ -1,9 +1,11 @@
 import { useMachine } from "@xstate/react";
 import { useEffect, useState } from "react";
-import { api } from "./api";
+import { api, type AuthMeData } from "./api";
 import { caseMachine } from "./machine/caseMachine";
 import { CLOSED, COURTHOUSE_ROOMS, stationsInRoom } from "./map";
+import { AuthGateModal } from "./components/AuthGateModal";
 import { BetaDisclaimerGate } from "./components/BetaDisclaimerGate";
+import { BinderValueModal } from "./components/BinderValueModal";
 import { CasePipelineBar } from "./stations/CasePipelineBar";
 import { EFileWorkbench } from "./stations/EFileWorkbench";
 import { MyClerkKiosk } from "./stations/MyClerkKiosk";
@@ -26,6 +28,9 @@ export function App() {
   const [kioskOpen, setKioskOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [auth, setAuth] = useState<AuthMeData | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [binderModalOpen, setBinderModalOpen] = useState(false);
   const [loadError, setLoadError] = useState("");
 
   const orientKey = caseData ? `cf2.r2orient.${caseData.id}` : "";
@@ -53,6 +58,37 @@ export function App() {
         setLoadError("Cannot reach the CourtForge v2 server on port 8790.");
       }
     })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const mtok = params.get("magic_token");
+    const initAuth = async () => {
+      if (mtok) {
+        try {
+          const verified = await api.verifyMagicLink({ token: mtok });
+          window.history.replaceState({}, "", window.location.pathname);
+          if (verified.active_case_id) {
+            localStorage.setItem(CASE_KEY, verified.active_case_id);
+            const c = await api.getCase(verified.active_case_id).catch(() => null);
+            if (c) setCase(c);
+          }
+        } catch {
+          // invalid/expired token
+        }
+      }
+      const me = await api.getAuthMe().catch(() => null);
+      if (me) {
+        setAuth(me);
+        if (me.authenticated && me.active_case_id) {
+          localStorage.setItem(CASE_KEY, me.active_case_id);
+          const c = await api.getCase(me.active_case_id).catch(() => null);
+          if (c) setCase(c);
+        }
+      }
+    };
+    void initAuth();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -144,6 +180,23 @@ export function App() {
           <button type="button" className={"tool" + (confirmReset ? " tool-warn" : "")} onClick={() => void startOver()}>
             {confirmReset ? "⚠ Tap again to start new case" : "↺ New case"}
           </button>
+          {auth ? (
+            <button
+              type="button"
+              className="tool"
+              onClick={async () => {
+                if (auth.authenticated) {
+                  await api.logout().catch(() => null);
+                  const me = await api.getAuthMe().catch(() => null);
+                  setAuth(me);
+                } else {
+                  setAuthModalOpen(true);
+                }
+              }}
+            >
+              {auth.authenticated ? `👤 ${auth.user?.email} · Sign out` : "🔑 Sign in"}
+            </button>
+          ) : null}
           {caseData ? (
             <button
               type="button"
@@ -366,13 +419,13 @@ export function App() {
                 <S04Vault locked={false} />
                 <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                   {caseData ? (
-                    <a
-                      className="chip chip-mini chip-on doc-link"
-                      href={`/api/v2/cases/${caseData.id}/binder.pdf`}
-                      download
+                    <button
+                      type="button"
+                      className="chip chip-mini chip-on"
+                      onClick={() => setBinderModalOpen(true)}
                     >
                       📘 Compile Interactive Case Binder (.pdf)
-                    </a>
+                    </button>
                   ) : <span />}
                   <button
                     type="button"
@@ -456,6 +509,26 @@ export function App() {
               setOrientationOpen(true);
             } else {
               setPanelOpen(true);
+            }
+          }}
+        />
+      ) : null}
+      {binderModalOpen && caseData ? (
+        <BinderValueModal caseId={caseData.id} onClose={() => setBinderModalOpen(false)} />
+      ) : null}
+      {auth && (authModalOpen || (auth.auth_required && !auth.authenticated)) ? (
+        <AuthGateModal
+          auth={auth}
+          forced={auth.auth_required && !auth.authenticated}
+          onClose={() => setAuthModalOpen(false)}
+          onAuthenticated={async (activeCaseId) => {
+            setAuthModalOpen(false);
+            const me = await api.getAuthMe().catch(() => null);
+            if (me) setAuth(me);
+            if (activeCaseId) {
+              localStorage.setItem(CASE_KEY, activeCaseId);
+              const c = await api.getCase(activeCaseId).catch(() => null);
+              if (c) setCase(c);
             }
           }}
         />

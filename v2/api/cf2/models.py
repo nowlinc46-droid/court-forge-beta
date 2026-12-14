@@ -17,6 +17,7 @@ def _id() -> str:
 class Case(Base):  # S01, S08
     __tablename__ = "cases"
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    user_id: Mapped[str] = mapped_column(String(32), default="", index=True)
     role: Mapped[str] = mapped_column(String(16), default="")  # plaintiff | defendant
     court_tier: Mapped[str] = mapped_column(String(16), default="")  # jp | county | district
     county: Mapped[str] = mapped_column(String(64), default="")
@@ -257,3 +258,22 @@ class ServiceOrder(Base):  # Integration Law audit log for all 12 services (pend
     payload: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class User(Base):  # Passwordless Magic-Link Beta Account (1 free beta case per account)
+    __tablename__ = "users"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    email: Mapped[str] = mapped_column(String(200), unique=True, index=True)
+    invite_code_used: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class MagicToken(Base):  # 15-minute single-use passwordless login link + 6-digit code
+    __tablename__ = "magic_tokens"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    email: Mapped[str] = mapped_column(String(200), index=True)
+    code: Mapped[str] = mapped_column(String(12))
+    token: Mapped[str] = mapped_column(String(96), unique=True, index=True)
+    invite_code: Mapped[str] = mapped_column(String(64), default="")
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    used: Mapped[bool] = mapped_column(Boolean, default=False)

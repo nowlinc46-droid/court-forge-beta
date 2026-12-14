@@ -11,11 +11,12 @@ from datetime import datetime
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from cf2.db import get_db
-from cf2.models import Case, ServiceOrder
+from cf2.models import Case, Clock, Fact, Party, ServiceOrder
 
 router = APIRouter(prefix="/api/v2")
 
@@ -33,6 +34,25 @@ def binder_price_display() -> str:
     return f"${binder_price_cents() / 100.0:,.2f}"
 
 
+def check_pipeline_earned(db: Session, case: Case) -> dict:
+    """Verify the case completed Intake + Clocks + 6/6 Pre-Flight Scanner before earning the free Beta Binder."""
+    missing: list[str] = []
+    has_party = db.scalars(select(Party.id).where(Party.case_id == case.id, Party.confirmed.is_(True))).first() is not None
+    has_fact = db.scalars(select(Fact.id).where(Fact.case_id == case.id, Fact.confirmed.is_(True))).first() is not None
+    if not (has_party or has_fact):
+        missing.append("Confirm at least one Party or Fact in My Clerk Kiosk (Stage 1 · Intake)")
+
+    has_clock = db.scalars(select(Clock.id).where(Clock.case_id == case.id, Clock.due_date.is_not(None))).first() is not None
+    if not has_clock:
+        missing.append("Compute at least one Texas statutory deadline on the Wall Calendar (Stage 2 · Clocks)")
+
+    scan = (case.m6_state or {}).get("preflight_scan") or {}
+    if not scan.get("ready"):
+        missing.append("Pass the 6/6 Pre-Flight Scanner on your filing PDF in eFile Workbench (Stage 4)")
+
+    return {"earned": len(missing) == 0, "missing": missing}
+
+
 def is_binder_unlocked(db: Session, case_id: str) -> bool:
     mode = (os.getenv("CF2_PAYWALL_MODE") or "off").strip().lower()
     if mode == "off":
@@ -45,6 +65,77 @@ def is_binder_unlocked(db: Session, case_id: str) -> bool:
         )
     ).first()
     return bool(paid)
+
+
+class BetaUnlockIn(BaseModel):
+    wtp_answer: str = "yes_anchor"  # yes_anchor | lower_29 | only_free | skip
+
+
+@router.post("/cases/{case_id}/billing/beta-unlock")
+def beta_unlock_binder(case_id: str, body: BetaUnlockIn, db: Session = Depends(get_db)):
+    """Value Moment unlock: requires Intake + Clocks + 6/6 Scanner (when beta_earned), logs PII-free WTP tap, unlocks unlimited recompiles for this case."""
+    case = db.get(Case, case_id)
+    if not case:
+        raise HTTPException(404, "Case not found")
+
+    mode = (os.getenv("CF2_PAYWALL_MODE") or "off").strip().lower()
+    earned_info = check_pipeline_earned(db, case)
+    if mode == "beta_earned" and not earned_info["earned"]:
+        raise HTTPException(
+            409,
+            {"detail": "Complete Intake, Clocks, and 6/6 Pre-Flight Scanner first to earn your free Beta Binder.", "missing": earned_info["missing"]},
+        )
+
+    ans = (body.wtp_answer or "skip").strip().lower()
+    if ans not in ("yes_anchor", "lower_29", "only_free", "skip"):
+        ans = "skip"
+
+    cents = binder_price_cents()
+    db.add(
+        ServiceOrder(
+            case_id=case.id,
+            service_kind="wtp_signal",
+            station_id="S15",
+            status="completed",
+            provider="beta_value_moment",
+            amount_cents=cents,
+            payload={
+                "anchor_cents": cents,
+                "answer": ans,
+                "role": case.role or "",
+                "court_tier": case.court_tier or "",
+            },
+            completed_at=datetime.utcnow(),
+        )
+    )
+
+    existing_unlock = db.scalars(
+        select(ServiceOrder).where(
+            ServiceOrder.case_id == case.id,
+            ServiceOrder.service_kind == "binder_artifact",
+            ServiceOrder.status == "completed",
+        )
+    ).first()
+    if not existing_unlock:
+        db.add(
+            ServiceOrder(
+                case_id=case.id,
+                service_kind="binder_artifact",
+                station_id="S15",
+                status="completed",
+                provider="beta_earned",
+                amount_cents=0,
+                payload={"list_price_cents": cents, "unlimited_recompiles": True},
+                completed_at=datetime.utcnow(),
+            )
+        )
+    db.commit()
+    return {
+        "unlocked": True,
+        "unlimited_recompiles": True,
+        "wtp_recorded": ans,
+        "download_url": f"/api/v2/cases/{case.id}/binder.pdf",
+    }
 
 
 @router.post("/cases/{case_id}/billing/checkout")

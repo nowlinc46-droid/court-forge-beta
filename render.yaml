@@ -14,9 +14,19 @@ services:
       - key: CF2_VAULT_DIR
         value: /data/vault
       - key: CF2_PAYWALL_MODE
-        value: "off"
+        value: "beta_earned"
+      - key: CF2_AUTH_REQUIRED
+        value: "on"
+      - key: CF2_MAX_CASES_PER_USER
+        value: "1"
       - key: CF2_BINDER_PRICE_CENTS
         value: "4900"
+      - key: CF2_BETA_INVITE_CODE
+        sync: false
+      - key: CF2_SESSION_SECRET
+        generateValue: true
+      - key: RESEND_API_KEY
+        sync: false
       - key: CF2_SUPPORT_EMAIL
         value: support@courtforgetx.com
       - key: GEMINI_API_KEY

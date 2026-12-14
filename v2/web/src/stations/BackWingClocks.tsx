@@ -9,6 +9,7 @@ import {
   type PendingParseResult,
 } from "../api";
 import { speak } from "../edu/speak";
+import { BinderValueModal } from "../components/BinderValueModal";
 import { DropZone } from "../input/cards";
 import { DateTap, prettyDate } from "../input/DateTap";
 import { PickList } from "../input/primitives";
@@ -44,6 +45,7 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [notice, setNotice] = useState("");
+  const [binderModalOpen, setBinderModalOpen] = useState(false);
 
   const accept = (d: BackWingData) => {
     setData(d);
@@ -442,9 +444,9 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
           ) : null}
 
           <h4 className="step">3 · Interactive Case &amp; Trial Binder ({(data.exhibits ?? []).length} exhibits · {(data.witnesses ?? []).length} witnesses)</h4>
-          <a className="tap tap-go doc-link" href={`/api/v2/cases/${id}/binder.pdf`} download>
+          <button type="button" className="tap tap-go" onClick={() => setBinderModalOpen(true)}>
             📘 Compile Interactive Case Binder (.pdf)
-          </a>
+          </button>
         </>
       ) : null}
 
@@ -590,9 +592,9 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
                     </span>
                   </div>
                 ) : null}
-                <a className="tap tap-go doc-link" href={`/api/v2/cases/${id}/binder.pdf`} download>
+                <button type="button" className="tap tap-go" onClick={() => setBinderModalOpen(true)}>
                   📘 Compile Final Interactive Case Binder (.pdf)
-                </a>
+                </button>
               </div>
             ) : null}
           </div>
@@ -740,6 +742,7 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
       ) : null}
 
       {err ? <p className="error">{err}</p> : null}
+      {binderModalOpen ? <BinderValueModal caseId={id} onClose={() => setBinderModalOpen(false)} /> : null}
     </div>
   );
 }

@@ -395,6 +395,24 @@ export const api = {
       `/cases/${id}/billing/checkout`,
       { method: "POST" },
     ),
+  betaUnlockBinder: (id: string, wtp_answer: "yes_anchor" | "lower_29" | "only_free" | "skip") =>
+    call<{ unlocked: boolean; unlimited_recompiles: boolean; wtp_recorded: string; download_url: string }>(
+      `/cases/${id}/billing/beta-unlock`,
+      json("POST", { wtp_answer }),
+    ),
+  getAuthMe: () => call<AuthMeData>("/auth/me"),
+  requestMagicLink: (email: string, invite_code = "") =>
+    call<{ sent: boolean; emailed: boolean; email: string; expires_minutes: number; notice: string; dev_code?: string; dev_magic_url?: string }>(
+      "/auth/request-link",
+      json("POST", { email, invite_code }),
+    ),
+  verifyMagicLink: (body: { email?: string; code?: string; token?: string }) =>
+    call<{ authenticated: boolean; user: { id: string; email: string }; active_case_id: string }>(
+      "/auth/verify",
+      json("POST", body),
+    ),
+  logout: () => call<{ authenticated: boolean }>("/auth/logout", { method: "POST" }),
+  deleteAccount: () => call<{ deleted: boolean }>("/auth/account", { method: "DELETE" }),
   hear: (id: string, sid: string) => call<CaseData>(`/cases/${id}/edu/${sid}`, { method: "POST" }),
   saveS01: (id: string, body: Partial<Pick<CaseData, "role" | "court_tier" | "posture" | "county">> & { unlock_prep?: boolean }) =>
     call<CaseData>(`/cases/${id}/stations/S01`, json("PUT", body)),
@@ -645,6 +663,14 @@ export interface ExitDoorsData {
   };
 }
 
+export interface AuthMeData {
+  authenticated: boolean;
+  auth_required: boolean;
+  invite_required: boolean;
+  user: { id: string; email: string } | null;
+  active_case_id: string;
+}
+
 export interface BinderPreviewData {
   caption: string;
   cause_number: string;
@@ -657,6 +683,8 @@ export interface BinderPreviewData {
   price_display: string;
   paywall_mode: string;
   unlocked: boolean;
+  pipeline_earned?: boolean;
+  pipeline_missing?: string[];
   download_url: string;
 }
 
