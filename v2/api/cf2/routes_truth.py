@@ -383,7 +383,14 @@ def delete_conflict(case_id: str, conf_id: str, db: Session = Depends(get_db)):
 @router.get("/cases/{case_id}/binder.pdf")
 def export_case_binder_pdf(case_id: str, db: Session = Depends(get_db)):
     """Compile and stream a Bates-stamped, hyperlinked Texas Case Binder PDF from accepted SQLite records."""
+    from cf2 import routes_billing
+
     case = _case(db, case_id)
+    if not routes_billing.is_binder_unlocked(db, case.id):
+        raise HTTPException(
+            402,
+            f"Compiled Case Binder requires checkout ({routes_billing.binder_price_display()}). Call POST /api/v2/cases/{case.id}/billing/checkout.",
+        )
     blob, filename = binder_compiler.compile_case_binder_pdf(db, case)
     return Response(
         content=blob,

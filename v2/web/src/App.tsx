@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import { caseMachine } from "./machine/caseMachine";
 import { CLOSED, COURTHOUSE_ROOMS, stationsInRoom } from "./map";
+import { BetaDisclaimerGate } from "./components/BetaDisclaimerGate";
 import { CasePipelineBar } from "./stations/CasePipelineBar";
 import { EFileWorkbench } from "./stations/EFileWorkbench";
 import { MyClerkKiosk } from "./stations/MyClerkKiosk";
@@ -24,6 +25,7 @@ export function App() {
   const [orientationOpen, setOrientationOpen] = useState(false);
   const [kioskOpen, setKioskOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [loadError, setLoadError] = useState("");
 
   const orientKey = caseData ? `cf2.r2orient.${caseData.id}` : "";
@@ -142,6 +144,30 @@ export function App() {
           <button type="button" className={"tool" + (confirmReset ? " tool-warn" : "")} onClick={() => void startOver()}>
             {confirmReset ? "⚠ Tap again to start new case" : "↺ New case"}
           </button>
+          {caseData ? (
+            <button
+              type="button"
+              className={"tool" + (confirmDelete ? " tool-warn" : "")}
+              onClick={async () => {
+                if (!confirmDelete) {
+                  setConfirmDelete(true);
+                  window.setTimeout(() => setConfirmDelete(false), 4000);
+                  return;
+                }
+                setConfirmDelete(false);
+                await api.deleteCase(caseData.id).catch(() => null);
+                localStorage.removeItem(CASE_KEY);
+                const fresh = await api.createCase();
+                localStorage.setItem(CASE_KEY, fresh.id);
+                setCase(fresh);
+                view("S01");
+                setPanelOpen(false);
+                setKioskOpen(false);
+              }}
+            >
+              {confirmDelete ? "⚠ Tap again to wipe case & vault" : "🗑️ Delete data"}
+            </button>
+          ) : null}
         </div>
         {caseData && (caseData.role || caseData.caption) ? (
           <div className="nameplate" aria-label="Active case nameplate">
@@ -434,6 +460,7 @@ export function App() {
           }}
         />
       ) : null}
+      <BetaDisclaimerGate />
     </div>
   );
 }

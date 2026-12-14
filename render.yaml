@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: courtforge-tx-beta
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    disk:
+      name: courtforge-data
+      mountPath: /data
+      sizeGB: 10
+    envVars:
+      - key: CF2_DATABASE_URL
+        value: sqlite:////data/cf2.db
+      - key: CF2_VAULT_DIR
+        value: /data/vault
+      - key: CF2_PAYWALL_MODE
+        value: "off"
+      - key: CF2_BINDER_PRICE_CENTS
+        value: "4900"
+      - key: CF2_SUPPORT_EMAIL
+        value: support@courtforgetx.com
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: CF2_ADMIN_TOKEN
+        sync: false

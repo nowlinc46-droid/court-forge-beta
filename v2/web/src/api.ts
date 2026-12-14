@@ -387,6 +387,14 @@ const json = (method: string, body: unknown): RequestInit => ({ method, body: JS
 export const api = {
   createCase: () => call<CaseData>("/cases", { method: "POST" }),
   getCase: (id: string) => call<CaseData>(`/cases/${id}`),
+  deleteCase: (id: string) => call<{ deleted: boolean; case_id: string }>(`/cases/${id}`, { method: "DELETE" }),
+  flagAiOutput: (id: string, category = "extraction_error", note = "") =>
+    call<{ flag_id: string; notice: string }>(`/cases/${id}/services/ai-flag`, json("POST", { category, note })),
+  startBinderCheckout: (id: string) =>
+    call<{ order_id: string; status: string; unlocked: boolean; price_display: string; checkout_url?: string; download_url?: string }>(
+      `/cases/${id}/billing/checkout`,
+      { method: "POST" },
+    ),
   hear: (id: string, sid: string) => call<CaseData>(`/cases/${id}/edu/${sid}`, { method: "POST" }),
   saveS01: (id: string, body: Partial<Pick<CaseData, "role" | "court_tier" | "posture" | "county">> & { unlock_prep?: boolean }) =>
     call<CaseData>(`/cases/${id}/stations/S01`, json("PUT", body)),

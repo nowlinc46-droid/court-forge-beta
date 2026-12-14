@@ -99,7 +99,7 @@ def test_tier1_exit_doors_binder_preview_ics_and_pending_trial_setting(client):
     # 2. Binder Preview (transparent price + single-summed total)
     prev = client.get(f"/api/v2/cases/{cid}/binder/preview").json()
     assert prev["claimed_total"] == 4340.0
-    assert prev["price_display"] == "$19.00"
+    assert prev["price_display"] == "$49.00"
     assert prev["unlocked"] is True
 
     # 3. 2-Step PENDING Trial Setting Parser (zero silent writes before commit!)

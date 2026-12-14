@@ -1,0 +1,10 @@
+{
+  "name": "CourtForge TX · Texas Pro Se Courthouse",
+  "short_name": "CourtForge TX",
+  "description": "Texas self-represented civil case organizer, statutory deadline calendar, Pre-Flight PDF scanner, and Case Binder compiler (Non-UPL).",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0e1520",
+  "theme_color": "#141a24",
+  "orientation": "any"
+}

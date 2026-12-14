@@ -1,20 +1,44 @@
 """CourtForge v2 FastAPI entrypoint (port 8790)."""
 from __future__ import annotations
 
+import os
+import shutil
+import time
+from collections import defaultdict
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from cf2 import machine, registry
-from cf2.db import get_db, init_db
-from cf2.models import Case, EduProgress, Party
+from cf2.db import API_ROOT, get_db, init_db
+from cf2.models import (
+    Case,
+    CaseClaim,
+    CaseConflict,
+    CaseStatement,
+    ClaimDefense,
+    Clock,
+    DeadlineOverride,
+    DiscoveryItem,
+    EduProgress,
+    Exhibit,
+    Fact,
+    Filing,
+    MoneyItem,
+    Party,
+    ServiceEvent,
+    ServiceOrder,
+    StationGate,
+)
+from cf2.routes_billing import router as billing_router
+from cf2.routes_legal import router as legal_router
 from cf2.routes_m1 import router as m1_router
 from cf2.routes_m2 import router as m2_router
 from cf2.routes_m3 import router as m3_router
@@ -23,7 +47,7 @@ from cf2.routes_m4 import router as m4_router
 from cf2.routes_m5 import router as m5_router
 from cf2.routes_m6 import router as m6_router
 from cf2.routes_pins import router as pins_router
-from cf2.routes_services import router as services_router
+from cf2.routes_services import beta_router, router as services_router
 from cf2.routes_truth import router as truth_router
 
 
@@ -33,7 +57,10 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="CourtForge v2 API", version="2.0.0-m6", lifespan=lifespan)
+app = FastAPI(title="CourtForge v2 API", version="5.0.0-beta", lifespan=lifespan)
+app.include_router(legal_router)
+app.include_router(billing_router)
+app.include_router(beta_router)
 app.include_router(m1_router)
 app.include_router(m2_router)
 app.include_router(m3_router)
@@ -45,6 +72,23 @@ app.include_router(transcribe_router)
 app.include_router(pins_router)
 app.include_router(services_router)
 app.include_router(truth_router)
+
+_RATE_BUCKETS: dict[str, list[float]] = defaultdict(list)
+_HEAVY_SUFFIXES = ("/story", "/assistant", "/preflight/inspect")
+
+
+@app.middleware("http")
+async def _beta_rate_limit(request: Request, call_next):
+    limit = int((os.getenv("CF2_RATE_LIMIT_PER_MIN") or "60").strip() or "60")
+    if limit > 0 and request.method == "POST" and any(request.url.path.endswith(s) for s in _HEAVY_SUFFIXES):
+        ip = request.client.host if request.client else "unknown"
+        now = time.time()
+        bucket = [t for t in _RATE_BUCKETS[ip] if now - t < 60.0]
+        if len(bucket) >= limit:
+            return JSONResponse({"detail": "Rate limit reached — please wait a moment and try again."}, status_code=429)
+        bucket.append(now)
+        _RATE_BUCKETS[ip] = bucket
+    return await call_next(request)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://127.0.0.1:5190", "http://localhost:5190"],
@@ -116,6 +160,25 @@ def create_case(db: Session = Depends(get_db)):
 @app.get("/api/v2/cases/{case_id}")
 def read_case(case_id: str, db: Session = Depends(get_db)):
     return _case_out(db, _case(db, case_id))
+
+
+@app.delete("/api/v2/cases/{case_id}")
+def delete_case_and_vault(case_id: str, db: Session = Depends(get_db)):
+    """1-tap full data deletion: removes Case + all child SQLite tables + wipes Vault files on disk."""
+    case = _case(db, case_id)
+    for model in (
+        Party, Fact, MoneyItem, CaseClaim, DeadlineOverride, Clock, Exhibit,
+        ClaimDefense, Filing, ServiceEvent, DiscoveryItem, EduProgress,
+        StationGate, CaseStatement, CaseConflict, ServiceOrder,
+    ):
+        db.execute(delete(model).where(model.case_id == case.id))
+    db.delete(case)
+    db.commit()
+
+    vault_dir = Path(os.environ.get("CF2_VAULT_DIR") or (API_ROOT / "data" / "vault")) / case_id
+    if vault_dir.exists() and vault_dir.is_dir():
+        shutil.rmtree(vault_dir, ignore_errors=True)
+    return {"deleted": True, "case_id": case_id}
 
 
 @app.post("/api/v2/cases/{case_id}/edu/{station_id}")

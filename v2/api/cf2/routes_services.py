@@ -22,11 +22,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.services.case_truth import roll_non_court_day
-from cf2 import clocks, deadlines
+from cf2 import clocks, deadlines, routes_billing
 from cf2.db import API_ROOT, get_db
 from cf2.models import Case, Clock, DeadlineOverride, Exhibit, Fact, Filing, Party, ServiceOrder
 
 router = APIRouter(prefix="/api/v2/cases/{case_id}")
+beta_router = APIRouter(prefix="/api/v2")
 MAX_UPLOAD = 25 * 1024 * 1024
 
 _MONTHS = {
@@ -263,14 +264,8 @@ def get_binder_preview(case_id: str, db: Session = Depends(get_db)):
     ledger = deadlines.compute_money_ledger(db, case.id)
 
     paywall_mode = (os.getenv("CF2_PAYWALL_MODE") or "off").strip().lower()
-    paid_order = db.scalars(
-        select(ServiceOrder).where(
-            ServiceOrder.case_id == case.id,
-            ServiceOrder.service_kind == "binder_artifact",
-            ServiceOrder.status == "completed",
-        )
-    ).first()
-    unlocked = (paywall_mode == "off") or bool(paid_order)
+    unlocked = routes_billing.is_binder_unlocked(db, case.id)
+    cents = routes_billing.binder_price_cents()
 
     p_names = [p.name for p in parties if p.side == "plaintiff" and p.name]
     d_names = [p.name for p in parties if p.side == "defendant" and p.name]
@@ -284,8 +279,8 @@ def get_binder_preview(case_id: str, db: Session = Depends(get_db)):
         "accepted_facts": len(facts),
         "exhibits_count": len(exhibits),
         "estimated_pages": 9,
-        "price_cents": 1900,
-        "price_display": "$19.00",
+        "price_cents": cents,
+        "price_display": routes_billing.binder_price_display(),
         "paywall_mode": paywall_mode,
         "unlocked": unlocked,
         "download_url": f"/api/v2/cases/{case.id}/binder.pdf",
@@ -677,4 +672,66 @@ def list_service_orders(case_id: str, db: Session = Depends(get_db)):
             }
             for o in rows
         ]
+    }
+
+
+class AiFlagIn(BaseModel):
+    category: str = "extraction_error"  # extraction_error | money_type | date_clock | other
+    note: str = ""
+
+
+@router.post("/services/ai-flag", status_code=201)
+def flag_ai_output(case_id: str, body: AiFlagIn, db: Session = Depends(get_db)):
+    """Log a PII-free user defect flag on AI extraction output (for Texas Beta defect catalogue)."""
+    case = _case(db, case_id)
+    order = ServiceOrder(
+        case_id=case.id,
+        service_kind="ai_flag",
+        station_id="S02",
+        status="completed",
+        provider="user_beta_flag",
+        payload={
+            "category": (body.category or "extraction_error")[:40],
+            "note": (body.note or "").strip()[:240],
+            "role": case.role or "",
+            "court_tier": case.court_tier or "",
+        },
+        completed_at=datetime.utcnow(),
+    )
+    db.add(order)
+    db.commit()
+    return {"flag_id": order.id, "notice": "✓ Flag logged — thank you for helping improve CourtForge TX."}
+
+
+@beta_router.get("/beta/summary")
+def get_beta_summary(admin_token: str = "", db: Session = Depends(get_db)):
+    """PII-free aggregate beta telemetry (tracks, scanner halts, AI flags). Protected by CF2_ADMIN_TOKEN if set."""
+    expected = (os.getenv("CF2_ADMIN_TOKEN") or "").strip()
+    if expected and admin_token != expected:
+        raise HTTPException(403, "Admin token required.")
+
+    cases = list(db.scalars(select(Case)).all())
+    orders = list(db.scalars(select(ServiceOrder)).all())
+    tracks = {"plaintiff": 0, "defendant": 0, "unset": 0}
+    scanner_halts: dict[str, int] = {}
+    for c in cases:
+        r = (c.role or "").lower()
+        if r in ("plaintiff", "defendant"):
+            tracks[r] += 1
+        else:
+            tracks["unset"] += 1
+        scan = (c.m6_state or {}).get("preflight_scan") or {}
+        halted = scan.get("halted_on")
+        if isinstance(halted, dict) and halted.get("id"):
+            hid = str(halted["id"])
+            scanner_halts[hid] = scanner_halts.get(hid, 0) + 1
+
+    ai_flags = [o for o in orders if o.service_kind == "ai_flag"]
+    paid_binders = [o for o in orders if o.service_kind == "binder_artifact" and o.status == "completed"]
+    return {
+        "total_cases": len(cases),
+        "tracks": tracks,
+        "top_scanner_halts": scanner_halts,
+        "ai_flags_count": len(ai_flags),
+        "completed_binder_orders": len(paid_binders),
     }

@@ -876,9 +876,29 @@ export function MyClerkKiosk(props: {
                 </button>
               </div>
               {reviewTab === "index" && indexCount > 0 ? (
-                <button type="button" className="chip chip-mini" onClick={() => void copyRedactedIndex()}>
-                  {copied ? "✓ Copied" : "📄 Copy Redacted Index"}
-                </button>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  <button type="button" className="chip chip-mini" onClick={() => void copyRedactedIndex()}>
+                    {copied ? "✓ Copied" : "📄 Copy Redacted Index"}
+                  </button>
+                  <button
+                    type="button"
+                    className="chip chip-mini"
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        const res = await api.flagAiOutput(id, "extraction_error", "User flagged AI index output in My Clerk Kiosk");
+                        setNotice(res.notice);
+                      } catch {
+                        setErr("Could not log AI flag.");
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    ⚑ Flag AI Error
+                  </button>
+                </div>
               ) : null}
             </div>
 
