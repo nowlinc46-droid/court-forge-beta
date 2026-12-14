@@ -54,7 +54,7 @@ def check_pipeline_earned(db: Session, case: Case) -> dict:
 
 
 def is_binder_unlocked(db: Session, case_id: str) -> bool:
-    mode = (os.getenv("CF2_PAYWALL_MODE") or "off").strip().lower()
+    mode = (os.getenv("CF2_PAYWALL_MODE") or "beta_earned").strip().lower()
     if mode == "off":
         return True
     paid = db.scalars(
@@ -78,9 +78,9 @@ def beta_unlock_binder(case_id: str, body: BetaUnlockIn, db: Session = Depends(g
     if not case:
         raise HTTPException(404, "Case not found")
 
-    mode = (os.getenv("CF2_PAYWALL_MODE") or "off").strip().lower()
+    mode = (os.getenv("CF2_PAYWALL_MODE") or "beta_earned").strip().lower()
     earned_info = check_pipeline_earned(db, case)
-    if mode == "beta_earned" and not earned_info["earned"]:
+    if mode != "off" and not earned_info["earned"]:
         raise HTTPException(
             409,
             {"detail": "Complete Intake, Clocks, and 6/6 Pre-Flight Scanner first to earn your free Beta Binder.", "missing": earned_info["missing"]},
@@ -146,7 +146,7 @@ def start_binder_checkout(case_id: str, db: Session = Depends(get_db)):
         raise HTTPException(404, "Case not found")
 
     cents = binder_price_cents()
-    mode = (os.getenv("CF2_PAYWALL_MODE") or "off").strip().lower()
+    mode = (os.getenv("CF2_PAYWALL_MODE") or "beta_earned").strip().lower()
 
     if mode == "off":
         order = ServiceOrder(

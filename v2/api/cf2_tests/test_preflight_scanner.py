@@ -193,6 +193,22 @@ def test_precinct_agent_capture_and_ascii_safe_pdfs(client):
         assert "\u2264" not in ftxt
         assert "up to $20,000" in ftxt
 
+    # Earn the Beta Binder honestly (Intake already confirmed -> add Clock -> pass 6/6 Scanner -> 1-tap WTP unlock)
+    client.put(f"/api/v2/cases/{cid}/stations/S03", json={"claim_decision": {"id": "debt_contract", "decision": "applies", "trigger_date": "2026-06-01"}})
+    pet_pdf = _make_pdf([
+        "IN THE JUSTICE COURT PRECINCT 2 OF TRAVIS COUNTY, TEXAS",
+        "Tamara Ellis v. Lone Star Movers LLC",
+        "Plaintiff seeks $4,340.00 in actual damages.",
+        "/s/ Tamara Ellis · tamara@example.com · 512-555-0199",
+    ])
+    scan_ok = client.post(
+        f"/api/v2/cases/{cid}/preflight/inspect",
+        files={"file": ("pet.pdf", pet_pdf, "application/pdf")},
+        data={"filing_code": "Small Claims Petition (Justice Court)"},
+    ).json()
+    assert scan_ok["ready"] is True, scan_ok
+    assert client.post(f"/api/v2/cases/{cid}/billing/beta-unlock", json={"wtp_answer": "yes_anchor"}).status_code == 200
+
     binder_resp = client.get(f"/api/v2/cases/{cid}/binder.pdf")
     assert binder_resp.status_code == 200
     with fitz.open(stream=binder_resp.content, filetype="pdf") as bdoc:

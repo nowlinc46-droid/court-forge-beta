@@ -215,7 +215,7 @@ def verify_magic_link(body: VerifyIn, response: Response, db: Session = Depends(
         db.add(user)
         db.flush()
 
-    # Bind or create the user's 1 Free Beta Case
+    # Bind or create the user's 1 Free Beta Case (zero guest-merge liability)
     existing_case = db.scalars(select(Case).where(Case.user_id == user.id).order_by(Case.created_at.desc())).first()
     if not existing_case:
         existing_case = Case(user_id=user.id)

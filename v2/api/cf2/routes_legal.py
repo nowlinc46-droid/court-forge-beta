@@ -59,7 +59,7 @@ def privacy_policy():
         <p><strong>Effective Date:</strong> Texas Beta 2026</p>
         <h2>1. What You Enter &amp; Sensitive Data Protection (TRCP 21c)</h2>
         <p>CourtForge TX stores only the case facts, dates, documents, and exhibits you enter or upload so it can organize your Texas civil case record, compute statutory deadlines, and compile your Case Binder.</p>
-        <p>Before any text is sent to our AI indexing service (Google Gemini), CourtForge automatically scrubs Social Security numbers, driver's license numbers, financial account numbers, and card numbers under <strong>Texas Rule of Civil Procedure 21c</strong>.</p>
+        <p>Traffic is encrypted in transit via HTTPS when hosted, and case files are stored on the cloud host&apos;s encrypted storage volume (not zero-knowledge client-side encryption). Before any text is sent to our AI indexing service (Google Gemini), CourtForge automatically scrubs Social Security numbers, driver&apos;s license numbers, financial account numbers, and card numbers under <strong>Texas Rule of Civil Procedure 21c</strong>.</p>
         <h2>2. No Data Selling &amp; Zero Advertising</h2>
         <p>We never sell, rent, or share your case facts or uploaded documents with advertisers, data brokers, or third-party marketers.</p>
         <h2>3. 1-Tap Full Data Deletion</h2>

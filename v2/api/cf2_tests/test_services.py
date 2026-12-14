@@ -96,11 +96,13 @@ def test_tier1_exit_doors_binder_preview_ics_and_pending_trial_setting(client):
     assert doors["door_c_enforcement"]["abstract_ready"] is True
     assert doors["door_c_enforcement"]["writ_eligible_on"] == "2026-12-31"
 
-    # 2. Binder Preview (transparent price + single-summed total)
+    # 2. Binder Preview (transparent price + single-summed total + beta_earned gate active by default)
     prev = client.get(f"/api/v2/cases/{cid}/binder/preview").json()
     assert prev["claimed_total"] == 4340.0
     assert prev["price_display"] == "$49.00"
-    assert prev["unlocked"] is True
+    assert prev["paywall_mode"] == "beta_earned"
+    assert prev["unlocked"] is False
+    assert prev["pipeline_earned"] is False
 
     # 3. 2-Step PENDING Trial Setting Parser (zero silent writes before commit!)
     ts_pdf = _make_pdf([

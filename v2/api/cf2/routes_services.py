@@ -263,7 +263,7 @@ def get_binder_preview(case_id: str, db: Session = Depends(get_db)):
     exhibits = list(db.scalars(select(Exhibit).where(Exhibit.case_id == case.id)).all())
     ledger = deadlines.compute_money_ledger(db, case.id)
 
-    paywall_mode = (os.getenv("CF2_PAYWALL_MODE") or "off").strip().lower()
+    paywall_mode = (os.getenv("CF2_PAYWALL_MODE") or "beta_earned").strip().lower()
     unlocked = routes_billing.is_binder_unlocked(db, case.id)
     earned_info = routes_billing.check_pipeline_earned(db, case)
     cents = routes_billing.binder_price_cents()

@@ -39,12 +39,35 @@ export function App() {
   // Orientation is triggered explicitly via onLaunchTrack (Room 1 Wall Plaques) or clicking the Wall Screen,
   // never hijacking direct "Continue to Wall Calendar" or Case Pipeline Bar handoffs.
 
-  // Load or create the case, then mirror server position into the machine.
+  // Unified Auth-First + Case Loader (no unauthenticated guest cases created when CF2_AUTH_REQUIRED=on)
   useEffect(() => {
     (async () => {
       try {
-        const qsCase = new URLSearchParams(window.location.search).get("case");
-        const saved = qsCase || localStorage.getItem(CASE_KEY);
+        const params = new URLSearchParams(window.location.search);
+        const mtok = params.get("magic_token");
+        const qsCase = params.get("case");
+
+        if (mtok) {
+          try {
+            const verified = await api.verifyMagicLink({ token: mtok });
+            window.history.replaceState({}, "", window.location.pathname);
+            if (verified.active_case_id) {
+              localStorage.setItem(CASE_KEY, verified.active_case_id);
+            }
+          } catch {
+            // invalid/expired token
+          }
+        }
+
+        const me = await api.getAuthMe().catch(() => null);
+        if (me) setAuth(me);
+
+        // If Beta Auth is required and user is not signed in, stop here and show Demo / Sign-In modal (zero guest DB writes)
+        if (me?.auth_required && !me.authenticated) {
+          return;
+        }
+
+        const saved = (me?.authenticated && me.active_case_id) || qsCase || localStorage.getItem(CASE_KEY);
         let c = saved ? await api.getCase(saved).catch(() => null) : null;
         if (!c) {
           c = await api.createCase();
@@ -58,37 +81,6 @@ export function App() {
         setLoadError("Cannot reach the CourtForge v2 server on port 8790.");
       }
     })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const mtok = params.get("magic_token");
-    const initAuth = async () => {
-      if (mtok) {
-        try {
-          const verified = await api.verifyMagicLink({ token: mtok });
-          window.history.replaceState({}, "", window.location.pathname);
-          if (verified.active_case_id) {
-            localStorage.setItem(CASE_KEY, verified.active_case_id);
-            const c = await api.getCase(verified.active_case_id).catch(() => null);
-            if (c) setCase(c);
-          }
-        } catch {
-          // invalid/expired token
-        }
-      }
-      const me = await api.getAuthMe().catch(() => null);
-      if (me) {
-        setAuth(me);
-        if (me.authenticated && me.active_case_id) {
-          localStorage.setItem(CASE_KEY, me.active_case_id);
-          const c = await api.getCase(me.active_case_id).catch(() => null);
-          if (c) setCase(c);
-        }
-      }
-    };
-    void initAuth();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
