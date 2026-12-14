@@ -5,6 +5,7 @@ WORKDIR /app/v2/web
 COPY v2/web/package.json v2/web/package-lock.json* ./
 RUN npm ci
 COPY v2/web/ ./
+COPY v2/shared/ /app/v2/shared/
 RUN npm run build
 
 # Stage 2: Python 3.12 FastAPI + PyMuPDF + SQLite + built SPA
@@ -22,6 +23,7 @@ WORKDIR /app
 RUN pip install --no-cache-dir fastapi uvicorn[standard] sqlalchemy pydantic pydantic-settings python-dotenv httpx pymupdf python-multipart python-docx
 
 COPY v2/api/ /app/v2/api/
+COPY v2/shared/ /app/v2/shared/
 COPY --from=web-build /app/v2/web/dist /app/v2/web/dist
 
 RUN mkdir -p /data/vault
