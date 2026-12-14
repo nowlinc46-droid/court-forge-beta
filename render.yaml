@@ -2,12 +2,9 @@ services:
   - type: web
     name: courtforge-tx-beta
     runtime: docker
+    plan: free
     dockerfilePath: ./Dockerfile
     healthCheckPath: /healthz
-    disk:
-      name: courtforge-data
-      mountPath: /data
-      sizeGB: 10
     envVars:
       - key: CF2_DATABASE_URL
         value: sqlite:////data/cf2.db
