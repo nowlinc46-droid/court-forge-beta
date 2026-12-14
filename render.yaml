@@ -22,11 +22,15 @@ services:
       - key: CF2_BINDER_PRICE_CENTS
         value: "4900"
       - key: CF2_BETA_INVITE_CODE
+        value: TXBETA26
+      - key: CF2_PUBLIC_ORIGIN
         sync: false
       - key: CF2_SESSION_SECRET
         generateValue: true
       - key: RESEND_API_KEY
         sync: false
+      - key: CF2_FROM_EMAIL
+        value: CourtForge TX <onboarding@resend.dev>
       - key: CF2_SUPPORT_EMAIL
         value: support@courtforgetx.com
       - key: GEMINI_API_KEY

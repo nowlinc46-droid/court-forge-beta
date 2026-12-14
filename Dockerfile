@@ -13,12 +13,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     CF2_DATABASE_URL=sqlite:////data/cf2.db \
     CF2_VAULT_DIR=/data/vault \
-    CF2_PAYWALL_MODE=off \
+    CF2_PAYWALL_MODE=beta_earned \
+    CF2_AUTH_REQUIRED=on \
     CF2_BINDER_PRICE_CENTS=4900 \
     PORT=8080
 
 WORKDIR /app
-RUN pip install --no-cache-dir fastapi uvicorn[standard] sqlalchemy pydantic httpx pymupdf python-multipart python-docx
+RUN pip install --no-cache-dir fastapi uvicorn[standard] sqlalchemy pydantic pydantic-settings python-dotenv httpx pymupdf python-multipart python-docx
 
 COPY v2/api/ /app/v2/api/
 COPY --from=web-build /app/v2/web/dist /app/v2/web/dist
