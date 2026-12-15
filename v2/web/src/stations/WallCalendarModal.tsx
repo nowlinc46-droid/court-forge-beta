@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, ApiError, type ClockCard, type FactCard, type S03Data } from "../api";
+import {
+  api,
+  ApiError,
+  type CertifiedMailState,
+  type ClockCard,
+  type DeadlineAlertState,
+  type FactCard,
+  type S03Data,
+} from "../api";
 import { useUi } from "../store";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -54,6 +62,11 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
   const [quickClaim, setQuickClaim] = useState("debt_contract");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [svcNotice, setSvcNotice] = useState("");
+  const [alertState, setAlertState] = useState<DeadlineAlertState | null>(null);
+  const [mailState, setMailState] = useState<CertifiedMailState | null>(null);
+  const [mailOpen, setMailOpen] = useState(false);
+  const [noticeKind, setNoticeKind] = useState("dtpa_60");
 
   const id = caseData?.id ?? "";
   const isDef = caseData?.role === "defendant";
@@ -63,6 +76,8 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
     const loaded = loadNotes(id);
     setNotes(loaded);
     setDraftNote(loaded[todayIso] ?? "");
+    api.getAlerts(id).then((a) => setAlertState(a)).catch(() => null);
+    api.getCertifiedMail(id).then((m) => setMailState(m)).catch(() => null);
 
     api.getS03(id).then(setS03).catch(() => null);
     api.getS02(id).then((d2) => setFacts(d2.facts || [])).catch(() => null);
@@ -668,6 +683,176 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
               </div>
             ) : null}
           </div>
+
+          {/* Service #2: Automated Deadline Alerts (Resend Email + Twilio SMS) & Service #1: 1-Click Certified Mail (Lob) */}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 10 }}>
+            <div
+              style={{
+                padding: "10px 12px",
+                borderRadius: 10,
+                background: "rgba(31,58,95,0.28)",
+                border: "1px solid rgba(148,163,184,0.28)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 7,
+                fontSize: 12,
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                <b style={{ color: "#e8c46b" }}>🔔 Deadline Alerts (Email &amp; SMS)</b>
+                <span style={{ fontSize: 10.5, color: "#93c5fd" }}>
+                  {alertState?.channels.email === "live" || alertState?.channels.sms === "live" ? "Live" : "Sandbox ($0)"}
+                </span>
+              </div>
+              <div style={{ fontSize: 11, color: "#cbd5e1" }}>
+                Auto-reminds at <b>14d · 7d · 48h · Day-Of</b> before each computed court deadline.
+              </div>
+              <div style={{ fontSize: 11.5, color: "#e2e8f0", background: "rgba(15,23,42,0.55)", padding: "6px 8px", borderRadius: 6 }}>
+                <div>Email: <b>{alertState?.email || "Add in Clerk Kiosk"}</b></div>
+                <div>SMS: <b>{alertState?.phone || "Add in Clerk Kiosk"}</b></div>
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                <button
+                  type="button"
+                  className={alertState?.email_opt_in ? "chip chip-mini chip-on" : "chip chip-mini"}
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    setSvcNotice("");
+                    try {
+                      const next = await api.saveAlerts(id, { email: alertState?.email || "", email_opt_in: !alertState?.email_opt_in });
+                      setAlertState(next);
+                      setSvcNotice(next.email_opt_in ? "✓ Email deadline alerts enabled." : "Email alerts paused.");
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  {alertState?.email_opt_in ? "✓ Email On" : "○ Email Off"}
+                </button>
+                <button
+                  type="button"
+                  className={alertState?.sms_opt_in ? "chip chip-mini chip-on" : "chip chip-mini"}
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    setSvcNotice("");
+                    try {
+                      const next = await api.saveAlerts(id, { phone: alertState?.phone || "", sms_opt_in: !alertState?.sms_opt_in });
+                      setAlertState(next);
+                      setSvcNotice(next.sms_opt_in ? "✓ SMS deadline alerts enabled." : "SMS alerts paused.");
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  {alertState?.sms_opt_in ? "✓ SMS On" : "○ SMS Off"}
+                </button>
+                <button
+                  type="button"
+                  className="chip chip-mini"
+                  disabled={busy || (!alertState?.email_opt_in && !alertState?.sms_opt_in)}
+                  onClick={async () => {
+                    setBusy(true);
+                    setSvcNotice("");
+                    try {
+                      const res = await api.sendTestAlert(id);
+                      setAlertState(res.state);
+                      setSvcNotice(`✓ Sent ${res.sent_count} test deadline alert(s).`);
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  Send Test Alert
+                </button>
+              </div>
+            </div>
+
+            <div
+              style={{
+                padding: "10px 12px",
+                borderRadius: 10,
+                background: "rgba(31,58,95,0.28)",
+                border: "1px solid rgba(148,163,184,0.28)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 7,
+                fontSize: 12,
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                <b style={{ color: "#e8c46b" }}>📬 Certified Mail (Return Receipt)</b>
+                <span style={{ fontSize: 10.5, color: "#93c5fd" }}>
+                  {mailState?.mode === "live" ? mailState.price_display : `${mailState?.price_display || "$19.00"} · Sandbox`}
+                </span>
+              </div>
+              <div style={{ fontSize: 11, color: "#cbd5e1" }}>
+                Mails your pre-suit notice via USPS Certified Mail and auto-files the Proof of Mailing PDF into Station 4 Evidence Vault.
+              </div>
+              <button
+                type="button"
+                className="chip chip-mini chip-on"
+                onClick={() => setMailOpen((v) => !v)}
+              >
+                {mailOpen ? "▾ Hide Certified Mail" : "▸ Prepare & Send Certified Mail"}
+              </button>
+              {mailOpen ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 2 }}>
+                  <select
+                    aria-label="Certified mail notice type"
+                    value={noticeKind}
+                    onChange={(e) => setNoticeKind(e.target.value)}
+                    style={{ padding: "5px 8px", borderRadius: 6, background: "#0f172a", color: "#f8fafc", border: "1px solid rgba(148,163,184,0.35)", fontSize: 12 }}
+                  >
+                    {(mailState?.notice_types ?? []).map((nt) => (
+                      <option key={nt.id} value={nt.id}>{nt.label} ({nt.rule})</option>
+                    ))}
+                  </select>
+                  <div style={{ fontSize: 11.5, color: "#e2e8f0", background: "rgba(15,23,42,0.55)", padding: "6px 8px", borderRadius: 6 }}>
+                    <div>To: <b>{mailState?.defaults.recipient_name || "Opposing Party (add in Kiosk)"}</b> · {mailState?.defaults.recipient_address || "Address on file"}</div>
+                    <div>From: <b>{mailState?.defaults.sender_name || "Your Name (add in Kiosk)"}</b> · {mailState?.defaults.sender_address || "Return address on file"}</div>
+                  </div>
+                  <button
+                    type="button"
+                    className="tap tap-go"
+                    disabled={busy || !mailState?.defaults.recipient_name || !mailState?.defaults.sender_name}
+                    onClick={async () => {
+                      setBusy(true);
+                      setErr("");
+                      setSvcNotice("");
+                      try {
+                        const res = await api.sendCertifiedMail(id, {
+                          notice_kind: noticeKind,
+                          recipient_name: mailState?.defaults.recipient_name || "",
+                          recipient_address: mailState?.defaults.recipient_address || "Address On File, TX 78701",
+                          sender_name: mailState?.defaults.sender_name || "",
+                          sender_address: mailState?.defaults.sender_address || "Return Address On File, TX 78701",
+                        });
+                        const refreshed = await api.getCertifiedMail(id);
+                        setMailState(refreshed);
+                        bumpGate();
+                        setSvcNotice(`✓ Certified Mail dispatched (${res.tracking_number}) — Proof PDF saved to Vault (${res.exhibit_code}).`);
+                      } catch (e) {
+                        setErr(e instanceof ApiError ? e.message : "Could not dispatch Certified Mail.");
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    📬 Send Certified Mail &amp; Save Proof to Vault
+                  </button>
+                </div>
+              ) : null}
+              {(mailState?.orders ?? []).length > 0 ? (
+                <div style={{ fontSize: 11, color: "#86efac" }}>
+                  ✓ {mailState!.orders.length} mailing(s) logged · Latest: <code>{mailState!.orders[0].tracking_number}</code> ({mailState!.orders[0].status})
+                </div>
+              ) : null}
+            </div>
+          </div>
+
+          {svcNotice ? <p className="run-badge" style={{ margin: 0 }}>{svcNotice}</p> : null}
 
           {props.onNextStep ? (
             <div style={{ display: "flex", justifyContent: "flex-end" }}>

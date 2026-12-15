@@ -610,6 +610,37 @@ export function MyClerkKiosk(props: {
                 </div>
               </div>
             ) : null}
+            {/* Universal Courthouse Kiosk Welcome Strip (auto-collapses once facts are indexed) */}
+            {!(s02?.facts?.length) ? (
+              <div
+                style={{
+                  padding: "10px 12px",
+                  borderRadius: 10,
+                  background: "linear-gradient(135deg, rgba(31,58,95,0.42), rgba(24,33,49,0.72))",
+                  border: "1px solid rgba(232,196,107,0.45)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 6,
+                  fontSize: 12,
+                }}
+              >
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                  <b style={{ color: "#f2c14e", fontSize: 12.5 }}>🏛️ Welcome to the CourtForge Check-In Kiosk</b>
+                  <div style={{ display: "flex", gap: 5, flexWrap: "wrap", fontSize: 10.5 }}>
+                    <span className="chip chip-mini chip-on" style={{ cursor: "default" }}>⚖️ Civil (Active)</span>
+                    <span className="chip chip-mini" style={{ opacity: 0.5, cursor: "default" }}>👨‍👩‍👧 Family · Soon</span>
+                    <span className="chip chip-mini" style={{ opacity: 0.5, cursor: "default" }}>🛡️ Criminal · Soon</span>
+                    <span className="chip chip-mini" style={{ opacity: 0.5, cursor: "default" }}>📜 Probate · Soon</span>
+                  </div>
+                </div>
+                <div style={{ color: "#dbeafe", lineHeight: 1.4 }}>
+                  <b>How it works:</b> (1) Choose your side below and speak, type, or drop papers · (2) Tap <b>✓ Accept</b> or <b>✕ Cut</b> on extracted facts, clocks &amp; evidence · (3) Leave with your <b>eFile Departure Packet (.zip + Step Card)</b> and <b>Trial-Ready Case Binder (.pdf)</b>.
+                </div>
+                <div style={{ fontSize: 11, color: "#94a3b8" }}>
+                  Strictly non-UPL clerical prep &amp; court-rules education — nothing is saved until you tap Accept.
+                </div>
+              </div>
+            ) : null}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
               <button
                 type="button"
@@ -928,7 +959,11 @@ export function MyClerkKiosk(props: {
               {micListening ? "Listening… click once to stop" : "Click once to Speak · Click twice to Type"}
             </div>
             <div className="hint" style={{ margin: 0, textAlign: "center" }}>
-              Speak or type your case story to index &amp; redact it and reveal deadlines — or ask My Clerk a Texas procedure question.
+              Speak or type your case story to index &amp; redact it and reveal deadlines — or ask My Clerk a{" "}
+              {((caseData as { jurisdiction?: string }).jurisdiction || "TX") === "BC"
+                ? "BC Supreme Court"
+                : "Texas"}{" "}
+              procedure question.
             </div>
             {micStatus ? <div className="hint" style={{ margin: 0, color: "#7dd3fc" }}>{micStatus}</div> : null}
 

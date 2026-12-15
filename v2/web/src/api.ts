@@ -713,6 +713,17 @@ export const api = {
   },
   getExitDoors: (id: string) => call<ExitDoorsData>(`/cases/${id}/services/exit-doors`),
   getBinderPreview: (id: string) => call<BinderPreviewData>(`/cases/${id}/binder/preview`),
+  getCertifiedMail: (id: string) => call<CertifiedMailState>(`/cases/${id}/services/certified-mail`),
+  sendCertifiedMail: (
+    id: string,
+    body: { notice_kind: string; recipient_name: string; recipient_address: string; sender_name: string; sender_address: string; summary_note?: string },
+  ) => call<CertifiedMailOrderResult>(`/cases/${id}/services/certified-mail`, json("POST", body)),
+  getAlerts: (id: string) => call<DeadlineAlertState>(`/cases/${id}/services/alerts`),
+  saveAlerts: (
+    id: string,
+    body: { email?: string; phone?: string; email_opt_in?: boolean; sms_opt_in?: boolean; cadence_days?: number[] },
+  ) => call<DeadlineAlertState>(`/cases/${id}/services/alerts`, json("PUT", body)),
+  sendTestAlert: (id: string) => call<{ sent_count: number; state: DeadlineAlertState }>(`/cases/${id}/services/alerts/send-test`, { method: "POST" }),
   parseTrialSetting: (id: string, file: File) => {
     const fd = new FormData();
     fd.append("file", file);
@@ -994,4 +1005,44 @@ export interface MotionAuditResult {
   efile_checks: { id: string; label: string; met: boolean }[];
   critical_points: MotionCriticalPoint[];
   disclaimer: string;
+}
+
+export interface CertifiedMailOrderResult {
+  order_id: string;
+  exhibit_id?: string;
+  exhibit_code?: string;
+  receipt_file_url?: string;
+  mode: string;
+  notice_kind: string;
+  notice_label: string;
+  rule: string;
+  provider_id: string;
+  tracking_number: string;
+  recipient_name: string;
+  recipient_address: string;
+  sender_name: string;
+  sender_address: string;
+  dispatched_at: string;
+  expected_delivery_date: string;
+  status: string;
+}
+
+export interface CertifiedMailState {
+  mode: string;
+  price_cents: number;
+  price_display: string;
+  notice_types: { id: string; label: string; rule: string }[];
+  defaults: { sender_name: string; sender_address: string; recipient_name: string; recipient_address: string };
+  orders: CertifiedMailOrderResult[];
+}
+
+export interface DeadlineAlertState {
+  channels: { email: string; sms: string };
+  email: string;
+  phone: string;
+  email_opt_in: boolean;
+  sms_opt_in: boolean;
+  cadence_days: number[];
+  upcoming: { key: string; label: string; due_date: string; days_until: number; rule_cite: string }[];
+  recent_deliveries: { channel: string; mode: string; to: string; status: string; sent_at?: string }[];
 }

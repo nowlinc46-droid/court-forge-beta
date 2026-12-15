@@ -22,7 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.services.case_truth import roll_non_court_day
-from cf2 import clocks, deadlines, routes_billing
+from cf2 import clocks, deadline_alerts, deadlines, mail_fulfillment, routes_billing
 from cf2.db import API_ROOT, get_db
 from cf2.models import Case, Clock, DeadlineOverride, Exhibit, Fact, Filing, Party, ServiceOrder
 
@@ -746,3 +746,121 @@ def get_beta_summary(admin_token: str = "", db: Session = Depends(get_db)):
         "wtp_total": len(wtp_orders),
         "wtp_breakdown": wtp_breakdown,
     }
+
+
+# ---------- Service #1: 1-Click USPS Certified Mail (Lob API + $0 Sandbox) ----------
+
+class CertifiedMailIn(BaseModel):
+    notice_kind: str = "dtpa_60"
+    recipient_name: str
+    recipient_address: str
+    sender_name: str
+    sender_address: str
+    summary_note: str = ""
+
+
+@router.get("/services/certified-mail")
+def get_certified_mail(case_id: str, db: Session = Depends(get_db)):
+    case = _case(db, case_id)
+    return mail_fulfillment.list_certified_mail_state(db, case)
+
+
+@router.post("/services/certified-mail", status_code=201)
+def create_certified_mail(case_id: str, body: CertifiedMailIn, db: Session = Depends(get_db)):
+    case = _case(db, case_id)
+    if not body.recipient_name.strip() or not body.recipient_address.strip():
+        raise HTTPException(422, "Recipient name and mailing address are required.")
+    if not body.sender_name.strip() or not body.sender_address.strip():
+        raise HTTPException(422, "Sender name and return address are required.")
+    result = mail_fulfillment.dispatch_certified_mail(
+        db=db,
+        case=case,
+        notice_kind=body.notice_kind,
+        recipient_name=body.recipient_name.strip(),
+        recipient_address=body.recipient_address.strip(),
+        sender_name=body.sender_name.strip(),
+        sender_address=body.sender_address.strip(),
+        summary_note=body.summary_note,
+    )
+    return result
+
+
+class LobWebhookIn(BaseModel):
+    event_type: dict | str | None = None
+    body: dict | None = None
+
+
+@beta_router.post("/webhooks/lob")
+def lob_tracking_webhook(payload: LobWebhookIn, db: Session = Depends(get_db)):
+    """Receive Lob Certified Mail tracking events (delivered / return receipt) and update ServiceOrder."""
+    ev_type = payload.event_type.get("id", "") if isinstance(payload.event_type, dict) else str(payload.event_type or "")
+    body = payload.body or {}
+    letter_id = str(body.get("id") or "")
+    if not letter_id:
+        return {"ok": True, "updated": False}
+    order = db.scalars(
+        select(ServiceOrder).where(ServiceOrder.service_kind == "certified_mail", ServiceOrder.external_ref == letter_id)
+    ).first()
+    if not order:
+        return {"ok": True, "updated": False}
+    new_status = "delivered" if "delivered" in ev_type.lower() or "returned" in ev_type.lower() else (ev_type or "updated")[:24]
+    order.status = new_status
+    meta = dict(order.payload or {})
+    meta["status"] = new_status
+    meta["last_webhook_event"] = ev_type
+    order.payload = meta
+    db.commit()
+    return {"ok": True, "updated": True, "order_id": order.id, "status": order.status}
+
+
+# ---------- Service #2: Automated Deadline Alerts (Resend Email + Twilio SMS + $0 Sandbox) ----------
+
+class AlertPrefsIn(BaseModel):
+    email: str | None = None
+    phone: str | None = None
+    email_opt_in: bool | None = None
+    sms_opt_in: bool | None = None
+    cadence_days: list[int] | None = None
+
+
+@router.get("/services/alerts")
+def get_deadline_alerts(case_id: str, db: Session = Depends(get_db)):
+    case = _case(db, case_id)
+    return deadline_alerts.get_alert_state(db, case)
+
+
+@router.put("/services/alerts")
+def put_deadline_alerts(case_id: str, body: AlertPrefsIn, db: Session = Depends(get_db)):
+    case = _case(db, case_id)
+    return deadline_alerts.save_alert_prefs(
+        db=db,
+        case=case,
+        email=body.email,
+        phone=body.phone,
+        email_opt_in=body.email_opt_in,
+        sms_opt_in=body.sms_opt_in,
+        cadence_days=body.cadence_days,
+    )
+
+
+@router.post("/services/alerts/send-test")
+def send_test_deadline_alert(case_id: str, db: Session = Depends(get_db)):
+    case = _case(db, case_id)
+    return deadline_alerts.dispatch_due_alerts_for_case(db, case, force_test=True)
+
+
+@beta_router.post("/services/alerts/dispatch-due")
+def dispatch_all_due_alerts(admin_token: str = "", db: Session = Depends(get_db)):
+    """Daily cron hook to dispatch due deadline alerts across all opted-in cases."""
+    expected = (os.getenv("CF2_ADMIN_TOKEN") or "").strip()
+    if expected and admin_token != expected:
+        raise HTTPException(403, "Admin token required.")
+    total_sent = 0
+    cases_checked = 0
+    for c in db.scalars(select(Case)).all():
+        prefs = (c.m6_state or {}).get("alert_prefs") or {}
+        if prefs.get("email_opt_in") or prefs.get("sms_opt_in"):
+            cases_checked += 1
+            res = deadline_alerts.dispatch_due_alerts_for_case(db, c, force_test=False)
+            total_sent += int(res.get("sent_count") or 0)
+    return {"cases_checked": cases_checked, "total_sent": total_sent}

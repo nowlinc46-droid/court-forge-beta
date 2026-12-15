@@ -23,7 +23,7 @@ MAX_UPLOAD = 25 * 1024 * 1024
 
 _PHONE_OR_SSN_RE = re.compile(r"^\d{3}-\d{2,3}-\d{4}$")
 _CAUSE_PREFIXED_RE = re.compile(
-    r"(?:cause|case|docket)\s*(?:no\.?|number|#)\s*[:.]?\s*([A-Z0-9]{2,6}[-/][A-Z0-9]{1,6}[-/][A-Z0-9\-/]{2,12}|[A-Z]{1,4}-\d{2,4}-\d{3,8})",
+    r"(?:cause|case|docket|action)\s*(?:no\.?|number|#)\s*[:.]?\s*([A-Z0-9]{1,5}(?:[-/][A-Z0-9]{1,6}){2,4}|[A-Z0-9]{2,6}[-/][A-Z0-9]{1,6}[-/][A-Z0-9\-/]{2,12}|[A-Z]{1,4}-\d{2,4}-\d{3,8})",
     re.IGNORECASE,
 )
 # Unprefixed Texas cause numbers must include at least one letter (e.g. 26-JP2-09114, 2026-DCV-1109-E, DC-26-04122) — never a 10-digit phone number!
@@ -495,7 +495,9 @@ async def upload_s08_receipt(case_id: str, file: UploadFile = File(...), db: Ses
 
     found = _extract_cause_number(text) or _extract_cause_number(name)
     if found:
-        case.cause_number = found
+        cur = (case.cause_number or "").strip()
+        if not cur or (found not in cur and len(found) >= len(cur)):
+            case.cause_number = found
 
     filing = _s06_filing(db, case)
     if not filing:

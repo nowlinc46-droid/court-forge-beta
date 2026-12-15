@@ -120,8 +120,57 @@ export function SideWingFurniture({
             <meshStandardMaterial color={MARBLE} roughness={0.32} />
           </mesh>
 
-          {/* Rear Wall Ensemble: Left Big Petition Square + Center "MY CLERK" Kiosk + Right Big Answer Square */}
+          {/* Rear Wall Ensemble: Mission Plaque (Left) + Center "MY CLERK" Kiosk */}
           <group position={[backX, 2.75, z]} rotation={[0, inwardRot, 0]}>
+            {/* LEFT WALL PLAQUE: Brass-Framed CourtForge Mission Statement */}
+            <group position={[-2.65, 0.15, 0.06]}>
+              <mesh castShadow>
+                <boxGeometry args={[2.15, 1.5, 0.08]} />
+                <meshStandardMaterial color={BRASS} metalness={0.86} roughness={0.22} />
+              </mesh>
+              <mesh position={[0, 0, 0.03]}>
+                <boxGeometry args={[2.0, 1.35, 0.06]} />
+                <meshStandardMaterial color={WALNUT} roughness={0.42} />
+              </mesh>
+              <Html position={[0, 0, 0.08]} center transform distanceFactor={2.6} zIndexRange={[10, 0]}>
+                <div
+                  style={{
+                    width: 265,
+                    padding: "14px 15px",
+                    borderRadius: 6,
+                    background: "linear-gradient(160deg, #1b140d 0%, #2a1e12 100%)",
+                    border: "2px solid #d4a843",
+                    boxShadow: "inset 0 0 0 1px rgba(242,193,78,0.35), 0 6px 18px rgba(0,0,0,0.45)",
+                    color: "#f8efe0",
+                    fontFamily: "Georgia, 'Times New Roman', serif",
+                    textAlign: "center",
+                    userSelect: "none",
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: 9.5,
+                      fontWeight: 800,
+                      letterSpacing: 2.2,
+                      color: "#e8c46b",
+                      textTransform: "uppercase",
+                      borderBottom: "1px solid rgba(212,168,67,0.45)",
+                      paddingBottom: 5,
+                      marginBottom: 8,
+                    }}
+                  >
+                    ⚖️ COURTFORGE MISSION
+                  </div>
+                  <div style={{ fontSize: 13.5, fontWeight: 900, lineHeight: 1.3, color: "#ffffff", letterSpacing: 0.2 }}>
+                    NO SELF-REPRESENTED PERSON WALKS INTO COURT UNPREPARED.
+                  </div>
+                  <div style={{ fontSize: 10.5, fontWeight: 700, lineHeight: 1.4, color: "#f3d999", marginTop: 8 }}>
+                    Clear Court Rules · Exact eFile Departure Packet · Trial-Ready Case Binder
+                  </div>
+                </div>
+              </Html>
+            </group>
+
             {/* CENTER (In Place of Cork Board): "MY CLERK" Touchscreen Kiosk */}
             <group
               position={[0, -0.35, 0.25]}
@@ -151,8 +200,75 @@ export function SideWingFurniture({
               </mesh>
               <mesh position={[0, 0.35, 0.27]}>
                 <planeGeometry args={[1.92, 1.26]} />
-                <meshStandardMaterial color="#dceeff" emissive="#4d90d6" emissiveIntensity={0.62} roughness={0.2} />
+                <meshStandardMaterial color="#0f172a" emissive="#1e3a5f" emissiveIntensity={0.45} roughness={0.2} />
               </mesh>
+              {/* Live Welcome & Multi-Track Check-In Faceplate mounted flush on the Kiosk monitor */}
+              <Html position={[0, 0.35, 0.29]} center transform distanceFactor={2.6} zIndexRange={[10, 0]}>
+                <div
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenKiosk?.();
+                  }}
+                  style={{
+                    width: 280,
+                    padding: "11px 12px",
+                    borderRadius: 8,
+                    background: "linear-gradient(165deg, #0d1626 0%, #15253d 100%)",
+                    border: "1.5px solid rgba(232,196,107,0.7)",
+                    color: "#f8fafc",
+                    fontFamily: "system-ui, -apple-system, sans-serif",
+                    cursor: "pointer",
+                    boxShadow: "0 6px 20px rgba(0,0,0,0.45)",
+                    userSelect: "none",
+                  }}
+                >
+                  <div style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: 1.2, color: "#e8c46b", textTransform: "uppercase" }}>
+                    🏛️ WELCOME TO COURTFORGE
+                  </div>
+                  <div style={{ fontSize: 12.5, fontWeight: 700, marginTop: 2, color: "#ffffff" }}>
+                    Courthouse Check-In Kiosk
+                  </div>
+                  <div style={{ fontSize: 9.5, color: "#cbd5e1", marginTop: 3, lineHeight: 1.35 }}>
+                    1. Tell your story or drop papers · 2. Confirm facts &amp; clocks · 3. Leave with your eFile Packet &amp; Trial Binder.
+                  </div>
+                  <div
+                    style={{
+                      marginTop: 8,
+                      padding: "6px 9px",
+                      borderRadius: 6,
+                      background: "linear-gradient(90deg, #d4a843, #f2c14e)",
+                      color: "#111827",
+                      fontSize: 11,
+                      fontWeight: 800,
+                      textAlign: "center",
+                    }}
+                  >
+                    ⚖️ Civil Court Track · Tap to Begin →
+                  </div>
+                  <div style={{ display: "flex", gap: 4, marginTop: 6, justifyContent: "space-between" }}>
+                    {["👨‍👩‍👧 Family", "🛡️ Criminal", "📜 Probate"].map((trk) => (
+                      <span
+                        key={trk}
+                        style={{
+                          flex: 1,
+                          textAlign: "center",
+                          fontSize: 8.5,
+                          padding: "3px 4px",
+                          borderRadius: 4,
+                          background: "rgba(255,255,255,0.06)",
+                          border: "1px solid rgba(148,163,184,0.28)",
+                          color: "#94a3b8",
+                        }}
+                      >
+                        {trk} · Soon
+                      </span>
+                    ))}
+                  </div>
+                  <div style={{ fontSize: 8, color: "#94a3b8", marginTop: 5, textAlign: "center" }}>
+                    Clerical prep &amp; rules education · Not legal advice
+                  </div>
+                </div>
+              </Html>
               {/* Kiosk Shelf / Receipt Tray */}
               <mesh position={[0, -0.58, 0.34]}>
                 <boxGeometry args={[1.85, 0.08, 0.38]} />
