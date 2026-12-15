@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 from app.services.case_truth import roll_non_court_day
 from cf2 import binder_compiler, clocks, deadline_alerts, deadlines, departure_packet, mail_fulfillment, routes_billing
 from cf2.db import API_ROOT, get_db
-from cf2.models import Case, Clock, DeadlineOverride, Exhibit, Fact, Filing, Party, ServiceOrder
+from cf2.models import Case, Clock, DeadlineOverride, Exhibit, Fact, Filing, Party, ServiceOrder, TrafficEvent
 
 router = APIRouter(prefix="/api/v2/cases/{case_id}")
 beta_router = APIRouter(prefix="/api/v2")
@@ -706,6 +706,38 @@ def flag_ai_output(case_id: str, body: AiFlagIn, db: Session = Depends(get_db)):
     return {"flag_id": order.id, "notice": "✓ Flag logged — thank you for helping improve CourtForge TX."}
 
 
+_ALLOWED_TRAFFIC_EVENTS = {
+    "wing_gate_click",
+    "ticket_window_open",
+    "ticket_photo_scan",
+    "ticket_kit_unlock_click",
+    "demo_mode_enter",
+    "kiosk_open",
+}
+
+
+class TrafficEventIn(BaseModel):
+    event_name: str
+    target: str = ""
+    jurisdiction: str = "TX"
+
+
+@beta_router.post("/events", status_code=201)
+def record_passerby_event(body: TrafficEventIn, db: Session = Depends(get_db)):
+    """Anonymous, PII-free passerby funnel & locked-wing demand counter."""
+    ev_name = (body.event_name or "").strip().lower()
+    if ev_name not in _ALLOWED_TRAFFIC_EVENTS:
+        raise HTTPException(422, f"Unsupported event '{ev_name}'.")
+    row = TrafficEvent(
+        event_name=ev_name,
+        target=(body.target or "").strip().lower()[:64],
+        jurisdiction=(body.jurisdiction or "TX").strip().upper()[:8],
+    )
+    db.add(row)
+    db.commit()
+    return {"ok": True, "id": row.id}
+
+
 @beta_router.get("/beta/summary")
 def get_beta_summary(admin_token: str = "", db: Session = Depends(get_db)):
     """PII-free aggregate beta telemetry (tracks, scanner halts, AI flags). Protected by CF2_ADMIN_TOKEN if set."""
@@ -737,6 +769,14 @@ def get_beta_summary(admin_token: str = "", db: Session = Depends(get_db)):
         a = str((w.payload or {}).get("answer") or "skip")
         if a in wtp_breakdown:
             wtp_breakdown[a] += 1
+    events = list(db.scalars(select(TrafficEvent)).all())
+    by_event: dict[str, int] = {}
+    locked_wing_demand = {"family": 0, "criminal": 0, "probate": 0, "mediation": 0}
+    for ev in events:
+        by_event[ev.event_name] = by_event.get(ev.event_name, 0) + 1
+        if ev.event_name == "wing_gate_click" and ev.target in locked_wing_demand:
+            locked_wing_demand[ev.target] += 1
+
     return {
         "total_cases": len(cases),
         "tracks": tracks,
@@ -745,6 +785,11 @@ def get_beta_summary(admin_token: str = "", db: Session = Depends(get_db)):
         "completed_binder_orders": len(paid_binders),
         "wtp_total": len(wtp_orders),
         "wtp_breakdown": wtp_breakdown,
+        "passerby_funnel": {
+            "total_events": len(events),
+            "by_event": by_event,
+            "locked_wing_demand": locked_wing_demand,
+        },
     }
 
 

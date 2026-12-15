@@ -163,12 +163,14 @@ export function App() {
             setKioskOpen(false);
             setLockedWing(null);
             setTrafficWindowOpen(true);
+            api.trackEvent("ticket_window_open", "hall_booth", ((caseData as { jurisdiction?: string } | null)?.jurisdiction || "TX"));
           }}
           onOpenLockedWing={(w) => {
             setPanelOpen(false);
             setKioskOpen(false);
             setTrafficWindowOpen(false);
             setLockedWing(w);
+            api.trackEvent("wing_gate_click", w, ((caseData as { jurisdiction?: string } | null)?.jurisdiction || "TX"));
           }}
           onLaunchTrack={() => {
             view("S03");
@@ -193,6 +195,7 @@ export function App() {
               setPanelOpen(false);
               setKioskOpen(false);
               setTrafficWindowOpen(true);
+              api.trackEvent("ticket_window_open", "top_bar", ((caseData as { jurisdiction?: string } | null)?.jurisdiction || "TX"));
             }}
           >
             🚦 Free Ticket Window

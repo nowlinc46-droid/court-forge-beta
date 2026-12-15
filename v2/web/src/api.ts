@@ -879,6 +879,13 @@ export const api = {
       `/cases/${id}/municipal/unlock`,
       { method: "POST" },
     ),
+  trackEvent: (event_name: string, target = "", jurisdiction = "TX") => {
+    void fetch("/api/v2/events", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ event_name, target, jurisdiction }),
+    }).catch(() => null);
+  },
   saveAlerts: (
     id: string,
     body: { email?: string; phone?: string; email_opt_in?: boolean; sms_opt_in?: boolean; cadence_days?: number[] },

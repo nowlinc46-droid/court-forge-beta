@@ -91,3 +91,14 @@ def test_tx_municipal_free_roadmap_and_20_dollar_kit_gate(monkeypatch: pytest.Mo
         assert g_res.status_code == 200
         assert "Deferred Disposition" in g_res.json()["greeting"]
         assert any("No Contest" in q for q in g_res.json()["guided_questions"])
+
+        # 7. Anonymous passerby funnel & locked-wing demand tracking
+        e1 = client.post("/api/v2/events", json={"event_name": "wing_gate_click", "target": "family", "jurisdiction": "TX"})
+        assert e1.status_code == 201
+        e2 = client.post("/api/v2/events", json={"event_name": "ticket_window_open", "target": "hall_booth", "jurisdiction": "TX"})
+        assert e2.status_code == 201
+        bs = client.get("/api/v2/beta/summary")
+        assert bs.status_code == 200
+        funnel = bs.json()["passerby_funnel"]
+        assert funnel["locked_wing_demand"]["family"] >= 1
+        assert funnel["by_event"]["ticket_window_open"] >= 1

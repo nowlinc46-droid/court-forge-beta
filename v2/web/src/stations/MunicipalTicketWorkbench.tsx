@@ -55,6 +55,7 @@ export function MunicipalTicketWorkbench() {
   };
 
   const handleUnlock = async () => {
+    api.trackEvent("ticket_kit_unlock_click", activeDoor, ((caseData as { jurisdiction?: string } | null)?.jurisdiction || "TX"));
     setBusy(true);
     setErr("");
     setNotice("");
@@ -158,6 +159,7 @@ export function MunicipalTicketWorkbench() {
                 setErr("");
                 setNotice("");
                 try {
+                  api.trackEvent("ticket_photo_scan", "stage1", ((caseData as { jurisdiction?: string } | null)?.jurisdiction || "TX"));
                   const res = await api.scanMunicipalTicket(id, f);
                   setSummary(res.summary);
                   if (res.summary.meta?.chosen_door) setActiveDoor(String(res.summary.meta.chosen_door));

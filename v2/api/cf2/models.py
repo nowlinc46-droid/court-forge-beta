@@ -281,3 +281,12 @@ class MagicToken(Base):  # 15-minute single-use passwordless login link + 6-digi
     invite_code: Mapped[str] = mapped_column(String(64), default="")
     expires_at: Mapped[datetime] = mapped_column(DateTime)
     used: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class TrafficEvent(Base):  # Anonymous, PII-free passerby funnel & locked-wing demand counter
+    __tablename__ = "traffic_events"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    event_name: Mapped[str] = mapped_column(String(48), index=True)
+    target: Mapped[str] = mapped_column(String(64), default="")
+    jurisdiction: Mapped[str] = mapped_column(String(8), default="TX")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
