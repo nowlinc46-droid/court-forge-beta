@@ -21,7 +21,7 @@ services:
       - key: CF2_MAX_CASES_PER_USER
         value: "1"
       - key: CF2_BINDER_PRICE_CENTS
-        value: "4900"
+        value: "10000"
       - key: CF2_BETA_INVITE_CODE
         value: TXBETA26
       - key: CF2_PUBLIC_ORIGIN

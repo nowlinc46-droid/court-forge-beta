@@ -919,8 +919,8 @@ export function EFileWorkbench(props: {
               try {
                 const res = await fetch(`/api/v2/cases/${id}/binder.pdf`, { credentials: "include" });
                 if (res.status === 402) {
-                  const j = await res.json().catch(() => ({ detail: "Compiled Case Binder requires checkout ($49.00)." }));
-                  setErr(`🔒 ${j.detail || "Compiled Case Binder requires checkout ($49.00) — complete your beta checkout or preview first."}`);
+                  const j = await res.json().catch(() => ({ detail: "Full Civil Suite & Compiled Case Binder requires checkout ($100.00)." }));
+                  setErr(`🔒 ${j.detail || "Full Civil Suite & Compiled Case Binder requires checkout ($100.00) — complete your checkout or preview first."}`);
                   return;
                 }
                 if (!res.ok) throw new Error("Could not compile Case Binder PDF.");
