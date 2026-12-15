@@ -192,6 +192,66 @@ export function S10Default(props: { locked: boolean }) {
                 <button type="button" className="tap tap-go" onClick={() => view("S11")}>
                   ⚖️ Proceed to Stage 7 · Courtroom &amp; Discovery →
                 </button>
+                <div
+                  style={{
+                    marginTop: 4,
+                    padding: "8px 10px",
+                    borderRadius: 8,
+                    background: "rgba(15,22,34,0.75)",
+                    border: "1px solid rgba(148,163,184,0.22)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 6,
+                    fontSize: 12,
+                  }}
+                >
+                  <b>Conditional Answer-Packet Items (Initial Disclosures spawns as S11 clock, not an attachment):</b>
+                  <div className="pick-row">
+                    {(["none", "contained_in_answer", "separate_upload"] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        className={"chip chip-mini" + ((data.answer_packet?.counterclaim_mode || "none") === mode ? " chip-on" : "")}
+                        disabled={busy}
+                        onClick={() => void api.putS10AnswerPacket(id, { counterclaim_mode: mode }).then(setData)}
+                      >
+                        <span>
+                          Counterclaim: {mode === "none" ? "None" : mode === "contained_in_answer" ? "In Answer" : "Separate"}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="pick-row">
+                    {(["none", "in_pleading", "separate_upload"] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        className={"chip chip-mini" + ((data.answer_packet?.jury_demand_mode || "none") === mode ? " chip-on" : "")}
+                        disabled={busy}
+                        onClick={() => void api.putS10AnswerPacket(id, { jury_demand_mode: mode }).then(setData)}
+                      >
+                        <span>
+                          Jury Demand: {mode === "none" ? "None" : mode === "in_pleading" ? "In Pleading" : "Separate"}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="pick-row">
+                    {(["none", "included_in_pleading", "separate_upload"] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        className={"chip chip-mini" + ((data.answer_packet?.certificate_of_service_mode || "none") === mode ? " chip-on" : "")}
+                        disabled={busy}
+                        onClick={() => void api.putS10AnswerPacket(id, { certificate_of_service_mode: mode }).then(setData)}
+                      >
+                        <span>
+                          Cert. of Service: {mode === "none" ? "None" : mode === "included_in_pleading" ? "In Pleading" : "Separate"}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
             ) : defaultFiled ? (
               <p className="hint" style={{ margin: 0 }}>

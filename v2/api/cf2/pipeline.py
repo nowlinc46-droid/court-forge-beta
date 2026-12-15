@@ -52,11 +52,15 @@ def derive_case_pipeline(db: Session, case: Case) -> dict:
             computed_clocks.append(k)
 
     # Strict document-backed checks ("No Document, No Green")
-    has_efile_receipt = any(bool(f.receipt_key) for f in filings)
+    has_efile_receipt = any(
+        bool(f.receipt_key)
+        and (f.doc_type or "").lower() in {"petition", "original_petition", "answer", "original_answer", "bc_notice_of_civil_claim", "bc_response_to_civil_claim"}
+        for f in filings
+    )
     has_stamped_initial = any(
         f.status == "filed"
         and bool(f.file_stamp_date)
-        and (f.doc_type or "").lower() in {"petition", "original_petition", "answer", "original_answer"}
+        and (f.doc_type or "").lower() in {"petition", "original_petition", "answer", "original_answer", "bc_notice_of_civil_claim", "bc_response_to_civil_claim"}
         for f in filings
     )
     has_return_doc = any(bool(ev.return_key) for ev in service_events)
@@ -64,7 +68,7 @@ def derive_case_pipeline(db: Session, case: Case) -> dict:
 
     has_answer_filing = any(
         f.status == "filed"
-        and (f.doc_type or "").lower() in {"answer", "original_answer", "opposing_original_answer"}
+        and (f.doc_type or "").lower() in {"answer", "original_answer", "opposing_original_answer", "bc_response_to_civil_claim"}
         for f in filings
     )
     has_default_filing = any(

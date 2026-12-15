@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("CF2_DATABASE_URL", f"sqlite:///{(tmp_path / 'cf2.db').as_posix()}")
     monkeypatch.setenv("CF2_VAULT_DIR", str(tmp_path / "vault"))
+    monkeypatch.setenv("CF2_PAYWALL_MODE", "off")
     monkeypatch.setenv("GEMINI_API_KEY", "")
     for mod in [m for m in list(sys.modules) if m == "cf2" or m.startswith("cf2.")]:
         del sys.modules[mod]

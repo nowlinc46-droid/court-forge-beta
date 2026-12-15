@@ -310,6 +310,25 @@ export interface S07Data {
   docx_url: string;
 }
 
+export interface PacketGateRow {
+  id: string;
+  packet: "petition" | "service" | "answer";
+  title: string;
+  requiredness: string;
+  direction: string;
+  map_node: string;
+  user_action: string;
+  proof: string;
+  does_not_prove?: string;
+  clock_or_fork: string;
+  upload_treatment: string;
+  rule_cite: string;
+  citation_status: string;
+  satisfied: boolean;
+  status: "OPERATED" | "CLAIMED" | "DEFECT" | "UNTESTED" | "PLAN" | "STALE";
+  state_detail: string;
+}
+
 export interface S08Data {
   notice: string;
   doc_title: string;
@@ -341,6 +360,8 @@ export interface S08Data {
   rejection_cure?: { label: string; fix: string } | null;
   rejection_options?: { id: string; label: string }[];
   checklist: { downloaded: boolean; redacted: boolean; submitted: boolean; filing_code_confirmed?: boolean };
+  packet_docs?: Record<string, unknown>;
+  packet_gates?: PacketGateRow[];
 }
 
 export interface S09Data {
@@ -349,6 +370,12 @@ export interface S09Data {
   methods: { id: string; label: string; hint: string }[];
   today: string;
   event: { method: string; served_on: string | null; return_uploaded: boolean } | null;
+  service_chain?: {
+    citation_requested_on?: string | null;
+    issued_citation?: { filename: string; direction: string; parsed_cause_number?: string; confirmed?: boolean } | null;
+    return_uploaded?: boolean;
+  };
+  packet_gates?: PacketGateRow[];
   answer_clock: ClockCard | null;
 }
 
@@ -360,6 +387,21 @@ export interface S10Data {
   answer_filing?: { filed_on: string | null; filename: string } | null;
   default_filing?: { filed_on: string | null; filename: string } | null;
   answer_deadline?: { due_date: string; due_display: string; passed: boolean; rule_cite: string } | null;
+  answer_packet?: {
+    counterclaim_mode?: "none" | "contained_in_answer" | "separate_upload";
+    counterclaim_amount?: number;
+    jury_demand_mode?: "none" | "in_pleading" | "separate_upload";
+    certificate_of_service_mode?: "none" | "included_in_pleading" | "separate_upload";
+    pending_answer?: {
+      filename: string;
+      detected_cause_number?: string;
+      detected_counterclaim?: boolean;
+      detected_jury_demand?: boolean;
+      detected_certificate_of_service?: boolean;
+      suggested_filed_on?: string;
+    } | null;
+  };
+  packet_gates?: PacketGateRow[];
   packet: {
     scra_checked: boolean;
     last_known_address: boolean;
@@ -549,6 +591,12 @@ export const api = {
     fd.append("file", file);
     return call<S08Data>(`/cases/${id}/stations/S08/receipt`, { method: "POST", body: fd });
   },
+  uploadS08Companion: (id: string, docKind: string, file: File) => {
+    const fd = new FormData();
+    fd.append("doc_kind", docKind);
+    fd.append("file", file);
+    return call<S08Data>(`/cases/${id}/stations/S08/companion`, { method: "POST", body: fd });
+  },
   confirmS08Filed: (id: string, body: { cause_number?: string; filed_outside_app?: boolean }) =>
     call<S08Data>(`/cases/${id}/stations/S08/confirm-filed`, json("POST", body)),
   getS08MotionStandards: (id: string) =>
@@ -568,6 +616,15 @@ export const api = {
     fd.append("file", file);
     return call<S09Data>(`/cases/${id}/stations/S09/return`, { method: "POST", body: fd });
   },
+  logS09CitationRequest: (id: string, requestedOn?: string) =>
+    call<S09Data>(`/cases/${id}/stations/S09/citation-request`, json("POST", requestedOn ? { requested_on: requestedOn } : {})),
+  uploadS09IssuedCitation: (id: string, file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return call<S09Data>(`/cases/${id}/stations/S09/issued-citation`, { method: "POST", body: fd });
+  },
+  confirmS09IssuedCitation: (id: string, body: { cause_number?: string; served_on?: string }) =>
+    call<S09Data>(`/cases/${id}/stations/S09/issued-citation/confirm`, json("POST", body)),
 
   // Station 10 (Clerk Window 3 — Default & Set-Aside)
   getS10: (id: string) => call<S10Data>(`/cases/${id}/stations/S10`),
@@ -579,6 +636,15 @@ export const api = {
     if (filedOn) fd.append("filed_on", filedOn);
     return call<S10Data>(`/cases/${id}/stations/S10/answer`, { method: "POST", body: fd });
   },
+  putS10AnswerPacket: (
+    id: string,
+    body: Partial<{
+      counterclaim_mode: "none" | "contained_in_answer" | "separate_upload";
+      counterclaim_amount: number;
+      jury_demand_mode: "none" | "in_pleading" | "separate_upload";
+      certificate_of_service_mode: "none" | "included_in_pleading" | "separate_upload";
+    }>,
+  ) => call<S10Data>(`/cases/${id}/stations/S10/answer-packet`, json("PUT", body)),
   uploadS10DefaultPacket: (id: string, file: File, filedOn?: string | null) => {
     const fd = new FormData();
     fd.append("file", file);

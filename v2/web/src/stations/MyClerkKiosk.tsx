@@ -549,11 +549,18 @@ export function MyClerkKiosk(props: {
                 })}
               </div>
             ) : null}
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
               <button
                 type="button"
                 disabled={busy}
-                className={caseData.role === "plaintiff" ? "chip chip-mini chip-on" : "chip chip-mini"}
+                className={caseData.role === "plaintiff" ? "chip chip-on" : "chip"}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 10,
+                  padding: "10px 12px",
+                  textAlign: "left",
+                }}
                 onClick={async () => {
                   setBusy(true);
                   setErr("");
@@ -569,12 +576,27 @@ export function MyClerkKiosk(props: {
                   }
                 }}
               >
-                ⚔️ I am suing (Plaintiff)
+                <span style={{ fontSize: 22, lineHeight: 1 }}>⚖️</span>
+                <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                  <b style={{ fontSize: 13 }}>I am suing (Plaintiff)</b>
+                  <small style={{ opacity: 0.85 }}>
+                    {((caseData as { jurisdiction?: string }).jurisdiction || "TX") === "BC"
+                      ? "Notice of Civil Claim (Form 1)"
+                      : "Original Petition · Limitations & Damages"}
+                  </small>
+                </span>
               </button>
               <button
                 type="button"
                 disabled={busy}
-                className={caseData.role === "defendant" ? "chip chip-mini chip-on" : "chip chip-mini"}
+                className={caseData.role === "defendant" ? "chip chip-on" : "chip"}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 10,
+                  padding: "10px 12px",
+                  textAlign: "left",
+                }}
                 onClick={async () => {
                   setBusy(true);
                   setErr("");
@@ -590,7 +612,15 @@ export function MyClerkKiosk(props: {
                   }
                 }}
               >
-                🛡️ I was served (Defendant)
+                <span style={{ fontSize: 22, lineHeight: 1 }}>🛡️</span>
+                <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                  <b style={{ fontSize: 13 }}>I was served (Defendant)</b>
+                  <small style={{ opacity: 0.85 }}>
+                    {((caseData as { jurisdiction?: string }).jurisdiction || "TX") === "BC"
+                      ? "Response to Civil Claim (Form 2 · 21d)"
+                      : "Original Answer · Answer Clock & Default Guard"}
+                  </small>
+                </span>
               </button>
             </div>
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>

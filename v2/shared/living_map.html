@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CourtForge Living Map — Spec v5.6</title>
+  <title>CourtForge Living Map — Spec v5.7</title>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
     .svg-node {
@@ -25,7 +25,7 @@
     <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 flex flex-wrap items-center justify-between gap-2.5">
       <div class="flex flex-wrap items-center gap-2 min-w-0">
         <span class="text-sm font-bold text-[var(--foreground)]">CourtForge Living Map</span>
-        <span class="text-xs font-mono px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)]">Spec v5.6</span>
+        <span class="text-xs font-mono px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)]">Spec v5.7</span>
         <span class="text-xs text-[var(--muted-foreground)] hidden sm:inline">· Map is spec, app is evidence</span>
       </div>
 
@@ -184,6 +184,80 @@
         }
       }
     };
+
+    // =========================================================================
+    // FOUNDATIONAL PACKET GATE TABLES (TX vs BC — ZERO TX LEAKAGE INTO BC)
+    // Status taxonomy: OPERATED | CLAIMED | DEFECT | UNTESTED | PLAN | STALE
+    // =========================================================================
+    const PACKET_TABLES = {
+      TX: {
+        filing: [
+          { title: "Original Petition", req: "required", dir: "user_filed", action: "Fill/sign + drop receipt", proof: "File-stamped copy / portal receipt", cite: "TRCP 47, 79 / 502.2 (verified)", status: "OPERATED" },
+          { title: "Civil Case Information Sheet", req: "required_companion (Cty/Dist)", dir: "user_filed", action: "Separate upload (not lead)", proof: "Accepted CIS entry (cannot green Petition alone)", cite: "TRCP 78a (verified)", status: "OPERATED" },
+          { title: "Fee Payment OR Statement of Inability", req: "one_path_required", dir: "user_filed", action: "Pay fee OR sign sworn statement", proof: "Payment receipt OR sworn statement", cite: "TRCP 145 / 502.3 (UNVERIFIED)", status: "OPERATED" },
+          { title: "Petition Exhibits", req: "optional", dir: "user_filed", action: "Redacted separate uploads", proof: "Separate petition attachments (isolated from S04 & S14)", cite: "TRCP 59; TRCP 21c (verified)", status: "OPERATED" }
+        ],
+        service: [
+          { title: "1. Citation Request", req: "required", dir: "user_filed", action: "Request clerk issuance", proof: "Waiting state only (never greens S09 or arms clock)", cite: "TRCP 99 / 501.1 (verified)", status: "OPERATED" },
+          { title: "2. Issued Citation + Petition Copy", req: "required", dir: "court_issued / incoming_served", action: "Plaintiff dispatches · Defendant confirms PENDING", proof: "Issued PDF (does NOT prove delivery)", cite: "TRCP 99 / 501.1 (verified)", status: "OPERATED" },
+          { title: "3. Return of Service", req: "required", dir: "court_issued", action: "Drop signed server return", proof: "ONLY proof that greens S09 & arms Answer clock", cite: "TRCP 107 / 501.3 (verified)", status: "OPERATED" }
+        ],
+        s10_answer: [
+          { title: "Original Answer", req: "required", dir: "opposing / user_filed", action: "Drop + confirm PENDING", proof: "Confirmed filed Answer (moots Default, unlocks S11–S15)", cite: "TRCP 92–94 / 502.5 (verified)", status: "OPERATED" },
+          { title: "Counterclaim / Cross-Claim", req: "conditional", dir: "opposing / user_filed", action: "Contained in Answer OR separate", proof: "Isolated from Plaintiff damages ledger", cite: "TRCP 97 (clock UNVERIFIED)", status: "OPERATED" },
+          { title: "Jury Demand / Request", req: "conditional", dir: "opposing / user_filed", action: "Written request + fee/waiver", proof: "Written filing (mentioning 'jury' in intake never counts)", cite: "TRCP 216 / 504.1 (verified)", status: "OPERATED" },
+          { title: "Certificate of Service", req: "companion_proof", dir: "opposing / user_filed", action: "In pleading OR separate", proof: "TRCP 21a delivery proof (distinct from Return of Service)", cite: "TRCP 21a(e) (verified)", status: "OPERATED" },
+          { title: "Initial Disclosures Clock", req: "triggered (→ S11)", dir: "court_rule_clock", action: "Wait & exchange by deadline", proof: "Spawned S11 clock (NOT an Answer attachment)", cite: "TRCP 194.2 (UNVERIFIED) / 500.9", status: "OPERATED" }
+        ]
+      },
+      BC: {
+        filing: [
+          { title: "Notice of Civil Claim (Form 1)", req: "required", dir: "user_filed", action: "Official Form 1 + CSO receipt", proof: "Filed Form 1 / CSO receipt (Worksheet never qualifies)", cite: "BCSC Rule 3-1 (verified)", status: "OPERATED" },
+          { title: "CSO Fee OR Indigent Status Order", req: "one_path_required", dir: "user_filed", action: "Pay CSO fee OR Rule 20-5 order", proof: "CSO payment OR entered order", cite: "BCSC Rule 20-5 (UNVERIFIED)", status: "OPERATED" }
+        ],
+        service: [
+          { title: "1. Filed Form 1 Service Copy", req: "required", dir: "court_issued / incoming_served", action: "Personal service dispatch", proof: "Registry-stamped Form 1 copy (does not prove delivery)", cite: "BCSC Rule 4-3 (verified)", status: "OPERATED" },
+          { title: "2. Affidavit of Personal Service (Form 15)", req: "required", dir: "court_issued", action: "Drop sworn Form 15", proof: "Greens S09 & arms 21d/35d/49d Rule 3-3 clock", cite: "BCSC Rule 4-6; 3-3(3)(a) (verified)", status: "OPERATED" }
+        ],
+        s10_answer: [
+          { title: "Response to Civil Claim (Form 2)", req: "required", dir: "opposing / user_filed", action: "Official Form 2 + confirm", proof: "Confirmed Form 2 (clears Rule 3-8 default, unlocks S11–S15)", cite: "BCSC Rule 3-3 (verified)", status: "OPERATED" },
+          { title: "Counterclaim (Form 3)", req: "conditional", dir: "opposing / user_filed", action: "Separate prescribed Form 3", proof: "Isolated from Plaintiff damages ledger", cite: "BCSC Rule 3-4 (verified)", status: "OPERATED" },
+          { title: "Notice Requiring Trial by Jury (Form 47)", req: "conditional", dir: "opposing / user_filed", action: "File Form 47 if elected", proof: "Filed Form 47 (not required with Form 2)", cite: "BCSC Rule 12-6 (UNVERIFIED)", status: "OPERATED" },
+          { title: "Form 22 List of Documents Clock", req: "triggered (35d → S11)", dir: "court_rule_clock", action: "Serve within 35d of pleading close", proof: "Spawned S11 clock (NOT a Form 2 attachment)", cite: "BCSC Rule 7-1(1) (verified)", status: "OPERATED" }
+        ]
+      }
+    };
+
+    function renderPacketTable(jurCode, tableKey) {
+      const rows = (PACKET_TABLES[jurCode] || {})[tableKey];
+      if (!rows || !rows.length) return "";
+      return `
+        <div class="overflow-x-auto mt-2">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+                <th class="py-1 pr-2">Document</th>
+                <th class="py-1 pr-2">Req.</th>
+                <th class="py-1 pr-2">Direction</th>
+                <th class="py-1 pr-2">Proof / Rule</th>
+                <th class="py-1">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.map((r) => `
+                <tr class="border-b border-[var(--card-border)]">
+                  <td class="py-1.5 pr-2 font-semibold text-[var(--foreground)]">${esc(r.title)}</td>
+                  <td class="py-1.5 pr-2 font-mono text-[var(--primary)]">${esc(r.req)}</td>
+                  <td class="py-1.5 pr-2 text-[var(--muted-foreground)]">${esc(r.dir)}</td>
+                  <td class="py-1.5 pr-2 text-[var(--muted-foreground)]">${esc(r.proof)} <span class="font-mono opacity-80">[${esc(r.cite)}]</span></td>
+                  <td class="py-1.5"><span class="px-1.5 py-0.5 rounded font-mono font-semibold border border-[var(--success)] text-[var(--success)]">${esc(r.status)}</span></td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
 
     // =========================================================================
     // LAYER 3: GATES (WHAT DOCUMENT / TAP TURNS EACH NODE GREEN) + SPEC GRADE
@@ -348,6 +422,13 @@
           lines.push(`<p class="text-[var(--muted-foreground)]">${esc(info[2])}</p>`);
           if (GATES[key]) {
             lines.push(`<div class="text-[var(--muted-foreground)]"><strong class="text-[var(--foreground)]">Green Gate:</strong> <span class="font-mono text-[var(--foreground)]">${esc(GATES[key].doc)}</span> (${GATES[key].status})</div>`);
+          }
+          if (key === "filing") {
+            lines.push(renderPacketTable(cart.code, "filing"));
+            lines.push(`<div class="font-semibold text-[var(--foreground)] pt-2">S09 · Service Chain (3 Distinct States)</div>`);
+            lines.push(renderPacketTable(cart.code, "service"));
+          } else if (key === "s10_answer") {
+            lines.push(renderPacketTable(cart.code, "s10_answer"));
           }
         }
       }

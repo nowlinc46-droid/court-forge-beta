@@ -28,10 +28,10 @@ def test_all_42_blank_fillable_pdfs_render_cleanly(client):
     r = client.get("/api/v2/library42")
     assert r.status_code == 200
     body = r.json()
-    assert body["total"] == 42
+    assert body["total"] == 43
 
     all_templates = [t for g in body["drawers"] for t in g["templates"]]
-    assert len(all_templates) == 42
+    assert len(all_templates) == 43
     assert len(body["drawers"][0]["templates"]) == 18  # 18 Foundation Documents
 
     for tmpl in all_templates:

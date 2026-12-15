@@ -110,11 +110,12 @@ def test_s01_gate_blocks_until_role_tier_posture_and_lesson(client):
     assert r.json()["current_station"] == "S02"
 
 
-def test_role_locked_after_rotunda(client):
+def test_role_switchable_from_kiosk(client):
     cid = _new(client)
     _through_s01(client, cid)
     r = client.put(f"/api/v2/cases/{cid}/stations/S01", json={"role": "defendant"})
-    assert r.status_code == 409
+    assert r.status_code == 200
+    assert r.json()["role"] == "defendant"
 
 
 def test_cannot_skip_lesson_or_branch(client):

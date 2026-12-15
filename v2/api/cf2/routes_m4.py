@@ -14,7 +14,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.services.case_truth import roll_non_court_day
-from cf2 import clocks, docx_builder, motion_audit
+from cf2 import clocks, docx_builder, motion_audit, packet_gates
 from cf2.db import API_ROOT, get_db
 from cf2.models import Case, ClaimDefense, Clock, Exhibit, Fact, Filing, Party, ServiceEvent
 
@@ -169,6 +169,8 @@ def _s08_out(db: Session, case: Case, notice: str = "") -> dict:
             "submitted": bool(chk.get("submitted")),
             "filing_code_confirmed": bool(chk.get("filing_code_confirmed")),
         },
+        "packet_docs": dict((case.m6_state or {}).get("packet_docs") or {}),
+        "packet_gates": [g for g in packet_gates.evaluate_packet_gates(db, case) if g["packet"] == "petition"],
     }
 
 
@@ -186,6 +188,67 @@ class S08ChecklistIn(BaseModel):
 class S08ConfirmIn(BaseModel):
     cause_number: str | None = None
     filed_outside_app: bool = False
+
+
+@router.get("/packet-gates")
+def get_all_packet_gates(case_id: str, db: Session = Depends(get_db)):
+    """Return full foundational gate-document manifest (S06-S08 Petition, S09 Service, S10 Fork A)."""
+    case = _case(db, case_id)
+    return {
+        "case_id": case.id,
+        "jurisdiction": (case.jurisdiction or "TX").upper(),
+        "role": case.role or "plaintiff",
+        "court_tier": case.court_tier or "county",
+        "gates": packet_gates.evaluate_packet_gates(db, case),
+    }
+
+
+VALID_COMPANION_KINDS = {"civil_case_info_sheet", "fee_receipt", "inability_statement", "petition_exhibits"}
+
+
+@router.post("/stations/S08/companion")
+async def upload_s08_companion(
+    case_id: str,
+    doc_kind: str = Form(...),
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    """Upload a separate Petition-packet companion document (CIS, fee receipt, inability statement, or petition exhibit).
+
+    Acceptance Check #1: Never greens the Original Petition filing or Stage 4 by itself.
+    """
+    case = _case(db, case_id)
+    if doc_kind not in VALID_COMPANION_KINDS:
+        raise HTTPException(422, f"doc_kind must be one of {sorted(VALID_COMPANION_KINDS)}.")
+    data = await file.read()
+    if not data:
+        raise HTTPException(422, "That file is empty.")
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "File is larger than 25 MB.")
+
+    name = re.sub(r"[^A-Za-z0-9._ -]", "_", file.filename or f"{doc_kind}.pdf")[:120]
+    folder = _vault_dir() / case.id
+    folder.mkdir(parents=True, exist_ok=True)
+    key = f"pkt_{doc_kind}_{uuid.uuid4().hex[:8]}_{name}"
+    (folder / key).write_bytes(data)
+
+    m6 = dict(case.m6_state or {})
+    pkt = dict(m6.get("packet_docs") or {})
+    entry = {"filename": name, "storage_key": f"{case.id}/{key}", "uploaded_at": datetime.now(timezone.utc).isoformat()}
+    if doc_kind == "petition_exhibits":
+        ex_list = list(pkt.get("petition_exhibits") or [])
+        ex_list.append(entry)
+        pkt["petition_exhibits"] = ex_list
+    else:
+        pkt[doc_kind] = entry
+    if doc_kind == "inability_statement":
+        case.fee_path = "fee_waiver"
+    elif doc_kind == "fee_receipt" and not case.fee_path:
+        case.fee_path = "pay_fee"
+    m6["packet_docs"] = pkt
+    case.m6_state = m6
+    db.commit()
+    return _s08_out(db, case, notice=f"Uploaded companion document ({doc_kind}): {name}. Original Petition receipt is still required to green filing.")
 
 
 @router.get("/stations/S08")
@@ -409,6 +472,7 @@ def _s09_out(db: Session, case: Case, notice: str = "") -> dict:
     answer_clock = None
     if ev and ev.served_on and case.role == "plaintiff" and case.court_tier:
         answer_clock = clocks.answer_deadline(case.court_tier, ev.served_on).as_dict()
+    svc_chain = dict((case.m6_state or {}).get("service_chain") or {})
     return {
         "notice": notice,
         "role": case.role,
@@ -419,6 +483,12 @@ def _s09_out(db: Session, case: Case, notice: str = "") -> dict:
             "served_on": ev.served_on.isoformat() if ev.served_on else None,
             "return_uploaded": bool(ev.return_key),
         } if ev else None,
+        "service_chain": {
+            "citation_requested_on": svc_chain.get("citation_requested_on"),
+            "issued_citation": svc_chain.get("issued_citation"),
+            "return_uploaded": bool(ev and ev.return_key),
+        },
+        "packet_gates": [g for g in packet_gates.evaluate_packet_gates(db, case) if g["packet"] == "service"],
         "answer_clock": answer_clock,
     }
 
@@ -457,6 +527,107 @@ def put_s09(case_id: str, body: S09In, db: Session = Depends(get_db)):
                          roll_note=ans.roll_note, trigger_date=ans.trigger_date, due_date=ans.due_date, rule_cite=ans.rule_cite))
     db.commit()
     return _s09_out(db, case)
+
+
+class CitationRequestIn(BaseModel):
+    requested_on: date | None = None
+
+
+class IssuedCitationConfirmIn(BaseModel):
+    cause_number: str | None = None
+    served_on: date | None = None
+
+
+@router.post("/stations/S09/citation-request")
+def log_s09_citation_request(case_id: str, body: CitationRequestIn, db: Session = Depends(get_db)):
+    """State 1 of S09: User requests clerk to issue citation (waiting state only; never greens service or arms Answer clock)."""
+    case = _case(db, case_id)
+    req_d = body.requested_on or clocks.today_tx()
+    if req_d > clocks.today_tx():
+        raise HTTPException(422, "Citation request date cannot be in the future.")
+    m6 = dict(case.m6_state or {})
+    sc = dict(m6.get("service_chain") or {})
+    sc["citation_requested_on"] = req_d.isoformat()
+    m6["service_chain"] = sc
+    case.m6_state = m6
+    db.commit()
+    return _s09_out(db, case, notice=f"Citation request logged ({req_d.isoformat()}). Waiting for court-issued Citation — service is NOT green yet.")
+
+
+@router.post("/stations/S09/issued-citation")
+async def upload_s09_issued_citation(case_id: str, file: UploadFile = File(...), db: Session = Depends(get_db)):
+    """State 2 of S09: Court-issued Citation + Petition copy.
+
+    Plaintiff: dispatches for service (does NOT prove service or arm Answer clock).
+    Defendant: incoming served document parsed PENDING (never pretends Defendant filed the Petition).
+    """
+    case = _case(db, case_id)
+    data = await file.read()
+    if not data:
+        raise HTTPException(422, "That file is empty.")
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "File is larger than 25 MB.")
+
+    name = re.sub(r"[^A-Za-z0-9._ -]", "_", file.filename or "issued_citation.pdf")[:120]
+    folder = _vault_dir() / case.id
+    folder.mkdir(parents=True, exist_ok=True)
+    key = f"citation_{uuid.uuid4().hex[:8]}_{name}"
+    (folder / key).write_bytes(data)
+
+    text = ""
+    if name.lower().endswith(".pdf"):
+        try:
+            import fitz
+            with fitz.open(stream=data, filetype="pdf") as pdf:
+                text = "\n".join(p.get_text() for p in pdf)
+        except Exception:
+            text = ""
+    elif name.lower().endswith(".txt"):
+        text = data.decode("utf-8", errors="ignore")
+
+    parsed_cause = _extract_cause_number(text) or _extract_cause_number(name)
+    is_def = (case.role or "plaintiff").lower() == "defendant"
+    m6 = dict(case.m6_state or {})
+    sc = dict(m6.get("service_chain") or {})
+    sc["issued_citation"] = {
+        "filename": name,
+        "storage_key": f"{case.id}/{key}",
+        "direction": "incoming_served" if is_def else "court_issued",
+        "parsed_cause_number": parsed_cause,
+        "confirmed": not is_def,  # Defendant must explicitly confirm PENDING caption/cause/service date
+    }
+    m6["service_chain"] = sc
+    case.m6_state = m6
+    db.commit()
+    notice = (
+        f"Served Citation + Petition copy logged ({name}) — confirm cause number & service date PENDING before arming your Answer clock."
+        if is_def
+        else f"Issued Citation + Petition copy logged ({name}) — dispatch to constable/server; Return of Service is still required to green S09."
+    )
+    return _s09_out(db, case, notice=notice)
+
+
+@router.post("/stations/S09/issued-citation/confirm")
+def confirm_s09_issued_citation(case_id: str, body: IssuedCitationConfirmIn, db: Session = Depends(get_db)):
+    """Defendant confirms PENDING fields from served Citation + Petition copy (never marks Defendant as Petitioner)."""
+    case = _case(db, case_id)
+    m6 = dict(case.m6_state or {})
+    sc = dict(m6.get("service_chain") or {})
+    iss = dict(sc.get("issued_citation") or {})
+    if not iss:
+        raise HTTPException(404, "No issued citation uploaded yet.")
+    if body.cause_number and body.cause_number.strip():
+        case.cause_number = re.sub(r"[^A-Za-z0-9\-/ ]", "", body.cause_number.strip()).upper()[:64]
+    if body.served_on is not None:
+        if body.served_on > clocks.today_tx():
+            raise HTTPException(422, "Service date cannot be in the future.")
+        case.served_on = body.served_on
+    iss["confirmed"] = True
+    sc["issued_citation"] = iss
+    m6["service_chain"] = sc
+    case.m6_state = m6
+    db.commit()
+    return _s09_out(db, case, notice="Served Citation details confirmed.")
 
 
 @router.post("/stations/S09/return")
@@ -567,6 +738,8 @@ def _s10_out(db: Session, case: Case, notice: str = "") -> dict:
             "no_delay": bool(d.get("no_delay")),
             "judgment_on": d.get("judgment_on"),
         },
+        "answer_packet": dict((case.m6_state or {}).get("answer_packet") or {}),
+        "packet_gates": [g for g in packet_gates.evaluate_packet_gates(db, case) if g["packet"] == "answer"],
         "packet_ready": ready,
         "set_aside_clock": set_aside_clock,
         "docx_url": f"/api/v2/cases/{case.id}/stations/S10/docx",
@@ -672,8 +845,26 @@ async def upload_s10_answer(
             unlocked.append(sid)
     case.unlocked = unlocked
 
-    # Auto-anchor TRCP 194.2 Initial Disclosures (30 days after Answer) for County/District cases
-    if (case.court_tier or "county").lower() != "jp":
+    # Auto-anchor Initial Disclosures clock on S11 (triggered event, NOT an Answer attachment)
+    is_bc = (case.jurisdiction or "TX").upper() == "BC"
+    if is_bc:
+        from cf2.cartridges.bc import roll_bc_non_court_day
+        due_bc, roll_bc = roll_bc_non_court_day(stamp_date + timedelta(days=35))
+        db.execute(delete(Clock).where(Clock.case_id == case.id, Clock.station_id == "S11", Clock.kind == "bc_list_of_documents"))
+        db.add(
+            Clock(
+                case_id=case.id,
+                station_id="S11",
+                kind="bc_list_of_documents",
+                label="Form 22 List of Documents Due (35 Days)",
+                basis="35 days after end of pleading period under BCSC Civil Rules, Rule 7-1(1).",
+                roll_note=roll_bc,
+                trigger_date=stamp_date,
+                due_date=due_bc,
+                rule_cite="BCSC Civil Rules, Rule 7-1(1)",
+            )
+        )
+    elif (case.court_tier or "county").lower() != "jp":
         due_disc, _, roll_note = roll_non_court_day(stamp_date + timedelta(days=30))
         db.execute(delete(Clock).where(Clock.case_id == case.id, Clock.station_id == "S11", Clock.kind == "disclosures"))
         db.add(
@@ -695,6 +886,208 @@ async def upload_s10_answer(
         db,
         case,
         notice=f"✓ Defendant's Original Answer logged (filed {stamp_date.isoformat()}) — Stage 6 green, Default mooted, Courtroom unlocked.",
+    )
+
+
+class AnswerPacketIn(BaseModel):
+    counterclaim_mode: str | None = None  # none | contained_in_answer | separate_upload
+    counterclaim_amount: float | None = None
+    jury_demand_mode: str | None = None  # none | in_pleading | separate_upload
+    certificate_of_service_mode: str | None = None  # none | included_in_pleading | separate_upload
+
+
+class AnswerCommitIn(BaseModel):
+    filed_on: date | None = None
+    cause_number: str | None = None
+    counterclaim_mode: str | None = None
+    counterclaim_amount: float | None = None
+    jury_demand_mode: str | None = None
+    certificate_of_service_mode: str | None = None
+
+
+@router.put("/stations/S10/answer-packet")
+def put_s10_answer_packet(case_id: str, body: AnswerPacketIn, db: Session = Depends(get_db)):
+    """Update conditional Answer-packet items (Counterclaim, Jury Demand, Certificate of Service).
+
+    Counterclaim amount is strictly isolated from the plaintiff damages ledger.
+    """
+    case = _case(db, case_id)
+    m6 = dict(case.m6_state or {})
+    ap = dict(m6.get("answer_packet") or {})
+    if body.counterclaim_mode is not None:
+        if body.counterclaim_mode not in ("none", "contained_in_answer", "separate_upload"):
+            raise HTTPException(422, "Invalid counterclaim_mode")
+        ap["counterclaim_mode"] = body.counterclaim_mode
+        if body.counterclaim_mode == "none":
+            ap.pop("counterclaim_amount", None)
+    if body.counterclaim_amount is not None:
+        if body.counterclaim_amount < 0:
+            raise HTTPException(422, "Counterclaim amount cannot be negative.")
+        ap["counterclaim_amount"] = round(float(body.counterclaim_amount), 2)
+    if body.jury_demand_mode is not None:
+        if body.jury_demand_mode not in ("none", "in_pleading", "separate_upload"):
+            raise HTTPException(422, "Invalid jury_demand_mode")
+        ap["jury_demand_mode"] = body.jury_demand_mode
+        if body.jury_demand_mode != "none":
+            m6["trial_mode"] = "jury"
+    if body.certificate_of_service_mode is not None:
+        if body.certificate_of_service_mode not in ("none", "included_in_pleading", "separate_upload"):
+            raise HTTPException(422, "Invalid certificate_of_service_mode")
+        ap["certificate_of_service_mode"] = body.certificate_of_service_mode
+    m6["answer_packet"] = ap
+    case.m6_state = m6
+    db.commit()
+    return _s10_out(db, case)
+
+
+@router.post("/stations/S10/answer/parse")
+async def parse_s10_answer_pending(case_id: str, file: UploadFile = File(...), db: Session = Depends(get_db)):
+    """Drop an opposing Answer for PENDING review — does NOT green Fork A or unlock S11 until user confirms."""
+    case = _case(db, case_id)
+    data = await file.read()
+    if not data:
+        raise HTTPException(422, "That Answer file is empty.")
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "File is larger than 25 MB.")
+
+    name = re.sub(r"[^A-Za-z0-9._ -]", "_", file.filename or "opposing_answer.pdf")[:120]
+    folder = _vault_dir() / case.id
+    folder.mkdir(parents=True, exist_ok=True)
+    key = f"pending_answer_{uuid.uuid4().hex[:8]}_{name}"
+    (folder / key).write_bytes(data)
+
+    text = ""
+    if name.lower().endswith(".pdf"):
+        try:
+            import fitz
+            with fitz.open(stream=data, filetype="pdf") as pdf:
+                text = "\n".join(p.get_text() for p in pdf)
+        except Exception:
+            text = ""
+    elif name.lower().endswith(".txt"):
+        text = data.decode("utf-8", errors="ignore")
+
+    low = text.lower()
+    detected_cause = _extract_cause_number(text) or _extract_cause_number(name)
+    pending = {
+        "filename": name,
+        "storage_key": f"{case.id}/{key}",
+        "detected_cause_number": detected_cause,
+        "detected_counterclaim": "counterclaim" in low or "counter-claim" in low,
+        "detected_jury_demand": "jury demand" in low or "demands a jury" in low or "trial by jury" in low,
+        "detected_certificate_of_service": "certificate of service" in low,
+        "suggested_filed_on": clocks.today_tx().isoformat(),
+    }
+    m6 = dict(case.m6_state or {})
+    ap = dict(m6.get("answer_packet") or {})
+    ap["pending_answer"] = pending
+    m6["answer_packet"] = ap
+    case.m6_state = m6
+    db.commit()
+    return _s10_out(db, case, notice=f"Opposing Answer parsed PENDING ({name}) — confirm below to green Fork A and unlock Discovery.")
+
+
+@router.post("/stations/S10/answer/commit")
+def commit_s10_answer_pending(case_id: str, body: AnswerCommitIn, db: Session = Depends(get_db)):
+    """User confirms PENDING opposing Answer -> greens Fork A, clears Default, unlocks S11-S15, spawns Disclosures clock."""
+    case = _case(db, case_id)
+    m6 = dict(case.m6_state or {})
+    ap = dict(m6.get("answer_packet") or {})
+    pending = ap.get("pending_answer")
+    if not pending:
+        raise HTTPException(404, "No pending Answer to confirm.")
+
+    stamp_date = body.filed_on or clocks.today_tx()
+    if stamp_date > clocks.today_tx():
+        raise HTTPException(422, "Answer filed date cannot be in the future.")
+
+    if body.cause_number and body.cause_number.strip():
+        case.cause_number = re.sub(r"[^A-Za-z0-9\-/ ]", "", body.cause_number.strip()).upper()[:64]
+
+    is_bc = (case.jurisdiction or "TX").upper() == "BC"
+    doc_type = "bc_response_to_civil_claim" if is_bc else "opposing_original_answer"
+    existing = db.scalars(
+        select(Filing).where(Filing.case_id == case.id, Filing.station_id == "S10", Filing.doc_type == doc_type)
+    ).first()
+    if existing:
+        existing.status = "filed"
+        existing.file_stamp_date = stamp_date
+        existing.receipt_key = pending["storage_key"]
+        existing.content = {"filename": pending["filename"], "filed_on": stamp_date.isoformat()}
+    else:
+        db.add(
+            Filing(
+                case_id=case.id,
+                station_id="S10",
+                filed_by="opposing",
+                doc_type=doc_type,
+                status="filed",
+                file_stamp_date=stamp_date,
+                receipt_key=pending["storage_key"],
+                content={"filename": pending["filename"], "filed_on": stamp_date.isoformat()},
+            )
+        )
+
+    if body.counterclaim_mode in ("none", "contained_in_answer", "separate_upload"):
+        ap["counterclaim_mode"] = body.counterclaim_mode
+    if body.counterclaim_amount is not None and body.counterclaim_amount >= 0:
+        ap["counterclaim_amount"] = round(float(body.counterclaim_amount), 2)
+    if body.jury_demand_mode in ("none", "in_pleading", "separate_upload"):
+        ap["jury_demand_mode"] = body.jury_demand_mode
+        if body.jury_demand_mode != "none":
+            m6["trial_mode"] = "jury"
+    if body.certificate_of_service_mode in ("none", "included_in_pleading", "separate_upload"):
+        ap["certificate_of_service_mode"] = body.certificate_of_service_mode
+    ap.pop("pending_answer", None)
+    m6["answer_packet"] = ap
+    case.m6_state = m6
+
+    case.posture = "answered"
+    unlocked = list(case.unlocked or ["S01", "S02"])
+    for sid in ("S10", "S11", "S12", "S13", "S14", "S15"):
+        if sid not in unlocked:
+            unlocked.append(sid)
+    case.unlocked = unlocked
+
+    if is_bc:
+        from cf2.cartridges.bc import roll_bc_non_court_day
+        due_bc, roll_bc = roll_bc_non_court_day(stamp_date + timedelta(days=35))
+        db.execute(delete(Clock).where(Clock.case_id == case.id, Clock.station_id == "S11", Clock.kind == "bc_list_of_documents"))
+        db.add(
+            Clock(
+                case_id=case.id,
+                station_id="S11",
+                kind="bc_list_of_documents",
+                label="Form 22 List of Documents Due (35 Days)",
+                basis="35 days after end of pleading period under BCSC Civil Rules, Rule 7-1(1).",
+                roll_note=roll_bc,
+                trigger_date=stamp_date,
+                due_date=due_bc,
+                rule_cite="BCSC Civil Rules, Rule 7-1(1)",
+            )
+        )
+    elif (case.court_tier or "county").lower() != "jp":
+        due_disc, _, roll_note = roll_non_court_day(stamp_date + timedelta(days=30))
+        db.execute(delete(Clock).where(Clock.case_id == case.id, Clock.station_id == "S11", Clock.kind == "disclosures"))
+        db.add(
+            Clock(
+                case_id=case.id,
+                station_id="S11",
+                kind="disclosures",
+                label="Required Initial Disclosures (TRCP 194.2)",
+                basis="30 calendar days after Defendant's first Answer is filed.",
+                roll_note=roll_note.strip(),
+                trigger_date=stamp_date,
+                due_date=due_disc,
+                rule_cite="TRCP 194.2",
+            )
+        )
+
+    db.commit()
+    return _s10_out(
+        db,
+        case,
+        notice=f"✓ Confirmed filed Answer ({stamp_date.isoformat()}) — Fork A green, Default mooted, Courtroom unlocked.",
     )
 
 

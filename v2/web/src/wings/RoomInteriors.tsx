@@ -7,10 +7,6 @@
  */
 
 import { Html } from "@react-three/drei";
-import { useMemo, useState } from "react";
-import { api } from "../api";
-import { useUi } from "../store";
-import { createPetitionBoardTexture } from "./textures";
 
 const WALNUT = "#4a2c17";
 const DARK_OAK = "#362011";
@@ -85,10 +81,8 @@ export function SideWingFurniture({
   cx,
   z,
   side,
-  onOpenStation,
   onOpenOrientation,
   onOpenKiosk,
-  onLaunchTrack,
 }: {
   roomId: "R1" | "R2";
   cx: number;
@@ -99,37 +93,9 @@ export function SideWingFurniture({
   onOpenKiosk?: () => void;
   onLaunchTrack?: (role: "plaintiff" | "defendant") => void;
 }) {
-  const [boardHover, setBoardHover] = useState<"petition" | "answer" | null>(null);
-  const { caseData, setCase, bumpGate } = useUi();
-  const petitionTex = useMemo(() => (roomId === "R1" ? createPetitionBoardTexture("petition") : null), [roomId]);
-  const answerTex = useMemo(() => (roomId === "R1" ? createPetitionBoardTexture("answer") : null), [roomId]);
   const sign = side === "left" ? -1 : 1;
   const backX = sign * 15.85;
   const inwardRot = side === "left" ? Math.PI / 2 : -Math.PI / 2;
-
-  const chooseTrack = async (role: "plaintiff" | "defendant") => {
-    if (caseData && (!caseData.role || caseData.current_station === "S01")) {
-      const s01Payload: { role: string; court_tier?: string; posture: string; unlock_prep: boolean } = {
-        role,
-        posture: caseData.posture || (role === "defendant" ? "served" : "pre_suit"),
-        unlock_prep: true,
-      };
-      if (caseData.court_tier) s01Payload.court_tier = caseData.court_tier;
-      let updated = await api.saveS01(caseData.id, s01Payload);
-      if (!updated.edu_heard.includes("S01")) {
-        updated = await api.hear(caseData.id, "S01").catch(() => updated);
-      }
-      if (updated.current_station === "S01") {
-        updated = await api.advance(caseData.id).catch(() => updated);
-      }
-      setCase(updated);
-      bumpGate();
-      onLaunchTrack?.(role);
-      return;
-    }
-    onOpenStation?.(role === "plaintiff" ? "S08" : "S10");
-  };
-  const role = caseData?.role || "";
 
   return (
     <group>
@@ -204,106 +170,6 @@ export function SideWingFurniture({
                 </div>
               </Html>
             </group>
-
-            {/* LEFT BIGGER SQUARE: Readable Plaintiff Original Petition (Replaces Plaintiff Door) */}
-            {petitionTex ? (
-              <group
-                position={[-3.55, 0, 0]}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void chooseTrack("plaintiff");
-                }}
-                onPointerOver={(e) => {
-                  e.stopPropagation();
-                  setBoardHover("petition");
-                  document.body.style.cursor = "pointer";
-                }}
-                onPointerOut={() => {
-                  setBoardHover(null);
-                  document.body.style.cursor = "auto";
-                }}
-              >
-                <mesh>
-                  <boxGeometry args={[3.1, 2.55, 0.12]} />
-                  <meshStandardMaterial
-                    color={role === "plaintiff" ? BRASS : DARK_OAK}
-                    roughness={0.45}
-                    emissive={boardHover === "petition" || role === "plaintiff" ? BRASS : "#000000"}
-                    emissiveIntensity={boardHover === "petition" || role === "plaintiff" ? 0.42 : 0}
-                  />
-                </mesh>
-                <mesh position={[0, 0, 0.07]}>
-                  <planeGeometry args={[2.86, 2.34]} />
-                  <meshStandardMaterial
-                    map={petitionTex}
-                    roughness={0.45}
-                    emissive={boardHover === "petition" || role === "plaintiff" ? "#fff6dc" : "#ffffff"}
-                    emissiveIntensity={boardHover === "petition" || role === "plaintiff" ? 0.24 : 0.08}
-                  />
-                </mesh>
-                <Html position={[0, 1.44, 0.1]} center distanceFactor={11} zIndexRange={[10, 0]}>
-                  <div
-                    className={"wing-sign wing-door" + (role === "plaintiff" && caseData?.cause_number ? " door-picked" : "")}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void chooseTrack("plaintiff");
-                    }}
-                  >
-                    {role === "plaintiff" ? (caseData?.cause_number ? "✓ " : "● ") : "📄 "}PLAINTIFF · ORIGINAL PETITION
-                  </div>
-                </Html>
-              </group>
-            ) : null}
-
-            {/* RIGHT BIGGER SQUARE: Readable Defendant Original Answer (Replaces Defendant Door) */}
-            {answerTex ? (
-              <group
-                position={[3.55, 0, 0]}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void chooseTrack("defendant");
-                }}
-                onPointerOver={(e) => {
-                  e.stopPropagation();
-                  setBoardHover("answer");
-                  document.body.style.cursor = "pointer";
-                }}
-                onPointerOut={() => {
-                  setBoardHover(null);
-                  document.body.style.cursor = "auto";
-                }}
-              >
-                <mesh>
-                  <boxGeometry args={[3.1, 2.55, 0.12]} />
-                  <meshStandardMaterial
-                    color={role === "defendant" ? BRASS : DARK_OAK}
-                    roughness={0.45}
-                    emissive={boardHover === "answer" || role === "defendant" ? BRASS : "#000000"}
-                    emissiveIntensity={boardHover === "answer" || role === "defendant" ? 0.42 : 0}
-                  />
-                </mesh>
-                <mesh position={[0, 0, 0.07]}>
-                  <planeGeometry args={[2.86, 2.34]} />
-                  <meshStandardMaterial
-                    map={answerTex}
-                    roughness={0.45}
-                    emissive={boardHover === "answer" || role === "defendant" ? "#fff6dc" : "#ffffff"}
-                    emissiveIntensity={boardHover === "answer" || role === "defendant" ? 0.24 : 0.08}
-                  />
-                </mesh>
-                <Html position={[0, 1.44, 0.1]} center distanceFactor={11} zIndexRange={[10, 0]}>
-                  <div
-                    className={"wing-sign wing-door" + (role === "defendant" && caseData?.cause_number ? " door-picked" : "")}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void chooseTrack("defendant");
-                    }}
-                  >
-                    {role === "defendant" ? (caseData?.cause_number ? "✓ " : "● ") : "📄 "}DEFENDANT · ORIGINAL ANSWER
-                  </div>
-                </Html>
-              </group>
-            ) : null}
           </group>
 
           {/* Brass Queue Stanchions & Burgundy Velvet Rope */}

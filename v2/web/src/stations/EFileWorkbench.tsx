@@ -116,12 +116,11 @@ export function EFileWorkbench(props: {
     ? isDef
       ? [
           { tab: "PKT-01", title: "Form 2: Response to Civil Claim (Drafting Worksheet)", rule: "BCSC Rule 3-3 (21d)", pdfUrl: "/api/v2/library42/bc_02_response_to_civil_claim/pdf", isLead: true },
-          { tab: "PKT-02", title: "Form 22: List of Documents (Drafting Worksheet)", rule: "BCSC Rule 7-1(1)", pdfUrl: "/api/v2/library42/bc_06_list_of_documents/pdf" },
+          { tab: "PKT-02", title: "Form 3: Counterclaim (Optional — if asserted)", rule: "BCSC Rule 3-4", pdfUrl: "/api/v2/library42/bc_03_counterclaim/pdf" },
         ]
       : [
           { tab: "PKT-01", title: "Form 1: Notice of Civil Claim (Drafting Worksheet)", rule: "BCSC Rule 3-1", pdfUrl: "/api/v2/library42/bc_01_notice_of_civil_claim/pdf", isLead: true },
-          { tab: "PKT-02", title: "Form 22: List of Documents (Drafting Worksheet)", rule: "BCSC Rule 7-1(1)", pdfUrl: "/api/v2/library42/bc_06_list_of_documents/pdf" },
-          { tab: "PKT-03", title: "Form 32: Notice of Application (Drafting Worksheet)", rule: "BCSC Rule 8-1 / 7-1(18)", pdfUrl: "/api/v2/library42/bc_08_notice_of_application/pdf" },
+          { tab: "PKT-02", title: "Form 15: Affidavit of Personal Service (After Service)", rule: "BCSC Rule 4-6", pdfUrl: "/api/v2/library42/bc_05_affidavit_of_service/pdf" },
         ]
     : isDef
     ? [

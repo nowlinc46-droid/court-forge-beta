@@ -60,6 +60,51 @@ export function S09Service(props: { locked: boolean }) {
         </p>
       )}
 
+      {!isDef ? (
+        <div
+          style={{
+            padding: 10,
+            borderRadius: 9,
+            background: "rgba(18,25,38,0.85)",
+            border: "1px solid rgba(212,168,67,0.38)",
+            display: "flex",
+            flexDirection: "column",
+            gap: 8,
+            marginBottom: 8,
+          }}
+        >
+          <b style={{ fontSize: 12, color: "#f2c14e" }}>
+            3-State Service Chain (Only Return of Service greens S09 &amp; arms Answer clock)
+          </b>
+          <div className="pick-row">
+            <button
+              type="button"
+              className={"chip chip-mini" + (data.service_chain?.citation_requested_on ? " chip-on" : "")}
+              disabled={busy}
+              onClick={() => void run(() => api.logS09CitationRequest(id))}
+            >
+              <span>
+                {data.service_chain?.citation_requested_on
+                  ? `✓ 1 · Citation Requested (${data.service_chain.citation_requested_on})`
+                  : "1 · Mark Citation Requested (waiting state)"}
+              </span>
+            </button>
+          </div>
+          {data.service_chain?.issued_citation ? (
+            <small className="locker-file">
+              ✓ 2 · Issued Citation + Petition copy on file ({data.service_chain.issued_citation.filename}) — dispatch to constable/server.
+            </small>
+          ) : (
+            <DropZone
+              busy={busy}
+              label="2 · Drop Court-Issued Citation + Petition Copy (optional — does not prove service)"
+              accept=".pdf,.txt,image/*"
+              onFile={(f) => void run(() => api.uploadS09IssuedCitation(id, f))}
+            />
+          )}
+        </div>
+      ) : null}
+
       <PickList
         label={isDef ? "1 · How did you send a copy of your Answer?" : "1 · Who served the Citation on Defendant?"}
         disabled={busy}
