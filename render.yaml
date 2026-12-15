@@ -7,7 +7,7 @@ services:
     healthCheckPath: /healthz
     envVars:
       - key: CF2_DATABASE_URL
-        value: sqlite:////data/cf2.db
+        sync: false
       - key: CF2_VAULT_DIR
         value: /data/vault
       - key: CF2_PAYWALL_MODE
