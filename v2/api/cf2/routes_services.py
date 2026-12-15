@@ -15,7 +15,7 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 from app.services.case_truth import roll_non_court_day
 from cf2 import binder_compiler, clocks, deadline_alerts, deadlines, departure_packet, mail_fulfillment, routes_billing
 from cf2.db import API_ROOT, get_db
-from cf2.models import Case, Clock, DeadlineOverride, Exhibit, Fact, Filing, Party, ServiceOrder, TrafficEvent
+from cf2.models import Case, Clock, DeadlineOverride, Exhibit, Fact, Filing, Party, ServiceOrder, TrafficEvent, User, WhopEntitlement
 
 router = APIRouter(prefix="/api/v2/cases/{case_id}")
 beta_router = APIRouter(prefix="/api/v2")
@@ -1424,6 +1424,127 @@ class MunicipalMetaIn(BaseModel):
     dsc_last_12m: bool | None = None
 
 
+def _case_has_whop_entitlement(db: Session, case: Case, product_kind: str) -> bool:
+    """Check if the case owner's email holds a verified WhopEntitlement (even if purchased before account creation)."""
+    if not case.user_id:
+        return False
+    user = db.get(User, case.user_id)
+    if not user or not user.email:
+        return False
+    email_norm = user.email.strip().lower()
+    allowed = (product_kind,) if product_kind == "civil_suite" else ("municipal_kit", "civil_suite")
+    row = db.scalar(
+        select(WhopEntitlement).where(
+            WhopEntitlement.email == email_norm,
+            WhopEntitlement.product_kind.in_(allowed),
+        )
+    )
+    return row is not None
+
+
+@beta_router.post("/webhooks/whop")
+async def whop_payment_webhook(request: Request, db: Session = Depends(get_db)):
+    """Receive Whop payment/membership webhooks and auto-unlock $20 Traffic Kit or $100 Full Civil Suite."""
+    import hashlib
+    import hmac
+    import json
+
+    raw = await request.body()
+    secret = (os.getenv("CF2_WHOP_WEBHOOK_SECRET") or "").strip()
+    if secret:
+        sig_hdr = (
+            request.headers.get("x-whop-signature")
+            or request.headers.get("whop-signature")
+            or request.headers.get("webhook-signature")
+            or ""
+        ).strip()
+        expected = hmac.new(secret.encode("utf-8"), raw, hashlib.sha256).hexdigest()
+        if not sig_hdr or (expected not in sig_hdr and not hmac.compare_digest(sig_hdr, expected)):
+            raise HTTPException(401, "Invalid Whop webhook signature.")
+
+    try:
+        payload = json.loads(raw.decode("utf-8") or "{}")
+    except Exception:
+        raise HTTPException(400, "Invalid JSON payload.")
+
+    action = str(payload.get("action") or payload.get("event") or payload.get("type") or "").lower()
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+    if not isinstance(data, dict):
+        data = {}
+
+    if action and not any(k in action for k in ("succeed", "paid", "valid", "active", "completed", "created")):
+        return {"ok": True, "ignored": action}
+
+    email = (
+        data.get("email")
+        or (data.get("user") or {}).get("email")
+        or (data.get("member") or {}).get("email")
+        or (data.get("customer") or {}).get("email")
+        or ""
+    )
+    email_norm = str(email).strip().lower()
+    if not email_norm or "@" not in email_norm:
+        return {"ok": True, "ignored": "no_email"}
+
+    prod_blob = " ".join(
+        str(x or "")
+        for x in (
+            data.get("product_name"),
+            (data.get("product") or {}).get("title") if isinstance(data.get("product"), dict) else "",
+            (data.get("product") or {}).get("name") if isinstance(data.get("product"), dict) else "",
+            (data.get("plan") or {}).get("id") if isinstance(data.get("plan"), dict) else "",
+            data.get("checkout_slug"),
+        )
+    ).lower()
+    raw_amt = data.get("final_amount") or data.get("amount") or data.get("subtotal") or 0
+    try:
+        amt_float = float(raw_amt)
+        amt_cents = int(round(amt_float * 100)) if amt_float < 500 else int(round(amt_float))
+    except Exception:
+        amt_cents = 0
+
+    if "civil" in prod_blob or "suite" in prod_blob or amt_cents >= 5000:
+        kind = "civil_suite"
+    elif "ticket" in prod_blob or "traffic" in prod_blob or "municipal" in prod_blob or amt_cents >= 1000:
+        kind = "municipal_kit"
+    else:
+        return {"ok": True, "ignored": "free_tier"}
+
+    whop_ref = str(data.get("id") or data.get("payment_id") or data.get("membership_id") or "")[:120]
+    existing = db.scalar(
+        select(WhopEntitlement).where(
+            WhopEntitlement.email == email_norm,
+            WhopEntitlement.product_kind == kind,
+        )
+    )
+    if not existing:
+        db.add(
+            WhopEntitlement(
+                email=email_norm,
+                product_kind=kind,
+                whop_ref=whop_ref,
+                amount_cents=amt_cents,
+            )
+        )
+
+    unlocked_cases = 0
+    user = db.scalar(select(User).where(User.email == email_norm))
+    if user:
+        user_cases = list(db.scalars(select(Case).where(Case.user_id == user.id)).all())
+        for c in user_cases:
+            m6 = dict(c.m6_state or {})
+            if kind == "civil_suite":
+                m6["binder_paid"] = True
+                m6["municipal_kit_paid"] = True
+            else:
+                m6["municipal_kit_paid"] = True
+            c.m6_state = m6
+            unlocked_cases += 1
+
+    db.commit()
+    return {"ok": True, "email": email_norm, "product_kind": kind, "unlocked_cases": unlocked_cases}
+
+
 @router.get("/municipal/summary")
 def get_municipal_summary(case_id: str, db: Session = Depends(get_db)):
     """Always FREE ($0): Text-only traffic roadmap, Anti-Trap Warning, Appearance Date check & factual eligibility."""
@@ -1436,7 +1557,8 @@ def get_municipal_summary(case_id: str, db: Session = Depends(get_db)):
         meta["citation_number"] = case.cause_number
     if not meta.get("court_city") and case.county:
         meta["court_city"] = case.county
-    return tx_municipal.evaluate_municipal_summary(meta, case_m6_state=m6)
+    entitled = _case_has_whop_entitlement(db, case, "municipal_kit")
+    return tx_municipal.evaluate_municipal_summary(meta, case_m6_state=m6, has_whop_entitlement=entitled)
 
 
 @router.put("/municipal/meta")
@@ -1456,7 +1578,8 @@ def update_municipal_meta(case_id: str, body: MunicipalMetaIn, db: Session = Dep
     if updates.get("court_city"):
         case.county = str(updates["court_city"]).strip()[:80]
     db.commit()
-    return tx_municipal.evaluate_municipal_summary(meta, case_m6_state=m6)
+    entitled = _case_has_whop_entitlement(db, case, "municipal_kit")
+    return tx_municipal.evaluate_municipal_summary(meta, case_m6_state=m6, has_whop_entitlement=entitled)
 
 
 @router.get("/municipal/kit.zip")
@@ -1470,7 +1593,8 @@ def download_municipal_resolution_kit(case_id: str, door: str = "", db: Session 
 
     case = _case(db, case_id)
     m6 = dict(case.m6_state or {})
-    summary = tx_municipal.evaluate_municipal_summary(m6.get("municipal_meta"), case_m6_state=m6)
+    entitled = _case_has_whop_entitlement(db, case, "municipal_kit")
+    summary = tx_municipal.evaluate_municipal_summary(m6.get("municipal_meta"), case_m6_state=m6, has_whop_entitlement=entitled)
     if not summary["kit_unlocked"]:
         raise HTTPException(
             402,
@@ -1638,7 +1762,8 @@ async def upload_municipal_proof_document(
 
     case = _case(db, case_id)
     m6 = dict(case.m6_state or {})
-    summary_check = tx_municipal.evaluate_municipal_summary(m6.get("municipal_meta"), case_m6_state=m6)
+    entitled = _case_has_whop_entitlement(db, case, "municipal_kit")
+    summary_check = tx_municipal.evaluate_municipal_summary(m6.get("municipal_meta"), case_m6_state=m6, has_whop_entitlement=entitled)
     if not summary_check["kit_unlocked"]:
         raise HTTPException(402, "Unlock the $20 Full Resolution Kit to store document-gated ticket proofs.")
 
@@ -1689,14 +1814,32 @@ async def upload_municipal_proof_document(
 
 @router.post("/municipal/unlock")
 def unlock_municipal_kit(case_id: str, db: Session = Depends(get_db)):
-    """Start $20 one-time Stripe checkout for Municipal Full Resolution Kit (or unlock immediately in sandbox/beta_earned)."""
+    """Start $20 one-time Whop or Stripe checkout for Municipal Full Resolution Kit (or unlock immediately in sandbox/beta_earned)."""
     from cf2.cartridges import tx_municipal
 
     case = _case(db, case_id)
     price_cents = tx_municipal.municipal_price_cents()
-    stripe_key = (os.getenv("STRIPE_SECRET_KEY") or "").strip()
     mode = (os.getenv("CF2_PAYWALL_MODE") or "off").strip().lower()
 
+    if _case_has_whop_entitlement(db, case, "municipal_kit"):
+        return {
+            "unlocked": True,
+            "mode": "whop_verified",
+            "price_display": f"${price_cents / 100:.2f}",
+            "notice": "Verified Whop purchase found — your Full Traffic Resolution Kit is unlocked!",
+        }
+
+    if mode == "whop":
+        whop_url = (os.getenv("CF2_WHOP_TICKET_URL") or tx_municipal.WHOP_MUNICIPAL_KIT_URL).strip()
+        return {
+            "unlocked": False,
+            "mode": "whop",
+            "checkout_url": whop_url,
+            "price_display": f"${price_cents / 100:.2f}",
+            "notice": "Complete your $20.00 one-time checkout on Whop using the same email as your CourtForge account to auto-unlock.",
+        }
+
+    stripe_key = (os.getenv("STRIPE_SECRET_KEY") or "").strip()
     if mode != "stripe" or not stripe_key:
         m6 = dict(case.m6_state or {})
         m6["municipal_kit_paid"] = True

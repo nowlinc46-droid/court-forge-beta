@@ -290,3 +290,13 @@ class TrafficEvent(Base):  # Anonymous, PII-free passerby funnel & locked-wing d
     target: Mapped[str] = mapped_column(String(64), default="")
     jurisdiction: Mapped[str] = mapped_column(String(8), default="TX")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class WhopEntitlement(Base):  # Verified Whop checkout unlocks ($20 Traffic Kit / $100 Full Civil Suite)
+    __tablename__ = "whop_entitlements"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    email: Mapped[str] = mapped_column(String(200), index=True)
+    product_kind: Mapped[str] = mapped_column(String(32), index=True)  # municipal_kit | civil_suite
+    whop_ref: Mapped[str] = mapped_column(String(120), default="")
+    amount_cents: Mapped[int] = mapped_column(default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

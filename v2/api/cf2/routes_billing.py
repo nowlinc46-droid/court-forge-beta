@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from cf2.db import get_db
-from cf2.models import Case, Clock, Fact, Party, ServiceOrder
+from cf2.models import Case, Clock, Fact, Party, ServiceOrder, User, WhopEntitlement
 
 router = APIRouter(prefix="/api/v2")
 
@@ -57,6 +57,20 @@ def is_binder_unlocked(db: Session, case_id: str) -> bool:
     mode = (os.getenv("CF2_PAYWALL_MODE") or "beta_earned").strip().lower()
     if mode == "off":
         return True
+    case = db.get(Case, case_id)
+    if case and (case.m6_state or {}).get("binder_paid"):
+        return True
+    if case and case.user_id:
+        user = db.get(User, case.user_id)
+        if user and user.email:
+            ent = db.scalar(
+                select(WhopEntitlement).where(
+                    WhopEntitlement.email == user.email.strip().lower(),
+                    WhopEntitlement.product_kind == "civil_suite",
+                )
+            )
+            if ent is not None:
+                return True
     paid = db.scalars(
         select(ServiceOrder).where(
             ServiceOrder.case_id == case_id,

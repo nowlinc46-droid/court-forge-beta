@@ -554,9 +554,25 @@ export function MunicipalTicketWorkbench() {
                 </div>
               </div>
             ) : (
-              <button type="button" className="tap tap-go" disabled={busy} onClick={() => void handleUnlock()}>
-                🔓 Unlock Pre-Filled Motions &amp; Full Tracking ({summary?.kit_price_display || "$20.00"} One-Time)
-              </button>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div
+                  style={{
+                    padding: "8px 10px",
+                    borderRadius: 7,
+                    background: "rgba(15,23,42,0.68)",
+                    border: "1px dashed rgba(242,193,78,0.5)",
+                    fontSize: 11.5,
+                    color: "#fde68a",
+                  }}
+                >
+                  <b>Ready inside your kit:</b> <code>00_STEP_CARD_TX_Traffic_Ticket.pdf</code> +{" "}
+                  <code>01_{selectedDoor?.pdf_ids?.[0] || "tx_mun_01_deferred_disposition"}.pdf</code>
+                  {meta.citation_number ? ` (pre-filled for Citation ${String(meta.citation_number)})` : ""}
+                </div>
+                <button type="button" className="tap tap-go" disabled={busy} onClick={() => void handleUnlock()}>
+                  🔓 Unlock Pre-Filled Motions &amp; Full Tracking on Whop ({summary?.kit_price_display || "$20.00"} One-Time) ↗
+                </button>
+              </div>
             )}
           </div>
         </>

@@ -57,10 +57,16 @@ def municipal_price_cents() -> int:
         return 2000
 
 
-def is_municipal_kit_unlocked(case_m6_state: dict[str, Any] | None) -> bool:
-    """Return True when $20 Full Resolution Kit is unlocked (paid or local paywall off)."""
+WHOP_MUNICIPAL_KIT_URL = "https://whop.com/courtforge-pro-se-courthouse/products/traffic-ticket-full-resolution-kit/"
+WHOP_CIVIL_SUITE_URL = "https://whop.com/courtforge-pro-se-courthouse/products/full-civil-courthouse-suite-tx-bc/"
+
+
+def is_municipal_kit_unlocked(case_m6_state: dict[str, Any] | None, has_whop_entitlement: bool = False) -> bool:
+    """Return True when $20 Full Resolution Kit is unlocked (Whop/Stripe paid or local paywall off)."""
     mode = (os.getenv("CF2_PAYWALL_MODE") or "off").strip().lower()
     if mode in ("off", "0", "false", "disabled", "beta_earned"):
+        return True
+    if has_whop_entitlement:
         return True
     st = case_m6_state or {}
     return bool(st.get("municipal_kit_paid") or st.get("binder_paid"))
@@ -85,7 +91,11 @@ def _parse_iso(raw: str | None) -> date | None:
         return None
 
 
-def evaluate_municipal_summary(meta_raw: dict[str, Any] | None, case_m6_state: dict[str, Any] | None = None) -> dict[str, Any]:
+def evaluate_municipal_summary(
+    meta_raw: dict[str, Any] | None,
+    case_m6_state: dict[str, Any] | None = None,
+    has_whop_entitlement: bool = False,
+) -> dict[str, Any]:
     """Build the complete Free Text-Only Roadmap + factual eligibility + $20 kit status."""
     meta = {**DEFAULT_MUNICIPAL_META, **(meta_raw or {})}
     subtrack = str(meta.get("subtrack") or "moving").lower()
@@ -259,7 +269,7 @@ def evaluate_municipal_summary(meta_raw: dict[str, Any] | None, case_m6_state: d
         })
 
     price_cents = municipal_price_cents()
-    unlocked = is_municipal_kit_unlocked(case_m6_state)
+    unlocked = is_municipal_kit_unlocked(case_m6_state, has_whop_entitlement=has_whop_entitlement)
     docs_map = dict((case_m6_state or {}).get("municipal_docs") or {})
 
     return {
