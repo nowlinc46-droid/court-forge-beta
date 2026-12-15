@@ -874,6 +874,15 @@ export const api = {
   completeCase: (id: string) => call<{ id: string; current_station: string }>(`/cases/${id}/m6/complete`, { method: "POST" }),
   askAssistant: (id: string, station_id: string, question: string) =>
     call<{ answer: string; provider: string; model: string; pii_masked: number }>(`/cases/${id}/assistant`, json("POST", { station_id, question })),
+  getGuideStatus: (id: string, station_id: string) =>
+    call<{
+      station_id: string;
+      greeting: string;
+      primary_action: { label: string; station_id: string; hint: string };
+      guided_questions: string[];
+      counts: { pending_cards: number; accepted_facts: number; exhibits: number; unindexed_media: number };
+      progress_summary: string;
+    }>(`/cases/${id}/guide/status?station_id=${encodeURIComponent(station_id)}`),
 
   // Review Pins (Keep / Edit / Cut + Note bar across all 15 stations)
   listPins: (id: string) => call<{ pins: ReviewPin[] }>(`/cases/${id}/pins`),

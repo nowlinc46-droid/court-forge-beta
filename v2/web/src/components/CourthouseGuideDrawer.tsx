@@ -1,0 +1,708 @@
+import { useEffect, useState } from "react";
+import { api, ApiError } from "../api";
+import { speak, stopSpeaking } from "../edu/speak";
+import { useUi } from "../store";
+
+interface GuideStatus {
+  station_id: string;
+  greeting: string;
+  primary_action: { label: string; station_id: string; hint: string };
+  guided_questions: string[];
+  counts: { pending_cards: number; accepted_facts: number; exhibits: number; unindexed_media: number };
+  progress_summary: string;
+}
+
+type GuidePropKind = "folio" | "clock" | "magnifier" | "book" | "packet" | "citation" | "gavel";
+
+interface StationGuidePersona {
+  title: string;
+  icon: string;
+  accent: string;
+  prop: GuidePropKind;
+  pageTip: string;
+}
+
+function getStationPersona(stationId: string): StationGuidePersona {
+  const s = (stationId || "S01").toUpperCase();
+  if (s === "S01" || s === "S02") {
+    return {
+      title: "CLERK'S KIOSK GUIDE",
+      icon: "🧭",
+      accent: "#f2c14e",
+      prop: "folio",
+      pageTip: "Choose your side, drop papers, and tap ✓ Accept / ✕ Cut on PENDING cards.",
+    };
+  }
+  if (s === "S03") {
+    return {
+      title: "DEADLINE CLOCKS GUIDE",
+      icon: "⏱️",
+      accent: "#38bdf8",
+      prop: "clock",
+      pageTip: "Lock in your Texas statutory dates and export them to your phone calendar.",
+    };
+  }
+  if (s === "S04") {
+    return {
+      title: "EVIDENCE VAULT GUIDE",
+      icon: "🔍",
+      accent: "#34d399",
+      prop: "magnifier",
+      pageTip: "Run Vision Batch OCR on all photos/PDFs & Cross-Compare for contradictions.",
+    };
+  }
+  if (s === "S05") {
+    return {
+      title: "LAW LIBRARY GUIDE",
+      icon: "📚",
+      accent: "#a78bfa",
+      prop: "book",
+      pageTip: "Tap any glowing Texas rule book or search real appellate opinions.",
+    };
+  }
+  if (s === "S08") {
+    return {
+      title: "EFILE WORKBENCH GUIDE",
+      icon: "📦",
+      accent: "#fbbf24",
+      prop: "packet",
+      pageTip: "Pick your court tier, polish your facts, and grab your Departure Packet (.zip).",
+    };
+  }
+  if (s === "S09" || s === "S10") {
+    return {
+      title: "SERVICE & ANSWER GUIDE",
+      icon: "📮",
+      accent: "#fb923c",
+      prop: "citation",
+      pageTip: "Find Registered Agents, track Return of Service (TRCP 107), and check SCRA.",
+    };
+  }
+  return {
+    title: "COURTROOM PREP GUIDE",
+    icon: "⚖️",
+    accent: "#f472b6",
+    prop: "gavel",
+    pageTip: "Track Discovery, Motions, Pretrial, and compile your Bates-stamped Trial Binder.",
+  };
+}
+
+/**
+ * Forefront Courthouse Guide character illustration matching the 3D Room 1 Guide.
+ * Travels with every page/station and dynamically swaps its hand prop & accent aura
+ * to match the open station (Clipboard, Stopwatch, Magnifier, Law Book, Packet, Scroll, Gavel).
+ */
+function CourthouseGuideAvatar({
+  size = 96,
+  talking = false,
+  prop = "folio",
+  accent = "#f2c14e",
+}: {
+  size?: number;
+  talking?: boolean;
+  prop?: GuidePropKind;
+  accent?: string;
+}) {
+  const height = Math.round(size * 1.28);
+  return (
+    <svg
+      width={size}
+      height={height}
+      viewBox="0 0 120 154"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      style={{
+        display: "block",
+        filter: "drop-shadow(0 10px 18px rgba(0, 0, 0, 0.55))",
+        overflow: "visible",
+      }}
+    >
+      <defs>
+        <linearGradient id="cfBlazer" x1="30" y1="62" x2="90" y2="140" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#264a78" />
+          <stop offset="100%" stopColor="#13253e" />
+        </linearGradient>
+        <linearGradient id="cfBrass" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#fde68a" />
+          <stop offset="50%" stopColor="#f2c14e" />
+          <stop offset="100%" stopColor="#b88628" />
+        </linearGradient>
+        <linearGradient id="cfFolio" x1="74" y1="90" x2="108" y2="132" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#7a4422" />
+          <stop offset="100%" stopColor="#462410" />
+        </linearGradient>
+        <radialGradient id="cfSkin" cx="45%" cy="38%" r="60%">
+          <stop offset="0%" stopColor="#f2cfa9" />
+          <stop offset="100%" stopColor="#d9a679" />
+        </radialGradient>
+      </defs>
+
+      {/* Station-accented welcome ring beneath the Guide */}
+      <ellipse
+        cx="60"
+        cy="144"
+        rx="44"
+        ry="7.5"
+        stroke={accent}
+        strokeWidth="2.6"
+        fill="rgba(242, 193, 78, 0.14)"
+        className="cf-guide-aura"
+      />
+
+      <g className={talking ? "cf-guide-talk" : "cf-guide-breathe"}>
+        {/* Navy Courthouse Blazer Torso */}
+        <path
+          d="M27 140 C27 104, 33 78, 46 72 L74 72 C87 78, 93 104, 93 140 Z"
+          fill="url(#cfBlazer)"
+          stroke="#3b6496"
+          strokeWidth="1.5"
+        />
+
+        {/* Crisp White Shirt & Collar */}
+        <path d="M49 72 L60 98 L71 72 Z" fill="#f8fafc" />
+        {/* Brass Tie / Courthouse Emblem */}
+        <path d="M57.5 76 L62.5 76 L61.5 96 L60 99 L58.5 96 Z" fill="url(#cfBrass)" />
+
+        {/* Blazer Lapels */}
+        <path d="M46 72 L56 97 L43 92 Z" fill="#1b3557" stroke="#335b8a" strokeWidth="1" />
+        <path d="M74 72 L64 97 L77 92 Z" fill="#1b3557" stroke="#335b8a" strokeWidth="1" />
+
+        {/* Brass Guide Badge on Left Lapel */}
+        <circle cx="77" cy="95" r="6" fill="url(#cfBrass)" stroke="#fef3c7" strokeWidth="1" />
+        <path d="M77 91.5 L78.2 94.1 L81 94.4 L78.8 96.2 L79.5 99 L77 97.5 L74.5 99 L75.2 96.2 L73 94.4 L75.8 94.1 Z" fill="#1e293b" />
+
+        {/* Left Arm (gentle welcoming gesture) */}
+        <path
+          d="M32 84 C20 96, 17 112, 23 126 C26 131, 33 130, 35 124 L38 102"
+          fill="url(#cfBlazer)"
+          stroke="#3b6496"
+          strokeWidth="1.3"
+        />
+        <circle cx="27" cy="126" r="5.5" fill="url(#cfSkin)" />
+
+        {/* Right Arm */}
+        <path
+          d="M88 84 C98 94, 100 109, 92 121 L81 116 L84 98"
+          fill="url(#cfBlazer)"
+          stroke="#3b6496"
+          strokeWidth="1.3"
+        />
+
+        {/* Station-Tailored Hand Prop */}
+        {prop === "folio" ? (
+          <g>
+            <rect x="74" y="102" width="29" height="34" rx="4" transform="rotate(-8 88 119)" fill="url(#cfFolio)" stroke="#d4a843" strokeWidth="1.4" />
+            <line x1="80" y1="112" x2="97" y2="110" stroke="#f2c14e" strokeWidth="1.4" strokeLinecap="round" />
+            <line x1="81" y1="119" x2="95" y2="117" stroke="rgba(254,243,199,0.55)" strokeWidth="1.2" strokeLinecap="round" />
+          </g>
+        ) : prop === "clock" ? (
+          <g>
+            <rect x="86" y="96" width="6" height="5" rx="1.5" fill="#f2c14e" />
+            <circle cx="89" cy="115" r="14" fill="#0f172a" stroke="#38bdf8" strokeWidth="2.4" />
+            <circle cx="89" cy="115" r="10.5" fill="#e0f2fe" />
+            <line x1="89" y1="115" x2="89" y2="108" stroke="#0f172a" strokeWidth="2" strokeLinecap="round" />
+            <line x1="89" y1="115" x2="95" y2="117" stroke="#dc2626" strokeWidth="1.8" strokeLinecap="round" />
+          </g>
+        ) : prop === "magnifier" ? (
+          <g>
+            <line x1="94" y1="122" x2="104" y2="134" stroke="#7a4422" strokeWidth="4.2" strokeLinecap="round" />
+            <circle cx="86" cy="112" r="12.5" fill="rgba(52, 211, 153, 0.25)" stroke="#34d399" strokeWidth="2.8" />
+            <path d="M80 107 Q84 103 90 106" stroke="#ecfdf5" strokeWidth="1.6" strokeLinecap="round" />
+          </g>
+        ) : prop === "book" ? (
+          <g>
+            <rect x="74" y="103" width="31" height="27" rx="3" transform="rotate(-6 89 116)" fill="#4c1d95" stroke="#a78bfa" strokeWidth="1.6" />
+            <line x1="89" y1="103" x2="89" y2="130" stroke="#fde68a" strokeWidth="1.6" />
+            <line x1="78" y1="111" x2="86" y2="110" stroke="#e9d5ff" strokeWidth="1.3" />
+            <line x1="92" y1="110" x2="101" y2="109" stroke="#e9d5ff" strokeWidth="1.3" />
+          </g>
+        ) : prop === "packet" ? (
+          <g>
+            <rect x="73" y="103" width="33" height="26" rx="4" transform="rotate(-5 89 116)" fill="#fef3c7" stroke="#f59e0b" strokeWidth="1.8" />
+            <path d="M74 106 L89 117 L105 104" stroke="#d97706" strokeWidth="1.6" fill="none" />
+            <circle cx="89" cy="117" r="4" fill="#dc2626" />
+          </g>
+        ) : prop === "citation" ? (
+          <g>
+            <rect x="75" y="101" width="27" height="32" rx="4" transform="rotate(-7 88 117)" fill="#fffbeb" stroke="#fb923c" strokeWidth="1.8" />
+            <line x1="80" y1="109" x2="97" y2="107" stroke="#9a3412" strokeWidth="1.5" />
+            <line x1="81" y1="115" x2="96" y2="113" stroke="#9a3412" strokeWidth="1.3" />
+            <circle cx="93" cy="124" r="4.2" fill="#f97316" stroke="#fde68a" strokeWidth="1.1" />
+          </g>
+        ) : (
+          <g>
+            <line x1="78" y1="128" x2="96" y2="106" stroke="#7a4422" strokeWidth="3.8" strokeLinecap="round" />
+            <rect x="85" y="96" width="20" height="9.5" rx="3" transform="rotate(38 95 101)" fill="#92400e" stroke="#f2c14e" strokeWidth="1.5" />
+          </g>
+        )}
+
+        {/* Right Hand clasping prop */}
+        <circle cx="88" cy="120" r="5.2" fill="url(#cfSkin)" />
+
+        {/* Neck */}
+        <rect x="53" y="61" width="14" height="14" rx="5" fill="#d9a679" />
+
+        {/* Head */}
+        <g className="cf-guide-head">
+          {/* Ears */}
+          <circle cx="38.5" cy="45" r="4.5" fill="#dfa97c" />
+          <circle cx="81.5" cy="45" r="4.5" fill="#dfa97c" />
+
+          {/* Face */}
+          <ellipse cx="60" cy="44" rx="21.5" ry="23" fill="url(#cfSkin)" />
+
+          {/* Neat Dark Hair Cap */}
+          <path
+            d="M38 41 C37 22, 48 16, 60 16 C73 16, 83 23, 82 41 C78 31, 70 27, 60 27 C49 27, 42 32, 38 41 Z"
+            fill="#2b211b"
+          />
+          <path d="M43 27 C51 21, 67 21, 76 28" stroke="#47382f" strokeWidth="2" strokeLinecap="round" />
+
+          {/* Eyes (subtle blink) */}
+          <g className="cf-guide-eyes">
+            <circle cx="52" cy="44" r="2.5" fill="#1e293b" />
+            <circle cx="68" cy="44" r="2.5" fill="#1e293b" />
+            <circle cx="52.8" cy="43.1" r="0.8" fill="#ffffff" />
+            <circle cx="68.8" cy="43.1" r="0.8" fill="#ffffff" />
+          </g>
+
+          {/* Warm Eyebrows */}
+          <path d="M47 38.5 Q52 36.5 56 38.5" stroke="#2b211b" strokeWidth="1.7" strokeLinecap="round" />
+          <path d="M64 38.5 Q68 36.5 73 38.5" stroke="#2b211b" strokeWidth="1.7" strokeLinecap="round" />
+
+          {/* Friendly Welcoming Smile */}
+          <path
+            d={talking ? "M53 53 Q60 59.5 67 53" : "M53 53 Q60 58 67 53"}
+            stroke="#6b3e26"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            fill={talking ? "rgba(107, 62, 38, 0.28)" : "none"}
+          />
+        </g>
+      </g>
+    </svg>
+  );
+}
+
+const GUIDE_KEYFRAMES = `
+@keyframes cfGuideBreathe {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-3px); }
+}
+@keyframes cfGuideTalk {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  25% { transform: translateY(-3.5px) rotate(-1.2deg); }
+  75% { transform: translateY(-2px) rotate(1.2deg); }
+}
+@keyframes cfGuideEyes {
+  0%, 92%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.12); }
+}
+@keyframes cfGuideAura {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+@keyframes cfGuideTravel {
+  0% { opacity: 0.65; transform: translateY(10px) scale(0.95); }
+  100% { opacity: 1; transform: translateY(0px) scale(1); }
+}
+.cf-guide-breathe { animation: cfGuideBreathe 3.4s ease-in-out infinite; transform-origin: 60px 140px; }
+.cf-guide-talk { animation: cfGuideTalk 0.9s ease-in-out infinite; transform-origin: 60px 140px; }
+.cf-guide-eyes { animation: cfGuideEyes 5.2s ease-in-out infinite; transform-origin: 60px 44px; }
+.cf-guide-aura { animation: cfGuideAura 3.4s ease-in-out infinite; }
+.cf-guide-travel { animation: cfGuideTravel 0.28s ease-out; }
+`;
+
+/**
+ * Always-With-You Forefront Courthouse Guide Character & Companion Drawer.
+ * Travels with the user across EVERY 3D room and open station modal, dynamically
+ * tailoring its hand prop, accent ring, title, page tip, and guided questions.
+ */
+export function CourthouseGuideDrawer(props: {
+  open: boolean;
+  onToggle: (next: boolean) => void;
+  onJumpStation: (stationId: string) => void;
+}) {
+  const { caseData, viewing, gateTick } = useUi();
+  const [status, setStatus] = useState<GuideStatus | null>(null);
+  const [question, setQuestion] = useState("");
+  const [answer, setAnswer] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [readAloud, setReadAloud] = useState(false);
+  const [minimized, setMinimized] = useState(false);
+
+  const id = caseData?.id ?? "";
+  const activeStation = viewing || "S01";
+  const persona = getStationPersona(activeStation);
+
+  useEffect(() => {
+    if (!id) return;
+    api.getGuideStatus(id, activeStation).then(setStatus).catch(() => null);
+  }, [id, activeStation, gateTick, caseData?.court_tier, caseData?.role, props.open]);
+
+  // Clear previous station's Q&A answer when traveling to a new station page
+  useEffect(() => {
+    setAnswer("");
+    setErr("");
+  }, [activeStation]);
+
+  if (!caseData) return null;
+
+  const ask = async (q: string) => {
+    const clean = q.trim();
+    if (!clean) return;
+    setBusy(true);
+    setAnswer("");
+    setErr("");
+    try {
+      const res = await api.askAssistant(id, activeStation, clean);
+      setAnswer(res.answer);
+      if (readAloud) speak(res.answer);
+      setQuestion("");
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : "Could not reach your Courthouse Guide right now.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Closed state: actual Guide character traveling with the open page
+  if (!props.open) {
+    return (
+      <>
+        <style>{GUIDE_KEYFRAMES}</style>
+        <div
+          key={activeStation}
+          className="cf-guide-travel"
+          style={{
+            position: "fixed",
+            right: 14,
+            bottom: 92,
+            zIndex: 125,
+            display: "flex",
+            alignItems: "flex-end",
+            gap: 8,
+            pointerEvents: "none",
+          }}
+        >
+          {/* Compact station-tailored speech bubble beside the character */}
+          {!minimized ? (
+            <div
+              style={{
+                pointerEvents: "auto",
+                marginBottom: 22,
+                maxWidth: "min(265px, 62vw)",
+                borderRadius: "14px 14px 4px 14px",
+                background: "linear-gradient(135deg, rgba(16, 25, 42, 0.96), rgba(31, 58, 95, 0.96))",
+                border: `1.5px solid ${persona.accent}`,
+                boxShadow: "0 12px 30px rgba(0,0,0,0.65)",
+                padding: "8px 11px",
+                color: "#f8fafc",
+                display: "flex",
+                flexDirection: "column",
+                gap: 4,
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                <button
+                  type="button"
+                  onClick={() => props.onToggle(true)}
+                  style={{
+                    background: "none",
+                    border: "none",
+                    padding: 0,
+                    color: persona.accent,
+                    fontSize: 10.5,
+                    fontWeight: 800,
+                    letterSpacing: 0.5,
+                    cursor: "pointer",
+                    textAlign: "left",
+                  }}
+                >
+                  {persona.icon} {persona.title}
+                </button>
+                <button
+                  type="button"
+                  aria-label="Hide Guide bubble"
+                  title="Tuck bubble aside (character stays ready)"
+                  onClick={() => setMinimized(true)}
+                  style={{
+                    background: "rgba(255,255,255,0.08)",
+                    border: "1px solid rgba(148,163,184,0.3)",
+                    borderRadius: 999,
+                    color: "#cbd5e1",
+                    fontSize: 10,
+                    lineHeight: 1,
+                    padding: "2px 6px",
+                    cursor: "pointer",
+                  }}
+                >
+                  —
+                </button>
+              </div>
+              <button
+                type="button"
+                aria-label="Open Courthouse Guide"
+                onClick={() => props.onToggle(true)}
+                style={{
+                  background: "none",
+                  border: "none",
+                  padding: 0,
+                  color: "#f8fafc",
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                  lineHeight: 1.32,
+                  cursor: "pointer",
+                  textAlign: "left",
+                }}
+              >
+                {viewing ? persona.pageTip : status?.primary_action.label || persona.pageTip}
+              </button>
+            </div>
+          ) : null}
+
+          {/* Actual Forefront Character Button */}
+          <button
+            type="button"
+            aria-label="Open Courthouse Guide"
+            title={`Tap your ${persona.title} for step-by-step help on ${activeStation}`}
+            onClick={() => {
+              setMinimized(false);
+              props.onToggle(true);
+            }}
+            style={{
+              pointerEvents: "auto",
+              background: "transparent",
+              border: "none",
+              padding: 0,
+              cursor: "pointer",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              transition: "transform 0.18s ease",
+            }}
+          >
+            <CourthouseGuideAvatar size={minimized ? 68 : 92} talking={false} prop={persona.prop} accent={persona.accent} />
+          </button>
+        </div>
+      </>
+    );
+  }
+
+  // Open state: Forefront character stays right beside the open Companion Drawer
+  return (
+    <>
+      <style>{GUIDE_KEYFRAMES}</style>
+      <div
+        style={{
+          position: "fixed",
+          right: 14,
+          bottom: 92,
+          zIndex: 126,
+          display: "flex",
+          alignItems: "flex-end",
+          gap: 10,
+          pointerEvents: "none",
+          maxWidth: "96vw",
+        }}
+      >
+        <aside
+          aria-label="Courthouse Guide Companion"
+          style={{
+            pointerEvents: "auto",
+            width: "min(370px, 84vw)",
+            maxHeight: "76vh",
+            overflowY: "auto",
+            borderRadius: 14,
+            background: "rgba(15, 22, 36, 0.97)",
+            border: `1.5px solid ${persona.accent}`,
+            boxShadow: "0 22px 60px rgba(0,0,0,0.78)",
+            color: "#f4efe4",
+            display: "flex",
+            flexDirection: "column",
+          }}
+        >
+          {/* Header */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              padding: "10px 14px",
+              background: "linear-gradient(90deg, #1f3350, #2c2117)",
+              borderBottom: `1px solid ${persona.accent}66`,
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ fontSize: 18 }}>{persona.icon}</span>
+              <div>
+                <div style={{ fontSize: 12.5, fontWeight: 800, color: persona.accent }}>{persona.title}</div>
+                <div style={{ fontSize: 10.5, color: "#cbd5e1" }}>{status?.progress_summary || "Step-by-step procedural companion"}</div>
+              </div>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <button
+                type="button"
+                className={readAloud ? "chip chip-mini chip-on" : "chip chip-mini"}
+                title="Toggle Read Aloud"
+                onClick={() => {
+                  const next = !readAloud;
+                  setReadAloud(next);
+                  if (!next) stopSpeaking();
+                }}
+              >
+                {readAloud ? "🔊 On" : "🔇"}
+              </button>
+              <button type="button" className="chip chip-mini" onClick={() => props.onToggle(false)}>
+                ✕
+              </button>
+            </div>
+          </div>
+
+          {/* Body */}
+          <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 11, fontSize: 12.5 }}>
+            {/* 1 · ONE Clear Next Step */}
+            <div
+              style={{
+                padding: "10px 12px",
+                borderRadius: 10,
+                background: "rgba(31,58,95,0.42)",
+                border: `1px solid ${persona.accent}77`,
+                display: "flex",
+                flexDirection: "column",
+                gap: 8,
+              }}
+            >
+              <div style={{ fontSize: 11, fontWeight: 800, color: persona.accent, letterSpacing: 0.6 }}>
+                YOUR 1 NEXT STEP RIGHT NOW
+              </div>
+              <div style={{ lineHeight: 1.45, color: "#f8fafc" }}>
+                {status?.greeting || persona.pageTip}
+              </div>
+              {status?.primary_action ? (
+                <button
+                  type="button"
+                  className="tap tap-go"
+                  style={{ fontSize: 12.5, padding: "8px 10px" }}
+                  onClick={() => {
+                    props.onJumpStation(status.primary_action.station_id);
+                    props.onToggle(false);
+                  }}
+                >
+                  {status.primary_action.label}
+                </button>
+              ) : null}
+            </div>
+
+            {/* 2 · Guided Questions for This Screen */}
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <div style={{ fontSize: 11, fontWeight: 800, color: "#93c5fd", letterSpacing: 0.5 }}>
+                GUIDED QUESTIONS FOR THIS SCREEN ({activeStation})
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                {(status?.guided_questions || []).map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    disabled={busy}
+                    className="chip chip-mini"
+                    style={{ textAlign: "left", justifyContent: "flex-start", padding: "6px 10px" }}
+                    onClick={() => void ask(q)}
+                  >
+                    💬 {q}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 3 · Guide Answer Box */}
+            {busy ? (
+              <div
+                style={{
+                  padding: "9px 11px",
+                  borderRadius: 8,
+                  background: "rgba(30, 58, 138, 0.22)",
+                  border: "1px solid rgba(147, 197, 253, 0.35)",
+                  color: "#bfdbfe",
+                  fontSize: 12,
+                }}
+              >
+                {persona.icon} Looking up the Texas procedure &amp; CourtForge step for {activeStation}…
+              </div>
+            ) : answer ? (
+              <div
+                style={{
+                  padding: "9px 11px",
+                  borderRadius: 8,
+                  background: "rgba(20, 83, 45, 0.25)",
+                  border: "1px solid rgba(74, 222, 128, 0.4)",
+                  color: "#e2e8f0",
+                  lineHeight: 1.45,
+                  whiteSpace: "pre-wrap",
+                }}
+              >
+                {answer}
+              </div>
+            ) : null}
+            {err ? <p className="error" style={{ margin: 0 }}>{err}</p> : null}
+
+            {/* 4 · Ask Your Own Question */}
+            <div style={{ display: "flex", gap: 6 }}>
+              <input
+                type="text"
+                value={question}
+                disabled={busy}
+                placeholder={`Ask your ${persona.title.toLowerCase()}…`}
+                onChange={(e) => setQuestion(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void ask(question);
+                }}
+                style={{
+                  flex: 1,
+                  padding: "7px 10px",
+                  borderRadius: 8,
+                  border: "1px solid rgba(148,163,184,0.35)",
+                  background: "rgba(15,23,42,0.85)",
+                  color: "#f8fafc",
+                  fontSize: 12,
+                }}
+              />
+              <button
+                type="button"
+                className="chip chip-mini chip-on"
+                disabled={busy || question.trim().length < 3}
+                onClick={() => void ask(question)}
+              >
+                {busy ? "…" : "Ask"}
+              </button>
+            </div>
+
+            <div style={{ fontSize: 10.5, color: "#94a3b8", lineHeight: 1.35 }}>
+              Procedural guide &amp; clerical organization only (Tex. Gov&apos;t Code § 81.101(c)) — not legal advice.
+            </div>
+          </div>
+        </aside>
+
+        {/* Character remains right beside the open drawer, holding that page's prop */}
+        <button
+          type="button"
+          aria-label="Close Courthouse Guide"
+          title="Tap to close the Guide drawer"
+          onClick={() => props.onToggle(false)}
+          style={{
+            pointerEvents: "auto",
+            background: "transparent",
+            border: "none",
+            padding: 0,
+            cursor: "pointer",
+            flexShrink: 0,
+          }}
+        >
+          <CourthouseGuideAvatar size={86} talking={busy || readAloud} prop={persona.prop} accent={persona.accent} />
+        </button>
+      </div>
+    </>
+  );
+}

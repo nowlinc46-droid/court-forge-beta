@@ -343,10 +343,11 @@ def build_polished_statement_of_facts(db: Session, case: Case) -> dict[str, Any]
     case.m6_state = m6
     db.commit()
 
+    pleading_label = "Original Answer" if (case.role or "").lower() == "defendant" else "Original Petition"
     return {
         "narrative": narrative,
         "paragraphs": paragraphs,
         "fact_count": len(clean_facts),
         "provider": model,
-        "notice": f"Polished {len(clean_facts)} accepted fact(s) into {len(paragraphs)} numbered paragraphs (ready for Original Petition pre-fill).",
+        "notice": f"Polished {len(clean_facts)} accepted fact(s) into {len(paragraphs)} numbered paragraphs (ready for {pleading_label} pre-fill).",
     }

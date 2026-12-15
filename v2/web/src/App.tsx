@@ -6,6 +6,7 @@ import { CLOSED, COURTHOUSE_ROOMS, stationsInRoom } from "./map";
 import { AuthGateModal } from "./components/AuthGateModal";
 import { BetaDisclaimerGate } from "./components/BetaDisclaimerGate";
 import { BinderValueModal } from "./components/BinderValueModal";
+import { CourthouseGuideDrawer } from "./components/CourthouseGuideDrawer";
 import { CasePipelineBar } from "./stations/CasePipelineBar";
 import { EFileWorkbench } from "./stations/EFileWorkbench";
 import { MyClerkKiosk } from "./stations/MyClerkKiosk";
@@ -26,6 +27,7 @@ export function App() {
   const [focusScreen, setFocusScreen] = useState(false);
   const [orientationOpen, setOrientationOpen] = useState(false);
   const [kioskOpen, setKioskOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [auth, setAuth] = useState<AuthMeData | null>(null);
@@ -151,6 +153,7 @@ export function App() {
             setPanelOpen(false);
             setKioskOpen(true);
           }}
+          onOpenGuide={() => setGuideOpen(true)}
           onLaunchTrack={() => {
             view("S03");
             setHallView(false);
@@ -606,6 +609,24 @@ export function App() {
                 send({ type: "SYNC", station: c.current_station });
                 if (c.current_station !== CLOSED) view(c.current_station);
               }
+            }
+          }}
+        />
+      ) : null}
+      {!authModalOpen && caseData ? (
+        <CourthouseGuideDrawer
+          open={guideOpen}
+          onToggle={setGuideOpen}
+          onJumpStation={(sid) => {
+            setHallView(false);
+            if (sid === "S01" || sid === "S02") {
+              setPanelOpen(false);
+              view("S01");
+              setKioskOpen(true);
+            } else {
+              setKioskOpen(false);
+              view(sid);
+              setPanelOpen(true);
             }
           }}
         />

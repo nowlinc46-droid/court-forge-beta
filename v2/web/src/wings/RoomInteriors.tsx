@@ -91,6 +91,7 @@ export function SideWingFurniture({
   onOpenStation?: (stationId: string) => void;
   onOpenOrientation?: () => void;
   onOpenKiosk?: () => void;
+  onOpenGuide?: () => void;
   onLaunchTrack?: (role: "plaintiff" | "defendant") => void;
 }) {
   const sign = side === "left" ? -1 : 1;
@@ -120,7 +121,7 @@ export function SideWingFurniture({
             <meshStandardMaterial color={MARBLE} roughness={0.32} />
           </mesh>
 
-          {/* Rear Wall Ensemble: Mission Plaque (Left) + Center "MY CLERK" Kiosk */}
+          {/* Rear Wall Ensemble: Mission Plaque (Left) + Center "MY CLERK" Kiosk + Services Provided Plaque (Right) */}
           <group position={[backX, 2.75, z]} rotation={[0, inwardRot, 0]}>
             {/* LEFT WALL PLAQUE: Brass-Framed CourtForge Mission Statement */}
             <group position={[-2.65, 0.15, 0.06]}>
@@ -283,6 +284,57 @@ export function SideWingFurniture({
                   }}
                 >
                   🖥️ MY CLERK · KIOSK
+                </div>
+              </Html>
+            </group>
+
+            {/* RIGHT WALL PLAQUE: Brass-Framed Services Provided */}
+            <group position={[2.65, 0.15, 0.06]}>
+              <mesh castShadow>
+                <boxGeometry args={[2.15, 1.5, 0.08]} />
+                <meshStandardMaterial color={BRASS} metalness={0.86} roughness={0.22} />
+              </mesh>
+              <mesh position={[0, 0, 0.03]}>
+                <boxGeometry args={[2.0, 1.35, 0.06]} />
+                <meshStandardMaterial color={WALNUT} roughness={0.42} />
+              </mesh>
+              <Html position={[0, 0, 0.08]} center transform distanceFactor={2.6} zIndexRange={[10, 0]}>
+                <div
+                  style={{
+                    width: 265,
+                    padding: "12px 14px",
+                    borderRadius: 6,
+                    background: "linear-gradient(160deg, #1b140d 0%, #2a1e12 100%)",
+                    border: "2px solid #d4a843",
+                    boxShadow: "inset 0 0 0 1px rgba(242,193,78,0.35), 0 6px 18px rgba(0,0,0,0.45)",
+                    color: "#f8efe0",
+                    fontFamily: "Georgia, 'Times New Roman', serif",
+                    textAlign: "left",
+                    userSelect: "none",
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: 9.5,
+                      fontWeight: 800,
+                      letterSpacing: 2.0,
+                      color: "#e8c46b",
+                      textTransform: "uppercase",
+                      textAlign: "center",
+                      borderBottom: "1px solid rgba(212,168,67,0.45)",
+                      paddingBottom: 5,
+                      marginBottom: 7,
+                    }}
+                  >
+                    🏛️ SERVICES PROVIDED
+                  </div>
+                  <div style={{ fontSize: 10.2, fontWeight: 700, lineHeight: 1.48, color: "#ffffff" }}>
+                    <div>• Guided Intake &amp; Evidence Vault (Vision OCR)</div>
+                    <div>• Exact Statutory Clocks &amp; Calendar Alerts</div>
+                    <div>• Pre-Filled eFile Packet (.zip) &amp; Bates Binder</div>
+                    <div>• Certified Mail RRR, Service &amp; SCRA Checks</div>
+                    <div>• Plain-English Rules &amp; Collection Pack</div>
+                  </div>
                 </div>
               </Html>
             </group>

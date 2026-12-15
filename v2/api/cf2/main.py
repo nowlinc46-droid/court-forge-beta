@@ -83,7 +83,11 @@ _HEAVY_SUFFIXES = ("/story", "/assistant", "/preflight/inspect", "/auth/request-
 
 @app.middleware("http")
 async def _demo_readonly_guard(request: Request, call_next):
-    if request.method in ("POST", "PUT", "PATCH", "DELETE") and f"/cases/{DEMO_CASE_ID}" in request.url.path:
+    if (
+        request.method in ("POST", "PUT", "PATCH", "DELETE")
+        and f"/cases/{DEMO_CASE_ID}" in request.url.path
+        and not request.url.path.endswith("/assistant")
+    ):
         return JSONResponse(
             {"detail": "Live Demo Mode is read-only. Sign in with your Beta Invite Code to save your own real Texas case."},
             status_code=403,

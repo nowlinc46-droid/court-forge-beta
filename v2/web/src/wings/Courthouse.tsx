@@ -140,6 +140,7 @@ function HomeRoom({
   onOpenStation,
   onOpenOrientation,
   onOpenKiosk,
+  onOpenGuide,
   onLaunchTrack,
 }: {
   cfg: (typeof SIDE_ROOMS)[number];
@@ -149,6 +150,7 @@ function HomeRoom({
   onOpenStation: (stationId: string) => void;
   onOpenOrientation?: () => void;
   onOpenKiosk?: () => void;
+  onOpenGuide?: () => void;
   onLaunchTrack?: (role: "plaintiff" | "defendant") => void;
 }) {
   const caseData = useUi((s) => s.caseData);
@@ -213,6 +215,7 @@ function HomeRoom({
         onOpenStation={onOpenStation}
         onOpenOrientation={onOpenOrientation}
         onOpenKiosk={onOpenKiosk}
+        onOpenGuide={onOpenGuide}
         onLaunchTrack={onLaunchTrack}
       />
       <pointLight position={[cx, 4.4, cfg.z]} intensity={11} distance={16} decay={2} color="#fff1d6" />
@@ -265,6 +268,7 @@ function GrandHallArchitecture({
   onOpenStation,
   onOpenOrientation,
   onOpenKiosk,
+  onOpenGuide,
   onLaunchTrack,
 }: {
   tex: HallTextures;
@@ -273,6 +277,7 @@ function GrandHallArchitecture({
   onOpenStation: (stationId: string) => void;
   onOpenOrientation?: () => void;
   onOpenKiosk?: () => void;
+  onOpenGuide?: () => void;
   onLaunchTrack?: (role: "plaintiff" | "defendant") => void;
 }) {
   const caseData = useUi((s) => s.caseData);
@@ -384,6 +389,7 @@ function GrandHallArchitecture({
           onOpenStation={onOpenStation}
           onOpenOrientation={onOpenOrientation}
           onOpenKiosk={onOpenKiosk}
+          onOpenGuide={onOpenGuide}
           onLaunchTrack={onLaunchTrack}
         />
       ))}
@@ -501,6 +507,7 @@ export function Courthouse({
   onEnterRoom,
   onOpenOrientation,
   onOpenKiosk,
+  onOpenGuide,
   onLaunchTrack,
 }: {
   overview: boolean;
@@ -510,6 +517,7 @@ export function Courthouse({
   onEnterRoom?: () => void;
   onOpenOrientation?: () => void;
   onOpenKiosk?: () => void;
+  onOpenGuide?: () => void;
   onLaunchTrack?: (role: "plaintiff" | "defendant") => void;
 }) {
   const { caseData, view, viewing } = useUi();
@@ -567,6 +575,7 @@ export function Courthouse({
         onOpenStation={openStation}
         onOpenOrientation={onOpenOrientation}
         onOpenKiosk={onOpenKiosk}
+        onOpenGuide={onOpenGuide}
         onLaunchTrack={onLaunchTrack}
       />
 

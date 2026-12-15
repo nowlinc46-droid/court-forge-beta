@@ -1,0 +1,56 @@
+"""Regression tests for the Courthouse Guide live status & procedural assistant."""
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+from cf2.main import app
+
+
+def test_courthouse_guide_status_and_guided_questions(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("CF2_AUTH_REQUIRED", "off")
+    monkeypatch.setenv("CF2_PAYWALL_MODE", "off")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+    with TestClient(app) as client:
+        cid = client.post("/api/v2/cases").json()["id"]
+
+        # 1. Fresh case recommends choosing role in Kiosk
+        g1 = client.get(f"/api/v2/cases/{cid}/guide/status?station_id=S01")
+        assert g1.status_code == 200
+        d1 = g1.json()
+        assert d1["primary_action"]["station_id"] == "S01"
+        assert len(d1["guided_questions"]) >= 3
+
+        # 2. Set role & upload 2 photos -> S04 guide surfaces Vision Batch nudge
+        client.put(f"/api/v2/cases/{cid}/stations/S01", json={"role": "plaintiff", "court_tier": "county", "unlock_prep": True})
+        png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde"
+        client.post(f"/api/v2/cases/{cid}/stations/S04/exhibits", files={"file": ("Photo_01.png", png, "image/png")})
+        client.post(f"/api/v2/cases/{cid}/stations/S04/exhibits", files={"file": ("Photo_02.png", png, "image/png")})
+
+        g4 = client.get(f"/api/v2/cases/{cid}/guide/status?station_id=S04")
+        assert g4.status_code == 200
+        d4 = g4.json()
+        assert d4["counts"]["unindexed_media"] == 2
+        assert "Vision Batch" in d4["primary_action"]["label"]
+
+        # 3. Guided question calls assistant cleanly (offline fallback works without API key)
+        ans = client.post(f"/api/v2/cases/{cid}/assistant", json={"station_id": "S04", "question": d4["guided_questions"][0]})
+        assert ans.status_code == 200
+        assert len(ans.json()["answer"]) > 10
+
+        # 4. S08 with tier selected reflects tier in greeting and Download action
+        g8 = client.get(f"/api/v2/cases/{cid}/guide/status?station_id=S08")
+        assert g8.status_code == 200
+        assert "COUNTY" in g8.json()["greeting"]
+        assert "Download Departure Packet" in g8.json()["primary_action"]["label"]
+
+        # 5. Defendant with exhibits but no Answer clock -> prompts S03 Clocks & Defendant question
+        cid_def = client.post("/api/v2/cases").json()["id"]
+        client.put(f"/api/v2/cases/{cid_def}/stations/S01", json={"role": "defendant", "court_tier": "jp", "unlock_prep": True})
+        client.post(f"/api/v2/cases/{cid_def}/stations/S04/exhibits", files={"file": ("Served.png", png, "image/png")})
+        g_def = client.get(f"/api/v2/cases/{cid_def}/guide/status?station_id=S03")
+        assert g_def.status_code == 200
+        d_def = g_def.json()
+        assert d_def["primary_action"]["station_id"] == "S03"
+        assert "Answer Deadline" in d_def["guided_questions"][1]
