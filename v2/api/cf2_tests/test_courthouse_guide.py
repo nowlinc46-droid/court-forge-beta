@@ -10,6 +10,7 @@ from cf2.main import app
 def test_courthouse_guide_status_and_guided_questions(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("CF2_AUTH_REQUIRED", "off")
     monkeypatch.setenv("CF2_PAYWALL_MODE", "off")
+    monkeypatch.setenv("CF2_ENABLED_JURISDICTIONS", "TX,BC")
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
 
     with TestClient(app) as client:
@@ -54,3 +55,19 @@ def test_courthouse_guide_status_and_guided_questions(monkeypatch: pytest.Monkey
         d_def = g_def.json()
         assert d_def["primary_action"]["station_id"] == "S03"
         assert "Answer Deadline" in d_def["guided_questions"][1]
+
+        # 6. BC case returns BC-native questions & CSO/Registry language (zero Texas leakage)
+        cid_bc = client.post("/api/v2/cases").json()["id"]
+        r_bc_s1 = client.put(
+            f"/api/v2/cases/{cid_bc}/stations/S01",
+            json={"jurisdiction": "BC", "role": "plaintiff", "court_tier": "district", "unlock_prep": True},
+        )
+        assert r_bc_s1.status_code == 200
+        client.post(f"/api/v2/cases/{cid_bc}/stations/S04/exhibits", files={"file": ("Contract.png", png, "image/png")})
+        g_bc = client.get(f"/api/v2/cases/{cid_bc}/guide/status?station_id=S08")
+        assert g_bc.status_code == 200
+        d_bc = g_bc.json()
+        assert "BC SUPREME COURT" in d_bc["greeting"]
+        assert "Court Services Online (CSO)" in d_bc["greeting"]
+        assert "eFileTexas" not in d_bc["greeting"]
+        assert any("CSO" in q for q in d_bc["guided_questions"])

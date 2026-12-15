@@ -22,7 +22,7 @@ interface StationGuidePersona {
   pageTip: string;
 }
 
-function getStationPersona(stationId: string): StationGuidePersona {
+function getStationPersona(stationId: string, isBc: boolean): StationGuidePersona {
   const s = (stationId || "S01").toUpperCase();
   if (s === "S01" || s === "S02") {
     return {
@@ -39,7 +39,9 @@ function getStationPersona(stationId: string): StationGuidePersona {
       icon: "⏱️",
       accent: "#38bdf8",
       prop: "clock",
-      pageTip: "Lock in your Texas statutory dates and export them to your phone calendar.",
+      pageTip: isBc
+        ? "Lock in your BC Limitation Act & Response dates and export to your calendar."
+        : "Lock in your Texas statutory dates and export them to your phone calendar.",
     };
   }
   if (s === "S04") {
@@ -57,25 +59,31 @@ function getStationPersona(stationId: string): StationGuidePersona {
       icon: "📚",
       accent: "#a78bfa",
       prop: "book",
-      pageTip: "Tap any glowing Texas rule book or search real appellate opinions.",
+      pageTip: isBc
+        ? "Tap any glowing BC rule book or search real court decisions on CanLII."
+        : "Tap any glowing Texas rule book or search real appellate opinions.",
     };
   }
   if (s === "S08") {
     return {
-      title: "EFILE WORKBENCH GUIDE",
+      title: isBc ? "FILING WORKBENCH GUIDE" : "EFILE WORKBENCH GUIDE",
       icon: "📦",
       accent: "#fbbf24",
       prop: "packet",
-      pageTip: "Pick your court tier, polish your facts, and grab your Departure Packet (.zip).",
+      pageTip: isBc
+        ? "Pick CRT, Small Claims, or Supreme Court, polish facts & grab your Departure Packet."
+        : "Pick your court tier, polish your facts, and grab your Departure Packet (.zip).",
     };
   }
   if (s === "S09" || s === "S10") {
     return {
-      title: "SERVICE & ANSWER GUIDE",
+      title: isBc ? "SERVICE & RESPONSE GUIDE" : "SERVICE & ANSWER GUIDE",
       icon: "📮",
       accent: "#fb923c",
       prop: "citation",
-      pageTip: "Find Registered Agents, track Return of Service (TRCP 107), and check SCRA.",
+      pageTip: isBc
+        ? "Search BC Corporate Registry, track Affidavit of Service & Response clocks."
+        : "Find Registered Agents, track Return of Service (TRCP 107), and check SCRA.",
     };
   }
   return {
@@ -83,7 +91,9 @@ function getStationPersona(stationId: string): StationGuidePersona {
     icon: "⚖️",
     accent: "#f472b6",
     prop: "gavel",
-    pageTip: "Track Discovery, Motions, Pretrial, and compile your Bates-stamped Trial Binder.",
+    pageTip: isBc
+      ? "Track Disclosure, Chambers Applications, Pretrial & your Bates-stamped Trial Binder."
+      : "Track Discovery, Motions, Pretrial, and compile your Bates-stamped Trial Binder.",
   };
 }
 
@@ -335,7 +345,8 @@ export function CourthouseGuideDrawer(props: {
 
   const id = caseData?.id ?? "";
   const activeStation = viewing || "S01";
-  const persona = getStationPersona(activeStation);
+  const isBc = (caseData?.jurisdiction || "TX").toUpperCase() === "BC";
+  const persona = getStationPersona(activeStation, isBc);
 
   useEffect(() => {
     if (!id) return;
@@ -629,7 +640,7 @@ export function CourthouseGuideDrawer(props: {
                   fontSize: 12,
                 }}
               >
-                {persona.icon} Looking up the Texas procedure &amp; CourtForge step for {activeStation}…
+                {persona.icon} Looking up the {isBc ? "BC" : "Texas"} procedure &amp; CourtForge step for {activeStation}…
               </div>
             ) : answer ? (
               <div
@@ -680,7 +691,7 @@ export function CourthouseGuideDrawer(props: {
             </div>
 
             <div style={{ fontSize: 10.5, color: "#94a3b8", lineHeight: 1.35 }}>
-              Procedural guide &amp; clerical organization only (Tex. Gov&apos;t Code § 81.101(c)) — not legal advice.
+              Procedural guide &amp; clerical organization only ({isBc ? "BC Legal Profession Act, s. 15" : "Tex. Gov't Code § 81.101(c)"}) — not legal advice.
             </div>
           </div>
         </aside>

@@ -313,10 +313,13 @@ def build_polished_statement_of_facts(db: Session, case: Case) -> dict[str, Any]
     party_ctx = ", ".join(f"{p.side}: {p.name}" for p in parties if p.name)
     safe_prompt, _ = ai_brain.mask_pii(f"PARTIES: {party_ctx}\n\nACCEPTED FACTS (chronological):\n" + "\n".join(bullet_lines))
 
+    is_bc = (case.jurisdiction or "TX").upper() == "BC"
+    statute_cite = "BC Legal Profession Act, s. 15" if is_bc else "Tex. Gov't Code § 81.101(c)"
+    court_phrase = "British Columbia civil Notice of Civil Claim or Response" if is_bc else "Texas civil Original Petition or Answer"
     sys_prompt = (
-        "You are CourtForge's clerical Statement of Facts formatter (strictly non-UPL, Tex. Gov't Code § 81.101(c)). "
-        "Rewrite ONLY the user's accepted facts below into clean, neutral, numbered chronological paragraphs (1., 2., 3., ...) "
-        "suitable for a Texas civil Original Petition or Answer. "
+        f"You are CourtForge's clerical Statement of Facts formatter (strictly non-UPL, {statute_cite}). "
+        f"Rewrite ONLY the user's accepted facts below into clean, neutral, numbered chronological paragraphs (1., 2., 3., ...) "
+        f"suitable for a {court_phrase}. "
         "STRICT RULES: (1) Do NOT invent any new facts, dates, amounts, or legal arguments. "
         "(2) Preserve all exact dates, dollar figures, and (See EX-XX) exhibit citations. "
         "(3) Keep sentences crisp, factual, and third-person neutral. Return plain numbered paragraphs only."
@@ -343,7 +346,10 @@ def build_polished_statement_of_facts(db: Session, case: Case) -> dict[str, Any]
     case.m6_state = m6
     db.commit()
 
-    pleading_label = "Original Answer" if (case.role or "").lower() == "defendant" else "Original Petition"
+    if is_bc:
+        pleading_label = "Response to Civil Claim" if (case.role or "").lower() == "defendant" else "Notice of Civil Claim"
+    else:
+        pleading_label = "Original Answer" if (case.role or "").lower() == "defendant" else "Original Petition"
     return {
         "narrative": narrative,
         "paragraphs": paragraphs,

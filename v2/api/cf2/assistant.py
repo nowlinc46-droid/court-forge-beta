@@ -42,6 +42,26 @@ ASSISTANT_SYSTEM = (
 )
 
 
+ASSISTANT_SYSTEM_BC = (
+    "You are CourtForge's British Columbia Civil Procedure Guide (BC Legal Profession Act, s. 15). "
+    "You explain the BC Supreme Court Civil Rules, Small Claims Rules, Civil Resolution Tribunal (CRT) Rules, "
+    "and BC court workflows in clear, plain English for self-represented British Columbians. You organize ONLY facts provided by the user, "
+    "explain neutral procedural options, and help polish the user's own factual wording. "
+    "BUILT-IN COURTFORGE TOOLS YOU CAN POINT USERS TO: "
+    "(a) Kiosk (S01/S02): choose Claimant/Plaintiff or Defendant/Respondent, tell your story or drop PDFs/photos, and Accept/Cut PENDING cards; "
+    "(b) Clocks / Wall Calendar (S03): deterministic BC statutory clocks (Limitation Act 2-year clock, Response/Reply deadlines) and .ics phone calendar export; "
+    "(c) Evidence Vault (S04): 'Auto-Label & OCR All Photos (Vision Batch)' button to index & transcribe all uploaded photos/PDFs at once, "
+    "'Cross-Compare All Docs' button to flag side-by-side record discrepancies as PENDING cards, and 1-click Audio/Video Transcript PDF; "
+    "(d) Filing Workbench (S08): BC Court Tier selector (CRT ≤$5,000, Provincial Small Claims ≤$35,000, BC Supreme Court >$35,000), "
+    "'Polish Numbered Statement of Facts', 'Download Departure Packet (.zip)' (ordered PDFs + Printable CSO/Registry Step Card), "
+    "and 'Compile Case Binder (.pdf)' (Bates-stamped PDF). "
+    "RULES: (1) Never give legal advice or tell the user which claim, defence, or strategy to choose — "
+    "present neutral options so the user decides. (2) Never guess or compute statutory deadlines; tell the user "
+    "to use the station's deterministic deadline clock. (3) Never invent case citations. (4) Keep answers concise "
+    "(3-6 short sentences) and easy to hear read aloud."
+)
+
+
 class AskIn(BaseModel):
     station_id: str
     question: str
@@ -58,16 +78,19 @@ def ask_station_assistant(case_id: str, body: AskIn, db: Session = Depends(get_d
 
     st = registry.get_station(body.station_id)
     ctx = ai_brain.build_case_context(db, case, station_id=body.station_id)
+    is_bc = (case.jurisdiction or "TX").upper() == "BC"
 
     if ai_brain.api_key():
-        prompt = f"CASE CONTEXT (TRCP 21c REDACTED):\n{ctx}\n\nUSER QUESTION:\n{q_clean}"
-        answer, model = ai_brain.generate_text(ASSISTANT_SYSTEM, prompt, max_tokens=450, temperature=0.25)
+        prompt = f"CASE CONTEXT (REDACTED):\n{ctx}\n\nUSER QUESTION:\n{q_clean}"
+        sys_prompt = ASSISTANT_SYSTEM_BC if is_bc else ASSISTANT_SYSTEM
+        answer, model = ai_brain.generate_text(sys_prompt, prompt, max_tokens=450, temperature=0.25)
         if answer:
             return {"answer": answer, "provider": "gemini", "model": model, "pii_masked": pii_masked}
 
-    # Offline fallback grounded strictly in the station's Texas procedural education
+    # Offline fallback grounded strictly in the station's procedural education
     edu = (st or {}).get("edu") or {}
-    rules = ", ".join((st or {}).get("rules") or ["Texas Rules of Civil Procedure"])
+    default_rule = "BC Civil Rules" if is_bc else "Texas Rules of Civil Procedure"
+    rules = ", ".join((st or {}).get("rules") or [default_rule])
     fallback = (
         f"Offline guide for {(st or {}).get('stage', body.station_id)} ({rules}): "
         f"{edu.get('what', '')} {edu.get('why', '')} {edu.get('options', '')}"
@@ -119,6 +142,50 @@ _STATION_QUESTIONS: dict[str, list[str]] = {
 }
 
 
+_STATION_QUESTIONS_BC: dict[str, list[str]] = {
+    "S01": [
+        "What should I click first?",
+        "What is the difference between Claimant/Plaintiff and Defendant?",
+        "How does CourtForge protect my personal information?",
+    ],
+    "S02": [
+        "What happens after I tell my story or drop papers?",
+        "Why do extracted cards say PENDING Accept / Cut?",
+        "Are settlement offers kept out of my court pleadings (settlement privilege)?",
+    ],
+    "S03": [
+        "How are my BC statutory deadlines calculated (Limitation Act)?",
+        "How is my BC Response / Reply deadline calculated from service?",
+        "How do I export my deadlines to my phone calendar?",
+    ],
+    "S04": [
+        "How do I auto-label and OCR all my photos at once?",
+        "How do I turn an audio/video recording into a court exhibit?",
+        "How do I authenticate exhibits for BC court?",
+    ],
+    "S05": [
+        "Which BC court rules apply to CRT, Small Claims, or Supreme Court?",
+        "How do I search BC court decisions on CanLII?",
+        "What is the difference between CRT, Small Claims, and BC Supreme Court?",
+    ],
+    "S08": [
+        "How do I file my Departure Packet on Court Services Online (CSO) or at the Registry?",
+        "Why is CRT or Small Claims locked or unlocked for my claim amount?",
+        "What filed receipt do I need to bring back after filing?",
+    ],
+    "S09": [
+        "How do I search the BC Corporate Registry for a company's registered office?",
+        "Why is an Affidavit of Personal Service required after filing?",
+        "When does the Defendant's Response deadline clock start?",
+    ],
+    "S10": [
+        "What do I do if the opposing party files a Response vs. ignores the claim?",
+        "What is required to apply for Default Judgment in BC?",
+        "What happens to document disclosure after a Response is filed?",
+    ],
+}
+
+
 @router.get("/guide/status")
 def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Session = Depends(get_db)):
     """Deterministic, $0-LLM live next-step guide & station-tailored guided questions."""
@@ -143,19 +210,30 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
     )
     filed_lead = any(f.status == "filed" and (f.receipt_key or f.file_stamp_date) for f in filings)
     return_on_file = any(bool(ev.return_key) for ev in svc_events)
-    has_answer_clock = any("answer" in (c.kind or "").lower() for c in clocks_rows)
+    has_answer_clock = any("answer" in (c.kind or "").lower() or "response" in (c.kind or "").lower() or "reply" in (c.kind or "").lower() for c in clocks_rows)
 
+    is_bc = (case.jurisdiction or "TX").upper() == "BC"
     is_family = (case.track or "civil").lower() == "family"
     role_word = (
         ("Respondent" if case.role == "defendant" else "Petitioner")
         if is_family
-        else ("Defendant" if case.role == "defendant" else "Plaintiff")
+        else (
+            ("Defendant / Respondent" if case.role == "defendant" else "Claimant / Plaintiff")
+            if is_bc
+            else ("Defendant" if case.role == "defendant" else "Plaintiff")
+        )
     )
     st_key = (station_id or "S01").upper()
+    portal_name = "Court Services Online (CSO) / BC Registry" if is_bc else "eFileTexas"
+    tier_raw = (case.court_tier or "").lower()
+    if is_bc:
+        tier_display = {"jp": "CRT (≤$5k)", "county": "BC SMALL CLAIMS", "district": "BC SUPREME COURT"}.get(tier_raw, "TIER TBD")
+    else:
+        tier_display = tier_raw.upper() if tier_raw else "TIER TBD"
 
     # Determine ONE calm, crystal-clear next step
     if not case.role:
-        greeting = "Welcome to CourtForge! Let’s keep this simple: open the Kiosk and tap whether you are suing or were served."
+        greeting = "Welcome to CourtForge! Let’s keep this simple: open the Kiosk and tap whether you are starting a claim or were served."
         primary = {"label": "Open Kiosk & Choose Your Side →", "station_id": "S01", "hint": "Step 1 of 7 · Clerk's Office"}
     elif not facts and not exhibits:
         greeting = f"Great — you’re on the {role_word} track. Next, speak, type, or drop your case papers in the Kiosk so I can organize your timeline."
@@ -164,34 +242,36 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
         greeting = f"You have {pending_parties + pending_facts} PENDING card(s) ready in the Kiosk. Tap ✓ Accept on the true ones and ✕ Cut on anything extra."
         primary = {"label": f"Review {pending_parties + pending_facts} Pending Cards →", "station_id": "S02", "hint": "Your Accept taps build your real record"}
     elif case.role == "defendant" and not has_answer_clock and not filed_lead:
+        deadline_name = "Response / Reply Deadline" if is_bc else "Answer Deadline"
         greeting = (
-            f"You’re on the {role_word} track and your Answer Deadline clock isn’t set yet. "
-            "Open Clocks (S03) and enter the date you were served so you know your exact Texas Answer due date."
+            f"You’re on the {role_word} track and your {deadline_name} clock isn’t set yet. "
+            f"Open Clocks (S03) and enter the date you were served so you know your exact due date."
         )
-        primary = {"label": "Open Clocks & Compute Answer Deadline →", "station_id": "S03", "hint": "Protects against Default Judgment"}
+        primary = {"label": f"Open Clocks & Compute {deadline_name} →", "station_id": "S03", "hint": "Protects against Default Judgment"}
     elif unindexed_media >= 2 and st_key == "S04":
         greeting = f"You have {unindexed_media} unindexed photo(s)/PDF(s) in your Vault. Tap 'Auto-Label & OCR All Photos' to index them in one click."
         primary = {"label": "Stay in Vault & Run Vision Batch", "station_id": "S04", "hint": "Auto-labels & extracts PENDING quotes"}
     elif not filed_lead:
         if st_key == "S08" and case.court_tier:
-            tier_label = (case.court_tier or "").upper()
             greeting = (
-                f"You’re in eFile Workbench with {tier_label} court selected ({accepted_facts} accepted fact(s), {len(exhibits)} exhibit(s)). "
-                "Next, polish your Statement of Facts and download your Departure Packet (.zip) to file on eFileTexas."
+                f"You’re in Filing Workbench with {tier_display} selected ({accepted_facts} accepted fact(s), {len(exhibits)} exhibit(s)). "
+                f"Next, polish your Statement of Facts and download your Departure Packet (.zip) to file on {portal_name}."
             )
             primary = {"label": "Download Departure Packet (.zip) Here", "station_id": "S08", "hint": "Ordered PDFs + Printable Step Card"}
         else:
-            greeting = f"Your record has {accepted_facts} accepted fact(s) and {len(exhibits)} exhibit(s). Next, check your court tier and grab your eFile Departure Packet (.zip)."
-            primary = {"label": "Open eFile Workbench & Departure Packet →", "station_id": "S08", "hint": "Ordered PDFs + Printable Step Card"}
+            greeting = f"Your record has {accepted_facts} accepted fact(s) and {len(exhibits)} exhibit(s). Next, check your court tier and grab your Departure Packet (.zip)."
+            primary = {"label": "Open Filing Workbench & Departure Packet →", "station_id": "S08", "hint": "Ordered PDFs + Printable Step Card"}
     elif not return_on_file and case.role != "defendant":
-        greeting = "Your Petition is on file! Next, request Citation and serve the opposing party so you can drop the signed Return of Service."
-        primary = {"label": "Open Service of Process (S09) →", "station_id": "S09", "hint": "Arms the Defendant's Answer Clock"}
+        svc_doc = "Affidavit of Personal Service" if is_bc else "signed Return of Service"
+        greeting = f"Your claim is on file! Next, serve the opposing party and drop your {svc_doc} so your Response clock starts."
+        primary = {"label": "Open Service of Process (S09) →", "station_id": "S09", "hint": "Arms the opposing party's Response Clock"}
     else:
         greeting = "Your case is moving forward smoothly. Check your Wall Calendar clocks or compile your updated Trial-Ready Case Binder (.pdf) anytime."
-        primary = {"label": "Open Courtroom & Back-Wing Clocks →", "station_id": "S11", "hint": "Discovery, Motions, Pretrial & Binder"}
+        primary = {"label": "Open Courtroom & Back-Wing Clocks →", "station_id": "S11", "hint": "Disclosure, Motions, Pretrial & Binder"}
 
+    q_map = _STATION_QUESTIONS_BC if is_bc else _STATION_QUESTIONS
     questions = list(
-        _STATION_QUESTIONS.get(
+        q_map.get(
             st_key,
             [
                 "What is my single most important next step right now?",
@@ -200,7 +280,7 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
             ],
         )
     )
-    if st_key == "S03" and case.role == "defendant":
+    if not is_bc and st_key == "S03" and case.role == "defendant":
         questions[1] = "How is my Texas Answer Deadline calculated from the date I was served?"
 
     return {
@@ -214,7 +294,7 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
             "exhibits": len(exhibits),
             "unindexed_media": unindexed_media,
         },
-        "progress_summary": f"{role_word} · {(case.court_tier or 'tier TBD').upper()} · {accepted_facts} accepted facts · {len(exhibits)} exhibits",
+        "progress_summary": f"{role_word} · {tier_display} · {accepted_facts} accepted facts · {len(exhibits)} exhibits",
     }
 
 

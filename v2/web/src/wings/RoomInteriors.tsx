@@ -332,7 +332,7 @@ export function SideWingFurniture({
                     <div>• Guided Intake &amp; Evidence Vault (Vision OCR)</div>
                     <div>• Exact Statutory Clocks &amp; Calendar Alerts</div>
                     <div>• Pre-Filled eFile Packet (.zip) &amp; Bates Binder</div>
-                    <div>• Certified Mail RRR, Service &amp; SCRA Checks</div>
+                    <div>• Certified / Registered Mail &amp; Service Tools</div>
                     <div>• Plain-English Rules &amp; Collection Pack</div>
                   </div>
                 </div>

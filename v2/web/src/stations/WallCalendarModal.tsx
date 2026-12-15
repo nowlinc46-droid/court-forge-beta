@@ -72,6 +72,7 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
 
   const id = caseData?.id ?? "";
   const isDef = caseData?.role === "defendant";
+  const isBc = (caseData?.jurisdiction || "TX").toUpperCase() === "BC";
 
   useEffect(() => {
     if (!id) return;
@@ -899,20 +900,24 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
               }}
             >
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-                <b style={{ color: "#e8c46b" }}>📬 Certified Mail (Return Receipt)</b>
+                <b style={{ color: "#e8c46b" }}>{isBc ? "📬 Registered Mail (Canada Post Proof)" : "📬 Certified Mail (Return Receipt)"}</b>
                 <span style={{ fontSize: 10.5, color: "#93c5fd" }}>
                   {mailState?.mode === "live" ? mailState.price_display : `${mailState?.price_display || "$19.00"} · Sandbox`}
                 </span>
               </div>
               <div style={{ fontSize: 11, color: "#cbd5e1" }}>
-                Mails your pre-suit notice via USPS Certified Mail and auto-files the Proof of Mailing PDF into Station 4 Evidence Vault.
+                {isBc
+                  ? "Prepares your formal BC demand/notice for Registered Mail and auto-files the Proof of Mailing PDF into Station 4 Evidence Vault."
+                  : "Mails your pre-suit notice via USPS Certified Mail and auto-files the Proof of Mailing PDF into Station 4 Evidence Vault."}
               </div>
               <button
                 type="button"
                 className="chip chip-mini chip-on"
                 onClick={() => setMailOpen((v) => !v)}
               >
-                {mailOpen ? "▾ Hide Certified Mail" : "▸ Prepare & Send Certified Mail"}
+                {mailOpen
+                  ? (isBc ? "▾ Hide Registered Mail" : "▾ Hide Certified Mail")
+                  : (isBc ? "▸ Prepare Registered Mail Notice" : "▸ Prepare & Send Certified Mail")}
               </button>
               {mailOpen ? (
                 <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 2 }}>

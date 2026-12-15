@@ -15,7 +15,7 @@ services:
       - key: CF2_AUTH_REQUIRED
         value: "on"
       - key: CF2_ENABLED_JURISDICTIONS
-        value: "TX"
+        value: "TX,BC"
       - key: CF2_ENABLED_TRACKS
         value: "civil"
       - key: CF2_MAX_CASES_PER_USER
