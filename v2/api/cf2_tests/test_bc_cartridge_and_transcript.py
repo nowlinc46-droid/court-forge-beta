@@ -203,3 +203,57 @@ def test_holland_bc_cartridge_forms_scanner_gate_and_real_transcript(client, mon
         full_binder = "\n".join(p.get_text("text") for p in bpdf)
         assert "discovery read-ins, open requests & objection log" in full_binder.lower()
         assert "paul martin stapley" in full_binder.lower()
+
+
+def test_pending_jurisdiction_detection_never_auto_switches(client):
+    cid = client.post("/api/v2/cases").json()["id"]
+    client.put(f"/api/v2/cases/{cid}/stations/S01", json={"role": "plaintiff", "posture": "pre_suit", "unlock_prep": True})
+
+    # Story mentions British Columbia / BCFSA / Notice of Civil Claim while case is TX
+    res = client.post(
+        f"/api/v2/cases/{cid}/stations/S02/story",
+        json={"text": "I filed a Notice of Civil Claim in the Supreme Court of British Columbia after a false BCFSA filing in Vancouver."},
+    )
+    assert res.status_code == 200
+    pj = res.json().get("pending_jurisdiction")
+    assert pj is not None
+    assert pj["code"] == "BC"
+    assert len(pj["signals"]) >= 1
+
+    # Case jurisdiction MUST NOT have silently switched!
+    c_before = client.get(f"/api/v2/cases/{cid}").json()
+    assert c_before["jurisdiction"] == "TX"
+
+    # Explicit 1-tap user confirmation switches to BC and clears pending_jurisdiction
+    c_after = client.put(f"/api/v2/cases/{cid}/stations/S01", json={"jurisdiction": "BC", "court_tier": "supreme"}).json()
+    assert c_after["jurisdiction"] == "BC"
+    s02_after = client.get(f"/api/v2/cases/{cid}/stations/S02").json()
+    assert s02_after.get("pending_jurisdiction") is None
+
+
+def test_bc_zero_tx_leak_in_pipeline_and_defendant_party_fallback(client):
+    cid = client.post("/api/v2/cases").json()["id"]
+    client.put(
+        f"/api/v2/cases/{cid}/stations/S01",
+        json={"jurisdiction": "BC", "role": "plaintiff", "court_tier": "supreme", "posture": "pre_suit", "unlock_prep": True},
+    )
+
+    # 1. BC story with corporate defendant -> fallback must extract Defendant party as PENDING
+    s02 = client.post(
+        f"/api/v2/cases/{cid}/stations/S02/story",
+        json={"text": "I am suing Pacific Coast Realty Ltd. for defamation after a false BCFSA termination filing on 2023-11-07."},
+    ).json()
+    def_parties = [p for p in s02["parties"] if p["side"] == "defendant"]
+    assert len(def_parties) >= 1
+    assert "Pacific Coast Realty" in def_parties[0]["name"]
+    assert def_parties[0]["confirmed"] is False
+
+    # 2. BC /pipeline must have ZERO TX leaks ("TRCP", "eFileTexas") and real BCSC Applications
+    pipe = client.get(f"/api/v2/cases/{cid}/pipeline").json()
+    blob = str(pipe)
+    assert "TRCP" not in blob
+    assert "eFileTexas" not in blob
+    rules = " ".join(m["rule"] for m in pipe["motion_triggers"])
+    assert "Rule 3-8" in rules
+    assert "Rule 7-1(18)" in rules
+    assert "Rule 8-1" in rules

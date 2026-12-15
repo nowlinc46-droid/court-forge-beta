@@ -1,0 +1,572 @@
+"""Departure Packet (.zip) + Printable Portal Step Card PDF Builder.
+
+Goal: Educate and send the self-represented litigant to eFileTexas.gov (TX) or
+Court Services Online / CSO (BC) with ONE clean .zip containing:
+  - 00_STEP_CARD_<TX_eFileTexas|BC_CSO>.pdf  (portal screens, filing codes, fee, receipt to bring back)
+  - 01_...pdf, 02_...pdf, ...                (named PDFs in exact portal upload order)
+
+Strictly Non-UPL:
+  - Texas: Tex. Gov't Code § 81.101(c)
+  - British Columbia: Legal Profession Act, S.B.C. 1998, c. 9, s. 15
+  - BC Honesty Rule (Flag 2): BC generated PDFs are labeled Drafting Worksheets
+    and the Step Card directs transfer into official prescribed BCSC forms at gov.bc.ca.
+"""
+from __future__ import annotations
+
+import io
+import re
+import zipfile
+from datetime import datetime, timezone
+from typing import Any
+
+import fitz
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from cf2 import deadlines, library_42
+from cf2.models import Case, CaseClaim, Fact, Party
+
+PAGE_W = 612.0
+PAGE_H = 792.0
+MARGIN_X = 44.0
+CONTENT_W = PAGE_W - 2 * MARGIN_X
+
+NAVY = (0.11, 0.21, 0.36)
+GOLD = (0.76, 0.56, 0.14)
+SLATE = (0.32, 0.38, 0.47)
+TEXT_DARK = (0.10, 0.13, 0.18)
+MUTED = (0.44, 0.48, 0.54)
+LIGHT_BG = (0.96, 0.97, 0.99)
+WARN_BG = (1.0, 0.95, 0.89)
+WARN_BORDER = (0.78, 0.32, 0.10)
+BORDER = (0.78, 0.82, 0.88)
+WHITE = (1.0, 1.0, 1.0)
+
+
+def _clip(s: str, n: int = 120) -> str:
+    txt = " ".join(str(s or "").split())
+    return txt if len(txt) <= n else txt[: n - 1].rstrip() + "…"
+
+
+def _slug(s: str) -> str:
+    clean = re.sub(r"[^A-Za-z0-9]+", "_", (s or "").strip()).strip("_")
+    return clean[:40] or "Case"
+
+
+def tier_violation_for_case(db: Session, case: Case, target_tier: str | None = None) -> str | None:
+    """Return a clear statutory violation message if target_tier (or case.court_tier) is missing or illegal for the ledger/claims."""
+    jur = (case.jurisdiction or "TX").upper()
+    tier = (target_tier if target_tier is not None else (case.court_tier or "")).strip().lower()
+    if not tier:
+        return (
+            "Select a valid court tier (BC Supreme Court, Small Claims, or CRT) before downloading your Departure Packet."
+            if jur == "BC"
+            else "Select a valid court tier (JP, County Court, or District Court) before downloading your Departure Packet."
+        )
+    ledger = deadlines.compute_money_ledger(db, case.id)
+    claimed_total = float(ledger.get("claimed_total") or 0.0)
+    if jur == "TX" and tier == "jp" and claimed_total > 20000.0:
+        return (
+            f"Texas Justice Court jurisdiction is capped at $20,000 (Tex. Gov't Code § 27.031). "
+            f"Your ledger total is ${claimed_total:,.2f} — select County Court or District Court."
+        )
+    if jur == "BC":
+        if tier == "crt" and claimed_total > 5000.0:
+            return (
+                f"BC Civil Resolution Tribunal (CRT) small claims cap is $5,000 CAD. "
+                f"Your ledger total is ${claimed_total:,.2f} CAD — select Small Claims or BC Supreme Court."
+            )
+        if tier == "small_claims" and claimed_total > 35000.0:
+            return (
+                f"BC Provincial Small Claims Court is capped at $35,000 CAD (Small Claims Act). "
+                f"Your ledger total is ${claimed_total:,.2f} CAD — select BC Supreme Court."
+            )
+        if tier in ("crt", "small_claims"):
+            has_defam = bool(
+                db.scalars(
+                    select(CaseClaim).where(
+                        CaseClaim.case_id == case.id,
+                        CaseClaim.family == "defamation",
+                        CaseClaim.decision != "cut",
+                    )
+                ).first()
+            )
+            if has_defam:
+                return "Defamation claims are excluded from BC Small Claims and CRT (Small Claims Act) — Supreme Court of BC (BCSC) is required."
+    return None
+
+
+def _tier_label(jurisdiction: str, court_tier: str) -> str:
+    jur = (jurisdiction or "TX").upper()
+    t = (court_tier or ("supreme" if jur == "BC" else "county")).lower()
+    if jur == "BC":
+        return {
+            "crt": "BC Civil Resolution Tribunal (CRT ≤ $5,000 CAD)",
+            "small_claims": "Provincial Court of BC — Small Claims (≤ $35,000 CAD)",
+            "supreme": "Supreme Court of British Columbia (BCSC)",
+        }.get(t, "Supreme Court of British Columbia (BCSC)")
+    return {
+        "jp": "Texas Justice Court (JP · ≤ $20,000)",
+        "county": "Texas County Court at Law",
+        "district": "Texas District Court",
+    }.get(t, "Texas County Court at Law")
+
+
+def _default_filing_code(jurisdiction: str, role: str, court_tier: str) -> str:
+    jur = (jurisdiction or "TX").upper()
+    is_def = (role or "plaintiff").lower() == "defendant"
+    t = (court_tier or "").lower()
+    if jur == "BC":
+        return "Response to Civil Claim (Form 2 — Rule 3-3)" if is_def else "Notice of Civil Claim (Form 1 — Rule 3-1)"
+    if is_def:
+        return "Answer / Original Answer"
+    if t == "jp":
+        return "Small Claims Petition (Justice Court)"
+    return "Original Petition — Civil (New Case)"
+
+
+def resolve_ordered_packet_specs(
+    jurisdiction: str,
+    role: str,
+    court_tier: str,
+    fee_mode: str,
+) -> list[dict[str, Any]]:
+    """Return ordered list of PDFs to pack into the Departure Packet .zip."""
+    jur = (jurisdiction or "TX").upper()
+    is_def = (role or "plaintiff").lower() == "defendant"
+    is_jp = (court_tier or "county").lower() == "jp"
+    waiver = (fee_mode or "pay_fee") == "fee_waiver"
+
+    if jur == "BC":
+        if is_def:
+            return [
+                {
+                    "zip_name": "01_Form_2_Response_to_Civil_Claim_WORKSHEET.pdf",
+                    "doc_id": "bc_02_response_to_civil_claim",
+                    "role_tag": "LEAD",
+                    "portal_code": "Response to Civil Claim (Form 2 — Rule 3-3)",
+                    "rule": "BCSC Rule 3-3 (21 days)",
+                },
+                {
+                    "zip_name": "02_Form_3_Counterclaim_OPTIONAL_WORKSHEET.pdf",
+                    "doc_id": "bc_03_counterclaim",
+                    "role_tag": "OPTIONAL",
+                    "portal_code": "Counterclaim (Form 3 — Rule 3-4)",
+                    "rule": "BCSC Rule 3-4 (only if asserting counterclaim)",
+                },
+            ]
+        return [
+            {
+                "zip_name": "01_Form_1_Notice_of_Civil_Claim_WORKSHEET.pdf",
+                "doc_id": "bc_01_notice_of_civil_claim",
+                "role_tag": "LEAD",
+                "portal_code": "Notice of Civil Claim (Form 1 — Rule 3-1)",
+                "rule": "BCSC Rule 3-1",
+            },
+            {
+                "zip_name": "02_Form_15_Affidavit_of_Personal_Service_WORKSHEET.pdf",
+                "doc_id": "bc_04_affidavit_personal_service",
+                "role_tag": "AFTER SERVICE",
+                "portal_code": "Affidavit of Personal Service (Form 15 — Rule 4-6)",
+                "rule": "BCSC Rule 4-3 & Rule 4-6 (file after serving)",
+            },
+        ]
+
+    # Texas (TX)
+    if is_def:
+        docs: list[dict[str, Any]] = [
+            {
+                "zip_name": "01_Original_Answer_LEAD.pdf",
+                "doc_id": "tx_05_original_answer",
+                "role_tag": "LEAD",
+                "portal_code": "Answer / Original Answer",
+                "rule": "TRCP 92–94",
+            },
+            {
+                "zip_name": "02_Certificate_of_Service_TRCP21a.pdf",
+                "doc_id": "tx_13_certificate_of_service",
+                "role_tag": "COMPANION",
+                "portal_code": "Certificate of Service (eService / Mail)",
+                "rule": "TRCP 21a",
+            },
+        ]
+        if waiver:
+            docs.append({
+                "zip_name": "03_Statement_of_Inability_TRCP145.pdf",
+                "doc_id": "tx_04_statement_of_inability",
+                "role_tag": "FEE WAIVER",
+                "portal_code": "Statement of Inability to Afford Payment of Court Costs",
+                "rule": "TRCP 145",
+            })
+        return docs
+
+    docs = [
+        {
+            "zip_name": "01_Original_Petition_LEAD.pdf",
+            "doc_id": "tx_01_original_petition",
+            "role_tag": "LEAD",
+            "portal_code": "Small Claims Petition (Justice Court)" if is_jp else "Original Petition — Civil (New Case)",
+            "rule": "TRCP 502.2" if is_jp else "TRCP 47 & 79",
+        }
+    ]
+    idx = 2
+    if not is_jp:
+        docs.append({
+            "zip_name": f"{idx:02d}_Civil_Case_Information_Sheet_TRCP78a.pdf",
+            "doc_id": "tx_02_civil_case_info_sheet",
+            "role_tag": "REQUIRED",
+            "portal_code": "Civil Case Information Sheet (CIS)",
+            "rule": "TRCP 78a",
+        })
+        idx += 1
+    docs.append({
+        "zip_name": f"{idx:02d}_Request_for_Citation_TRCP{'501' if is_jp else '99'}.pdf",
+        "doc_id": "tx_03_request_for_citation",
+        "role_tag": "SERVICE",
+        "portal_code": "Request for Issuance of Citation",
+        "rule": "TRCP 501.1" if is_jp else "TRCP 99",
+    })
+    idx += 1
+    if waiver:
+        docs.append({
+            "zip_name": f"{idx:02d}_Statement_of_Inability_TRCP145.pdf",
+            "doc_id": "tx_04_statement_of_inability",
+            "role_tag": "FEE WAIVER",
+            "portal_code": "Statement of Inability to Afford Payment of Court Costs",
+            "rule": "TRCP 145",
+        })
+    return docs
+
+
+def build_step_card_pdf(
+    case: Case,
+    parties: list[Party],
+    ledger_total: float,
+    filing_code: str,
+    fee_mode: str,
+    service_method: str,
+    ordered_specs: list[dict[str, Any]],
+) -> bytes:
+    """Render a crisp 1-page (auto-flowing to 2 if needed) printable Portal Step Card PDF."""
+    jur = (case.jurisdiction or "TX").upper()
+    is_bc = jur == "BC"
+    is_def = (case.role or "plaintiff").lower() == "defendant"
+    tier = (case.court_tier or ("supreme" if is_bc else "county")).lower()
+    is_jp = tier == "jp"
+    waiver = (fee_mode or "pay_fee") == "fee_waiver"
+
+    plts = [p.name for p in parties if p.side == "plaintiff" and p.name]
+    defs = [p.name for p in parties if p.side == "defendant" and p.name]
+    caption = f"{plts[0] if plts else 'Plaintiff (TBD)'} v. {', '.join(defs[:2]) if defs else 'Defendant (TBD)'}"
+
+    pdf = fitz.open()
+    page = pdf.new_page(width=PAGE_W, height=PAGE_H)
+
+    # Top header band
+    hdr = fitz.Rect(MARGIN_X, 34, PAGE_W - MARGIN_X, 92)
+    page.draw_rect(hdr, color=NAVY, fill=NAVY)
+    portal_title = (
+        "BC COURT SERVICES ONLINE (CSO) — PORTAL FILING STEP CARD"
+        if is_bc
+        else "eFILETEXAS.GOV — PORTAL FILING STEP CARD"
+    )
+    page.insert_text((MARGIN_X + 12, 54), portal_title, fontsize=12.5, fontname="hebo", color=WHITE)
+    page.insert_text(
+        (MARGIN_X + 12, 70),
+        _clip(f"Case: {caption}   |   Court: {_tier_label(jur, tier)}", 95),
+        fontsize=8.8,
+        fontname="helv",
+        color=(0.90, 0.94, 0.99),
+    )
+    ledger_str = (
+        "Unliquidated / General Damages"
+        if (ledger_total <= 0 and is_bc)
+        else f"${ledger_total:,.2f} {'CAD' if is_bc else 'USD'}"
+    )
+    page.insert_text(
+        (MARGIN_X + 12, 83),
+        _clip(
+            f"Role: {'Defendant' if is_def else 'Plaintiff'}   |   "
+            f"{'Registry/City' if is_bc else 'County'}: {case.county or 'Confirm at Portal'}   |   "
+            f"Ledger: {ledger_str}   |   Generated: {datetime.now(timezone.utc).strftime('%Y-%m-%d')}",
+            102,
+        ),
+        fontsize=8.2,
+        fontname="helv",
+        color=(0.82, 0.89, 0.97),
+    )
+
+    y = 104.0
+
+    # BC Flag 2 Honesty Callout
+    if is_bc:
+        warn = fitz.Rect(MARGIN_X, y, PAGE_W - MARGIN_X, y + 36)
+        page.draw_rect(warn, color=WARN_BORDER, fill=WARN_BG, width=1.0)
+        page.insert_textbox(
+            fitz.Rect(MARGIN_X + 8, y + 5, PAGE_W - MARGIN_X - 8, y + 33),
+            "IMPORTANT — OFFICIAL PRESCRIBED BCSC FORMS REQUIRED: The PDFs in this packet are Drafting Worksheets. "
+            "Download the official prescribed BCSC Forms from gov.bc.ca (sup-civil-forms), transfer your entries, and upload the official forms to CSO.",
+            fontsize=8.2,
+            fontname="hebo",
+            color=(0.55, 0.18, 0.05),
+        )
+        y += 44.0
+
+    def _section_bar(num: str, title: str, cur_y: float) -> float:
+        r = fitz.Rect(MARGIN_X, cur_y, PAGE_W - MARGIN_X, cur_y + 18)
+        page.draw_rect(r, color=NAVY, fill=LIGHT_BG, width=0.6)
+        page.insert_text((MARGIN_X + 8, cur_y + 12.5), f"{num}  {title}", fontsize=9.5, fontname="hebo", color=NAVY)
+        return cur_y + 24.0
+
+    # ── SECTION 1: PORTAL SCREENS ──
+    y = _section_bar("1.", "EXACT PORTAL SCREEN SEQUENCE", y)
+    if is_bc:
+        screens = [
+            "Screen 1 — Official Forms: Open www2.gov.bc.ca (Supreme Court Civil Forms) and transfer your Drafting Worksheet into the official prescribed Form.",
+            "Screen 2 — Sign In to CSO: Open https://justice.gov.bc.ca/cso/ -> Sign in with BCeID -> Select 'eFile' -> 'Supreme Court Civil'.",
+            f"Screen 3 — Registry & Parties: Choose your BC Supreme Court Registry ({case.county or 'e.g., Vancouver / Victoria'}), confirm Plaintiff & Defendant names.",
+            "Screen 4 — Upload Documents: Upload each official prescribed PDF in the exact order shown in Section 2 below.",
+            "Screen 5 — Fee & Submit: Pay the CSO Registry Fee or attach your Rule 20-5 Indigent Status Order, then click Submit.",
+        ]
+    else:
+        screens = [
+            "Screen 1 — Sign In: Open https://www.efiletexas.gov/ -> Sign in (or register free Self-Represented / Filer account).",
+            f"Screen 2 — Start Filing: Click '{'File Into Existing Case' if (is_def or case.cause_number) else 'Start a New Case'}' -> Select County ({case.county or 'your Texas county'}) & {_tier_label(jur, tier)}.",
+            "Screen 3 — Case Info & Parties: Enter Plaintiff and Defendant legal names exactly as shown in your caption (leave Cause # blank on new cases).",
+            "Screen 4 — Filings Tab: Add each PDF from this .zip in the exact order in Section 2, matching the Filing Code shown for each document.",
+            "Screen 5 — Fees & Submit: Select your payment account OR attach Statement of Inability (TRCP 145), verify Summary, and click Submit.",
+        ]
+    for s in screens:
+        h = 22.0 if len(s) > 98 else 14.5
+        page.insert_textbox(fitz.Rect(MARGIN_X + 6, y, PAGE_W - MARGIN_X - 4, y + h), f"• {s}", fontsize=8.4, fontname="helv", color=TEXT_DARK)
+        y += h + 2.0
+    y += 6.0
+
+    # ── SECTION 2: UPLOAD ORDER & FILING CODES ──
+    y = _section_bar("2.", "EXACT UPLOAD ORDER & PORTAL FILING CODES", y)
+    col_x = [MARGIN_X, MARGIN_X + 218, MARGIN_X + 286, PAGE_W - MARGIN_X]
+    # Table header
+    page.draw_rect(fitz.Rect(MARGIN_X, y, PAGE_W - MARGIN_X, y + 17), color=BORDER, fill=NAVY, width=0.5)
+    page.insert_text((col_x[0] + 6, y + 12), "FILE IN THIS .ZIP (UPLOAD ORDER)", fontsize=7.8, fontname="hebo", color=WHITE)
+    page.insert_text((col_x[1] + 5, y + 12), "TYPE", fontsize=7.8, fontname="hebo", color=WHITE)
+    page.insert_text((col_x[2] + 5, y + 12), "EXACT PORTAL FILING CODE / RULE", fontsize=7.8, fontname="hebo", color=WHITE)
+    y += 17.0
+
+    for idx, sp in enumerate(ordered_specs):
+        row_h = 22.0
+        bg = WHITE if idx % 2 == 0 else LIGHT_BG
+        page.draw_rect(fitz.Rect(MARGIN_X, y, PAGE_W - MARGIN_X, y + row_h), color=BORDER, fill=bg, width=0.45)
+        code_txt = filing_code if idx == 0 and filing_code else sp["portal_code"]
+        page.insert_text((col_x[0] + 6, y + 14), _clip(sp["zip_name"], 38), fontsize=7.9, fontname="hebo", color=TEXT_DARK)
+        page.insert_text((col_x[1] + 5, y + 14), sp["role_tag"], fontsize=7.6, fontname="hebo", color=NAVY)
+        page.insert_text((col_x[2] + 5, y + 14), _clip(f"{code_txt} ({sp['rule']})", 46), fontsize=7.8, fontname="helv", color=TEXT_DARK)
+        y += row_h
+    y += 10.0
+
+    # ── SECTION 3: FEE & SERVICE METHOD ──
+    y = _section_bar("3.", "FEE / WAIVER & SERVICE SELECTION", y)
+    if is_bc:
+        fee_txt = (
+            "Rule 20-5 Indigent Status Order (attach signed order / application to waive BCSC registry fees)."
+            if waiver
+            else ("BC CSO Response Filing Fee (~$25 CAD + CSO fee)." if is_def else "BC CSO Notice of Civil Claim Registry Fee (~$200 CAD + CSO fee).")
+        )
+        svc_txt = {
+            "constable": "Personal Service (BCSC Rule 4-3) — complete Form 15 Affidavit of Personal Service after serving.",
+            "process_server": "BC Process Server (BCSC Rule 4-3) — obtain signed Form 15 Affidavit of Personal Service.",
+            "eservice": "Ordinary Service (BCSC Rule 4-2) — for post-appearance documents / Response.",
+        }.get(service_method, "Personal Service (BCSC Rule 4-3 · Form 15)")
+    else:
+        fee_txt = (
+            "TRCP 145 Statement of Inability to Afford Court Costs — attach PDF #4 (or #3 in JP/Answer) as a separate filing in the same envelope ($0 upfront)."
+            if waiver
+            else ("$0 Answer Filing Fee (Standard Texas Answer)." if is_def else ("Justice Court Filing Fee (~$54+ plus Constable service fee)." if is_jp else "County / District Court Filing Fee (~$350+ plus citation & service fees)."))
+        )
+        svc_txt = {
+            "constable": "County Constable / Sheriff (TRCP 103) — request Citation Issuance with Petition.",
+            "process_server": "JBCC-Certified Process Server (TRCP 103) — request Citation returned to you for server.",
+            "eservice": "eFileTexas Electronic Service (TRCP 21a) — select opposing party/counsel in eService tab.",
+        }.get(service_method, "County Constable / Sheriff (TRCP 103)")
+
+    box3 = fitz.Rect(MARGIN_X, y, PAGE_W - MARGIN_X, y + 72)
+    page.draw_rect(box3, color=BORDER, fill=LIGHT_BG, width=0.6)
+    page.insert_textbox(
+        fitz.Rect(MARGIN_X + 8, y + 6, PAGE_W - MARGIN_X - 8, y + 38),
+        f"FEE PATH: {fee_txt}",
+        fontsize=8.2,
+        fontname="helv",
+        color=TEXT_DARK,
+    )
+    page.insert_textbox(
+        fitz.Rect(MARGIN_X + 8, y + 39, PAGE_W - MARGIN_X - 8, y + 69),
+        f"SERVICE METHOD: {svc_txt}",
+        fontsize=8.2,
+        fontname="helv",
+        color=TEXT_DARK,
+    )
+    y += 80.0
+
+    # ── SECTION 4: WHAT RECEIPT TO BRING BACK TO COURTFORGE ──
+    y = _section_bar("4.", "WHAT RECEIPT TO BRING BACK TO COURTFORGE (UNLOCKS SERVICE)", y)
+    bring_back = (
+        "1. Wait for BC CSO confirmation email showing your filing is ACCEPTED and assigned a Supreme Court Registry File Number.\n"
+        "2. Download the File-Stamped Notice of Civil Claim (or Response) AND the CSO Filing Receipt PDF.\n"
+        "3. Return to CourtForge -> Station 8 (eFile Workbench) -> Step 6 ('Drop File-Stamped Copy / BC CSO Filing Receipt').\n"
+        "   Dropping that receipt records your Registry File Number, turns Stage 4 green, and unlocks Station 9 (Service / Form 15)."
+        if is_bc
+        else
+        "1. Wait for the eFileTexas 'Filing Accepted' email from the Court Clerk (showing your assigned Cause Number).\n"
+        "2. Download the File-Stamped Lead Document PDF (with the clerk's stamp in the top-right corner) AND the eFileTexas Envelope Receipt.\n"
+        "3. Return to CourtForge -> Station 8 (eFile Workbench) -> Step 6 ('Drop File-Stamped Copy / eFileTexas Receipt').\n"
+        "   Dropping that receipt auto-captures your Cause Number, turns Stage 4 green, and unlocks Station 9 (Citation & Service)."
+    )
+    box4 = fitz.Rect(MARGIN_X, y, PAGE_W - MARGIN_X, y + 76)
+    page.draw_rect(box4, color=GOLD, fill=(0.99, 0.98, 0.94), width=1.0)
+    page.insert_textbox(
+        fitz.Rect(MARGIN_X + 9, y + 7, PAGE_W - MARGIN_X - 9, y + 72),
+        bring_back,
+        fontsize=8.4,
+        fontname="helv",
+        color=TEXT_DARK,
+    )
+
+    # Non-UPL Footer
+    fy = PAGE_H - 36
+    page.draw_line((MARGIN_X, fy - 6), (PAGE_W - MARGIN_X, fy - 6), color=BORDER, width=0.6)
+    footer_txt = (
+        "COURTFORGE BC · SELF-REPRESENTED CLERICAL STEP CARD · NON-UPL (BC LEGAL PROFESSION ACT, S. 15)"
+        if is_bc
+        else "COURTFORGE TX · SELF-REPRESENTED CLERICAL STEP CARD · NON-UPL (TEX. GOV'T CODE § 81.101(c))"
+    )
+    page.insert_text((MARGIN_X, fy + 6), footer_txt, fontsize=7.2, fontname="helv", color=MUTED)
+
+    return pdf.tobytes()
+
+
+def _build_user_accepted_prefill(
+    db: Session,
+    case: Case,
+    parties: list[Party],
+    claimed_total: float,
+    doc_id: str,
+) -> dict[str, Any]:
+    """Assemble strictly user-accepted clerical data for editable AcroForm pre-fill (Non-UPL).
+
+    Never pre-fills TRCP 21c sensitive fields (DOB/SSN/account numbers) and never auto-checks
+    legal defenses the user did not select.
+    """
+    jur = (case.jurisdiction or "TX").upper()
+    is_bc = jur == "BC"
+    tier = (case.court_tier or ("supreme" if is_bc else "county")).lower()
+    accepted_parties = [p for p in parties if p.confirmed and p.name] or [p for p in parties if p.name]
+    plts = [p.name for p in accepted_parties if p.side == "plaintiff"]
+    defs = [p.name for p in accepted_parties if p.side == "defendant"]
+    me = next((p for p in accepted_parties if p.is_user), None)
+    opp = next((p for p in accepted_parties if not p.is_user and p.side != (case.role or "plaintiff")), None)
+
+    facts = list(
+        db.scalars(
+            select(Fact).where(Fact.case_id == case.id, Fact.confirmed.is_(True), Fact.kind == "event").order_by(Fact.occurred_on)
+        ).all()
+    )
+    claims = list(
+        db.scalars(
+            select(CaseClaim).where(CaseClaim.case_id == case.id, CaseClaim.decision == "applies")
+        ).all()
+    )
+
+    court_name = (case.court_name or "").strip() or (
+        "SUPREME COURT OF BRITISH COLUMBIA"
+        if is_bc
+        else {"jp": "JUSTICE COURT", "county": "COUNTY COURT AT LAW", "district": "DISTRICT COURT"}.get(tier, "COUNTY COURT AT LAW")
+    )
+    facts_block = "\n".join(
+        f"- {f.occurred_on.isoformat() + ': ' if f.occurred_on else ''}{_clip(f.text, 140)}" for f in facts[:6]
+    )
+    claims_block = ", ".join(c.family.replace("_", " ").title() for c in claims)
+    ledger_line = (
+        "Unliquidated / General Damages"
+        if (is_bc and claimed_total <= 0)
+        else f"Claimed damages ledger total: ${claimed_total:,.2f} {'CAD' if is_bc else 'USD'}"
+    )
+    contact_parts = [x for x in (me.address if me else "", me.phone if me else "", me.email if me else "") if x]
+
+    pf: dict[str, Any] = {
+        "court_name": court_name,
+        "county_name": (case.county or "").strip(),
+        "cause_number": (case.cause_number or "").strip(),
+        "plaintiff_name": ", ".join(plts[:3]),
+        "defendant_name": ", ".join(defs[:3]),
+        "sig_name": f"/s/ {me.name}" if (me and me.name) else "",
+        "sig_address": " | ".join(contact_parts),
+    }
+
+    if doc_id == "tx_01_original_petition":
+        pf["opt_1"] = tier == "jp"
+        pf["opt_2"] = tier == "county"
+        pf["opt_3"] = tier == "district"
+        pf["section_1"] = f"Monetary relief sought per user-accepted ledger: ${claimed_total:,.2f}."
+        pf["section_2"] = f"Plaintiff: {pf['plaintiff_name']}. Defendant(s): {pf['defendant_name']}. Venue: {pf['county_name'] or 'Texas'} County."
+        pf["section_3"] = facts_block
+        pf["section_4"] = f"{claims_block + '. ' if claims_block else ''}{ledger_line}"
+        pf["section_5"] = f"Plaintiff requests judgment for accepted damages (${claimed_total:,.2f}), court costs, and further relief to which Plaintiff is entitled."
+    elif doc_id == "tx_02_civil_case_info_sheet":
+        pf["section_1"] = f"{me.name if me else ''} — {' | '.join(contact_parts)}"
+        pf["section_2"] = f"Plaintiff(s): {pf['plaintiff_name']}\nDefendant(s): {pf['defendant_name']}"
+        pf["section_3"] = claims_block or "Civil"
+        pf["section_4"] = ledger_line
+        pf["opt_1"] = 0 < claimed_total < 250000
+        pf["opt_3"] = 250000 <= claimed_total <= 1000000
+        pf["opt_4"] = claimed_total > 1000000
+    elif doc_id == "tx_03_request_for_citation":
+        pf["section_1"] = f"{pf['defendant_name']}{(' (Registered/Service Agent: ' + opp.service_agent + ')') if (opp and opp.service_agent) else ''}"
+        pf["section_2"] = (opp.address if opp else "") or ""
+        pf["section_3"] = "Plaintiff's Original Petition"
+    elif doc_id == "bc_01_notice_of_civil_claim":
+        pf["section_1"] = facts_block
+        pf["section_2"] = f"{claims_block + '. ' if claims_block else ''}{ledger_line}"
+        pf["section_3"] = claims_block or "See user-accepted claims in CourtForge Case Binder."
+    return pf
+
+
+def build_departure_packet_zip(
+    db: Session,
+    case: Case,
+    filing_code: str = "",
+    fee_mode: str = "",
+    service_method: str = "",
+) -> tuple[bytes, str]:
+    """Assemble the complete Departure Packet .zip: 00_STEP_CARD + ordered fillable PDFs."""
+    jur = (case.jurisdiction or "TX").upper()
+    role = (case.role or "plaintiff").lower()
+    tier = (case.court_tier or ("supreme" if jur == "BC" else "county")).lower()
+    eff_fee = fee_mode or case.fee_path or "pay_fee"
+    eff_code = filing_code or _default_filing_code(jur, role, tier)
+    eff_svc = service_method or ("eservice" if role == "defendant" else "constable")
+
+    parties = list(db.scalars(select(Party).where(Party.case_id == case.id)).all())
+    ledger = deadlines.compute_money_ledger(db, case.id)
+    claimed_total = float(ledger.get("claimed_total") or 0.0)
+
+    ordered_specs = resolve_ordered_packet_specs(jur, role, tier, eff_fee)
+    step_card_bytes = build_step_card_pdf(
+        case=case,
+        parties=parties,
+        ledger_total=claimed_total,
+        filing_code=eff_code,
+        fee_mode=eff_fee,
+        service_method=eff_svc,
+        ordered_specs=ordered_specs,
+    )
+    step_card_name = "00_STEP_CARD_BC_CSO.pdf" if jur == "BC" else "00_STEP_CARD_TX_eFileTexas.pdf"
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(step_card_name, step_card_bytes)
+        for sp in ordered_specs:
+            prefill = _build_user_accepted_prefill(db, case, parties, claimed_total, sp["doc_id"])
+            pdf_bytes, _ = library_42.generate_library_42_pdf(sp["doc_id"], prefill=prefill)
+            zf.writestr(sp["zip_name"], pdf_bytes)
+
+    zip_filename = f"CourtForge_{jur}_Departure_Packet_{_slug(case.county or tier)}.zip"
+    return buf.getvalue(), zip_filename

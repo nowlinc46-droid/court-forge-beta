@@ -92,6 +92,11 @@ export function App() {
     if (caseData?.posture) send({ type: "SET_POSTURE", posture: caseData.posture });
   }, [caseData?.posture, send]);
 
+  useEffect(() => {
+    const jur = ((caseData as { jurisdiction?: string } | null)?.jurisdiction || "TX").toUpperCase();
+    document.title = jur === "BC" ? "CourtForge BC · BC Supreme Court" : "CourtForge TX · Texas Courthouse";
+  }, [caseData]);
+
   useEffect(() => setHallView(false), [viewing]);
 
   const startOver = async () => {
@@ -101,15 +106,19 @@ export function App() {
       return;
     }
     setConfirmReset(false);
-    const c = await api.createCase();
-    localStorage.setItem(CASE_KEY, c.id);
-    resetBadges();
-    setCase(c);
-    send({ type: "SET_POSTURE", posture: "" });
-    send({ type: "SYNC", station: c.current_station });
-    view("S01");
-    setPanelOpen(false);
-    bumpGate();
+    try {
+      const c = await api.createCase();
+      localStorage.setItem(CASE_KEY, c.id);
+      resetBadges();
+      setCase(c);
+      send({ type: "SET_POSTURE", posture: "" });
+      send({ type: "SYNC", station: c.current_station });
+      view("S01");
+      setPanelOpen(false);
+      bumpGate();
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : "Could not start a new case (beta account limit reached — sign out or delete current case first).");
+    }
   };
 
   const canMove = (evt?: string) =>
@@ -245,7 +254,11 @@ export function App() {
         </div>
         {caseData && (caseData.role || caseData.caption) ? (
           <div className="nameplate" aria-label="Active case nameplate">
-            {caseData.caption ? <b>{caseData.caption}</b> : <b>New Texas Case</b>}
+            {caseData.caption ? (
+              <b>{caseData.caption}</b>
+            ) : (
+              <b>{((caseData as { jurisdiction?: string }).jurisdiction || "TX") === "BC" ? "New BC Case · Supreme Court of BC" : "New Texas Case"}</b>
+            )}
             {caseData.role ? <span>· {caseData.role === "plaintiff" ? "Plaintiff" : "Defendant"}</span> : null}
             {caseData.court_tier ? (
               <span>

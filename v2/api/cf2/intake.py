@@ -37,16 +37,30 @@ def _upsert_party(db: Session, case: Case, side: str, name: str, is_user: bool, 
     if not name:
         return
     existing = db.scalars(select(Party).where(Party.case_id == case.id, Party.side == side)).all()
-    if side in ("plaintiff", "defendant"):
-        row = next((p for p in existing if p.is_user == is_user), None)
+    low_name = name.lower()
+    if any(p.name.strip().lower() == low_name for p in existing):
+        return
+    if not is_user:
+        # Avoid partial-prefix duplicates (e.g., "Villas" when "Villas by Design, Inc." exists, or
+        # "Service Corporation" when "Service Corporation International (Canada) ULC" exists).
+        for p in existing:
+            if p.is_user:
+                continue
+            p_low = p.name.strip().lower()
+            if len(low_name) >= 4 and low_name in p_low:
+                return
+            if not p.confirmed and len(p_low) >= 4 and p_low in low_name:
+                p.name, p.source = name, source
+                return
+    if is_user and side in ("plaintiff", "defendant"):
+        row = next((p for p in existing if p.is_user), None)
         if row and row.confirmed:
             return  # never overwrite what the user already confirmed
         if row:
             row.name, row.source = name, source
             return
-    elif any(p.name.lower() == name.lower() for p in existing):
-        return
     db.add(Party(case_id=case.id, side=side, name=name, is_user=is_user, source=source))
+    db.flush()
 
 
 def _classify_fact_type(kind: str, text: str, money_role: str = "") -> str:
@@ -60,6 +74,135 @@ def _classify_fact_type(kind: str, text: str, money_role: str = "") -> str:
     return "fact"
 
 
+_BC_STRONG_SIGNALS = (
+    "supreme court of british columbia",
+    "bcsc",
+    "bcfsa",
+    "notice of civil claim",
+    "response to civil claim",
+    "court services online",
+    "british columbia",
+)
+_BC_SOFT_SIGNALS = (
+    "vancouver",
+    "victoria, bc",
+    "surrey, bc",
+    "burnaby",
+    "kelowna",
+    "richmond, bc",
+    "form 22",
+    "limitation act",
+)
+_TX_STRONG_SIGNALS = (
+    "efiletexas",
+    "trcp",
+    "texas civil practice",
+    "county court at law",
+    "justice court",
+    "state of texas",
+)
+_TX_SOFT_SIGNALS = (
+    "texas",
+    "travis county",
+    "dallas county",
+    "harris county",
+    "bexar county",
+    "tarrant county",
+    "dtpa",
+    "austin, tx",
+    "houston, tx",
+    "dallas, tx",
+)
+
+
+def detect_jurisdiction_signal(text: str) -> tuple[str, list[str]] | None:
+    """Detect a clear jurisdiction signal from intake text/docs (PENDING suggestion only, never auto-switches)."""
+    low = (text or "").lower()
+    if not low.strip():
+        return None
+    bc_strong = [s for s in _BC_STRONG_SIGNALS if s in low]
+    bc_soft = [s for s in _BC_SOFT_SIGNALS if s in low]
+    tx_strong = [s for s in _TX_STRONG_SIGNALS if s in low]
+    tx_soft = [s for s in _TX_SOFT_SIGNALS if s in low]
+
+    bc_score = len(bc_strong) * 2 + len(bc_soft)
+    tx_score = len(tx_strong) * 2 + len(tx_soft)
+
+    if bc_score >= 2 and bc_score > tx_score:
+        return ("BC", (bc_strong + bc_soft)[:3])
+    if tx_score >= 2 and tx_score > bc_score:
+        return ("TX", (tx_strong + tx_soft)[:3])
+    return None
+
+
+_PARTY_STOPWORDS = {
+    "british columbia",
+    "supreme court",
+    "supreme court of british columbia",
+    "texas",
+    "justice court",
+    "county court",
+    "district court",
+    "court services online",
+    "notice of civil claim",
+    "original petition",
+    "small claims",
+}
+
+_ORG_SUFFIXES = (
+    r"Ltd\.?|Inc\.?|L\.L\.C\.|LLC|Corp\.?|Corporation|Realty|Brokerage|Group|Holdings|"
+    r"Centres|Centers|Centre|Center|Lending|Financial|Mortgage|Services|"
+    r"Properties|Management|Associates|Partners|LP|LLP|"
+    r"\(Canada\)\s+ULC|ULC|International(?:\s+\(Canada\)\s+ULC)?"
+)
+
+
+def _extract_opposing_party_candidates(text: str, exclude_names: set[str] | None = None) -> list[str]:
+    """Deterministic multi-party extractor catching corporate & individual opposing parties as PENDING cards."""
+    raw = text or ""
+    excludes = {n.strip().lower() for n in (exclude_names or set()) if n and n.strip()}
+    found: list[str] = []
+    seen_low: set[str] = set()
+
+    def _add(cand: str) -> None:
+        c = re.sub(r"\s+", " ", cand or "").strip(" .,;:\"'()[]")
+        # Strip trailing connector words if regex grabbed one
+        c = re.sub(r"\s+(?:and|or|for|in|at|on|who|that|with|from)$", "", c, flags=re.IGNORECASE).strip(" .,;:")
+        low = c.lower()
+        if len(c) < 3 or low in _PARTY_STOPWORDS or low in excludes:
+            return
+        if any(low == s or (len(low) >= 5 and low in s) for s in seen_low):
+            return
+        seen_low.add(low)
+        found.append(c)
+
+    # 1. Corporate / brokerage / lending entities (e.g., "Dominion Lending Centres", "Acme Roofing LLC")
+    corp_pat = re.compile(
+        rf"\b([A-Z][A-Za-z0-9&'.-]+(?:\s+[A-Z][A-Za-z0-9&'.-]+){{0,5}}\s+(?:{_ORG_SUFFIXES}))\b"
+    )
+    for m in corp_pat.finditer(raw):
+        _add(m.group(1))
+
+    # 2. Explicit opposing-party cues ("suing X and Y", "against X", "defendant X", "broker X", "v. X")
+    cue_pats = (
+        r"\b(?:suing|against|vs\.?|v\.)\s+([A-Z][A-Za-z0-9&'.-]+(?:\s+[A-Z][A-Za-z0-9&'.-]+){0,4})(?:\s+and\s+([A-Z][A-Za-z0-9&'.-]+(?:\s+[A-Z][A-Za-z0-9&'.-]+){0,3}))?",
+        r"\b(?:co-?defendant|defendant|broker|principal|owner|manager|supervisor|employer)\s+([A-Z][A-Za-z'.-]+(?:\s+[A-Z][A-Za-z'.-]+){0,2})",
+    )
+    for pat in cue_pats:
+        for m in re.finditer(pat, raw):
+            for grp in m.groups():
+                if grp:
+                    _add(grp)
+
+    return found[:5]
+
+
+def _fallback_other_party_name(text: str) -> str:
+    """Backwards-compatible single-name helper returning the first opposing party candidate."""
+    cands = _extract_opposing_party_candidates(text)
+    return cands[0] if cands else ""
+
+
 def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> dict:
     # Persist TRCP 21c-redacted raw intake narrative (capped at 12,000 chars) inside case.m6_state
     # so Station 3's claim optimizer sees full context and DELETE /cases/{id} wipes it automatically.
@@ -71,7 +214,21 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
         if clean_raw not in prev:
             combined = f"{prev}\n\n[{source.upper()}] {clean_raw}".strip() if prev else f"[{source.upper()}] {clean_raw}"
             m6["raw_intake_log"] = combined[-12000:]
-            case.m6_state = m6
+
+        # Detect jurisdiction signals as a PENDING suggestion (never silently flips case.jurisdiction)
+        detected = detect_jurisdiction_signal(clean_raw)
+        if detected:
+            from cf2.cartridges import enabled_jurisdiction_codes, get_cartridge
+            det_code, signals = detected
+            cur_jur = (case.jurisdiction or "TX").upper()
+            if det_code != cur_jur and det_code in enabled_jurisdiction_codes():
+                cart = get_cartridge(det_code)
+                m6["pending_jurisdiction"] = {
+                    "code": det_code,
+                    "label": cart.name,
+                    "signals": signals,
+                }
+        case.m6_state = m6
 
     result = run_clerical_intake_debrief(text, user_role_hint=case.role)
     if result.get("status") != "ok":
@@ -85,11 +242,23 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
 
     role = case.role or "plaintiff"
     people_added = 0
+    exclude_names: set[str] = set()
     if d.get("user_name"):
         _upsert_party(db, case, role, d.get("user_name", ""), True, source)
+        exclude_names.add(str(d.get("user_name") or "").strip().lower())
         people_added += 1
-    if d.get("other_party_name"):
-        _upsert_party(db, case, OPPOSITE[role], d.get("other_party_name", ""), False, source)
+    llm_other = str(d.get("other_party_name") or "").strip()
+    if llm_other:
+        # Support comma / " and " separated co-defendants if the LLM combined them
+        parts = [p.strip() for p in re.split(r"\s*;\s*|\s+and\s+(?=[A-Z])", llm_other) if p.strip()]
+        for part in parts:
+            _upsert_party(db, case, OPPOSITE[role], part, False, source)
+            exclude_names.add(part.lower())
+            people_added += 1
+    # Always run deterministic opposing-party extractor to catch missed corporate or individual co-defendants as PENDING
+    for cand in _extract_opposing_party_candidates(clean_raw or text, exclude_names=exclude_names):
+        _upsert_party(db, case, OPPOSITE[role], cand, False, source)
+        exclude_names.add(cand.lower())
         people_added += 1
     for w in d.get("witnesses") or []:
         name = w.get("name") if isinstance(w, dict) else str(w)
@@ -128,6 +297,10 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
         r"\b(?:unrefunded|never\s+returned|kept\s+my|overcharg|seeking|owes?\s+me|damages?|out[- ]of[- ]pocket|loss|cost\s+to\s+fix|repair\s+cost|replacement)\b",
         re.I,
     )
+    _SALARY_RE = re.compile(
+        r"\b(?:per\s+year|per\s+annum|/\s*yr|/\s*year|annual\s+salary|yearly\s+salary|earning\s+\$?[\d,]+(?:\.\d+)?\s*(?:cad|usd)?\s*(?:per\s+year|a\s+year|/yr)|base\s+salary)\b",
+        re.I,
+    )
     _COUNTERCLAIM_RE = re.compile(
         r"\b(?:counterclaim|counter-claim|suing\s+(?:him|her|them)\s+back|seeking\s+in\s+my\s+counterclaim)\b",
         re.I,
@@ -146,7 +319,7 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
             ftype = "offer"
         elif raw_role in {"total", "summary_total", "grand_total", "subtotal", "derived_total"} or _SUMMARY_TOTAL_RE.search(desc):
             m_role = "total"
-        elif raw_role == "quote" or (_QUOTE_RE.search(desc) and not _RECOVERY_RE.search(desc)):
+        elif raw_role == "quote" or _SALARY_RE.search(blob) or (_QUOTE_RE.search(desc) and not _RECOVERY_RE.search(desc)):
             m_role = "quote"
         elif raw_role in {"paid", "payment_credit"} or (_PAID_RE.search(blob) and not _RECOVERY_RE.search(blob)):
             m_role = "paid"
@@ -188,7 +361,8 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
             added += 1
 
     if d.get("court_name") and not case.court_name:
-        case.court_name = _clip(d["court_name"], 160)
+        raw_cn = re.sub(r"\s+\b(?:for|alleging|claiming|seeking|regarding|involving)\b.*$", "", str(d["court_name"] or ""), flags=re.I).strip(" .,;:")
+        case.court_name = _clip(raw_cn, 120)
     # Auto-detect explicit court tier & Precinct from court_name or raw text
     court_blob = f"{case.court_name or ''} {text or ''}".lower()
     if any(k in court_blob for k in ("justice court", "justice of the peace", "jp court", "small claims", "precinct")):
@@ -218,7 +392,9 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
             if opp and not opp.service_agent:
                 opp.service_agent = agent_name
     if d.get("county_or_city") and not case.county:
-        case.county = _clip(d["county_or_city"], 64)
+        raw_cty = re.sub(r"\s+County\s+County\b", " County", str(d["county_or_city"] or "").strip(), flags=re.I)
+        raw_cty = re.sub(r"\s+County$", "", raw_cty, flags=re.I).strip(" .,;:")
+        case.county = _clip(raw_cty, 64)
     if d.get("case_number") and not case.cause_number:
         case.cause_number = _clip(d["case_number"], 64)
     # Also scan raw text for a Cause Number pattern if extractor missed it

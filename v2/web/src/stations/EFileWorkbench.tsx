@@ -65,7 +65,7 @@ export function EFileWorkbench(props: {
 
   const id = caseData?.id ?? "";
   const isDef = caseData?.role === "defendant";
-  const tier = (caseData?.court_tier || "county").toLowerCase();
+  const tier = (caseData?.court_tier || "").toLowerCase();
   const isJp = tier === "jp";
 
   useEffect(() => {
@@ -120,7 +120,7 @@ export function EFileWorkbench(props: {
         ]
       : [
           { tab: "PKT-01", title: "Form 1: Notice of Civil Claim (Drafting Worksheet)", rule: "BCSC Rule 3-1", pdfUrl: "/api/v2/library42/bc_01_notice_of_civil_claim/pdf", isLead: true },
-          { tab: "PKT-02", title: "Form 15: Affidavit of Personal Service (After Service)", rule: "BCSC Rule 4-6", pdfUrl: "/api/v2/library42/bc_05_affidavit_of_service/pdf" },
+          { tab: "PKT-02", title: "Form 15: Affidavit of Personal Service (After Service)", rule: "BCSC Rule 4-6", pdfUrl: "/api/v2/library42/bc_04_affidavit_personal_service/pdf" },
         ]
     : isDef
     ? [
@@ -141,14 +141,14 @@ export function EFileWorkbench(props: {
           : []),
       ];
 
-  const switchTier = async (nextTier: "jp" | "county" | "district") => {
+  const switchTier = async (nextTier: "jp" | "county" | "district" | "crt" | "small_claims" | "supreme") => {
     if (nextTier === tier) return;
     setBusy(true);
     setErr("");
     try {
       const updated = await api.saveS01(id, { court_tier: nextTier, unlock_prep: true });
       setCase(updated);
-      if (!isDef) {
+      if (!isDef && !isBc) {
         setFilingCode(nextTier === "jp" ? FILING_CODES_PLAINTIFF[1] : FILING_CODES_PLAINTIFF[0]);
       }
       bumpGate();
@@ -227,7 +227,24 @@ export function EFileWorkbench(props: {
   const canProceedToService = (docReady || alreadyFiled) && caseData.unlocked.includes("S09");
   const codeOptions = isBc
     ? (isDef ? FILING_CODES_BC_DEFENDANT : FILING_CODES_BC_PLAINTIFF)
-    : (isDef ? FILING_CODES_DEFENDANT : FILING_CODES_PLAINTIFF);
+    : (isDef ? FILING_CODES_DEFENDANT : isJp ? FILING_CODES_PLAINTIFF : [FILING_CODES_PLAINTIFF[0]]);
+
+  const ledgerAmt = ledgerTotal ?? 0;
+  const jpLockedByLedger = !isBc && !isDef && ledgerAmt > 20000;
+  const countyOver250k = !isBc && !isDef && tier === "county" && ledgerAmt > 250000;
+  const crtLockedByLedger = isBc && !isDef && ledgerAmt > 5000;
+  const smallClaimsLockedByLedger = isBc && !isDef && ledgerAmt > 35000;
+  const hasTierChosen = Boolean((caseData.court_tier || "").trim());
+  const tierInvalidForDeparture =
+    !hasTierChosen ||
+    (jpLockedByLedger && isJp) ||
+    (crtLockedByLedger && tier === "crt") ||
+    (smallClaimsLockedByLedger && tier === "small_claims");
+
+  const effectiveSvcParam = isBc && serviceMethod === "constable" ? "personal_service" : serviceMethod;
+  const departureZipHref = `/api/v2/cases/${id}/stations/S08/departure-packet.zip?filing_code=${encodeURIComponent(
+    filingCode,
+  )}&fee_mode=${encodeURIComponent(feeMode)}&service_method=${encodeURIComponent(effectiveSvcParam)}`;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -247,7 +264,14 @@ export function EFileWorkbench(props: {
       >
         <div>
           <div style={{ fontSize: 13, fontWeight: 800, color: "#f2c14e", letterSpacing: 0.6 }}>
-            🏛️ CLERK&apos;S WINDOW COUNTER · {isDef ? "DEFENDANT ANSWER PACKET" : "PLAINTIFF PETITION PACKET"}
+            🏛️ CLERK&apos;S WINDOW COUNTER ·{" "}
+            {isBc
+              ? isDef
+                ? "DEFENDANT RESPONSE PACKET (FORM 2)"
+                : "PLAINTIFF NOTICE OF CIVIL CLAIM PACKET (FORM 1)"
+              : isDef
+                ? "DEFENDANT ANSWER PACKET"
+                : "PLAINTIFF PETITION PACKET"}
           </div>
           <div className="hint" style={{ margin: 0 }}>
             {isBc
@@ -256,18 +280,25 @@ export function EFileWorkbench(props: {
           </div>
         </div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          {(
-            [
-              ["jp", "JP (≤$20k)"],
-              ["county", "County Court"],
-              ["district", "District Court"],
-            ] as const
-          ).map(([t, lbl]) => (
+          {(isBc
+            ? ([
+                ["crt", "CRT (≤$5k CAD)", crtLockedByLedger, "Locked: ledger exceeds $5,000 CAD CRT cap"],
+                ["small_claims", "Small Claims (≤$35k)", smallClaimsLockedByLedger, "Locked: ledger exceeds $35,000 CAD Small Claims cap"],
+                ["supreme", "BCSC (Supreme)", false, ""],
+              ] as const)
+            : ([
+                ["jp", jpLockedByLedger ? "🔒 JP (≤$20k cap)" : "JP (≤$20k)", jpLockedByLedger, `Locked: ledger ($${ledgerAmt.toLocaleString("en-US")}) exceeds Texas Justice Court $20,000 cap (Tex. Gov't Code § 27.031)`],
+                ["county", "County Court", false, ""],
+                ["district", "District Court", false, ""],
+              ] as const)
+          ).map(([t, lbl, locked, lockHint]) => (
             <button
               key={t}
               type="button"
-              disabled={busy}
+              disabled={busy || locked}
+              title={locked ? lockHint : undefined}
               className={tier === t ? "chip chip-mini chip-on" : "chip chip-mini"}
+              style={locked ? { opacity: 0.45, cursor: "not-allowed" } : undefined}
               onClick={() => void switchTier(t)}
             >
               {lbl}
@@ -275,6 +306,17 @@ export function EFileWorkbench(props: {
           ))}
         </div>
       </div>
+
+      {jpLockedByLedger && isJp ? (
+        <p className="error" style={{ margin: 0 }}>
+          ⛔ Ledger total (${ledgerAmt.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}) exceeds the $20,000 Texas Justice Court cap (Tex. Gov&apos;t Code § 27.031). Select County Court or District Court above.
+        </p>
+      ) : null}
+      {countyOver250k ? (
+        <p className="run-badge" style={{ margin: 0, borderColor: "#f59e0b", color: "#fde68a" }}>
+          ⚠ Ledger total (${ledgerAmt.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}) exceeds the standard $250,000 County Court at Law cap (Tex. Gov&apos;t Code § 25.0003) — verify local statutory cap or select District Court above.
+        </p>
+      ) : null}
 
       {notice ? <p className="run-badge" style={{ margin: 0 }}>{notice}</p> : null}
       {err ? <p className="error" style={{ margin: 0 }}>{err}</p> : null}
@@ -300,7 +342,27 @@ export function EFileWorkbench(props: {
             <span style={{ fontSize: 11, color: "#94a3b8" }}>{packetDocs.length} separate PDFs</span>
           </div>
 
-          {/* Stacked Packet with Bates-Style Tabs */}
+          {/* One-Click Departure Packet (.zip + Printable Step Card PDF) */}
+          {tierInvalidForDeparture ? (
+            <button
+              type="button"
+              className="tap"
+              disabled
+              style={{ textAlign: "center", fontSize: 12.5, opacity: 0.6, cursor: "not-allowed" }}
+              title="Select a valid court tier above before downloading your Departure Packet"
+            >
+              🔒 Select a Valid Court Tier Above to Unlock Departure Packet (.zip)
+            </button>
+          ) : (
+            <a
+              className="tap tap-go doc-link"
+              href={departureZipHref}
+              download
+              style={{ textAlign: "center", fontSize: 13 }}
+            >
+              📦 Download Departure Packet (.zip · Ordered PDFs + Step Card)
+            </a>
+          )}
           <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
             {packetDocs.map((doc) => (
               <div
@@ -336,12 +398,89 @@ export function EFileWorkbench(props: {
                     <div style={{ fontSize: 11, color: "#94a3b8" }}>{doc.rule}</div>
                   </div>
                 </div>
-                <a className="chip chip-mini doc-link" href={doc.pdfUrl} download style={{ flexShrink: 0 }}>
-                  ⬇ Blank PDF
-                </a>
+                {tierInvalidForDeparture ? (
+                  <button
+                    type="button"
+                    className="chip chip-mini"
+                    disabled
+                    style={{ flexShrink: 0, opacity: 0.45, cursor: "not-allowed" }}
+                    title="Select a valid court tier first"
+                  >
+                    🔒 Tier Required
+                  </button>
+                ) : (
+                  <a className="chip chip-mini doc-link" href={doc.pdfUrl} download style={{ flexShrink: 0 }}>
+                    ⬇ Blank PDF
+                  </a>
+                )}
               </div>
             ))}
           </div>
+
+          {/* Spec v5.7 Foundational Companion Proof Drops (never green Original Petition alone) */}
+          {!isDef && !isBc && (s08?.packet_gates ?? []).length > 0 ? (
+            <div
+              style={{
+                padding: "9px 10px",
+                borderRadius: 9,
+                background: "rgba(255,255,255,0.03)",
+                border: "1px solid rgba(148,163,184,0.22)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 7,
+                fontSize: 12,
+              }}
+            >
+              <b style={{ color: "#e8c46b", fontSize: 11.5 }}>
+                📎 Companion Proof Uploads (Separate from Lead Petition Receipt)
+              </b>
+              {(
+                [
+                  ...(!isJp ? [["civil_case_info_sheet", "Civil Case Information Sheet (TRCP 78a)", "civil_case_info_sheet"]] : []),
+                  [
+                    feeMode === "fee_waiver" ? "inability_statement" : "fee_receipt",
+                    feeMode === "fee_waiver" ? "Signed Statement of Inability" : "Filing Fee Payment Receipt",
+                    "fee_or_inability",
+                  ],
+                  ["petition_exhibits", "Petition Exhibits (optional, separate from S04 Vault)", "petition_exhibits"],
+                ] as [string, string, string][]
+              ).map(([docKind, lbl, gateId]) => {
+                const row = (s08?.packet_gates ?? []).find((g) => g.id === gateId);
+                return (
+                  <div key={docKind} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 6, alignItems: "center" }}>
+                      <span>
+                        {row?.satisfied ? "✓ " : "○ "}
+                        <b>{lbl}</b>
+                      </span>
+                      <span className="rule" style={{ fontSize: 10.5 }}>
+                        {row?.status || "UNTESTED"}
+                      </span>
+                    </div>
+                    <DropZone
+                      busy={busy}
+                      label={`Drop ${lbl} (.pdf / photo)`}
+                      accept=".pdf,.txt,image/*"
+                      onFile={async (f) => {
+                        setBusy(true);
+                        setErr("");
+                        try {
+                          const next = await api.uploadS08Companion(id, docKind, f);
+                          setS08(next);
+                          setNotice(next.notice);
+                          bumpGate();
+                        } catch (e) {
+                          setErr(e instanceof ApiError ? e.message : "Could not upload companion document.");
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
 
           {/* Visible Case Ledger Total BEFORE the scanner judges */}
           <div
@@ -383,7 +522,9 @@ export function EFileWorkbench(props: {
             </div>
             <div style={{ fontSize: 17, fontWeight: 800, color: totalMismatch ? "#fca5a5" : "#f8fafc" }}>
               {ledgerTotal !== null
-                ? `$${ledgerTotal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                ? ledgerTotal === 0 && (isBc || ["defamation", "defamation_tx", "wrongful_dismissal", "personal_injury"].includes((caseData as { claim_family?: string }).claim_family || ""))
+                  ? "Unliquidated / General Damages"
+                  : `$${ledgerTotal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
                 : "—"}
             </div>
           </div>
@@ -537,49 +678,55 @@ export function EFileWorkbench(props: {
 
           {/* 2. Fee / Waiver */}
           <div style={{ padding: "9px 10px", borderRadius: 8, background: "rgba(31,58,95,0.28)", border: "1px solid rgba(255,255,255,0.12)" }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: "#93c5fd", marginBottom: 4 }}>2 · COURT COSTS OR TRCP 145 WAIVER</div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: "#93c5fd", marginBottom: 4 }}>
+              {isBc ? "2 · BCSC REGISTRY FEE OR INDIGENT STATUS (RULE 20-5)" : "2 · COURT COSTS OR TRCP 145 WAIVER"}
+            </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
               <button
                 type="button"
                 className={feeMode === "pay_fee" ? "chip chip-mini chip-on" : "chip chip-mini"}
                 onClick={() => void toggleFeeMode("pay_fee")}
               >
-                {isDef ? "$0 Answer Fee" : isJp ? "Pay JP Costs (~$54+)" : "Pay Court Costs (~$350+)"}
+                {isBc
+                  ? (isDef ? "Pay CSO Response Fee" : "Pay CSO Registry Fee")
+                  : (isDef ? "$0 Answer Fee" : isJp ? "Pay JP Costs (~$54+)" : "Pay Court Costs (~$350+)")}
               </button>
               <button
                 type="button"
                 className={feeMode === "fee_waiver" ? "chip chip-mini chip-on" : "chip chip-mini"}
                 onClick={() => void toggleFeeMode("fee_waiver")}
               >
-                TRCP 145 Statement of Inability (#4)
+                {isBc ? "Indigent Status Order (Rule 20-5)" : "TRCP 145 Statement of Inability (#4)"}
               </button>
             </div>
           </div>
 
           {/* 3. Service */}
           <div style={{ padding: "9px 10px", borderRadius: 8, background: "rgba(31,58,95,0.28)", border: "1px solid rgba(255,255,255,0.12)" }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: "#93c5fd", marginBottom: 4 }}>3 · SERVICE METHOD</div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: "#93c5fd", marginBottom: 4 }}>
+              {isBc ? "3 · BC SERVICE METHOD (RULE 4-3 / 4-2)" : "3 · SERVICE METHOD"}
+            </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
               <button
                 type="button"
                 className={serviceMethod === "constable" ? "chip chip-mini chip-on" : "chip chip-mini"}
                 onClick={() => setServiceMethod("constable")}
               >
-                Constable / Sheriff (TRCP 103)
+                {isBc ? "Personal Service (Rule 4-3 · Form 15)" : "Constable / Sheriff (TRCP 103)"}
               </button>
               <button
                 type="button"
                 className={serviceMethod === "process_server" ? "chip chip-mini chip-on" : "chip chip-mini"}
                 onClick={() => setServiceMethod("process_server")}
               >
-                Certified Process Server
+                {isBc ? "BC Process Server" : "Certified Process Server"}
               </button>
               <button
                 type="button"
                 className={serviceMethod === "eservice" ? "chip chip-mini chip-on" : "chip chip-mini"}
                 onClick={() => setServiceMethod("eservice")}
               >
-                eService (TRCP 21a)
+                {isBc ? "Ordinary Service (Rule 4-2)" : "eService (TRCP 21a)"}
               </button>
             </div>
           </div>
@@ -598,7 +745,7 @@ export function EFileWorkbench(props: {
             </div>
             <div style={{ fontSize: 12.5, marginTop: 3 }}>
               {docReady
-                ? "✓ Earned Green Stamp — All 6 Texas checks passed."
+                ? (isBc ? "✓ Earned Green Stamp — All BCSC pre-flight checks passed." : "✓ Earned Green Stamp — All 6 Texas checks passed.")
                 : scan?.halted_on
                   ? `⛔ Halted on ${scan.halted_on.label} — fix & re-scan on the left.`
                   : "Drop your filled PDF under the Scanner Bar on the left to earn the stamp."}
@@ -642,11 +789,11 @@ export function EFileWorkbench(props: {
             }}
           >
             <div style={{ fontSize: 11, fontWeight: 700, color: alreadyFiled ? "#86efac" : "#93c5fd", marginBottom: 4 }}>
-              6 · FILE-STAMPED RECEIPT &amp; CAUSE #
+              {isBc ? "6 · FILE-STAMPED RECEIPT & REGISTRY FILE #" : "6 · FILE-STAMPED RECEIPT & CAUSE #"}
             </div>
             {caseData.cause_number ? (
               <div style={{ fontSize: 12.5, color: "#86efac", marginBottom: 6 }}>
-                ✓ Cause No. <b>{caseData.cause_number}</b> on record
+                ✓ {isBc ? "Registry File No." : "Cause No."} <b>{caseData.cause_number}</b> on record
               </div>
             ) : null}
             <DropZone

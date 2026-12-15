@@ -99,6 +99,12 @@ def _s02_out(db: Session, case: Case, run: dict | None = None) -> dict:
                 "has_contact": bool(me and me.address and me.phone and me.email),
             },
         },
+        "pending_jurisdiction": (
+            (case.m6_state or {}).get("pending_jurisdiction")
+            if isinstance((case.m6_state or {}).get("pending_jurisdiction"), dict)
+            and (case.m6_state or {}).get("pending_jurisdiction", {}).get("code") != (case.jurisdiction or "TX").upper()
+            else None
+        ),
     }
 
 

@@ -47,16 +47,25 @@ def _caption_for(case: Case, parties: list[Party]) -> str:
     return f"{left} v. {right}"
 
 
-def _draw_running_chrome(doc: fitz.Document, page_bates: list[str], caption: str) -> None:
+def _draw_running_chrome(doc: fitz.Document, page_bates: list[str], caption: str, is_bc: bool = False) -> None:
     """Stamp clean non-overlapping running header, centered Page X of N, and red Bates box on every page."""
     total = len(doc)
     short_cap = _clip(caption.upper(), 48)
+    hdr_right = (
+        "COURTFORGE BC · ORGANIZED CASE BINDER (NON-UPL)"
+        if is_bc
+        else "COURTFORGE TX · ORGANIZED CASE BINDER (NON-UPL)"
+    )
+    footer_left = (
+        "SELF-REPRESENTED CASE PREP · NON-UPL (BC LEGAL PROFESSION ACT, S. 15)"
+        if is_bc
+        else "SELF-REPRESENTED CASE PREP · NON-UPL (TEX. GOV'T CODE § 81.101)"
+    )
     for idx, page in enumerate(doc):
         bates = page_bates[idx] if idx < len(page_bates) else f"CF-PG-{idx + 1:04d}"
         # Top running header (skip cover page)
         if idx > 0:
             page.insert_text((MARGIN_X, 34), short_cap, fontsize=8, fontname="hebo", color=NAVY)
-            hdr_right = "COURTFORGE TX · ORGANIZED CASE BINDER (NON-UPL)"
             rw = fitz.get_text_length(hdr_right, fontname="helv", fontsize=8)
             page.insert_text((PAGE_W - MARGIN_X - rw, 34), hdr_right, fontsize=8, fontname="helv", color=SLATE)
             page.draw_line((MARGIN_X, 42), (PAGE_W - MARGIN_X, 42), color=BORDER, width=0.75)
@@ -68,7 +77,7 @@ def _draw_running_chrome(doc: fitz.Document, page_bates: list[str], caption: str
         # Left notice (strictly bounded so it NEVER overlaps center page number)
         page.insert_text(
             (MARGIN_X, fy + 16),
-            "SELF-REPRESENTED CASE PREP · NON-UPL (TEX. GOV'T CODE § 81.101)",
+            footer_left,
             fontsize=7,
             fontname="helv",
             color=MUTED,
@@ -131,12 +140,21 @@ def compile_case_binder_pdf(db: Session, case: Case) -> tuple[bytes, str]:
     accepted_confs = [c for c in conflicts if c.confirmed] or conflicts
     ledger = deadlines.compute_money_ledger(db, case.id)
 
+    is_bc = (case.jurisdiction or "TX").upper() == "BC"
     caption = _caption_for(case, accepted_parties)
-    tier_label = {
-        "jp": "Justice Court (Small Claims · up to $20,000)",
-        "county": "County Court at Law",
-        "district": "District Court",
-    }.get((case.court_tier or "county").lower(), "Texas Civil Court")
+    tier_label = (
+        {
+            "crt": "BC Civil Resolution Tribunal (CRT · up to $5,000 CAD)",
+            "small_claims": "Provincial Court of BC — Small Claims (up to $35,000 CAD)",
+            "supreme": "Supreme Court of British Columbia (BCSC)",
+        }.get((case.court_tier or "supreme").lower(), "Supreme Court of British Columbia")
+        if is_bc
+        else {
+            "jp": "Justice Court (Small Claims · up to $20,000)",
+            "county": "County Court at Law",
+            "district": "District Court",
+        }.get((case.court_tier or "county").lower(), "Texas Civil Court")
+    )
     compiled_at = datetime.now(timezone.utc).strftime("%B %d, %Y")
 
     doc = fitz.open()
@@ -149,7 +167,7 @@ def compile_case_binder_pdf(db: Session, case: Case) -> tuple[bytes, str]:
     section_pages["cover"] = 0
     toc_entries.append((1, "Cover Page", "Case caption, court, parties, and interactive jump portals.", "CF-TB-0001", 0))
 
-    banner = "COURTFORGE TX — ORGANIZED CASE BINDER"
+    banner = "COURTFORGE BC — ORGANIZED CASE BINDER" if is_bc else "COURTFORGE TX — ORGANIZED CASE BINDER"
     bw = fitz.get_text_length(banner, fontname="hebo", fontsize=10)
     cover.insert_text(((PAGE_W - bw) / 2.0, 108), banner, fontsize=10, fontname="hebo", color=RED_ACCENT)
 
@@ -157,23 +175,41 @@ def compile_case_binder_pdf(db: Session, case: Case) -> tuple[bytes, str]:
     tw = fitz.get_text_length(title_txt, fontname="hebo", fontsize=20)
     cover.insert_text(((PAGE_W - tw) / 2.0, 144), title_txt, fontsize=20, fontname="hebo", color=NAVY)
 
-    sub_txt = f"CAUSE NO. {case.cause_number or 'PENDING'}  |  {tier_label.upper()}  |  {(case.county or 'TEXAS').upper()}"
+    sub_txt = (
+        f"{'FILE' if is_bc else 'CAUSE'} NO. {case.cause_number or 'PENDING'}  |  {tier_label.upper()}  |  {(case.county or ('BRITISH COLUMBIA' if is_bc else 'TEXAS')).upper()}"
+    )
     sw = fitz.get_text_length(sub_txt, fontname="hebo", fontsize=9.5)
     cover.insert_text(((PAGE_W - sw) / 2.0, 174), _clip(sub_txt, 82), fontsize=9.5, fontname="hebo", color=SLATE)
 
     cap_w = fitz.get_text_length(_clip(caption, 68), fontname="hebo", fontsize=13)
     cover.insert_text(((PAGE_W - cap_w) / 2.0, 204), _clip(caption, 68), fontsize=13, fontname="hebo", color=TEXT_DARK)
 
+    claimed_amt = float(ledger.get("claimed_total") or 0)
+    offers_amt = float(ledger.get("offer_total_excluded") or ledger.get("offers_total") or 0)
+    claimed_disp = (
+        "Unliquidated / General Damages (BCSC)"
+        if (is_bc and claimed_amt <= 0)
+        else (
+            f"${claimed_amt:,.2f} CAD (settlement offers excluded: ${offers_amt:,.2f})"
+            if is_bc
+            else f"${claimed_amt:,.2f} (TRE 408 offers excluded: ${offers_amt:,.2f})"
+        )
+    )
     # Placeholders for jump portals (linked after all pages exist)
     y_cov = _draw_kv_table(
         cover,
         244,
         [
             ("TRACK & POSTURE:", f"{(case.role or 'plaintiff').title()} · {(case.posture or 'pre_suit').replace('_', ' ').title()}"),
-            ("COURT TIER:", f"{tier_label} ({case.county or 'County TBD'})"),
-            ("CLAIMED TOTAL:", f"${float(ledger.get('claimed_total') or 0):,.2f} (TRE 408 offers excluded: ${float(ledger.get('offer_total_excluded') or ledger.get('offers_total') or 0):,.2f})"),
+            ("COURT TIER:", f"{tier_label} ({case.county or ('Registry TBD' if is_bc else 'County TBD')})"),
+            ("CLAIMED TOTAL:", claimed_disp),
             ("ACCEPTED RECORDS:", f"{len(accepted_facts)} Facts · {len(accepted_stmts)} Statements · {len(accepted_confs)} Conflicts · {len(exhibits)} Exhibits"),
-            ("COMPILATION DATE:", f"{compiled_at} · Strictly Non-UPL (Tex. Gov't Code § 81.101(c))"),
+            (
+                "COMPILATION DATE:",
+                f"{compiled_at} · Strictly Non-UPL (BC Legal Profession Act, s. 15)"
+                if is_bc
+                else f"{compiled_at} · Strictly Non-UPL (Tex. Gov't Code § 81.101(c))",
+            ),
         ],
     )
 
@@ -433,15 +469,35 @@ def compile_case_binder_pdf(db: Session, case: Case) -> tuple[bytes, str]:
     # ---- SECTION 9: APPENDIX & NON-UPL PROVENANCE ----
     p9 = _new_page(doc, page_bates, "CF-APP-001")
     section_pages["appendix"] = len(doc) - 1
-    toc_entries.append((9, "Appendix & Provenance Log", "Bates schema, Tex. Gov't Code § 81.101(c) notice & compilation manifest.", "CF-APP-001", section_pages["appendix"]))
-    y = _section_header(p9, "Section 9: Appendix & Compilation Manifest", "Bates numbering schema, Texas non-UPL notice & integrity manifest")
+    is_bc = (case.jurisdiction or "TX").upper() == "BC"
+    toc_entries.append((
+        9,
+        "Appendix & Provenance Log",
+        "Bates schema, BC Legal Profession Act s. 15 notice & compilation manifest."
+        if is_bc
+        else "Bates schema, Tex. Gov't Code § 81.101(c) notice & compilation manifest.",
+        "CF-APP-001",
+        section_pages["appendix"],
+    ))
+    y = _section_header(
+        p9,
+        "Section 9: Appendix & Compilation Manifest",
+        "Bates numbering schema, BC non-UPL notice & integrity manifest"
+        if is_bc
+        else "Bates numbering schema, Texas non-UPL notice & integrity manifest",
+    )
 
     y = _draw_kv_table(
         p9,
         y,
         [
             ("BATES RANGE:", f"{page_bates[0]} through {page_bates[-1]} ({len(page_bates)} Verified Pages)"),
-            ("LEGAL SOFTWARE NOTICE:", "CourtForge is self-help legal software, NOT a law firm (Tex. Gov't Code § 81.101(c))."),
+            (
+                "LEGAL SOFTWARE NOTICE:",
+                "CourtForge is self-help legal software, NOT a law firm (BC Legal Profession Act, s. 15)."
+                if is_bc
+                else "CourtForge is self-help legal software, NOT a law firm (Tex. Gov't Code § 81.101(c)).",
+            ),
             ("USER AUTHORSHIP:", "All facts, dates, claims, and exhibits were selected & accepted by the user."),
             ("COMPILATION TIME (UTC):", datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")),
         ],
@@ -477,9 +533,10 @@ def compile_case_binder_pdf(db: Session, case: Case) -> tuple[bytes, str]:
         cover.insert_link({"kind": fitz.LINK_GOTO, "from": rect, "page": target})
 
     # Stamp clean non-overlapping headers, page numbers, and red Bates boxes
-    _draw_running_chrome(doc, page_bates, caption)
+    _draw_running_chrome(doc, page_bates, caption, is_bc=is_bc)
 
     pdf_bytes = doc.tobytes(deflate=True)
     doc.close()
     safe_id = (case.cause_number or case.id[:8]).replace(" ", "_")
-    return pdf_bytes, f"CourtForge_TX_Case_Binder_{safe_id}.pdf"
+    jur_tag = "BC" if is_bc else "TX"
+    return pdf_bytes, f"CourtForge_{jur_tag}_Case_Binder_{safe_id}.pdf"

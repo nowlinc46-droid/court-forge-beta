@@ -4,10 +4,16 @@ import { DropZone } from "../../input/cards";
 import { prettyDate } from "../../input/DateTap";
 import { useUi } from "../../store";
 
-const AFFIDAVITS: { id: ExhibitCard["affidavit_type"]; label: string; hint: string }[] = [
+const AFFIDAVITS_TX: { id: ExhibitCard["affidavit_type"]; label: string; hint: string }[] = [
   { id: "", label: "No affidavit", hint: "Testify live" },
   { id: "business_records", label: "Business Records", hint: "TRE 902(10)" },
   { id: "personal_knowledge", label: "Sworn Affidavit", hint: "TRE 901" },
+];
+
+const AFFIDAVITS_BC: { id: ExhibitCard["affidavit_type"]; label: string; hint: string }[] = [
+  { id: "", label: "No affidavit", hint: "Testify live" },
+  { id: "business_records", label: "Business Records", hint: "BC Evidence Act, s. 42" },
+  { id: "personal_knowledge", label: "Sworn Affidavit", hint: "BCSC Rule 22-2" },
 ];
 
 const money = (n: number | null) =>
@@ -54,6 +60,8 @@ export function S04Vault(props: { locked: boolean }) {
   if (!data) return <p className="soon">Opening the Evidence Vault…</p>;
 
   const id = caseData.id;
+  const isBc = ((caseData as { jurisdiction?: string })?.jurisdiction || "TX").toUpperCase() === "BC";
+  const affidavits = isBc ? AFFIDAVITS_BC : AFFIDAVITS_TX;
 
   const run = async (fn: () => Promise<S04Data>) => {
     setErr("");
@@ -277,7 +285,7 @@ export function S04Vault(props: { locked: boolean }) {
                       }}
                     >
                       <div style={{ fontWeight: 600, marginBottom: 4, opacity: 0.85 }}>
-                        Verbatim Transcript (TRCP 21c redacted · saved as PENDING statement)
+                        Verbatim Transcript ({isBc ? "BCSC Rule 22-3 redacted" : "TRCP 21c redacted"} · saved as PENDING statement)
                       </div>
                       {ocrTextById[ex.id] || ex.ocr_text}
                     </div>
@@ -287,7 +295,9 @@ export function S04Vault(props: { locked: boolean }) {
 
               {(data.claims ?? []).length ? (
                 <div className="locker-sec">
-                  <div className="locker-sec-label">Link to claim(s) this exhibit supports:</div>
+                  <div className="locker-sec-label">
+                    {caseData.role === "defendant" ? "Link to defense(s) / claim(s) this exhibit supports:" : "Link to claim(s) this exhibit supports:"}
+                  </div>
                   <div className="pick-row">
                     {(data.claims ?? []).map((cl) => {
                       const on = (ex.linked_claim_ids ?? []).includes(cl.id);
@@ -395,7 +405,7 @@ export function S04Vault(props: { locked: boolean }) {
               <div className="locker-sec">
                 <div className="locker-sec-label">Affidavit Stamp Desk:</div>
                 <div className="pick-row">
-                  {AFFIDAVITS.map((a) => {
+                  {affidavits.map((a) => {
                     const on = ex.affidavit_type === a.id;
                     return (
                       <button

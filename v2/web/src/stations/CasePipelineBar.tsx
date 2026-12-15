@@ -126,7 +126,7 @@ export function CasePipelineBar(props: {
       </div>
 
       <nav
-        aria-label="Texas Case Pipeline"
+        aria-label={((caseData as { jurisdiction?: string })?.jurisdiction || "TX").toUpperCase() === "BC" ? "BC Case Pipeline" : "Texas Case Pipeline"}
         style={{
           pointerEvents: "auto",
           display: "flex",
@@ -199,7 +199,9 @@ export function CasePipelineBar(props: {
 
         <button
           type="button"
-          title="Objective procedural trigger check for Texas motions (Non-UPL)"
+          title={((caseData as { jurisdiction?: string })?.jurisdiction || "TX").toUpperCase() === "BC"
+            ? "Objective procedural trigger check for BCSC Applications (Non-UPL)"
+            : "Objective procedural trigger check for Texas motions (Non-UPL)"}
           onClick={() => setShowTriggers((v) => !v)}
           style={{
             display: "inline-flex",

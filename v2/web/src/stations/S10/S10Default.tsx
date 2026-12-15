@@ -11,6 +11,9 @@ export function S10Default(props: { locked: boolean }) {
   const [data, setData] = useState<S10Data | null>(null);
   const [answerDate, setAnswerDate] = useState<string | null>(null);
   const [defaultDate, setDefaultDate] = useState<string | null>(null);
+  const [pendingCounterclaim, setPendingCounterclaim] = useState<"none" | "contained_in_answer" | "separate_upload">("none");
+  const [pendingJury, setPendingJury] = useState<"none" | "in_pleading" | "separate_upload">("none");
+  const [pendingCert, setPendingCert] = useState<"none" | "included_in_pleading" | "separate_upload">("none");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
@@ -19,7 +22,15 @@ export function S10Default(props: { locked: boolean }) {
   }, [caseData?.id]);
 
   if (!caseData) return null;
-  if (props.locked) return <p className="soon">Upload your Return of Service (Stage 5) first to unlock the Answer / Default fork.</p>;
+  if (props.locked) {
+    return (
+      <p className="soon">
+        {caseData.role === "defendant"
+          ? "Upload your served Citation (Stage 5) first to unlock the Answer / Default fork."
+          : "Upload your Return of Service (Stage 5) first to unlock the Answer / Default fork."}
+      </p>
+    );
+  }
   if (!data) return <p className="soon">Opening Clerk Window 3…</p>;
 
   const id = caseData.id;
@@ -45,13 +56,37 @@ export function S10Default(props: { locked: boolean }) {
     setErr("");
     setBusy(true);
     try {
-      const next = await api.uploadS10Answer(id, file, answerDate);
+      const next = await api.parseS10AnswerPending(id, file);
+      setData(next);
+      const pa = next.answer_packet?.pending_answer;
+      setPendingCounterclaim(pa?.detected_counterclaim ? "contained_in_answer" : "none");
+      setPendingJury(pa?.detected_jury_demand ? "in_pleading" : "none");
+      setPendingCert(pa?.detected_certificate_of_service ? "included_in_pleading" : "none");
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : "Could not parse Defendant's Answer.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleConfirmPendingAnswer = async () => {
+    setErr("");
+    setBusy(true);
+    try {
+      const pa = data.answer_packet?.pending_answer;
+      const next = await api.commitS10AnswerPending(id, {
+        filed_on: answerDate || pa?.suggested_filed_on || undefined,
+        cause_number: pa?.detected_cause_number || undefined,
+        counterclaim_mode: pendingCounterclaim,
+        jury_demand_mode: pendingJury,
+        certificate_of_service_mode: pendingCert,
+      });
       setData(next);
       const refreshed = await api.getCase(id).catch(() => null);
       if (refreshed) setCase(refreshed);
       bumpGate();
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "Could not log Defendant's Answer.");
+      setErr(e instanceof ApiError ? e.message : "Could not confirm Defendant's Answer.");
     } finally {
       setBusy(false);
     }
@@ -268,10 +303,62 @@ export function S10Default(props: { locked: boolean }) {
                 <DropZone
                   busy={busy}
                   label="📥 Drop Defendant's Filed Original Answer (PDF or photo)"
-                  hint="Logs the Answer in SQLite, turns Stage 6 green, moots Default, and unlocks Stage 7 Courtroom."
+                  hint="Parses opposing Answer PENDING — Fork A greens only after you confirm below."
                   accept=".pdf,.txt,image/*"
                   onFile={(f) => void handleAnswerDrop(f)}
                 />
+                {data.answer_packet?.pending_answer ? (
+                  <div
+                    style={{
+                      padding: 10,
+                      borderRadius: 9,
+                      background: "rgba(31,58,95,0.4)",
+                      border: "1.5px solid #d4a843",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 7,
+                      fontSize: 12,
+                    }}
+                  >
+                    <b style={{ color: "#f2c14e" }}>
+                      ⏳ PENDING REVIEW · {data.answer_packet.pending_answer.filename} (Fork A not green yet)
+                    </b>
+                    {data.answer_packet.pending_answer.detected_cause_number ? (
+                      <div>Detected Cause No.: <b>{data.answer_packet.pending_answer.detected_cause_number}</b></div>
+                    ) : null}
+                    <div className="pick-row">
+                      <button
+                        type="button"
+                        className={"chip chip-mini" + (pendingCounterclaim !== "none" ? " chip-on" : "")}
+                        onClick={() => setPendingCounterclaim((v) => (v === "none" ? "contained_in_answer" : "none"))}
+                      >
+                        {pendingCounterclaim !== "none" ? "✓ Counterclaim in Answer" : "+ Contains Counterclaim?"}
+                      </button>
+                      <button
+                        type="button"
+                        className={"chip chip-mini" + (pendingJury !== "none" ? " chip-on" : "")}
+                        onClick={() => setPendingJury((v) => (v === "none" ? "in_pleading" : "none"))}
+                      >
+                        {pendingJury !== "none" ? "✓ Jury Demand Included" : "+ Includes Jury Demand?"}
+                      </button>
+                      <button
+                        type="button"
+                        className={"chip chip-mini" + (pendingCert !== "none" ? " chip-on" : "")}
+                        onClick={() => setPendingCert((v) => (v === "none" ? "included_in_pleading" : "none"))}
+                      >
+                        {pendingCert !== "none" ? "✓ Cert. of Service Included" : "+ Cert. of Service?"}
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      className="tap tap-go"
+                      disabled={busy}
+                      onClick={() => void handleConfirmPendingAnswer()}
+                    >
+                      ✓ Confirm Filed Answer (Greens Fork A &amp; Spawns S11 Disclosures Clock)
+                    </button>
+                  </div>
+                ) : null}
               </>
             )}
           </div>

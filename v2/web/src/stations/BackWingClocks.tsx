@@ -76,7 +76,8 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
   if (!data) return <p className="soon">Loading station…</p>;
 
   const id = caseData.id;
-  const isJp = data.court_tier === "jp";
+  const isBc = ((caseData as { jurisdiction?: string })?.jurisdiction || "TX").toUpperCase() === "BC";
+  const isJp = !isBc && data.court_tier === "jp";
   const st = data.state ?? { discovery_mode: "", mediation_status: "", msj_status: "", trial_mode: "", rehearsed_steps: [], post_door: "" };
   const docs = data.documents ?? {};
   const settledDoc = docs.settlement_nonsuit;
@@ -141,21 +142,27 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
           ) : (
             <>
               <PickList
-                label="1 · Required Initial Disclosures (TRCP 194.2)"
+                label={isBc ? "1 · Form 22 List of Documents (BCSC Rule 7-1(1) · 35 Days)" : "1 · Required Initial Disclosures (TRCP 194.2)"}
                 disabled={busy}
                 value={st.discovery_mode}
                 choices={[
-                  { id: "disclosures_ready", label: "Assemble Initial Disclosures Packet", hint: "Pulls parties, witnesses & exhibits" },
+                  {
+                    id: "disclosures_ready",
+                    label: isBc ? "Assemble Form 22 Document List" : "Assemble Initial Disclosures Packet",
+                    hint: isBc ? "Lists documents in possession/control (Rule 7-1)" : "Pulls parties, witnesses & exhibits",
+                  },
                 ]}
                 onPick={(discovery_mode) => void run(() => api.putM6State(id, { discovery_mode }))}
               />
               {st.discovery_mode === "disclosures_ready" ? (
-                <a className="tap tap-go doc-link" href={pdfUrl("tx_13_certificate_of_service")} download>
-                  ⬇ Download Blank Fillable Certificate of Service for Disclosures (TRCP 194.2 .pdf)
+                <a className="tap tap-go doc-link" href={pdfUrl(isBc ? "bc_06_list_of_documents" : "tx_13_certificate_of_service")} download>
+                  {isBc
+                    ? "⬇ Download Form 22 List of Documents Drafting Worksheet (Rule 7-1 .pdf)"
+                    : "⬇ Download Blank Fillable Certificate of Service for Disclosures (TRCP 194.2 .pdf)"}
                 </a>
               ) : null}
               <DateTap
-                label="Tap the date the first Answer was filed (30-day Disclosures clock)"
+                label={isBc ? "Tap the end of pleading period date (35-day Form 22 clock)" : "Tap the date the first Answer was filed (30-day Disclosures clock)"}
                 value={data.dates.answer_filed_on}
                 defaultDate={data.today}
                 onPick={(answer_filed_on) => saveDate({ answer_filed_on })}
@@ -170,13 +177,13 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
           </h4>
           <div className="pick-row">
             <button type="button" className="chip chip-mini" disabled={busy} onClick={() => void run(() => api.addDiscovery(id, { direction: "received", kind: "admissions" }))}>
-              <span>+ Received Admissions (TRCP 198)</span>
+              <span>{isBc ? "+ Notice to Admit (Rule 7-7)" : "+ Received Admissions (TRCP 198)"}</span>
             </button>
             <button type="button" className="chip chip-mini" disabled={busy} onClick={() => void run(() => api.addDiscovery(id, { direction: "sent", kind: "production" }))}>
-              <span>+ Sent Production (TRCP 196)</span>
+              <span>{isBc ? "+ Third-Party Production (Rule 7-1(18))" : "+ Sent Production (TRCP 196)"}</span>
             </button>
             <button type="button" className="chip chip-mini" disabled={busy} onClick={() => void run(() => api.addDiscovery(id, { direction: "sent", kind: "interrogatories" }))}>
-              <span>+ Sent Interrogatories (TRCP 197)</span>
+              <span>{isBc ? "+ Interrogatories (Rule 7-3)" : "+ Sent Interrogatories (TRCP 197)"}</span>
             </button>
           </div>
           {(data.discovery_items ?? []).length ? (
@@ -340,19 +347,23 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
         <>
           {notice ? <p className="run-badge">{notice}</p> : null}
           <PickList
-            label="1 · Mediation & Settlement Round Table (CPRC Ch. 154)"
+            label={isBc ? "1 · Mediation & Settlement (BC Notice to Mediate / Rule 9-1)" : "1 · Mediation & Settlement Round Table (CPRC Ch. 154)"}
             disabled={busy}
             value={st.mediation_status}
             choices={[
               { id: "scheduled", label: "Mediation scheduled" },
-              { id: "settled", label: "Case Settled (TRCP 162 Nonsuit)", hint: "Generates dismissal packet" },
+              {
+                id: "settled",
+                label: isBc ? "Case Settled (Consent Dismissal Order · Rule 9-8)" : "Case Settled (TRCP 162 Nonsuit)",
+                hint: "Generates dismissal packet",
+              },
               { id: "no_settlement", label: "No settlement — going to trial" },
             ]}
             onPick={(mediation_status) => void run(() => api.putM6State(id, { mediation_status }))}
           />
           {st.mediation_status === "settled" ? (
             <a className="tap tap-go doc-link" href={pdfUrl("tx_16_proposed_order")} download>
-              ⬇ Download Blank Fillable Proposed Order / Dismissal (TRCP 162 .pdf)
+              {isBc ? "⬇ Download Proposed Dismissal Order Worksheet (.pdf)" : "⬇ Download Blank Fillable Proposed Order / Dismissal (TRCP 162 .pdf)"}
             </a>
           ) : null}
 
@@ -400,15 +411,23 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
           </div>
 
           <PickList
-            label="2 · Summary Judgment Stand (TRCP 166a / TRCP 503.2)"
+            label={isBc ? "2 · Summary Judgment / Summary Trial (BCSC Rule 9-6 / 9-7)" : "2 · Summary Judgment Stand (TRCP 166a / TRCP 503.2)"}
             disabled={busy}
             value={st.msj_status}
-            choices={[
-              { id: "none", label: "No Summary Judgment motion" },
-              { id: "traditional", label: "Traditional MSJ (TRCP 166a(c))" },
-              { id: "no_evidence", label: "No-Evidence MSJ (TRCP 166a(i))" },
-              { id: "jp_summary", label: "JP Summary Disposition (TRCP 503.2)" },
-            ]}
+            choices={
+              isBc
+                ? [
+                    { id: "none", label: "No Summary Application" },
+                    { id: "traditional", label: "Summary Judgment (BCSC Rule 9-6)" },
+                    { id: "no_evidence", label: "Summary Trial (BCSC Rule 9-7)" },
+                  ]
+                : [
+                    { id: "none", label: "No Summary Judgment motion" },
+                    { id: "traditional", label: "Traditional MSJ (TRCP 166a(c))" },
+                    { id: "no_evidence", label: "No-Evidence MSJ (TRCP 166a(i))" },
+                    { id: "jp_summary", label: "JP Summary Disposition (TRCP 503.2)" },
+                  ]
+            }
             onPick={(msj_status) => void run(() => api.putM6State(id, { msj_status }))}
           />
           {st.msj_status && st.msj_status !== "none" ? (
@@ -784,11 +803,19 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
             label="3 · Choose your Exit Door packet"
             disabled={busy}
             value={st.post_door}
-            choices={[
-              { id: "new_trial", label: "Door A · Motion for New Trial", hint: isJp ? "TRCP 505.3 (14 days)" : "TRCP 329b (30 days)" },
-              { id: "appeal", label: "Door B · Notice of Appeal", hint: isJp ? "TRCP 506.1 (21d Trial De Novo)" : "TRAP 26.1 (30d / 90d)" },
-              { id: "enforcement", label: "Door C · Judgment Enforcement", hint: "Abstract of Judgment & Writ of Execution" },
-            ]}
+            choices={
+              isBc
+                ? [
+                    { id: "new_trial", label: "Door A · Reconsideration / Variation", hint: "BCSC Rule 13-1(17) (before order entered)" },
+                    { id: "appeal", label: "Door B · Notice of Appeal (BC Court of Appeal)", hint: "BC Court of Appeal Act, s. 14 (30 days)" },
+                    { id: "enforcement", label: "Door C · Judgment Enforcement", hint: "BCSC Rule 13-2 (Writ of Seizure & Sale)" },
+                  ]
+                : [
+                    { id: "new_trial", label: "Door A · Motion for New Trial", hint: isJp ? "TRCP 505.3 (14 days)" : "TRCP 329b (30 days)" },
+                    { id: "appeal", label: "Door B · Notice of Appeal", hint: isJp ? "TRCP 506.1 (21d Trial De Novo)" : "TRAP 26.1 (30d / 90d)" },
+                    { id: "enforcement", label: "Door C · Judgment Enforcement", hint: "Abstract of Judgment & Writ of Execution" },
+                  ]
+            }
             onPick={(post_door) => void run(() => api.putM6State(id, { post_door }))}
           />
 

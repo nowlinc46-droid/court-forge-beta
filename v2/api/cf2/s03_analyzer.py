@@ -148,8 +148,8 @@ _NOTICE_KEYWORDS: dict[str, tuple[str, list[str]]] = {
         ["hospital", "doctor", "clinic", "surgery", "malpractice", "nurse", "medical provider"],
     ),
     "ttca_180": (
-        "Your record mentions a city, county, school district, or state agency — the 6-month Texas Tort Claims Act notice rule may be relevant.",
-        ["city of", "county", "school district", "txdot", "police", "government", "municipal", "state agency"],
+        "Your record mentions a governmental unit or agency — the 6-month Texas Tort Claims Act notice rule may be relevant.",
+        ["city of", "school district", "txdot", "police department", "sheriff's office", "state agency", "municipal", "governmental unit", "suing the county", "county government"],
     ),
     "deposit_30": (
         "Your record mentions a residential security deposit — the 30-day landlord return window after forwarding address may be relevant.",

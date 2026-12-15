@@ -605,13 +605,16 @@ def list_library_42_grouped(jurisdiction: str = "TX") -> list[dict[str, Any]]:
     return out
 
 
-def _add_text(page: fitz.Page, name: str, rect: fitz.Rect, multiline: bool = False) -> None:
+_NEVER_PREFILL_FIELDS = {"decl_dob", "decl_ssn", "ssn", "dob", "account_no"}
+
+
+def _add_text(page: fitz.Page, name: str, rect: fitz.Rect, multiline: bool = False, value: str = "") -> None:
     w = fitz.Widget()
     w.field_type = fitz.PDF_WIDGET_TYPE_TEXT
     w.field_name = name
     w.rect = rect
     w.text_font = "TiRo"
-    w.text_fontsize = 11.0
+    w.text_fontsize = 10.0 if multiline else 11.0
     w.border_color = (0.78, 0.78, 0.78) if multiline else (1.0, 1.0, 1.0)
     w.border_width = 0.5 if multiline else 0.0
     w.fill_color = (1.0, 1.0, 1.0)
@@ -619,10 +622,12 @@ def _add_text(page: fitz.Page, name: str, rect: fitz.Rect, multiline: bool = Fal
         w.field_flags = fitz.PDF_TX_FIELD_IS_MULTILINE
     else:
         page.draw_line((rect.x0, rect.y1), (rect.x1, rect.y1), color=(0.15, 0.15, 0.15), width=0.6)
+    if value and name not in _NEVER_PREFILL_FIELDS:
+        w.field_value = str(value)
     page.add_widget(w)
 
 
-def _add_check(page: fitz.Page, name: str, x: float, y: float) -> None:
+def _add_check(page: fitz.Page, name: str, x: float, y: float, checked: bool = False) -> None:
     w = fitz.Widget()
     w.field_type = fitz.PDF_WIDGET_TYPE_CHECKBOX
     w.field_name = name
@@ -630,25 +635,38 @@ def _add_check(page: fitz.Page, name: str, x: float, y: float) -> None:
     w.border_color = (0.15, 0.15, 0.15)
     w.border_width = 0.8
     w.fill_color = (1.0, 1.0, 1.0)
+    if checked:
+        w.field_value = True
     page.add_widget(w)
 
 
-def _footer(page: fitz.Page, num: int, rule: str) -> None:
+def _footer(page: fitz.Page, num: int, rule: str, is_bc: bool = False) -> None:
     # Minimalist, clean court layout — keep footer unobtrusive at bottom margin
+    txt = (
+        f"BC Supreme Court Drafting Worksheet ({rule}) — NOT an Official Prescribed Form (BC Legal Profession Act, s. 15)"
+        if is_bc
+        else f"Texas Civil Form #{num:02d} ({rule}) — Blank Fillable Template (Tex. Gov't Code § 81.101(c))"
+    )
     page.insert_text(
         (72, 768),
-        f"Texas Civil Form #{num:02d} ({rule}) — Blank Fillable Template (Tex. Gov't Code § 81.101(c))",
+        txt,
         fontsize=7.5,
         fontname="tiro",
         color=(0.48, 0.48, 0.48),
     )
 
 
-def generate_library_42_pdf(doc_id: str) -> tuple[bytes, str]:
-    """Generate a concise, clean 1-2 page blank interactive AcroForm PDF matching Texas court standard."""
+def generate_library_42_pdf(doc_id: str, prefill: dict[str, Any] | None = None) -> tuple[bytes, str]:
+    """Generate a concise, clean 1-2 page interactive AcroForm PDF (optionally pre-filled with user-accepted case data)."""
     spec = get_library_42_spec(doc_id)
     if not spec:
         raise KeyError(f"Unknown Texas library document '{doc_id}'")
+
+    pf = dict(prefill or {})
+    def _pv(k: str) -> str:
+        return str(pf.get(k) or "")
+    def _pb(k: str) -> bool:
+        return bool(pf.get(k))
 
     pdf = fitz.open()
     p1 = pdf.new_page(width=612, height=792)  # Standard 8.5 x 11 inch Letter
@@ -668,28 +686,28 @@ def generate_library_42_pdf(doc_id: str) -> tuple[bytes, str]:
         )
         p1.insert_text((m, 78), "IN THE SUPREME COURT OF BRITISH COLUMBIA", fontsize=11.5, fontname="tibo")
         p1.insert_text((m, 102), "REGISTRY:", fontsize=10.5, fontname="tibo")
-        _add_text(p1, "county_name", fitz.Rect(142, 89, 340, 106))
+        _add_text(p1, "county_name", fitz.Rect(142, 89, 340, 106), value=_pv("county_name"))
         p1.insert_text((370, 102), "NO.:", fontsize=10.5, fontname="tibo")
-        _add_text(p1, "cause_number", fitz.Rect(402, 89, 540, 106))
+        _add_text(p1, "cause_number", fitz.Rect(402, 89, 540, 106), value=_pv("cause_number"))
         p1.insert_text((m, 144), "PLAINTIFF:", fontsize=10.5, fontname="tibo")
-        _add_text(p1, "plaintiff_name", fitz.Rect(140, 131, 355, 148))
+        _add_text(p1, "plaintiff_name", fitz.Rect(140, 131, 355, 148), value=_pv("plaintiff_name"))
         p1.insert_text((m, 166), "DEFENDANT:", fontsize=10.5, fontname="tibo")
-        _add_text(p1, "defendant_name", fitz.Rect(150, 153, 355, 170))
+        _add_text(p1, "defendant_name", fitz.Rect(150, 153, 355, 170), value=_pv("defendant_name"))
     else:
         # ── 1. Clean Minimalist Texas Court Header (matches user's court-accepted standard) ──
         p1.insert_text((m, 78), "IN THE", fontsize=11.5, fontname="tibo")
-        _add_text(p1, "court_name", fitz.Rect(118, 65, 360, 82))
+        _add_text(p1, "court_name", fitz.Rect(118, 65, 360, 82), value=_pv("court_name"))
         p1.insert_text((m, 102), "COUNTY OF", fontsize=11.5, fontname="tibo")
-        _add_text(p1, "county_name", fitz.Rect(148, 89, 310, 106))
+        _add_text(p1, "county_name", fitz.Rect(148, 89, 310, 106), value=_pv("county_name"))
         p1.insert_text((316, 102), ", TEXAS", fontsize=11.5, fontname="tibo")
 
         p1.insert_text((370, 124), "CASE NO.:", fontsize=10.5, fontname="tibo")
-        _add_text(p1, "cause_number", fitz.Rect(432, 111, 540, 128))
+        _add_text(p1, "cause_number", fitz.Rect(432, 111, 540, 128), value=_pv("cause_number"))
 
         p1.insert_text((m, 144), "PLAINTIFF:", fontsize=10.5, fontname="tibo")
-        _add_text(p1, "plaintiff_name", fitz.Rect(140, 131, 355, 148))
+        _add_text(p1, "plaintiff_name", fitz.Rect(140, 131, 355, 148), value=_pv("plaintiff_name"))
         p1.insert_text((m, 166), "DEFENDANT:", fontsize=10.5, fontname="tibo")
-        _add_text(p1, "defendant_name", fitz.Rect(150, 153, 355, 170))
+        _add_text(p1, "defendant_name", fitz.Rect(150, 153, 355, 170), value=_pv("defendant_name"))
 
     # ── 2. Clean Bold Document Heading ──
     p1.insert_textbox(fitz.Rect(m, 182, 540, 206), spec["heading"], fontsize=13.5, fontname="tibo", align=0)
@@ -702,10 +720,10 @@ def generate_library_42_pdf(doc_id: str) -> tuple[bytes, str]:
     if spec.get("checkboxes"):
         for idx, cb_label in enumerate(spec["checkboxes"]):
             if y > 710:
-                _footer(cur_page, spec["num"], spec["rule"])
+                _footer(cur_page, spec["num"], spec["rule"], is_bc=is_bc)
                 cur_page = pdf.new_page(width=612, height=792)
                 y = 72.0
-            _add_check(cur_page, f"opt_{idx + 1}", m, y)
+            _add_check(cur_page, f"opt_{idx + 1}", m, y, checked=_pb(f"opt_{idx + 1}"))
             cur_page.insert_text((m + 18, y + 10), cb_label, fontsize=10, fontname="tiro")
             y += 18.0
         y += 6.0
@@ -714,18 +732,18 @@ def generate_library_42_pdf(doc_id: str) -> tuple[bytes, str]:
     for idx, (sec_label, raw_h) in enumerate(spec["sections"], start=1):
         box_h = min(raw_h, 88)
         if y + box_h + 22 > 730:
-            _footer(cur_page, spec["num"], spec["rule"])
+            _footer(cur_page, spec["num"], spec["rule"], is_bc=is_bc)
             cur_page = pdf.new_page(width=612, height=792)
             y = 72.0
         cur_page.insert_text((m, y), sec_label, fontsize=10.5, fontname="tibo")
         y += 6.0
-        _add_text(cur_page, f"section_{idx}", fitz.Rect(m, y, 540, y + box_h), multiline=True)
+        _add_text(cur_page, f"section_{idx}", fitz.Rect(m, y, 540, y + box_h), multiline=True, value=_pv(f"section_{idx}"))
         y += box_h + 14.0
 
     # ── 5. Compact Signature / Declaration / Certificate of Service (keeps total <= 2 pages) ──
     needed = 110 + (95 if spec.get("verification") else 0) + (55 if spec.get("conference") else 0) + (80 if spec.get("cos") else 0)
     if y + min(needed, 160) > 730 and len(pdf) < 2:
-        _footer(cur_page, spec["num"], spec["rule"])
+        _footer(cur_page, spec["num"], spec["rule"], is_bc=is_bc)
         cur_page = pdf.new_page(width=612, height=792)
         y = 72.0
 
@@ -752,12 +770,12 @@ def generate_library_42_pdf(doc_id: str) -> tuple[bytes, str]:
             y += 18.0
 
         cur_page.insert_text((m, y + 12), "Signature:", fontsize=10.5, fontname="tibo")
-        _add_text(cur_page, "sig_name", fitz.Rect(128, y - 1, 345, y + 15))
+        _add_text(cur_page, "sig_name", fitz.Rect(128, y - 1, 345, y + 15), value=_pv("sig_name"))
         cur_page.insert_text((352, y + 12), "Date:", fontsize=10.5, fontname="tibo")
-        _add_text(cur_page, "sig_date", fitz.Rect(386, y - 1, 540, y + 15))
+        _add_text(cur_page, "sig_date", fitz.Rect(386, y - 1, 540, y + 15), value=_pv("sig_date"))
         y += 24.0
         cur_page.insert_text((m, y + 10), "Address / Phone / Email:", fontsize=9.8, fontname="tiro")
-        _add_text(cur_page, "sig_address", fitz.Rect(178, y - 2, 540, y + 13))
+        _add_text(cur_page, "sig_address", fitz.Rect(178, y - 2, 540, y + 13), value=_pv("sig_address"))
         y += 24.0
 
     if spec.get("conference") and y < 680:
@@ -778,7 +796,7 @@ def generate_library_42_pdf(doc_id: str) -> tuple[bytes, str]:
         cur_page.insert_text((m, y + 10), "Date & Recipient:", fontsize=9.5, fontname="tiro")
         _add_text(cur_page, "cert_service", fitz.Rect(150, y - 2, 540, y + 13))
 
-    _footer(cur_page, spec["num"], spec["rule"])
+    _footer(cur_page, spec["num"], spec["rule"], is_bc=is_bc)
     if is_bc:
         filename = f"BC_{spec['num']:02d}_{spec['id'].split('_', 2)[-1]}_DraftingWorksheet.pdf"
     else:

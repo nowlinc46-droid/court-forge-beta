@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, ApiError, type AuthMeData } from "../api";
 
 /**
@@ -28,6 +28,22 @@ export function AuthGateModal(props: {
   const [notice, setNotice] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [enabledJurs, setEnabledJurs] = useState<string[]>(["TX"]);
+
+  useEffect(() => {
+    void api
+      .getJurisdictions()
+      .then((r) => {
+        const codes = (r.enabled || []).map((j) => j.code);
+        if (codes.length) setEnabledJurs(codes);
+      })
+      .catch(() => null);
+  }, []);
+
+  const isMultiJur = enabledJurs.length > 1;
+  const headerBrand = isMultiJur
+    ? `⚖️ COURTFORGE · BETA (${enabledJurs.join(" · ")})`
+    : "⚖️ COURTFORGE TX · TEXAS BETA";
 
   const requestCode = async () => {
     setErr("");
@@ -96,7 +112,7 @@ export function AuthGateModal(props: {
       >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <span style={{ fontSize: 12, fontWeight: 800, letterSpacing: 1.1, color: "#f2c14e" }}>
-            ⚖️ COURTFORGE TX · TEXAS BETA
+            {headerBrand}
           </span>
           {!props.forced ? (
             <button type="button" className="chip chip-mini" onClick={props.onClose}>

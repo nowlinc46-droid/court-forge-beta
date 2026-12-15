@@ -253,6 +253,10 @@ def save_s01(case_id: str, body: S01In, db: Session = Depends(get_db)):
         if jur not in enabled_jurisdiction_codes():
             raise HTTPException(422, f"Jurisdiction '{jur}' is not enabled on this server.")
         case.jurisdiction = jur
+        m6 = dict(case.m6_state or {})
+        if "pending_jurisdiction" in m6:
+            m6.pop("pending_jurisdiction", None)
+            case.m6_state = m6
     cartridge = get_cartridge(case.jurisdiction)
     if body.role is not None:
         if body.role not in machine.VALID_ROLES:
@@ -262,6 +266,10 @@ def save_s01(case_id: str, body: S01In, db: Session = Depends(get_db)):
         valid_tiers = set(machine.VALID_TIERS) | set(cartridge.court_tiers.keys())
         if body.court_tier not in valid_tiers:
             raise HTTPException(422, "Invalid court tier")
+        from cf2 import departure_packet as _dep
+        violation = _dep.tier_violation_for_case(db, case, target_tier=body.court_tier)
+        if violation:
+            raise HTTPException(422, violation)
         case.court_tier = body.court_tier
     if body.posture is not None:
         if body.posture != "discovery" and not registry.posture(body.posture):

@@ -107,14 +107,16 @@ def _s04_out(db: Session, case: Case, notice: str = "") -> dict:
     exhibit_notes_map = m6.get("exhibit_notes") or {}
     exhibit_ocr_map = m6.get("exhibit_ocr") or {}
 
-    # Gather claims from Station 3 applied options + case.claim_family (or all Texas claim families if none chosen yet)
+    # Gather claims from Station 3 applied options + case.claim_family using active jurisdiction cartridge
+    from cf2.cartridges import get_cartridge
+    cart_claims = get_cartridge(case.jurisdiction).claim_families or clocks.CLAIM_FAMILIES
     s03_claims = (m6.get("s03_options") or {}).get("claims") or {}
-    applied_ids = [cid for cid, item in s03_claims.items() if item.get("decision") == "applies" and cid in clocks.CLAIM_FAMILIES]
-    if case.claim_family and case.claim_family in clocks.CLAIM_FAMILIES and case.claim_family not in applied_ids:
+    applied_ids = [cid for cid, item in s03_claims.items() if item.get("decision") == "applies" and cid in cart_claims]
+    if case.claim_family and case.claim_family in cart_claims and case.claim_family not in applied_ids:
         applied_ids.insert(0, case.claim_family)
-    claim_ids_for_ui = applied_ids if applied_ids else list(clocks.CLAIM_FAMILIES.keys())
+    claim_ids_for_ui = applied_ids if applied_ids else list(cart_claims.keys())
     claims_out = [
-        {"id": cid, "label": clocks.CLAIM_FAMILIES[cid]["label"], "cite": clocks.CLAIM_FAMILIES[cid]["cite"]}
+        {"id": cid, "label": cart_claims[cid]["label"], "cite": cart_claims[cid].get("cite", "")}
         for cid in claim_ids_for_ui
     ]
 

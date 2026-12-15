@@ -89,6 +89,12 @@ def derive_case_pipeline(db: Session, case: Case) -> dict:
     answer_or_default_done = has_answer_filing or has_default_filing
     courtroom_done = has_judgment_filing or case.current_station == "CLOSED"
 
+    is_bc = (case.jurisdiction or "TX").upper() == "BC"
+    jur_name = "BC" if is_bc else "Texas"
+    portal_name = "BC Court Services Online (CSO)" if is_bc else "eFileTexas"
+    redaction_rule = "BC Privacy / BCSC Rules" if is_bc else "TRCP 21c"
+    return_label = "Affidavit of Personal Service (Form 15, Rule 4-6)" if is_bc else "Return of Service (TRCP 107)"
+
     raw_stages = [
         {
             "id": "intake",
@@ -102,7 +108,7 @@ def derive_case_pipeline(db: Session, case: Case) -> dict:
                 if intake_done
                 else "No accepted intake yet — speak, type, or drop papers in My Clerk Kiosk and tap ✓ Accept"
             ),
-            "next_hint": "Open My Clerk Kiosk to index, redact (TRCP 21c), and Accept/Cut facts",
+            "next_hint": f"Open My Clerk Kiosk to index, redact ({redaction_rule}), and Accept/Cut facts",
         },
         {
             "id": "clocks",
@@ -112,7 +118,7 @@ def derive_case_pipeline(db: Session, case: Case) -> dict:
             "target": "S03",
             "done": clocks_done,
             "truth_doc": (
-                f"✓ {len(computed_clocks)} computed Texas deadline clock(s) on calendar"
+                f"✓ {len(computed_clocks)} computed {jur_name} deadline clock(s) on calendar"
                 if clocks_done
                 else (
                     f"{len(accepted_claims)} rule(s) accepted — add a trigger date on Wall Calendar to compute deadline"
@@ -120,7 +126,7 @@ def derive_case_pipeline(db: Session, case: Case) -> dict:
                     else "No computed deadlines yet — accept a revealed rule & date on the Wall Calendar"
                 )
             ),
-            "next_hint": "Accept revealed Texas rules & dates on the Wall Calendar to compute live deadlines",
+            "next_hint": f"Accept revealed {jur_name} rules & dates on the Wall Calendar to compute live deadlines",
         },
         {
             "id": "evidence",
@@ -139,28 +145,36 @@ def derive_case_pipeline(db: Session, case: Case) -> dict:
         {
             "id": "efile",
             "num": 4,
-            "label": "eFile",
+            "label": "CSO eFile" if is_bc else "eFile",
             "room": "R2",
             "target": "S02",
             "done": efile_done,
             "truth_doc": (
-                f"✓ File-stamped filing on record{f' (Cause No. {case.cause_number})' if case.cause_number else ''}"
+                f"✓ File-stamped filing on record{f' (Registry / Cause No. {case.cause_number})' if case.cause_number else ''}"
                 if efile_done
                 else (
-                    f"Cause No. {case.cause_number} noted — upload file-stamped copy / eFileTexas receipt to complete"
+                    f"Cause No. {case.cause_number} noted — upload file-stamped copy / {portal_name} receipt to complete"
                     if case.cause_number
                     else (
-                        "Upload file-stamped Original Answer (#5) receipt in eFile Workbench"
-                        if is_def
+                        "Upload filed Form 2 Response receipt in eFile Workbench"
+                        if (is_bc and is_def)
                         else (
-                            "Upload file-stamped Original Petition (#1) receipt in eFile Workbench"
-                            if is_jp
-                            else "Upload file-stamped Original Petition (#1 + #2 CIS) receipt in eFile Workbench"
+                            "Upload filed Form 1 Notice of Civil Claim CSO receipt in eFile Workbench"
+                            if is_bc
+                            else (
+                                "Upload file-stamped Original Answer (#5) receipt in eFile Workbench"
+                                if is_def
+                                else (
+                                    "Upload file-stamped Original Petition (#1) receipt in eFile Workbench"
+                                    if is_jp
+                                    else "Upload file-stamped Original Petition (#1 + #2 CIS) receipt in eFile Workbench"
+                                )
+                            )
                         )
                     )
                 )
             ),
-            "next_hint": "Pass 8-point PDF Pre-Flight, submit on eFileTexas, and upload your file-stamped receipt",
+            "next_hint": f"Pass PDF Pre-Flight, submit on {portal_name}, and upload your file-stamped receipt",
         },
         {
             "id": "service",
@@ -170,15 +184,15 @@ def derive_case_pipeline(db: Session, case: Case) -> dict:
             "target": "S09",
             "done": service_done,
             "truth_doc": (
-                f"✓ Return of Service (TRCP 107) on file{f' · served {served_date.isoformat()}' if served_date else ''}"
+                f"✓ {return_label} on file{f' · served {served_date.isoformat()}' if served_date else ''}"
                 if service_done
                 else (
-                    f"Served date {served_date.isoformat()} noted — upload Return of Service (TRCP 107) to complete"
+                    f"Served date {served_date.isoformat()} noted — upload {return_label} to complete"
                     if served_date
-                    else "No Return of Service (TRCP 107) uploaded yet"
+                    else f"No {return_label} uploaded yet"
                 )
             ),
-            "next_hint": "Upload the signed Return of Service (TRCP 107) to lock the Answer Clock",
+            "next_hint": f"Upload the signed {return_label} to lock the {'Response' if is_bc else 'Answer'} Clock",
         },
         {
             "id": "answer_or_default",
@@ -209,9 +223,13 @@ def derive_case_pipeline(db: Session, case: Case) -> dict:
                 "✓ Signed Judgment / Case Closed on record"
                 if courtroom_done
                 else (
-                    "JP Discovery (TRCP 500.9 judge leave) -> Mediation -> Trial -> Judgment"
-                    if is_jp
-                    else "Disclosures (30d) -> Discovery -> Motions -> Mediation -> Trial -> Judgment"
+                    "Form 22 (35d, Rule 7-1) -> Examination for Discovery (Rule 7-2) -> Mediation -> Trial -> Order"
+                    if (case.jurisdiction or "TX").upper() == "BC"
+                    else (
+                        "JP Discovery (TRCP 500.9 judge leave) -> Mediation -> Trial -> Judgment"
+                        if is_jp
+                        else "Disclosures (30d) -> Discovery -> Motions -> Mediation -> Trial -> Judgment"
+                    )
                 )
             ),
             "next_hint": "Proceed through Discovery, Motions, Mediation, Pretrial, Trial, and Post-Judgment Doors",
@@ -272,8 +290,76 @@ def grade_motion_triggers(
     has_judgment: bool,
     is_jp: bool,
 ) -> list[dict]:
-    """Objective procedural prerequisite check for common Texas motions (strictly non-UPL)."""
+    """Objective procedural prerequisite check for motions/applications (jurisdiction-aware, strictly non-UPL)."""
+    is_bc = (case.jurisdiction or "TX").upper() == "BC"
     today = clocks.today_tx()
+
+    if is_bc:
+        from datetime import timedelta
+        from cf2.cartridges.bc import roll_bc_non_court_day
+        response_overdue = False
+        if served_date and not has_answer:
+            due_bc, _ = roll_bc_non_court_day(served_date + timedelta(days=21))
+            if today > due_bc:
+                response_overdue = True
+        return [
+            {
+                "id": "bc_default_judgment",
+                "title": "Default Judgment Application (Rule 3-8)",
+                "rule": "BCSC Civil Rules, Rule 3-8",
+                "status": "triggered" if (has_filed_initial and has_service_return and not has_answer and response_overdue) else "not_triggered",
+                "reason": (
+                    "Form 1 filed, Form 15 Affidavit of Personal Service on file, and 21-day Response period expired with no Form 2 on record."
+                    if (has_filed_initial and has_service_return and not has_answer and response_overdue)
+                    else ("Not triggered — Form 2 Response is already on file." if has_answer else "Not triggered yet — requires filed Form 1, Form 15 Affidavit of Service, and expired 21-day Response deadline.")
+                ),
+            },
+            {
+                "id": "bc_third_party_production",
+                "title": "Notice of Application — Third-Party Production (Form 32)",
+                "rule": "BCSC Civil Rules, Rule 7-1(18) & Rule 8-1",
+                "status": "triggered" if (has_answer and not has_judgment) else "not_triggered",
+                "reason": (
+                    "Pleadings closed and pre-Order — available to seek third-party records (e.g., BCFSA portal records) on 8 business days notice."
+                    if (has_answer and not has_judgment)
+                    else "Not triggered yet — typically follows Form 2 Response and Form 22 List of Documents."
+                ),
+            },
+            {
+                "id": "bc_discovery_exam",
+                "title": "Examination for Discovery (7-Hour Limit)",
+                "rule": "BCSC Civil Rules, Rule 7-2(2)",
+                "status": "triggered" if (has_answer and not has_judgment) else "not_triggered",
+                "reason": (
+                    "Pleadings closed — parties may conduct Examination for Discovery (default 7-hour limit) and log Page:Line admissions in Station 11."
+                    if (has_answer and not has_judgment)
+                    else "Not triggered yet — begins after Form 2 Response is filed."
+                ),
+            },
+            {
+                "id": "bc_summary_judgment",
+                "title": "Summary Judgment / Summary Trial Application",
+                "rule": "BCSC Civil Rules, Rule 9-6 / Rule 9-7 (verify notice period)",
+                "status": "triggered" if (has_answer and not has_judgment) else "not_triggered",
+                "reason": (
+                    "Post-Response and pre-Judgment — available where no genuine issue for trial or suitability for Rule 9-7 summary trial."
+                    if (has_answer and not has_judgment)
+                    else "Not triggered yet — follows Form 2 Response and evidence compilation."
+                ),
+            },
+            {
+                "id": "bc_appeal",
+                "title": "Notice of Appeal (BC Court of Appeal)",
+                "rule": "BC Court of Appeal Act, s. 14 (30 days)",
+                "status": "triggered" if has_judgment else "not_triggered",
+                "reason": (
+                    "Order/Judgment on record — 30-day statutory window to file Notice of Appeal."
+                    if has_judgment
+                    else "Not triggered yet — applies only after an Order or Judgment is pronounced."
+                ),
+            },
+        ]
+
     answer_overdue = False
     if served_date and not has_answer:
         due = clocks.answer_deadline(case.court_tier or "county", served_date)

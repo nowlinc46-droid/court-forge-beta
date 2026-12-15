@@ -165,6 +165,11 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
     ? selectedIso
     : earliestFactIso ?? (selectedIso <= todayIso ? selectedIso : todayIso);
 
+  const servedTriggerIso =
+    selectedIso !== todayIso && selectedIso <= todayIso
+      ? selectedIso
+      : s03?.served_on || s03?.served_on_suggested || triggerDateForAction;
+
   const applyClaim = async (cid: string, decision: "applies" | "not_applicable", suggestedDate?: string | null) => {
     setBusy(true);
     setErr("");
@@ -208,7 +213,7 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
     setBusy(true);
     setErr("");
     try {
-      const d3 = await api.putS03(id, { served_on: triggerDateForAction });
+      const d3 = await api.putS03(id, { served_on: servedTriggerIso });
       setS03(d3);
       bumpGate();
     } catch (e) {
@@ -628,7 +633,7 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
                   disabled={busy}
                   onClick={() => void computeServedAnswerClock()}
                 >
-                  ⏰ Compute Answer Deadline (Served {triggerDateForAction})
+                  ⏰ Compute Answer Deadline (Served {servedTriggerIso})
                 </button>
               </div>
             ) : families.length > 0 ? (

@@ -37,6 +37,7 @@ export function MyClerkKiosk(props: {
   const [pendingServed, setPendingServed] = useState<PendingParseResult | null>(null);
   const [servedAccepted, setServedAccepted] = useState<Record<string, boolean>>({});
   const [jurisdictions, setJurisdictions] = useState<{ code: string; short_label: string }[]>([]);
+  const [dismissedJurSug, setDismissedJurSug] = useState("");
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -549,6 +550,66 @@ export function MyClerkKiosk(props: {
                 })}
               </div>
             ) : null}
+            {s02?.pending_jurisdiction &&
+            s02.pending_jurisdiction.code !== ((caseData as { jurisdiction?: string }).jurisdiction || "TX") &&
+            dismissedJurSug !== s02.pending_jurisdiction.code ? (
+              <div
+                style={{
+                  marginBottom: 8,
+                  padding: "8px 10px",
+                  borderRadius: 8,
+                  background: "rgba(212, 168, 67, 0.16)",
+                  border: "1.5px solid #d4a843",
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  fontSize: 12,
+                }}
+              >
+                <div>
+                  <b style={{ color: "#f2c14e" }}>
+                    ⏳ PENDING · Detected {s02.pending_jurisdiction.label}
+                  </b>{" "}
+                  from your intake ({s02.pending_jurisdiction.signals.join(", ")}) — switch cartridge?
+                </div>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className="chip chip-mini chip-on"
+                    onClick={async () => {
+                      const targetCode = s02.pending_jurisdiction!.code;
+                      setBusy(true);
+                      setErr("");
+                      try {
+                        const updated = await api.saveS01(id, {
+                          jurisdiction: targetCode,
+                          court_tier: targetCode === "BC" ? "supreme" : "jp",
+                        });
+                        setCase(updated);
+                        bumpGate();
+                        await refreshReview(true);
+                      } catch (e) {
+                        setErr(e instanceof ApiError ? e.message : "Could not switch jurisdiction.");
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    ✓ Switch to {s02.pending_jurisdiction.code}
+                  </button>
+                  <button
+                    type="button"
+                    className="chip chip-mini"
+                    onClick={() => setDismissedJurSug(s02.pending_jurisdiction!.code)}
+                  >
+                    Keep {(caseData as { jurisdiction?: string }).jurisdiction || "TX"}
+                  </button>
+                </div>
+              </div>
+            ) : null}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
               <button
                 type="button"
@@ -626,7 +687,7 @@ export function MyClerkKiosk(props: {
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
               <span style={{ fontSize: 12, fontWeight: 700, color: "#93c5fd" }}>📍 Case Stage:</span>
               {[
-                { id: "before", label: "📝 Pre-Filing" },
+                { id: "pre_suit", label: "📝 Pre-Filing" },
                 { id: "served", label: "📬 Served / Answered" },
                 { id: "discovery", label: "🎙️ Already in Discovery" },
               ].map((stOpt) => (

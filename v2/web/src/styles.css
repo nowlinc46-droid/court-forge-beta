@@ -163,11 +163,11 @@ html, body, #root { margin: 0; height: 100%; background: var(--bg); }
 
 /* ---- M2: Evidence Vault lockers, thumbnails, 1-to-1 checklist ---- */
 .decl-list { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 5px; }
-.decl-item { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 8px; border: 1px solid #e3dccb; background: #fbf9f4; font-size: 0.86rem; }
-.decl-sealed { background: #eef7f0; border-color: #a8d4b2; }
-.decl-text { flex: 1; }
-.decl-wait { font-size: 0.74rem; color: var(--muted); }
-.locker { border: 1px solid #dcd3bf; border-radius: 10px; padding: 10px; margin: 8px 0; background: #fffdf9; }
+.decl-item { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 8px; border: 1px solid #e3dccb; background: #fbf9f4; color: #1a2232; font-size: 0.86rem; }
+.decl-sealed { background: #eef7f0; border-color: #a8d4b2; color: #143320; }
+.decl-text { flex: 1; color: inherit; }
+.decl-wait { font-size: 0.74rem; color: #5b6472; }
+.locker { border: 1px solid #dcd3bf; border-radius: 10px; padding: 10px; margin: 8px 0; background: #fffdf9; color: #1a2232; }
 .locker-head { display: flex; gap: 10px; align-items: flex-start; }
 .thumb-wrap { width: 60px; height: 60px; border-radius: 8px; overflow: hidden; border: 1px solid #d5ccb7; background: #f2ece0; display: flex; align-items: center; justify-content: center; flex-shrink: 0; text-decoration: none; }
 .vault-thumb { width: 100%; height: 100%; object-fit: cover; display: block; }

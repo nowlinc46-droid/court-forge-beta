@@ -14,7 +14,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.services.case_truth import roll_non_court_day
-from cf2 import clocks, docx_builder, motion_audit, packet_gates
+from cf2 import clocks, departure_packet, docx_builder, motion_audit, packet_gates
 from cf2.db import API_ROOT, get_db
 from cf2.models import Case, ClaimDefense, Clock, Exhibit, Fact, Filing, Party, ServiceEvent
 
@@ -46,6 +46,26 @@ DEFENDANT_SERVICE_METHODS = [
     {"id": "email", "label": "Email Service", "hint": "Direct email copy when permitted (TRCP 21a)"},
     {"id": "hand_delivery", "label": "Hand Delivery", "hint": "Delivered in person with signed receipt (TRCP 21a)"},
 ]
+
+
+BC_PLAINTIFF_SERVICE_METHODS = [
+    {"id": "constable", "label": "Personal Service (Rule 4-3 · Form 15)", "hint": "Personal delivery to Defendant with Form 15 Affidavit of Personal Service (BCSC Rule 4-3 & 4-6)"},
+    {"id": "process_server", "label": "BC Process Server", "hint": "Private process server who swears Form 15 Affidavit of Personal Service (Rule 4-6)"},
+    {"id": "substituted", "label": "Alternative Service Order (Rule 4-4)", "hint": "Requires Supreme Court order if personal service is impracticable (Rule 4-4)"},
+]
+
+BC_DEFENDANT_SERVICE_METHODS = [
+    {"id": "efile_eservice", "label": "Ordinary Service — Email / Fax (Rule 4-2)", "hint": "Delivered to Plaintiff's address for service (BCSC Rule 4-2)"},
+    {"id": "certified_mail", "label": "Ordinary Mail to Address for Service (Rule 4-2)", "hint": "Deemed served 7 days after mailing (BCSC Rule 4-2(2))"},
+    {"id": "hand_delivery", "label": "Personal Delivery to Address for Service", "hint": "Left at Plaintiff's address for service (BCSC Rule 4-2)"},
+]
+
+
+def _service_methods_for(case: Case) -> list[dict]:
+    is_bc = (case.jurisdiction or "TX").upper() == "BC"
+    if is_bc:
+        return BC_DEFENDANT_SERVICE_METHODS if case.role == "defendant" else BC_PLAINTIFF_SERVICE_METHODS
+    return DEFENDANT_SERVICE_METHODS if case.role == "defendant" else PLAINTIFF_SERVICE_METHODS
 
 
 def _vault_dir() -> Path:
@@ -102,7 +122,39 @@ REJECTION_CURE_GUIDES: dict[str, dict] = {
 }
 
 
+BC_REJECTION_CURE_GUIDES: dict[str, dict] = {
+    "wrong_code": {
+        "label": "Wrong Prescribed Form or CSO Document Type",
+        "fix": "In BC CSO, select the official prescribed BCSC Form matching your filing (e.g., Form 1 Notice of Civil Claim or Form 2 Response to Civil Claim) and resubmit.",
+    },
+    "missing_signature": {
+        "label": "Missing Signature or Address for Service (Rule 4-1)",
+        "fix": "Verify your signature, street address for service in BC, email, and phone on the prescribed BCSC form and resubmit.",
+    },
+    "redaction": {
+        "label": "Sensitive Personal Information Included",
+        "fix": "Remove SIN, banking/card numbers, or restricted personal identifiers before uploading to BC CSO.",
+    },
+    "fee_waiver": {
+        "label": "Missing CSO Registry Fee or Rule 20-5 Indigent Order",
+        "fix": "Pay the BCSC registry fee in CSO or attach your Rule 20-5 Indigent Status Order before resubmitting.",
+    },
+    "wrong_court": {
+        "label": "Wrong BC Registry or Court Tier",
+        "fix": "Verify your BC Supreme Court Registry (e.g., Vancouver / Victoria) and tier (BCSC required for defamation or claims over $35,000 CAD).",
+    },
+}
+
+
 def _filing_code_guide(case: Case) -> dict:
+    is_bc = (case.jurisdiction or "TX").upper() == "BC"
+    if is_bc:
+        if case.role == "defendant":
+            primary = "Response to Civil Claim (Form 2 — Rule 3-3)"
+        else:
+            primary = "Notice of Civil Claim (Form 1 — Rule 3-1)"
+        companion = "Indigent Status Order / Application (BCSC Rule 20-5)" if case.fee_path == "fee_waiver" else ""
+        return {"primary": primary, "companion": companion}
     if case.role == "defendant":
         primary = "Answer — Original Answer / General Denial"
     elif case.court_tier == "jp":
@@ -128,14 +180,22 @@ def _s08_out(db: Session, case: Case, notice: str = "") -> dict:
     fee_ok = case.fee_path in ("pay_fee", "fee_waiver")
     code_guide = _filing_code_guide(case)
     rej_reason = chk.get("rejection_reason", "")
+    is_bc = (case.jurisdiction or "TX").upper() == "BC"
+    rej_guides = BC_REJECTION_CURE_GUIDES if is_bc else REJECTION_CURE_GUIDES
+    doc_title = (
+        ("Response to Civil Claim (Form 2)" if case.role == "defendant" else "Notice of Civil Claim (Form 1)")
+        if is_bc
+        else ("Defendant's Original Answer" if case.role == "defendant" else "Plaintiff's Original Petition")
+    )
 
     return {
         "notice": notice,
-        "doc_title": "Defendant's Original Answer" if case.role == "defendant" else "Plaintiff's Original Petition",
+        "doc_title": doc_title,
         "filing_status": filing.status if filing else "missing",
         "has_final_draft": bool(filing and filing.status in ("final", "filed")),
         "docx_url": f"/api/v2/cases/{case.id}/stations/S06/docx",
         "pdf_url": f"/api/v2/cases/{case.id}/stations/S08/pdf",
+        "departure_zip_url": f"/api/v2/cases/{case.id}/stations/S08/departure-packet.zip",
         "has_waiver": case.fee_path == "fee_waiver",
         "waiver_docx_url": f"/api/v2/cases/{case.id}/stations/S07/docx",
         "cause_number": case.cause_number or "",
@@ -151,9 +211,13 @@ def _s08_out(db: Session, case: Case, notice: str = "") -> dict:
             "format_pdf": bool(filing and filing.status in ("final", "filed")),
             "court_cause": court_cause_ok,
             "court_cause_note": (
-                "New case: cause number stays blank — clerk assigns at filing."
-                if is_new_case
-                else (f"Existing case: Cause No. {case.cause_number}" if case.cause_number else "Existing case: enter exact Cause Number below.")
+                "New case: registry file number is assigned by BC CSO upon filing."
+                if (is_new_case and is_bc)
+                else (
+                    "New case: cause number stays blank — clerk assigns at filing."
+                    if is_new_case
+                    else (f"Existing case: {'File' if is_bc else 'Cause'} No. {case.cause_number}" if case.cause_number else f"Existing case: enter exact {'Registry File' if is_bc else 'Cause'} Number below.")
+                )
             ),
             "filing_code_confirmed": bool(chk.get("filing_code_confirmed")),
             "fee_attached": fee_ok,
@@ -161,8 +225,8 @@ def _s08_out(db: Session, case: Case, notice: str = "") -> dict:
         "envelope_status": chk.get("envelope_status", ""),  # "" | accepted | tech_rejected
         "clerk_status": chk.get("clerk_status", ""),  # "" | accepted | clerk_rejected
         "rejection_reason": rej_reason,
-        "rejection_cure": REJECTION_CURE_GUIDES.get(rej_reason),
-        "rejection_options": [{"id": k, "label": v["label"]} for k, v in REJECTION_CURE_GUIDES.items()],
+        "rejection_cure": rej_guides.get(rej_reason),
+        "rejection_options": [{"id": k, "label": v["label"]} for k, v in rej_guides.items()],
         "checklist": {
             "downloaded": bool(chk.get("downloaded")),
             "redacted": bool(chk.get("redacted")),
@@ -268,6 +332,36 @@ def download_s08_pdf(case_id: str, db: Session = Depends(get_db)):
     return Response(
         content=blob,
         media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/stations/S08/departure-packet.zip")
+def download_s08_departure_packet(
+    case_id: str,
+    filing_code: str = "",
+    fee_mode: str = "",
+    service_method: str = "",
+    db: Session = Depends(get_db),
+):
+    """One-click Departure Packet .zip: 00_STEP_CARD PDF + named PDFs in exact portal upload order.
+
+    Blocked (422) until a valid court tier is chosen for the case's ledger and claim family.
+    """
+    case = _case(db, case_id)
+    violation = departure_packet.tier_violation_for_case(db, case)
+    if violation:
+        raise HTTPException(422, violation)
+    blob, filename = departure_packet.build_departure_packet_zip(
+        db=db,
+        case=case,
+        filing_code=filing_code,
+        fee_mode=fee_mode,
+        service_method=service_method,
+    )
+    return Response(
+        content=blob,
+        media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
@@ -468,7 +562,7 @@ def confirm_s08_filed(case_id: str, body: S08ConfirmIn, db: Session = Depends(ge
 # ---------- Station 9: Clerk Window 2 — Citation & Service of Process
 def _s09_out(db: Session, case: Case, notice: str = "") -> dict:
     ev = db.scalars(select(ServiceEvent).where(ServiceEvent.case_id == case.id)).first()
-    methods = DEFENDANT_SERVICE_METHODS if case.role == "defendant" else PLAINTIFF_SERVICE_METHODS
+    methods = _service_methods_for(case)
     answer_clock = None
     if ev and ev.served_on and case.role == "plaintiff" and case.court_tier:
         answer_clock = clocks.answer_deadline(case.court_tier, ev.served_on).as_dict()
@@ -506,7 +600,7 @@ def get_s09(case_id: str, db: Session = Depends(get_db)):
 @router.put("/stations/S09")
 def put_s09(case_id: str, body: S09In, db: Session = Depends(get_db)):
     case = _case(db, case_id, require_station="S09")
-    valid_methods = {m["id"] for m in (DEFENDANT_SERVICE_METHODS if case.role == "defendant" else PLAINTIFF_SERVICE_METHODS)}
+    valid_methods = {m["id"] for m in _service_methods_for(case)}
     ev = db.scalars(select(ServiceEvent).where(ServiceEvent.case_id == case.id)).first()
     if not ev:
         ev = ServiceEvent(case_id=case.id, method="")

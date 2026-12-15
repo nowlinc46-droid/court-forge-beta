@@ -93,6 +93,7 @@ export interface S02Data {
   parties: PartyCard[];
   facts: FactCard[];
   matrix?: S02Matrix;
+  pending_jurisdiction?: { code: string; label: string; signals: string[] } | null;
 }
 
 export interface ClockCard {
@@ -636,6 +637,22 @@ export const api = {
     if (filedOn) fd.append("filed_on", filedOn);
     return call<S10Data>(`/cases/${id}/stations/S10/answer`, { method: "POST", body: fd });
   },
+  parseS10AnswerPending: (id: string, file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return call<S10Data>(`/cases/${id}/stations/S10/answer/parse`, { method: "POST", body: fd });
+  },
+  commitS10AnswerPending: (
+    id: string,
+    body: Partial<{
+      filed_on: string;
+      cause_number: string;
+      counterclaim_mode: "none" | "contained_in_answer" | "separate_upload";
+      counterclaim_amount: number;
+      jury_demand_mode: "none" | "in_pleading" | "separate_upload";
+      certificate_of_service_mode: "none" | "included_in_pleading" | "separate_upload";
+    }>,
+  ) => call<S10Data>(`/cases/${id}/stations/S10/answer/commit`, json("POST", body)),
   putS10AnswerPacket: (
     id: string,
     body: Partial<{

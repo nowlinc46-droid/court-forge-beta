@@ -32,6 +32,7 @@ export function S09Service(props: { locked: boolean }) {
 
   const id = caseData.id;
   const isDef = data.role === "defendant";
+  const isBc = ((caseData as { jurisdiction?: string }).jurisdiction || "TX").toUpperCase() === "BC";
 
   const run = async (fn: () => Promise<S09Data>) => {
     setErr("");
@@ -52,11 +53,19 @@ export function S09Service(props: { locked: boolean }) {
     <div className="station-actions">
       {!isDef ? (
         <p className="role-note">
-          <b>TRCP 103 Rule:</b> As Plaintiff, you cannot hand-deliver your own lawsuit. Use a Constable, Sheriff, Certified Process Server, or the Clerk.
+          {isBc ? (
+            <><b>BCSC Rule 4-3 (Personal Service):</b> Serve the filed Form 1 Notice of Civil Claim personally on each Defendant and file a sworn Form 15 Affidavit of Personal Service (Rule 4-6).</>
+          ) : (
+            <><b>TRCP 103 Rule:</b> As Plaintiff, you cannot hand-deliver your own lawsuit. Use a Constable, Sheriff, Certified Process Server, or the Clerk.</>
+          )}
         </p>
       ) : (
         <p className="role-note">
-          <b>TRCP 21a Rule:</b> Send a copy of your filed Original Answer to Plaintiff (or Plaintiff's lawyer) and keep proof of delivery.
+          {isBc ? (
+            <><b>BCSC Rule 4-2 (Ordinary Service):</b> Serve a copy of your filed Form 2 Response to Civil Claim on the Plaintiff&apos;s address for service within 21 days (Rule 3-3).</>
+          ) : (
+            <><b>TRCP 21a Rule:</b> Send a copy of your filed Original Answer to Plaintiff (or Plaintiff&apos;s lawyer) and keep proof of delivery.</>
+          )}
         </p>
       )}
 
@@ -105,6 +114,68 @@ export function S09Service(props: { locked: boolean }) {
         </div>
       ) : null}
 
+      {isDef ? (
+        <div
+          style={{
+            padding: 10,
+            borderRadius: 9,
+            background: "rgba(18,25,38,0.85)",
+            border: "1px solid rgba(212,168,67,0.38)",
+            display: "flex",
+            flexDirection: "column",
+            gap: 8,
+            marginBottom: 8,
+          }}
+        >
+          <b style={{ fontSize: 12, color: "#f2c14e" }}>
+            Incoming Served Citation + Petition Copy (Defendant — PENDING Review)
+          </b>
+          {data.service_chain?.issued_citation ? (
+            data.service_chain.issued_citation.confirmed ? (
+              <p className="run-badge" style={{ margin: 0 }}>
+                ✓ Served Citation confirmed ({data.service_chain.issued_citation.filename}
+                {data.service_chain.issued_citation.parsed_cause_number
+                  ? ` · Cause ${data.service_chain.issued_citation.parsed_cause_number}`
+                  : ""}
+                )
+              </p>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 12 }}>
+                <div>
+                  ⏳ <b>PENDING REVIEW:</b> {data.service_chain.issued_citation.filename}
+                  {data.service_chain.issued_citation.parsed_cause_number
+                    ? ` · Detected Cause No.: ${data.service_chain.issued_citation.parsed_cause_number}`
+                    : ""}
+                </div>
+                <button
+                  type="button"
+                  className="tap tap-go"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(() =>
+                      api.confirmS09IssuedCitation(id, {
+                        cause_number: data.service_chain?.issued_citation?.parsed_cause_number || undefined,
+                        served_on: data.event?.served_on || undefined,
+                      }),
+                    )
+                  }
+                >
+                  ✓ Confirm Served Citation Details (Does Not Mark You as Petitioner)
+                </button>
+              </div>
+            )
+          ) : (
+            <DropZone
+              busy={busy}
+              label="Drop the Citation + Petition Copy You Were Served With (.pdf / photo)"
+              hint="Extracts cause number PENDING — never marks Defendant as having filed the Petition."
+              accept=".pdf,.txt,image/*"
+              onFile={(f) => void run(() => api.uploadS09IssuedCitation(id, f))}
+            />
+          )}
+        </div>
+      ) : null}
+
       <PickList
         label={isDef ? "1 · How did you send a copy of your Answer?" : "1 · Who served the Citation on Defendant?"}
         disabled={busy}
@@ -129,7 +200,7 @@ export function S09Service(props: { locked: boolean }) {
         </div>
       ) : null}
 
-      <h4 className="step">3 · {isDef ? "Proof of service (optional)" : "Return of Service (TRCP 107)"}</h4>
+      <h4 className="step">3 · {isDef ? "Proof of service (optional)" : isBc ? "Affidavit of Personal Service (Form 15 · Rule 4-6)" : "Return of Service (TRCP 107)"}</h4>
       {data.notice ? <p className="run-badge">{data.notice}</p> : null}
       {data.event?.return_uploaded ? <p className="run-badge">✓ Return / Proof of Service on file.</p> : null}
       <DropZone
