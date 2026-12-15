@@ -205,9 +205,11 @@ export function CasePipelineBar(props: {
               num: 5,
               id: "library",
               label: "Law Library",
+              room: "R2",
               target: "S05",
               status: "current",
               truth_doc: "Primary-Source Rules & Appellate Opinions",
+              next_hint: "Review court rules and primary-source appellate opinions.",
             })
           }
           style={{
