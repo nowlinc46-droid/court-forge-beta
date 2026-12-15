@@ -684,6 +684,35 @@ export function MyClerkKiosk(props: {
                     ) : (
                       <span className="chip chip-mini" style={{ opacity: 0.5, cursor: "default" }}>👨‍👩‍👧 Family · Soon</span>
                     )}
+                    {enabledTracks.includes("municipal") ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className={caseData.track === "municipal" ? "chip chip-mini chip-on" : "chip chip-mini"}
+                        onClick={async () => {
+                          if (caseData.track === "municipal") return;
+                          setBusy(true);
+                          setErr("");
+                          try {
+                            const updated = await api.saveS01(id, {
+                              track: "municipal",
+                              role: "defendant",
+                              unlock_prep: true,
+                            });
+                            setCase(updated);
+                            bumpGate();
+                          } catch (e) {
+                            setErr(e instanceof ApiError ? e.message : "Could not switch to Free City Ticket track.");
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                      >
+                        🚦 Free City Ticket {caseData.track === "municipal" ? "(Active)" : ""}
+                      </button>
+                    ) : (
+                      <span className="chip chip-mini" style={{ opacity: 0.5, cursor: "default" }}>🚦 City Ticket · Soon</span>
+                    )}
                     <span className="chip chip-mini" style={{ opacity: 0.5, cursor: "default" }}>🛡️ Criminal · Soon</span>
                     <span className="chip chip-mini" style={{ opacity: 0.5, cursor: "default" }}>📜 Probate · Soon</span>
                   </div>

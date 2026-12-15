@@ -1,0 +1,281 @@
+"""Texas Municipal / JP Traffic Ticket Resolution Cartridge (track='municipal').
+
+Strictly Non-UPL (Tex. Gov't Code § 81.101(c)):
+- FREE ($0) Tier: Deterministic Anti-Trap Warning, Appearance Date countdown,
+  factual statutory eligibility check (CCP Art. 45.0511 / 45.051), and plain-English
+  text-only roadmaps for Deferred Disposition, Driving Safety Course (DSC),
+  20-Day Compliance Dismissal, Ability-to-Pay Plan, and Contested Trial.
+- $20 One-Time Full Resolution Kit (CF2_MUNICIPAL_PRICE_CENTS=2000): Unlocks
+  pre-filled printable motions & affidavits (.zip), 90d/180d completion tracking,
+  .ics / email / SMS alerts, and Michael Morton Act (Art. 39.14) discovery.
+"""
+from __future__ import annotations
+
+import os
+from datetime import date, timedelta
+from typing import Any
+
+from cf2 import clocks
+
+MUNICIPAL_SUBTRACKS: dict[str, dict[str, str]] = {
+    "moving": {
+        "id": "moving",
+        "label": "Speeding / Moving Violation",
+        "desc": "Speeding, stop sign, red light, lane change — protect your driving record & insurance.",
+    },
+    "paperwork": {
+        "id": "paperwork",
+        "label": "Expired Reg / DL / Paperwork",
+        "desc": "Expired registration, expired DL, or fail to display DL — 20-working-day Compliance Dismissal.",
+    },
+    "cdl_high_speed": {
+        "id": "cdl_high_speed",
+        "label": "CDL / 25+ Over / Work Zone",
+        "desc": "Commercial license, 25+ mph over limit, 95+ mph, or active work zone — special statutory limits.",
+    },
+}
+
+DEFAULT_MUNICIPAL_META: dict[str, Any] = {
+    "subtrack": "moving",
+    "citation_number": "",
+    "court_city": "",
+    "violation_desc": "",
+    "citation_date": "",
+    "appearance_date": "",
+    "chosen_door": "deferred",  # deferred | dsc | compliance | ability | contest
+    "has_cdl": False,
+    "over_25_or_95": False,
+    "work_zone_workers": False,
+    "dsc_last_12m": False,
+}
+
+
+def municipal_price_cents() -> int:
+    try:
+        return max(100, int(os.getenv("CF2_MUNICIPAL_PRICE_CENTS") or "2000"))
+    except ValueError:
+        return 2000
+
+
+def is_municipal_kit_unlocked(case_m6_state: dict[str, Any] | None) -> bool:
+    """Return True when $20 Full Resolution Kit is unlocked (paid or local paywall off)."""
+    mode = (os.getenv("CF2_PAYWALL_MODE") or "off").strip().lower()
+    if mode in ("off", "0", "false", "disabled", "beta_earned"):
+        return True
+    st = case_m6_state or {}
+    return bool(st.get("municipal_kit_paid") or st.get("binder_paid"))
+
+
+def _add_working_days(start: date, working_days: int) -> date:
+    cur = start
+    added = 0
+    while added < working_days:
+        cur += timedelta(days=1)
+        if cur.weekday() < 5:
+            added += 1
+    return cur
+
+
+def _parse_iso(raw: str | None) -> date | None:
+    if not raw:
+        return None
+    try:
+        return date.fromisoformat(str(raw).strip()[:10])
+    except ValueError:
+        return None
+
+
+def evaluate_municipal_summary(meta_raw: dict[str, Any] | None, case_m6_state: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Build the complete Free Text-Only Roadmap + factual eligibility + $20 kit status."""
+    meta = {**DEFAULT_MUNICIPAL_META, **(meta_raw or {})}
+    subtrack = str(meta.get("subtrack") or "moving").lower()
+    if subtrack not in MUNICIPAL_SUBTRACKS:
+        subtrack = "moving"
+
+    has_cdl = bool(meta.get("has_cdl")) or subtrack == "cdl_high_speed"
+    over_25 = bool(meta.get("over_25_or_95"))
+    work_zone = bool(meta.get("work_zone_workers"))
+    dsc_12m = bool(meta.get("dsc_last_12m"))
+
+    cit_date = _parse_iso(meta.get("citation_date"))
+    app_date = _parse_iso(meta.get("appearance_date"))
+    if not app_date and cit_date:
+        rolled, _, _ = clocks.roll_non_court_day(cit_date + timedelta(days=20))
+        app_date = rolled
+
+    today = clocks.today_tx()
+    days_to_appearance = (app_date - today).days if app_date else None
+
+    # Statutory DSC disqualifiers (Tex. Code Crim. Proc. Art. 45.0511)
+    dsc_disqualifiers: list[str] = []
+    if has_cdl:
+        dsc_disqualifiers.append("Commercial Driver's License (CDL) holders are statutorily ineligible for DSC (CCP Art. 45.0511(s)).")
+    if over_25:
+        dsc_disqualifiers.append("Speeding ≥25 mph over the posted limit or ≥95 mph total is ineligible for DSC (CCP Art. 45.0511(b)(5)).")
+    if work_zone:
+        dsc_disqualifiers.append("Moving violations in a construction/maintenance zone with workers present are ineligible (Transp. Code § 542.404).")
+    if dsc_12m:
+        dsc_disqualifiers.append("Only one Driving Safety Course dismissal is allowed per 12-month period (CCP Art. 45.0511(b)(4)).")
+
+    deferred_disqualifiers: list[str] = []
+    if has_cdl:
+        deferred_disqualifiers.append("CDL holders are generally ineligible for Deferred Disposition on moving violations (CCP Art. 45.051(f)).")
+    if work_zone:
+        deferred_disqualifiers.append("Construction zone offenses with workers present are generally ineligible for Deferred Disposition (CCP Art. 45.051(f)).")
+
+    doors = [
+        {
+            "id": "deferred",
+            "title": "Deferred Disposition — Off Your Driving Record",
+            "rule": "Tex. Code Crim. Proc. Art. 45.051",
+            "plea": "No Contest (Nolo Contendere) or Guilty",
+            "eligible": len(deferred_disqualifiers) == 0,
+            "disqualifiers": deferred_disqualifiers,
+            "badge": "MOST POPULAR · OFF RECORD",
+            "summary": "Ask the Judge/Clerk for a 90–180 day probation period (no new moving violations). Complete it cleanly and the ticket is DISMISSED — zero points, never reported to TX DPS or insurance.",
+            "free_roadmap_steps": [
+                "1. DO NOT pay the fine online as a regular guilty plea — contact the Municipal/JP Clerk ON OR BEFORE your Appearance Date and ask for Deferred Disposition (CCP Art. 45.051).",
+                "2. Enter a plea of No Contest (Nolo Contendere) and pay the court's Special Expense Fee (usually close to the base fine + court costs).",
+                "3. Follow the Judge's deferral conditions (typically 90–180 days with no new moving citations in that city/state; under-25 drivers may also take a safety course).",
+                "4. At the end of the deferral period, submit any required compliance affidavit — the court enters a DISMISSAL so it stays off your driving record and auto insurance.",
+            ],
+            "pdf_ids": ["tx_mun_01_deferred_disposition"],
+        },
+        {
+            "id": "dsc",
+            "title": "Driving Safety Course (Defensive Driving)",
+            "rule": "Tex. Code Crim. Proc. Art. 45.0511",
+            "plea": "No Contest (Nolo Contendere) or Guilty",
+            "eligible": len(dsc_disqualifiers) == 0 and subtrack != "paperwork",
+            "disqualifiers": dsc_disqualifiers,
+            "badge": "STATUTORY RIGHT · OFF RECORD",
+            "summary": "Finish a 6-hour TEA-approved online course within 90 days + submit your TX DPS Type 3A driving record → DISMISSED off your record and insurance.",
+            "free_roadmap_steps": [
+                "1. ON OR BEFORE your Appearance Date, submit a No Contest plea + Sworn DSC Affidavit + proof of valid TX liability insurance + TX Driver's License + court costs (~$144).",
+                "2. Wait for the court's approval order (do not take the course before confirming the court grants DSC unless allowed by that court).",
+                "3. Within 90 days, complete a TEA-approved 6-hour Driving Safety Course (~$25 online) and order your Certified Type 3A Driving Record from TX DPS.",
+                "4. Turn in BOTH the signed course certificate and Type 3A driving record before Day 90 → citation is DISMISSED off your record.",
+            ],
+            "pdf_ids": ["tx_mun_02_dsc_request_affidavit"],
+        },
+        {
+            "id": "compliance",
+            "title": "20-Working-Day Compliance Dismissal",
+            "rule": "Transp. Code §§ 502.407, 521.025, 521.026",
+            "plea": "Administrative Proof of Remedy ($10–$20 fee)",
+            "eligible": True,
+            "disqualifiers": [],
+            "badge": "FIX & DISMISS · $10–$20 FEE",
+            "summary": "For expired registration, expired driver's license, or fail to display DL: fix the issue within 20 working days, show proof + pay a $10–$20 clerk fee → dismissed outright.",
+            "free_roadmap_steps": [
+                "1. Renew your registration (paying any late penalty to the County Tax Assessor) or renew your Driver's License within 20 working days of the citation date.",
+                "2. Gather your dated renewal receipt and a clear photo of the new sticker / license.",
+                "3. Present proof to the Municipal/JP Clerk ON OR BEFORE your Appearance Date with the statutory $10–$20 administrative dismissal fee.",
+                "4. Request a written Dismissal Receipt for your records — zero conviction.",
+            ],
+            "pdf_ids": ["tx_mun_03_compliance_dismissal"],
+        },
+        {
+            "id": "ability",
+            "title": "Payment Plan / Community Service / Indigency",
+            "rule": "Tex. Code Crim. Proc. Art. 45.041 & 45.049",
+            "plea": "Ability-to-Pay Hearing Request",
+            "eligible": True,
+            "disqualifiers": [],
+            "badge": "CUSTOM AFFORDABLE PLAN",
+            "summary": "Texas judges MUST evaluate your ability to pay before issuing a warrant. Request monthly installments, community service credit ($100+ per 8 hours), or partial/full waiver.",
+            "free_roadmap_steps": [
+                "1. Appear on or before your Appearance Date and ask the Clerk to schedule an Ability-to-Pay / Indigency docket with the Judge (CCP Art. 45.041(a-1)).",
+                "2. Bring simple proof of income, benefits, or monthly household expenses (pay stubs, SNAP/SSI letter, rent/utility bills).",
+                "3. Ask for a manageable monthly payment plan, Community Service hours (Art. 45.049), or a partial/full indigency waiver (Art. 45.0491).",
+                "4. Get the signed payment/community-service schedule in writing so no warrant issues.",
+            ],
+            "pdf_ids": ["tx_mun_04_ability_to_pay"],
+        },
+        {
+            "id": "contest",
+            "title": "Contest Ticket — Not Guilty Plea & Discovery",
+            "rule": "Tex. Code Crim. Proc. Art. 45.022 & Art. 39.14",
+            "plea": "Not Guilty (Bench or Jury Trial)",
+            "eligible": True,
+            "disqualifiers": [],
+            "badge": "FIGHT TICKET · CDL PATH",
+            "summary": "Enter Not Guilty ONLY when you want to contest guilt (or for CDL holders ineligible for Deferred/DSC). Triggers your Michael Morton Act right to dashcam, bodycam & radar logs.",
+            "free_roadmap_steps": [
+                "1. Submit a written Plea of Not Guilty ON OR BEFORE your Appearance Date and choose Bench Trial (Judge) or Jury Trial (CCP Art. 45.022 / 45.025).",
+                "2. Serve a written Michael Morton Act Discovery Request (CCP Art. 39.14) on the City Prosecutor requesting dashcam/bodycam video, officer notes, and radar/lidar calibration logs.",
+                "3. Review the discovery and organize your own photos, GPS logs, or witness statements before your Pre-Trial or Trial date.",
+                "4. Attend your scheduled docket cleanly — missing a trial setting can trigger a Failure to Appear warrant.",
+            ],
+            "pdf_ids": ["tx_mun_05_not_guilty_morton"],
+        },
+    ]
+
+    # Compute deterministic tracking clocks (for $20 kit + Appearance Date alarm)
+    clocks_list: list[dict[str, Any]] = []
+    if app_date:
+        clocks_list.append({
+            "id": "appearance_date",
+            "label": "Appearance Date (Warrant Shield)",
+            "due_date": app_date.isoformat(),
+            "days_remaining": days_to_appearance,
+            "rule": "CCP Art. 45.014 / Transp. Code Ch. 706",
+            "tier": "free",
+        })
+    if cit_date:
+        comp_due = _add_working_days(cit_date, 20)
+        clocks_list.append({
+            "id": "compliance_20wd",
+            "label": "20-Working-Day Compliance Dismissal Window",
+            "due_date": comp_due.isoformat(),
+            "days_remaining": (comp_due - today).days,
+            "rule": "Transp. Code §§ 502.407 / 521.026",
+            "tier": "kit",
+        })
+    if app_date:
+        dsc_due, _, _ = clocks.roll_non_court_day(app_date + timedelta(days=90))
+        def_due, _, _ = clocks.roll_non_court_day(app_date + timedelta(days=180))
+        clocks_list.append({
+            "id": "dsc_90d",
+            "label": "Est. 90-Day DSC Certificate + Type 3A Deadline",
+            "due_date": dsc_due.isoformat(),
+            "days_remaining": (dsc_due - today).days,
+            "rule": "CCP Art. 45.0511(c)",
+            "tier": "kit",
+        })
+        clocks_list.append({
+            "id": "deferred_180d",
+            "label": "Est. Max 180-Day Deferred Probation End",
+            "due_date": def_due.isoformat(),
+            "days_remaining": (def_due - today).days,
+            "rule": "CCP Art. 45.051(a)",
+            "tier": "kit",
+        })
+
+    price_cents = municipal_price_cents()
+    unlocked = is_municipal_kit_unlocked(case_m6_state)
+
+    return {
+        "track": "municipal",
+        "tagline": "HOME OF THE FREE CITY TICKET RESOLUTION",
+        "meta": meta,
+        "subtracks": list(MUNICIPAL_SUBTRACKS.values()),
+        "anti_trap_warning": (
+            "STOP BEFORE PAYING ONLINE: Paying a Texas moving violation online without requesting Deferred Disposition or "
+            "Driving Safety Course enters an automatic GUILTY conviction on your TX DPS driving record and can raise auto "
+            "insurance for ~3 years. Missing your Appearance Date triggers a Failure to Appear (FTA) warrant + OmniBase DL hold."
+        ),
+        "appearance_date": app_date.isoformat() if app_date else None,
+        "days_to_appearance": days_to_appearance,
+        "doors": doors,
+        "clocks": clocks_list,
+        "kit_unlocked": unlocked,
+        "kit_price_cents": price_cents,
+        "kit_price_display": f"${price_cents / 100:.2f}",
+        "kit_benefits": [
+            "Pre-filled printable Motions & Sworn Affidavits (.zip / .pdf)",
+            "In-depth 90-day DSC & 180-day Deferred completion tracking",
+            ".ics Phone Calendar & Email/SMS Deadline Alerts",
+            "Michael Morton Act (Art. 39.14) Discovery Request & Proof Vault",
+        ],
+    }

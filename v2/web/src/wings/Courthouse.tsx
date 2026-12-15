@@ -508,6 +508,7 @@ export function Courthouse({
   onOpenOrientation,
   onOpenKiosk,
   onOpenGuide,
+  onOpenTrafficWindow,
   onLaunchTrack,
 }: {
   overview: boolean;
@@ -518,6 +519,7 @@ export function Courthouse({
   onOpenOrientation?: () => void;
   onOpenKiosk?: () => void;
   onOpenGuide?: () => void;
+  onOpenTrafficWindow?: () => void;
   onLaunchTrack?: (role: "plaintiff" | "defendant") => void;
 }) {
   const { caseData, view, viewing } = useUi();
@@ -578,6 +580,85 @@ export function Courthouse({
         onOpenGuide={onOpenGuide}
         onLaunchTrack={onLaunchTrack}
       />
+
+      {/* MAIN HALL WALK-UP WINDOW: Home of the Free City Ticket Resolution (flush in front of x = -5.05 Hall wall) */}
+      <group
+        position={[-4.88, 0, -21.5]}
+        rotation={[0, Math.PI / 2, 0]}
+        onClick={(e) => {
+          e.stopPropagation();
+          onOpenTrafficWindow?.();
+        }}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          document.body.style.cursor = "pointer";
+        }}
+        onPointerOut={() => (document.body.style.cursor = "auto")}
+      >
+        {/* Walnut Walk-Up Booth Base */}
+        <mesh position={[0, 0.56, 0.25]} castShadow>
+          <boxGeometry args={[3.4, 1.12, 0.6]} />
+          <meshStandardMaterial color="#4a2c17" roughness={0.48} />
+        </mesh>
+        {/* Marble Walk-Up Counter Ledge */}
+        <mesh position={[0, 1.16, 0.36]} castShadow>
+          <boxGeometry args={[3.65, 0.1, 0.82]} />
+          <meshStandardMaterial color="#ebe4d6" roughness={0.3} />
+        </mesh>
+        {/* Walnut Surround Frame + Brass Cornice */}
+        <mesh position={[-1.58, 2.05, 0.14]}>
+          <boxGeometry args={[0.24, 1.8, 0.32]} />
+          <meshStandardMaterial color="#4a2c17" roughness={0.46} />
+        </mesh>
+        <mesh position={[1.58, 2.05, 0.14]}>
+          <boxGeometry args={[0.24, 1.8, 0.32]} />
+          <meshStandardMaterial color="#4a2c17" roughness={0.46} />
+        </mesh>
+        <mesh position={[0, 3.0, 0.18]}>
+          <boxGeometry args={[3.6, 0.2, 0.42]} />
+          <meshStandardMaterial color="#d4a843" metalness={0.86} roughness={0.22} />
+        </mesh>
+        {/* Illuminated Walk-Up Service Window Backing */}
+        <mesh position={[0, 2.05, 0.08]}>
+          <planeGeometry args={[2.95, 1.68]} />
+          <meshStandardMaterial color="#0f2537" emissive="#154259" emissiveIntensity={0.55} roughness={0.25} />
+        </mesh>
+        {/* Classic Brass Teller Window Bars */}
+        {[-1.05, -0.52, 0, 0.52, 1.05].map((bx) => (
+          <mesh key={bx} position={[bx, 2.05, 0.16]}>
+            <cylinderGeometry args={[0.02, 0.02, 1.65, 10]} />
+            <meshStandardMaterial color="#e8c46b" metalness={0.88} roughness={0.2} />
+          </mesh>
+        ))}
+        {/* Walk-Up Window Brass Sign (Click to Open Free City Ticket Resolution) */}
+        <Html position={[0, 3.45, 0.26]} center distanceFactor={10.5} zIndexRange={[10, 0]}>
+          <div
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenTrafficWindow?.();
+            }}
+            style={{
+              padding: "7px 13px",
+              borderRadius: 10,
+              background: "linear-gradient(135deg, rgba(11,22,36,0.96), rgba(20,83,45,0.94))",
+              border: "2px solid #f2c14e",
+              boxShadow: "0 10px 28px rgba(0,0,0,0.68)",
+              color: "#ffffff",
+              textAlign: "center",
+              cursor: "pointer",
+              whiteSpace: "nowrap",
+              userSelect: "none",
+            }}
+          >
+            <div style={{ fontSize: 12.5, fontWeight: 900, color: "#6ee7b7", letterSpacing: 0.8 }}>
+              🚦 WALK-UP WINDOW · FREE CITY TICKET
+            </div>
+            <div style={{ fontSize: 9.5, fontWeight: 700, color: "#fde68a", letterSpacing: 0.4, marginTop: 1 }}>
+              HOME OF THE FREE CITY TICKET RESOLUTION · TAP HERE →
+            </div>
+          </div>
+        </Html>
+      </group>
 
       {MAP.stations
         .filter((s) => !["S05", "S06", "S07", "S08", "S09", "S10"].includes(s.id))

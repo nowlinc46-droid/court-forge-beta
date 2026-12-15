@@ -702,6 +702,71 @@ COLLECTION_BC_LIBRARY: list[dict[str, Any]] = [
     },
 ]
 
+MUNICIPAL_TX_LIBRARY: list[dict[str, Any]] = [
+    {
+        "num": 1, "id": "tx_mun_01_deferred_disposition", "track": "municipal", "category": "foundation", "station": "S08",
+        "title": "Request for Deferred Disposition (CCP Art. 45.051)", "rule": "Tex. Code Crim. Proc. Art. 45.051", "party": "Defendant",
+        "heading": "PLEA OF NO CONTEST & REQUEST FOR DEFERRED DISPOSITION (CCP ART. 45.051)",
+        "intro": "Defendant enters a plea of No Contest (Nolo Contendere), waives jury trial, and respectfully requests Deferred Disposition under Tex. Code Crim. Proc. Art. 45.051 so that upon completion of deferral conditions the citation may be dismissed off Defendant's driving record:",
+        "sections": [
+            ("1. CITATION NUMBER, MUNICIPAL / JP COURT & OFFENSE DESCRIPTION", 75),
+            ("2. DEFENDANT DECLARATION (NON-CDL / NOT ACTIVE WORK ZONE W/ WORKERS)", 75),
+            ("3. REQUEST FOR 90–180 DAY DEFERRAL & SPECIAL EXPENSE FEE TERMS", 80),
+        ],
+        "checkboxes": ["Plea of No Contest Entered", "I do NOT hold a Commercial Driver's License (CDL)", "Request Dismissal Upon Completion of Deferral"],
+        "cos": False, "verification": False, "conference": False,
+    },
+    {
+        "num": 2, "id": "tx_mun_02_dsc_request_affidavit", "track": "municipal", "category": "foundation", "station": "S08",
+        "title": "Driving Safety Course Request & Sworn Affidavit", "rule": "Tex. Code Crim. Proc. Art. 45.0511", "party": "Defendant",
+        "heading": "REQUEST FOR DRIVING SAFETY COURSE & SWORN AFFIDAVIT (CCP ART. 45.0511)",
+        "intro": "Defendant enters a plea of No Contest and requests dismissal via a TEA-approved Driving Safety Course under CCP Art. 45.0511, attaching proof of valid TX financial responsibility (insurance) and TX Driver's License:",
+        "sections": [
+            ("1. CITATION NUMBER, COURT & OFFENSE (SPEEDING <25 MPH OVER & <95 MPH)", 75),
+            ("2. SWORN ELIGIBILITY AFFIDAVIT (NO DSC IN PAST 12 MONTHS / NON-CDL)", 85),
+            ("3. 90-DAY COMMITMENT (TEA COURSE CERTIFICATE + TX DPS TYPE 3A RECORD)", 75),
+        ],
+        "checkboxes": ["No DSC Taken in Past 12 Months", "Valid TX Driver's License Attached", "Proof of Liability Insurance Attached", "Non-CDL Driver"],
+        "cos": False, "verification": True, "conference": False,
+    },
+    {
+        "num": 3, "id": "tx_mun_03_compliance_dismissal", "track": "municipal", "category": "foundation", "station": "S08",
+        "title": "Request for 20-Day Compliance Dismissal", "rule": "Transp. Code §§ 502.407, 521.025, 521.026", "party": "Defendant",
+        "heading": "REQUEST FOR STATUTORY COMPLIANCE DISMISSAL",
+        "intro": "Defendant submits proof that the cited paperwork/registration/license defect was remedied within 20 working days and tenders the applicable statutory administrative dismissal fee ($10–$20):",
+        "sections": [
+            ("1. CITATION NUMBER, COURT & CITED DEFECT (EXPIRED REG / EXPIRED DL / FAIL TO DISPLAY)", 75),
+            ("2. DATE REMEDIED & ATTACHED PROOF (TAX ASSESSOR RECEIPT / RENEWED DL)", 85),
+        ],
+        "checkboxes": ["Remedy Completed Within 20 Working Days", "Dated Renewal Receipt Attached", "Statutory $10–$20 Admin Fee Ready"],
+        "cos": False, "verification": False, "conference": False,
+    },
+    {
+        "num": 4, "id": "tx_mun_04_ability_to_pay", "track": "municipal", "category": "foundation", "station": "S08",
+        "title": "Request for Payment Plan / Community Service / Indigency", "rule": "Tex. Code Crim. Proc. Art. 45.041 & 45.049", "party": "Defendant",
+        "heading": "REQUEST FOR ABILITY-TO-PAY HEARING / PAYMENT PLAN / COMMUNITY SERVICE",
+        "intro": "Pursuant to Tex. Code Crim. Proc. Art. 45.041(a-1), 45.049, and 45.0491, Defendant respectfully requests an inquiry into ability to pay and alternative satisfaction of fines/costs:",
+        "sections": [
+            ("1. CITATION NUMBER, COURT & TOTAL ASSESSED FINE / COSTS", 75),
+            ("2. SUMMARY OF FINANCIAL CIRCUMSTANCES & REQUESTED PLAN", 90),
+        ],
+        "checkboxes": ["Request Monthly Payment Plan", "Request Community Service Credit (Art. 45.049)", "Request Partial / Full Indigency Waiver (Art. 45.0491)"],
+        "cos": False, "verification": False, "conference": False,
+    },
+    {
+        "num": 5, "id": "tx_mun_05_not_guilty_morton", "track": "municipal", "category": "foundation", "station": "S08",
+        "title": "Not Guilty Plea & Michael Morton Discovery Request", "rule": "Tex. Code Crim. Proc. Art. 45.022 & Art. 39.14", "party": "Defendant",
+        "heading": "PLEA OF NOT GUILTY & MICHAEL MORTON ACT DISCOVERY REQUEST (ART. 39.14)",
+        "intro": "Defendant enters a formal Plea of Not Guilty, requests notice of Pre-Trial and Trial settings, and formally requests discovery from the City Prosecutor under Tex. Code Crim. Proc. Art. 39.14:",
+        "sections": [
+            ("1. CITATION NUMBER, COURT & TRIAL ELECTION (BENCH OR JURY TRIAL)", 75),
+            ("2. CCP ART. 39.14 DISCOVERY REQUESTED (DASHCAM, BODYCAM, RADAR/LIDAR CALIBRATION LOGS, OFFICER NOTES)", 95),
+        ],
+        "checkboxes": ["Plea of Not Guilty Entered", "Request Pre-Trial Conference", "Art. 39.14 Video & Radar Calibration Logs Requested"],
+        "cos": True, "verification": False, "conference": False,
+    },
+]
+
 
 def get_library_42_spec(doc_id: str) -> dict[str, Any] | None:
     for d in LIBRARY_42:
@@ -714,6 +779,9 @@ def get_library_42_spec(doc_id: str) -> dict[str, Any] | None:
         if d["id"] == doc_id:
             return d
     for d in COLLECTION_BC_LIBRARY:
+        if d["id"] == doc_id:
+            return d
+    for d in MUNICIPAL_TX_LIBRARY:
         if d["id"] == doc_id:
             return d
     try:

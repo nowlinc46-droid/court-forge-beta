@@ -1361,3 +1361,168 @@ def polish_statement_of_facts(case_id: str, db: Session = Depends(get_db)):
 
     case = _case(db, case_id)
     return case_intelligence.build_polished_statement_of_facts(db, case)
+
+
+# ---------------- FREE CITY TICKET RESOLUTION ($0 ROADMAP -> $20 FULL KIT) ----------------
+
+class MunicipalMetaIn(BaseModel):
+    subtrack: str | None = None
+    citation_number: str | None = None
+    court_city: str | None = None
+    violation_desc: str | None = None
+    citation_date: str | None = None
+    appearance_date: str | None = None
+    chosen_door: str | None = None
+    has_cdl: bool | None = None
+    over_25_or_95: bool | None = None
+    work_zone_workers: bool | None = None
+    dsc_last_12m: bool | None = None
+
+
+@router.get("/municipal/summary")
+def get_municipal_summary(case_id: str, db: Session = Depends(get_db)):
+    """Always FREE ($0): Text-only traffic roadmap, Anti-Trap Warning, Appearance Date check & factual eligibility."""
+    from cf2.cartridges import tx_municipal
+
+    case = _case(db, case_id)
+    m6 = dict(case.m6_state or {})
+    meta = dict(m6.get("municipal_meta") or {})
+    if not meta.get("citation_number") and case.cause_number:
+        meta["citation_number"] = case.cause_number
+    if not meta.get("court_city") and case.county:
+        meta["court_city"] = case.county
+    return tx_municipal.evaluate_municipal_summary(meta, case_m6_state=m6)
+
+
+@router.put("/municipal/meta")
+def update_municipal_meta(case_id: str, body: MunicipalMetaIn, db: Session = Depends(get_db)):
+    """Save zero-typing municipal ticket eligibility toggles & citation metadata."""
+    from cf2.cartridges import tx_municipal
+
+    case = _case(db, case_id)
+    m6 = dict(case.m6_state or {})
+    meta = {**tx_municipal.DEFAULT_MUNICIPAL_META, **dict(m6.get("municipal_meta") or {})}
+    updates = body.model_dump(exclude_none=True)
+    meta.update(updates)
+    m6["municipal_meta"] = meta
+    case.m6_state = m6
+    if updates.get("citation_number"):
+        case.cause_number = str(updates["citation_number"]).strip()[:64]
+    if updates.get("court_city"):
+        case.county = str(updates["court_city"]).strip()[:80]
+    db.commit()
+    return tx_municipal.evaluate_municipal_summary(meta, case_m6_state=m6)
+
+
+@router.get("/municipal/kit.zip")
+def download_municipal_resolution_kit(case_id: str, door: str = "", db: Session = Depends(get_db)):
+    """$20 One-Time Full Resolution Kit (.zip): Pre-filled Motion/Affidavit PDF(s) + Printable Step Card."""
+    import io
+    import zipfile
+    import fitz
+    from cf2 import library_42
+    from cf2.cartridges import tx_municipal
+
+    case = _case(db, case_id)
+    m6 = dict(case.m6_state or {})
+    summary = tx_municipal.evaluate_municipal_summary(m6.get("municipal_meta"), case_m6_state=m6)
+    if not summary["kit_unlocked"]:
+        raise HTTPException(
+            402,
+            f"Your text-only roadmap is 100% FREE. Unlock the one-time {summary['kit_price_display']} Full Resolution Kit "
+            "for pre-filled printable motions, affidavits, and completion tracking.",
+        )
+
+    chosen = (door or summary["meta"].get("chosen_door") or "deferred").strip().lower()
+    door_obj = next((d for d in summary["doors"] if d["id"] == chosen), summary["doors"][0])
+
+    # 1-page Printable Municipal Ticket Step Card
+    card = fitz.open()
+    pg = card.new_page(width=612, height=792)
+    m = 48.0
+    pg.draw_rect(fitz.Rect(m, 36, 612 - m, 88), color=(0.11, 0.21, 0.36), fill=(0.11, 0.21, 0.36))
+    pg.insert_text((m + 12, 56), "COURTFORGE — TRAFFIC TICKET RESOLUTION STEP CARD", fontsize=12, fontname="hebo", color=(1, 1, 1))
+    pg.insert_text(
+        (m + 12, 74),
+        f"Door: {door_obj['title']}  |  Citation: {summary['meta'].get('citation_number') or 'On Ticket'}  |  {door_obj['rule']}",
+        fontsize=8.3,
+        fontname="helv",
+        color=(0.88, 0.93, 0.99),
+    )
+    steps_txt = "\n\n".join(door_obj["free_roadmap_steps"])
+    pg.insert_textbox(
+        fitz.Rect(m, 108, 612 - m, 520),
+        f"PLEA / ACTION REQUIRED: {door_obj['plea']}\n"
+        f"APPEARANCE DATE: {summary.get('appearance_date') or 'Check printed ticket'}\n\n"
+        f"STEP-BY-STEP ROADMAP:\n\n{steps_txt}\n\n"
+        "Non-UPL Notice (Tex. Gov't Code § 81.101(c)): Clerical preparation & neutral procedural roadmap only — not legal advice.",
+        fontsize=9.6,
+        fontname="helv",
+        color=(0.12, 0.14, 0.18),
+    )
+
+    parties = list(db.scalars(select(Party).where(Party.case_id == case.id)).all())
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("00_STEP_CARD_TX_Traffic_Ticket.pdf", card.tobytes(deflate=True))
+        for idx, doc_id in enumerate(door_obj["pdf_ids"], start=1):
+            pf = departure_packet._build_user_accepted_prefill(db, case, parties, 0.0, doc_id)
+            pdf_bytes, _ = library_42.generate_library_42_pdf(doc_id, prefill=pf)
+            zf.writestr(f"{idx:02d}_{doc_id}.pdf", pdf_bytes)
+
+    db.add(ServiceOrder(case_id=case.id, service_kind="municipal_kit", status="downloaded", payload={"door": door_obj["id"]}))
+    db.commit()
+    fname = f"CourtForge_TX_Traffic_Kit_{door_obj['id']}_{case.id[:8]}.zip"
+    return Response(content=buf.getvalue(), media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+
+
+@router.post("/municipal/unlock")
+def unlock_municipal_kit(case_id: str, db: Session = Depends(get_db)):
+    """Start $20 one-time Stripe checkout for Municipal Full Resolution Kit (or unlock immediately in sandbox/beta_earned)."""
+    from cf2.cartridges import tx_municipal
+
+    case = _case(db, case_id)
+    price_cents = tx_municipal.municipal_price_cents()
+    stripe_key = (os.getenv("STRIPE_SECRET_KEY") or "").strip()
+    mode = (os.getenv("CF2_PAYWALL_MODE") or "off").strip().lower()
+
+    if mode != "stripe" or not stripe_key:
+        m6 = dict(case.m6_state or {})
+        m6["municipal_kit_paid"] = True
+        case.m6_state = m6
+        db.commit()
+        return {
+            "unlocked": True,
+            "mode": "sandbox_unlocked",
+            "price_display": f"${price_cents / 100:.2f}",
+            "notice": "Full Traffic Resolution Kit unlocked — pre-filled motions & tracking ready.",
+        }
+
+    # Live Stripe $20 one-time Checkout Session
+    import httpx as _httpx
+    origin = (os.getenv("CF2_PUBLIC_ORIGIN") or "https://courtforge-tx-beta.onrender.com").rstrip("/")
+    r = _httpx.post(
+        "https://api.stripe.com/v1/checkout/sessions",
+        auth=(stripe_key, ""),
+        data={
+            "mode": "payment",
+            "line_items[0][price_data][currency]": "usd",
+            "line_items[0][price_data][unit_amount]": str(price_cents),
+            "line_items[0][price_data][product_data][name]": "CourtForge Traffic Ticket Full Resolution Kit (One-Time)",
+            "line_items[0][quantity]": "1",
+            "success_url": f"{origin}/?municipal_unlocked={case.id}",
+            "cancel_url": f"{origin}/",
+            "metadata[case_id]": case.id,
+            "metadata[product]": "municipal_kit",
+        },
+        timeout=15.0,
+    )
+    if r.status_code >= 400:
+        raise HTTPException(502, "Could not start Stripe $20 checkout session right now.")
+    data = r.json()
+    return {
+        "unlocked": False,
+        "mode": "stripe",
+        "checkout_url": data.get("url"),
+        "price_display": f"${price_cents / 100:.2f}",
+    }

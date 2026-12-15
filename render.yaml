@@ -17,7 +17,7 @@ services:
       - key: CF2_ENABLED_JURISDICTIONS
         value: "TX,BC"
       - key: CF2_ENABLED_TRACKS
-        value: "civil"
+        value: "civil,municipal"
       - key: CF2_MAX_CASES_PER_USER
         value: "1"
       - key: CF2_BINDER_PRICE_CENTS

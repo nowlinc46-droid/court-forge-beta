@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, ApiError, type PreflightScanResult, type S08Data } from "../api";
 import { DropZone } from "../input/cards";
 import { useUi } from "../store";
+import { MunicipalTicketWorkbench } from "./MunicipalTicketWorkbench";
 
 interface PacketDoc {
   tab: string;
@@ -105,6 +106,9 @@ export function EFileWorkbench(props: {
   }, [isDef, isJp, filingCode]);
 
   if (!caseData) return null;
+  if ((caseData.track || "civil") === "municipal") {
+    return <MunicipalTicketWorkbench />;
+  }
 
   const isBc = ((caseData as { jurisdiction?: string })?.jurisdiction || "TX").toUpperCase() === "BC";
 

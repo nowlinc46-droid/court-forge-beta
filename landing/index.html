@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CourtForge — Home of the Free City Ticket Resolution &amp; Pro Se Courthouse</title>
+  <meta name="description" content="No self-represented person walks into court unprepared. Free Texas Traffic Ticket Resolution roadmap, plus Texas & British Columbia Civil Courthouse preparation — Vision OCR, statutory clocks, Departure Packets & Bates-stamped Trial Binders." />
+  <style>
+    :root {
+      --bg: #0a101d;
+      --surface: #121c30;
+      --card: #17243d;
+      --gold: #f2c14e;
+      --gold-deep: #c9942a;
+      --emerald: #34d399;
+      --sky: #38bdf8;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: rgba(242, 193, 78, 0.34);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      background: radial-gradient(circle at 20% 0%, #1a2d4e 0%, var(--bg) 55%);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    a { color: inherit; text-decoration: none; }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 0 22px; }
+    nav {
+      position: sticky; top: 0; z-index: 40;
+      background: rgba(10, 16, 29, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 0; gap: 12px; flex-wrap: wrap;
+    }
+    .brand {
+      display: flex; align-items: center; gap: 10px;
+      font-weight: 900; font-size: 18px; letter-spacing: 0.4px;
+    }
+    .brand span { color: var(--gold); }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 11px 20px; border-radius: 10px; font-weight: 800; font-size: 14px;
+      transition: transform 0.14s ease, box-shadow 0.14s ease; cursor: pointer; border: none;
+    }
+    .btn:hover { transform: translateY(-2px); }
+    .btn-gold {
+      background: linear-gradient(135deg, #f6d379, #d4a030);
+      color: #0b1220;
+      box-shadow: 0 10px 26px rgba(242, 193, 78, 0.32);
+    }
+    .btn-outline {
+      background: rgba(23, 36, 61, 0.85);
+      border: 1.5px solid var(--border);
+      color: var(--text);
+    }
+    .hero {
+      padding: 64px 0 46px;
+      text-align: center;
+    }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px;
+      background: rgba(52, 211, 153, 0.14);
+      border: 1px solid rgba(52, 211, 153, 0.5);
+      color: #6ee7b7; font-size: 12px; font-weight: 800; letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+    h1 {
+      font-size: clamp(32px, 5vw, 54px);
+      line-height: 1.1; margin: 18px auto 16px; max-width: 880px;
+      letter-spacing: -0.5px;
+    }
+    h1 em { font-style: normal; color: var(--gold); }
+    .sub {
+      max-width: 720px; margin: 0 auto 28px;
+      font-size: 17px; color: #cbd5e1;
+    }
+    .cta-row {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 12px;
+    }
+    .wake-status {
+      margin-top: 14px; font-size: 12px; color: var(--muted);
+      display: inline-flex; align-items: center; gap: 7px;
+    }
+    .dot {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--gold);
+      display: inline-block;
+    }
+    .dot.ready { background: var(--emerald); }
+    .mission-plaque {
+      margin: 26px auto 0; max-width: 780px;
+      padding: 18px 22px; border-radius: 14px;
+      background: linear-gradient(160deg, #1b140d 0%, #2a1e12 100%);
+      border: 2px solid var(--gold);
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.55);
+      font-family: Georgia, 'Times New Roman', serif;
+    }
+    .mission-plaque .k {
+      font-family: system-ui, sans-serif; font-size: 11px; font-weight: 800;
+      letter-spacing: 2px; color: var(--gold); text-transform: uppercase;
+    }
+    .mission-plaque .q {
+      font-size: clamp(18px, 2.5vw, 24px); font-weight: 900; color: #fff; margin: 6px 0;
+    }
+    .section { padding: 40px 0; }
+    .section-h {
+      text-align: center; margin-bottom: 28px;
+    }
+    .section-h h2 { font-size: clamp(24px, 3.2vw, 34px); margin: 0 0 8px; }
+    .section-h p { color: var(--muted); margin: 0; }
+    .grid-3 {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px;
+    }
+    .grid-2 {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px;
+    }
+    @media (max-width: 840px) {
+      .grid-3, .grid-2 { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      border-radius: 14px; padding: 22px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .card.highlight {
+      border: 1.5px solid var(--emerald);
+      background: linear-gradient(160deg, rgba(20, 83, 45, 0.28), var(--card));
+    }
+    .card.gold-border {
+      border: 1.5px solid var(--gold);
+    }
+    .tag {
+      display: inline-block; width: fit-content;
+      padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 800;
+      letter-spacing: 0.6px; text-transform: uppercase;
+    }
+    .card h3 { margin: 2px 0 0; font-size: 19px; }
+    .card p, .card li { color: #cbd5e1; font-size: 14px; margin: 0; }
+    .card ul { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+    .price {
+      font-size: 28px; font-weight: 900; color: #fff; margin-top: 4px;
+    }
+    .price small { font-size: 13px; color: var(--muted); font-weight: 600; }
+    footer {
+      margin-top: 44px; padding: 28px 0 44px;
+      border-top: 1px solid rgba(148, 163, 184, 0.2);
+      color: var(--muted); font-size: 12.5px; text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="wrap nav-inner">
+      <div class="brand">⚖️ <span>COURTFORGE</span> · Pro Se Courthouse</div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a class="btn btn-outline" href="#tracks">Tracks &amp; Pricing</a>
+        <a class="btn btn-gold" href="https://courtforge-tx-beta.onrender.com/?invite=TXBETA26">Enter the Courthouse →</a>
+      </div>
+    </div>
+  </nav>
+
+  <section class="hero">
+    <div class="wrap">
+      <span class="pill">🚦 Home of the Free City Ticket Resolution</span>
+      <h1>Walk Into Court <em>Prepared</em> — Never Guessing, Never Blind.</h1>
+      <p class="sub">
+        CourtForge is a guided, non-UPL 3D self-represented courthouse for <b>Texas</b> &amp; <b>British Columbia</b>.
+        Start with a <b>100% Free Traffic Ticket Roadmap</b>, or organize a full civil lawsuit with Vision OCR,
+        exact statutory deadline clocks, pre-filled Departure Packets, and Bates-stamped Trial Binders.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-gold" href="https://courtforge-tx-beta.onrender.com/?invite=TXBETA26">🏛️ Enter Beta Courthouse (TX &amp; BC) →</a>
+        <a class="btn btn-outline" href="#free-ticket">🚦 See Free City Ticket Resolution</a>
+      </div>
+      <div class="wake-status">
+        <span class="dot" id="wake-dot"></span>
+        <span id="wake-text">Warming up live Courthouse server in the background…</span>
+      </div>
+
+      <div class="mission-plaque">
+        <div class="k">⚖️ CourtForge Mission</div>
+        <div class="q">NO SELF-REPRESENTED PERSON WALKS INTO COURT UNPREPARED.</div>
+        <div style="font-size:13px; color:#f3d999;">Clear Court Rules · Exact Filing Departure Packet · Trial-Ready Case Binder</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="tracks">
+    <div class="wrap">
+      <div class="section-h">
+        <h2>Two Live Ways to Use CourtForge Today</h2>
+        <p>Start free with zero pressure. Upgrade only when you want ready-to-file court packets.</p>
+      </div>
+      <div class="grid-3">
+        <div class="card highlight" id="free-ticket">
+          <span class="tag" style="background:rgba(52,211,153,0.18); color:#6ee7b7;">Main Hall Walk-Up Window</span>
+          <h3>🚦 Free City Ticket Resolution</h3>
+          <div class="price">$0 <small>Free Text Roadmap · Optional $20 Kit</small></div>
+          <p>Stop before paying a ticket online blindly (which enters an automatic guilty conviction). Get your immediate plain-English roadmap for free:</p>
+          <ul>
+            <li>Deferred Disposition (CCP Art. 45.051 — off your record)</li>
+            <li>Driving Safety Course eligibility check (Art. 45.0511)</li>
+            <li>20-Working-Day Compliance Dismissal &amp; Ability-to-Pay</li>
+            <li>Optional <b>$20 one-time kit</b> for pre-filled printable motions &amp; 90d/180d tracking</li>
+          </ul>
+        </div>
+
+        <div class="card gold-border">
+          <span class="tag" style="background:rgba(242,193,78,0.18); color:#f2c14e;">Live Beta · Texas &amp; BC</span>
+          <h3>⚖️ Civil Lawsuit Courthouse</h3>
+          <div class="price">$49 <small>One-Time Trial-Ready Binder</small></div>
+          <p>Plaintiff or Defendant — Justice/CRT, County/Small Claims, or District/BC Supreme Court:</p>
+          <ul>
+            <li><b>Forefront Courthouse Guide</b> traveling with you on every screen</li>
+            <li><b>Vision Batch OCR</b> &amp; <b>Whole-Case Cross-Compare</b> to catch contradictions</li>
+            <li>Exact statutory clocks + `.ics` calendar export</li>
+            <li>Pre-filled eFileTexas / BC CSO <b>Departure Packet (.zip)</b> &amp; <b>Bates Trial Binder (.pdf)</b></li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <span class="tag" style="background:rgba(56,189,248,0.18); color:#7dd3fc;">Built &amp; Coming Next</span>
+          <h3>👨‍👩‍👧 Family, Mediation &amp; More</h3>
+          <div class="price">Soon <small>Expanding Track by Track</small></div>
+          <p>Every new court track snaps onto the same verified Clerk's Kiosk, Evidence Vault, and Deadline Spine:</p>
+          <ul>
+            <li>Texas Family &amp; Custody (TRCP 21c minor-initials shield)</li>
+            <li>Mediation Prep Pack &amp; 2-Page Court Day Cue Card</li>
+            <li>Code Enforcement Compliance Cure Sheets (Before/After PDF)</li>
+            <li>Private cloud storage backed by Neon Postgres</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="section-h">
+        <h2>Built Different: Evidence First, Zero Guessing</h2>
+        <p>Every fact, date, and dollar figure stays PENDING until you tap ✓ Accept.</p>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>🧭 Page-Traveling Courthouse Guide</h3>
+          <p>Never get lost in legal menus. Your Forefront Guide travels across every room and station, shows your 1 next step right now, and answers plain-English Texas &amp; BC procedural questions with Read Aloud.</p>
+        </div>
+        <div class="card">
+          <h3>🔍 Vision OCR &amp; Cross-Document Contradictions</h3>
+          <p>Drop contracts, text message screenshots, receipts, and served petitions. CourtForge transcribes screenshots, flags exact side-by-side discrepancies as PENDING cards, and excludes TRE 408 settlement offers from your Statement of Facts.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">
+      <p style="margin:0 0 8px;">
+        <b>CourtForge</b> · Clerical preparation, statutory clock math &amp; plain-English procedural education only
+        (Tex. Gov&apos;t Code § 81.101(c) / BC Legal Profession Act, s. 15) — <b>not a law firm and not legal advice</b>.
+      </p>
+      <p style="margin:0;">
+        Ready to step inside? <a href="https://courtforge-tx-beta.onrender.com/?invite=TXBETA26" style="color:var(--gold); font-weight:700;">Launch CourtForge Beta →</a>
+      </p>
+    </div>
+  </footer>
+
+  <!-- Silently wakes Render free-tier backend while visitor reads the landing page -->
+  <script>
+    (function wakeRender() {
+      const dot = document.getElementById("wake-dot");
+      const txt = document.getElementById("wake-text");
+      fetch("https://courtforge-tx-beta.onrender.com/healthz", { mode: "no-cors", cache: "no-store" })
+        .then(() => {
+          if (dot) dot.classList.add("ready");
+          if (txt) txt.textContent = "Live Courthouse server awake & ready — click Enter to launch instantly.";
+        })
+        .catch(() => {
+          if (txt) txt.textContent = "Click Enter the Courthouse to launch the live beta.";
+        });
+    })();
+  </script>
+</body>
+</html>

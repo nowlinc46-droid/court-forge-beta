@@ -74,14 +74,14 @@ def list_enabled_cartridges() -> list[dict[str, Any]]:
     return [_REGISTRY[c].to_public_dict() for c in enabled_jurisdiction_codes() if c in _REGISTRY]
 
 
-VALID_TRACKS = ("civil", "family")
+VALID_TRACKS = ("civil", "family", "municipal")
 
 
 def enabled_track_codes() -> list[str]:
     """Env-gated list of enabled court tracks.
     Render Texas Civil Beta sets CF2_ENABLED_TRACKS=civil to keep beta isolated.
-    Local dev defaults to civil,family.
+    Local dev defaults to civil,family,municipal.
     """
-    raw = (os.getenv("CF2_ENABLED_TRACKS") or "civil,family").strip().lower()
+    raw = (os.getenv("CF2_ENABLED_TRACKS") or "civil,family,municipal").strip().lower()
     codes = [c.strip() for c in raw.split(",") if c.strip() in VALID_TRACKS]
     return codes or ["civil"]

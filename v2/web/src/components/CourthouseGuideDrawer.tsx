@@ -22,7 +22,16 @@ interface StationGuidePersona {
   pageTip: string;
 }
 
-function getStationPersona(stationId: string, isBc: boolean): StationGuidePersona {
+function getStationPersona(stationId: string, isBc: boolean, isMunicipal: boolean): StationGuidePersona {
+  if (isMunicipal) {
+    return {
+      title: "TRAFFIC TICKET GUIDE",
+      icon: "🚦",
+      accent: "#34d399",
+      prop: "clock",
+      pageTip: "Free Deferred Disposition & DSC roadmap — STOP before paying online blindly!",
+    };
+  }
   const s = (stationId || "S01").toUpperCase();
   if (s === "S01" || s === "S02") {
     return {
@@ -346,7 +355,8 @@ export function CourthouseGuideDrawer(props: {
   const id = caseData?.id ?? "";
   const activeStation = viewing || "S01";
   const isBc = (caseData?.jurisdiction || "TX").toUpperCase() === "BC";
-  const persona = getStationPersona(activeStation, isBc);
+  const isMunicipal = (caseData?.track || "civil") === "municipal";
+  const persona = getStationPersona(activeStation, isBc, isMunicipal);
 
   useEffect(() => {
     if (!id) return;

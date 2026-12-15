@@ -9,6 +9,7 @@ import { BinderValueModal } from "./components/BinderValueModal";
 import { CourthouseGuideDrawer } from "./components/CourthouseGuideDrawer";
 import { CasePipelineBar } from "./stations/CasePipelineBar";
 import { EFileWorkbench } from "./stations/EFileWorkbench";
+import { MunicipalTicketWorkbench } from "./stations/MunicipalTicketWorkbench";
 import { MyClerkKiosk } from "./stations/MyClerkKiosk";
 import { Room2Orientation } from "./stations/Room2Orientation";
 import { S04Vault } from "./stations/S04/S04Vault";
@@ -28,6 +29,7 @@ export function App() {
   const [orientationOpen, setOrientationOpen] = useState(false);
   const [kioskOpen, setKioskOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [trafficWindowOpen, setTrafficWindowOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [auth, setAuth] = useState<AuthMeData | null>(null);
@@ -154,6 +156,11 @@ export function App() {
             setKioskOpen(true);
           }}
           onOpenGuide={() => setGuideOpen(true)}
+          onOpenTrafficWindow={() => {
+            setPanelOpen(false);
+            setKioskOpen(false);
+            setTrafficWindowOpen(true);
+          }}
           onLaunchTrack={() => {
             view("S03");
             setHallView(false);
@@ -169,6 +176,17 @@ export function App() {
         <div className="float-tools">
           <button type="button" className="tool" onClick={() => setHallView((v) => !v)}>
             {hallView ? "🚪 Enter room" : "🏛️ Step into Hall"}
+          </button>
+          <button
+            type="button"
+            className="tool"
+            onClick={() => {
+              setPanelOpen(false);
+              setKioskOpen(false);
+              setTrafficWindowOpen(true);
+            }}
+          >
+            🚦 Free Ticket Window
           </button>
           <button
             type="button"
@@ -612,6 +630,61 @@ export function App() {
             }
           }}
         />
+      ) : null}
+      {trafficWindowOpen && caseData ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Walk-Up Free City Ticket Window"
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 88,
+            background: "rgba(10, 14, 22, 0.84)",
+            backdropFilter: "blur(6px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 18,
+          }}
+        >
+          <div
+            style={{
+              width: "min(860px, 95vw)",
+              maxHeight: "90vh",
+              background: "#141a24",
+              border: "2px solid #34d399",
+              borderRadius: 14,
+              boxShadow: "0 24px 70px rgba(0,0,0,0.78)",
+              overflowY: "auto",
+              color: "#f4efe4",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                padding: "10px 16px",
+                background: "linear-gradient(90deg, #14362a, #1f3350)",
+                borderBottom: "1px solid rgba(52,211,153,0.45)",
+                position: "sticky",
+                top: 0,
+                zIndex: 5,
+              }}
+            >
+              <span style={{ fontSize: 12, letterSpacing: 1.1, color: "#6ee7b7", fontWeight: 800 }}>
+                🚦 MAIN HALL WALK-UP WINDOW · FREE CITY TICKET RESOLUTION
+              </span>
+              <button type="button" className="chip chip-mini" onClick={() => setTrafficWindowOpen(false)}>
+                ✕ Step Back to Hall
+              </button>
+            </div>
+            <div style={{ padding: "16px 20px" }}>
+              <MunicipalTicketWorkbench />
+            </div>
+          </div>
+        </div>
       ) : null}
       {!authModalOpen && caseData ? (
         <CourthouseGuideDrawer

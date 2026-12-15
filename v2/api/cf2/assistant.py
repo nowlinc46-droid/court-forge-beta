@@ -214,8 +214,11 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
 
     is_bc = (case.jurisdiction or "TX").upper() == "BC"
     is_family = (case.track or "civil").lower() == "family"
+    is_municipal = (case.track or "civil").lower() == "municipal"
     role_word = (
-        ("Respondent" if case.role == "defendant" else "Petitioner")
+        "Traffic Defendant"
+        if is_municipal
+        else ("Respondent" if case.role == "defendant" else "Petitioner")
         if is_family
         else (
             ("Defendant / Respondent" if case.role == "defendant" else "Claimant / Plaintiff")
@@ -232,7 +235,13 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
         tier_display = tier_raw.upper() if tier_raw else "TIER TBD"
 
     # Determine ONE calm, crystal-clear next step
-    if not case.role:
+    if is_municipal:
+        greeting = (
+            "Welcome to Free City Ticket Resolution! STOP before paying online blindly — open the Traffic Workbench (S08) "
+            "for your free plain-English Deferred Disposition / Driving Safety Course / Compliance Dismissal roadmap."
+        )
+        primary = {"label": "Open Free Traffic Ticket Roadmap →", "station_id": "S08", "hint": "Free Text Roadmap · $20 Optional Full Kit"}
+    elif not case.role:
         greeting = "Welcome to CourtForge! Let’s keep this simple: open the Kiosk and tap whether you are starting a claim or were served."
         primary = {"label": "Open Kiosk & Choose Your Side →", "station_id": "S01", "hint": "Step 1 of 7 · Clerk's Office"}
     elif not facts and not exhibits:
@@ -280,7 +289,13 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
             ],
         )
     )
-    if not is_bc and st_key == "S03" and case.role == "defendant":
+    if is_municipal:
+        questions = [
+            "Why shouldn't I just pay my traffic ticket online?",
+            "Am I eligible for Deferred Disposition (Art. 45.051) or Driving Safety Course (Art. 45.0511)?",
+            "What is the difference between pleading No Contest vs. Not Guilty?",
+        ]
+    elif not is_bc and st_key == "S03" and case.role == "defendant":
         questions[1] = "How is my Texas Answer Deadline calculated from the date I was served?"
 
     return {

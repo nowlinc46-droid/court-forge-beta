@@ -1,3 +1,32 @@
+export interface MunicipalDoor {
+  id: string;
+  title: string;
+  rule: string;
+  plea: string;
+  eligible: boolean;
+  disqualifiers: string[];
+  badge: string;
+  summary: string;
+  free_roadmap_steps: string[];
+  pdf_ids: string[];
+}
+
+export interface MunicipalSummary {
+  track: string;
+  tagline: string;
+  meta: Record<string, unknown>;
+  subtracks: { id: string; label: string; desc: string }[];
+  anti_trap_warning: string;
+  appearance_date: string | null;
+  days_to_appearance: number | null;
+  doors: MunicipalDoor[];
+  clocks: { id: string; label: string; due_date: string; days_remaining: number | null; rule: string; tier: string }[];
+  kit_unlocked: boolean;
+  kit_price_cents: number;
+  kit_price_display: string;
+  kit_benefits: string[];
+}
+
 export interface FamilySummaryData {
   track: string;
   family_subtrack: string;
@@ -819,6 +848,14 @@ export const api = {
   polishStatementOfFacts: (id: string) =>
     call<{ narrative: string; paragraphs: string[]; fact_count: number; provider: string; notice: string }>(
       `/cases/${id}/services/polish-facts`,
+      { method: "POST" },
+    ),
+  getMunicipalSummary: (id: string) => call<MunicipalSummary>(`/cases/${id}/municipal/summary`),
+  putMunicipalMeta: (id: string, body: Record<string, unknown>) =>
+    call<MunicipalSummary>(`/cases/${id}/municipal/meta`, json("PUT", body)),
+  unlockMunicipalKit: (id: string) =>
+    call<{ unlocked: boolean; mode: string; checkout_url?: string; price_display: string; notice?: string }>(
+      `/cases/${id}/municipal/unlock`,
       { method: "POST" },
     ),
   saveAlerts: (
