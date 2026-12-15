@@ -22,7 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.services.case_truth import roll_non_court_day
-from cf2 import clocks, deadline_alerts, deadlines, mail_fulfillment, routes_billing
+from cf2 import binder_compiler, clocks, deadline_alerts, deadlines, departure_packet, mail_fulfillment, routes_billing
 from cf2.db import API_ROOT, get_db
 from cf2.models import Case, Clock, DeadlineOverride, Exhibit, Fact, Filing, Party, ServiceOrder
 
@@ -864,3 +864,191 @@ def dispatch_all_due_alerts(admin_token: str = "", db: Session = Depends(get_db)
             res = deadline_alerts.dispatch_due_alerts_for_case(db, c, force_test=False)
             total_sent += int(res.get("sent_count") or 0)
     return {"cases_checked": cases_checked, "total_sent": total_sent}
+
+
+# ---------- Free Public Front-Door Calculator (No Sign-In, Zero DB Writes) ----------
+
+class PublicCalcIn(BaseModel):
+    mode: str = "limitations"  # "limitations" | "answer"
+    jurisdiction: str = "TX"
+    claim_family: str = "debt_contract"
+    incident_date: date | None = None
+    amount: float = 0.0
+    court_tier: str = "county"
+    served_date: date | None = None
+
+
+@beta_router.post("/public/calculator")
+def run_public_calculator(body: PublicCalcIn):
+    """Free deterministic Court Tier, Limitations & Answer Deadline Calculator (Non-UPL)."""
+    jur = (body.jurisdiction or "TX").strip().upper()
+    if jur not in ("TX", "BC"):
+        jur = "TX"
+
+    if body.mode == "answer":
+        served = body.served_date or clocks.today_tx()
+        if jur == "BC":
+            from cf2.cartridges.bc import compute_bc_answer_deadline
+            res = compute_bc_answer_deadline(served, "canada")
+            return {
+                "mode": "answer",
+                "jurisdiction": "BC",
+                "label": res["label"],
+                "due_date": res["due_date"].isoformat(),
+                "rule_cite": res["rule_cite"],
+                "roll_note": res.get("roll_note", ""),
+                "tier_summary": "Supreme Court of British Columbia (Form 2 Response — 21 days in Canada)",
+                "disclaimer": "Educational deadline math only — not legal advice (BC Legal Profession Act, s. 15).",
+            }
+        tier = (body.court_tier or "county").lower()
+        if tier not in ("jp", "county", "district"):
+            tier = "county"
+        ans = clocks.answer_deadline(tier, served)
+        return {
+            "mode": "answer",
+            "jurisdiction": "TX",
+            "label": ans.label,
+            "due_date": ans.due_date.isoformat(),
+            "rule_cite": ans.rule_cite,
+            "roll_note": ans.roll_note,
+            "tier_summary": "Justice Court (14 calendar days)" if tier == "jp" else "County / District Court (Monday next after 20 days at 10:00 a.m.)",
+            "disclaimer": "Educational deadline math only — not legal advice (Tex. Gov't Code § 81.101(c)).",
+        }
+
+    # Mode: limitations + statutory court tier
+    inc = body.incident_date or clocks.today_tx()
+    amt = max(0.0, float(body.amount or 0.0))
+    if jur == "BC":
+        from cf2.cartridges.bc import roll_bc_non_court_day
+        raw_due = date(inc.year + 2, inc.month, min(inc.day, 28))
+        due, roll_note = roll_bc_non_court_day(raw_due)
+        if body.claim_family == "defamation" or amt > 35000:
+            tier_rec = "Supreme Court of BC (BCSC — required for defamation or claims over $35,000 CAD)"
+        elif amt > 5000:
+            tier_rec = "Provincial Court of BC — Small Claims ($5,001 – $35,000 CAD)"
+        else:
+            tier_rec = "BC Civil Resolution Tribunal (CRT — up to $5,000 CAD)"
+        return {
+            "mode": "limitations",
+            "jurisdiction": "BC",
+            "label": "BC Basic Limitation Period (2 Years)",
+            "due_date": due.isoformat(),
+            "rule_cite": "BC Limitation Act, S.B.C. 2012, c. 13, s. 6",
+            "roll_note": roll_note,
+            "tier_summary": tier_rec,
+            "disclaimer": "Educational deadline math only — not legal advice (BC Legal Profession Act, s. 15).",
+        }
+
+    fam = body.claim_family if body.claim_family in clocks.CLAIM_FAMILIES else "debt_contract"
+    sol = clocks.limitations_deadline(fam, inc)
+    if amt <= 20000:
+        tier_rec = "Texas Justice Court (JP — claims up to $20,000, Tex. Gov't Code § 27.031)"
+    elif amt <= 250000:
+        tier_rec = "Texas County Court at Law (claims $20,001 – $250,000, Tex. Gov't Code § 25.0003) or District Court"
+    else:
+        tier_rec = "Texas District Court (claims over $250,000 — exceeds standard County Court cap)"
+    return {
+        "mode": "limitations",
+        "jurisdiction": "TX",
+        "label": sol.label,
+        "due_date": sol.due_date.isoformat(),
+        "rule_cite": sol.rule_cite,
+        "roll_note": sol.roll_note,
+        "tier_summary": tier_rec,
+        "disclaimer": "Educational deadline math only — not legal advice (Tex. Gov't Code § 81.101(c)).",
+    }
+
+
+# ---------- 1-Tap Unbundled Attorney Review Handoff (.zip) ----------
+
+@router.get("/services/attorney-handoff.zip")
+def download_attorney_handoff_zip(case_id: str, db: Session = Depends(get_db)):
+    """Package a clean attorney-ready .zip (Cover Memo + Bates Case Binder + Portal Step Card) for optional unbundled review."""
+    import io
+    import zipfile
+    import fitz
+
+    case = _case(db, case_id)
+    jur = (case.jurisdiction or "TX").upper()
+    is_bc = jur == "BC"
+    parties = list(db.scalars(select(Party).where(Party.case_id == case.id)).all())
+    clock_rows = list(db.scalars(select(Clock).where(Clock.case_id == case.id)).all())
+    exhibits = list(db.scalars(select(Exhibit).where(Exhibit.case_id == case.id)).all())
+    ledger = deadlines.compute_money_ledger(db, case.id)
+    claimed_total = float(ledger.get("claimed_total") or 0.0)
+
+    plts = [p.name for p in parties if p.side == "plaintiff" and p.name]
+    defs = [p.name for p in parties if p.side == "defendant" and p.name]
+    caption = f"{plts[0] if plts else 'Plaintiff (TBD)'} v. {', '.join(defs[:2]) if defs else 'Defendant (TBD)'}"
+
+    # 00: 1-page neutral Attorney Review Cover Memo PDF
+    memo_doc = fitz.open()
+    page = memo_doc.new_page(width=612, height=792)
+    m = 48.0
+    page.draw_rect(fitz.Rect(m, 36, 612 - m, 88), color=(0.11, 0.21, 0.36), fill=(0.11, 0.21, 0.36))
+    page.insert_text((m + 14, 58), "UNBUNDLED ATTORNEY REVIEW HANDOFF — CLERICAL SUMMARY", fontsize=12.5, fontname="hebo", color=(1, 1, 1))
+    page.insert_text((m + 14, 76), f"{caption[:72]}  |  {jur} · {(case.role or 'plaintiff').title()}", fontsize=9.0, fontname="helv", color=(0.88, 0.93, 0.99))
+
+    y = 112.0
+    for k, v in (
+        ("CASE CAPTION:", caption),
+        ("JURISDICTION / TIER:", f"{jur} · {case.court_tier or 'TBD'} ({case.county or 'County/Registry TBD'})"),
+        ("CAUSE / FILE NO.:", case.cause_number or "Pre-Filing (Pending)"),
+        ("ACCEPTED LEDGER:", f"${claimed_total:,.2f} {'CAD' if is_bc else 'USD'} (TRE 408 offers isolated)"),
+        ("RECORD INVENTORY:", f"{len(parties)} Parties · {len(clock_rows)} Computed Clocks · {len(exhibits)} Vault Exhibits"),
+        ("GENERATED (UTC):", datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")),
+    ):
+        page.insert_text((m, y), k, fontsize=9.0, fontname="hebo", color=(0.11, 0.21, 0.36))
+        page.insert_text((m + 135, y), str(v)[:72], fontsize=9.0, fontname="helv", color=(0.12, 0.14, 0.18))
+        y += 20.0
+
+    y += 10.0
+    page.insert_text((m, y), "ACTIVE COMPUTED DEADLINES:", fontsize=9.5, fontname="hebo", color=(0.11, 0.21, 0.36))
+    y += 16.0
+    for clk in clock_rows[:8]:
+        due_s = clk.due_date.isoformat() if clk.due_date else "TBD"
+        page.insert_text((m + 8, y), f"• {clk.label}: {due_s} ({clk.rule_cite})", fontsize=8.8, fontname="helv", color=(0.12, 0.14, 0.18))
+        y += 15.0
+    if not clock_rows:
+        page.insert_text((m + 8, y), "• No deadlines computed yet.", fontsize=8.8, fontname="helv", color=(0.45, 0.49, 0.55))
+        y += 15.0
+
+    y += 14.0
+    page.insert_textbox(
+        fitz.Rect(m, y, 612 - m, y + 90),
+        "CONTENTS OF THIS HANDOFF BUNDLE:\n"
+        "  00_ATTORNEY_REVIEW_COVER_MEMO.pdf — This 1-page clerical overview\n"
+        "  01_CourtForge_Case_Binder.pdf — Full hyperlinked, Bates-stamped Case Binder of user-accepted records\n"
+        "  02_Portal_Step_Card.pdf — Portal filing checklist & upload order\n\n"
+        "Prepared by a self-represented litigant using CourtForge for optional unbundled attorney review (Non-UPL).",
+        fontsize=8.8,
+        fontname="helv",
+        color=(0.20, 0.24, 0.30),
+    )
+    memo_bytes = memo_doc.tobytes()
+
+    binder_bytes, _ = binder_compiler.compile_case_binder_pdf(db, case)
+    tier = (case.court_tier or ("supreme" if is_bc else "county")).lower()
+    ordered_specs = departure_packet.resolve_ordered_packet_specs(jur, case.role or "plaintiff", tier, case.fee_path or "pay_fee")
+    step_card_bytes = departure_packet.build_step_card_pdf(
+        case=case,
+        parties=parties,
+        ledger_total=claimed_total,
+        filing_code="",
+        fee_mode=case.fee_path or "pay_fee",
+        service_method="eservice" if case.role == "defendant" else "constable",
+        ordered_specs=ordered_specs,
+    )
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("00_ATTORNEY_REVIEW_COVER_MEMO.pdf", memo_bytes)
+        zf.writestr("01_CourtForge_Case_Binder.pdf", binder_bytes)
+        zf.writestr("02_Portal_Step_Card.pdf", step_card_bytes)
+
+    fname = f"CourtForge_{jur}_Attorney_Review_Handoff_{case.id[:8]}.zip"
+    return Response(
+        content=buf.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )

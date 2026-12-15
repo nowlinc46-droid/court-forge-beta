@@ -13,9 +13,9 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.services.motion_drawer_pdfs import TEXAS_DRAWER_MOTIONS, generate_blank_motion_pdf
-from cf2 import docx_builder, library_42, workshop
+from cf2 import case_research, docx_builder, library_42, workshop
 from cf2.db import API_ROOT, get_db
-from cf2.models import Case, ClaimDefense, Exhibit, Fact, Filing, Party
+from cf2.models import Case, CaseClaim, ClaimDefense, Exhibit, Fact, Filing, Party
 
 router = APIRouter(prefix="/api/v2")
 
@@ -128,6 +128,17 @@ def _s05_out(case: Case) -> dict:
 @router.get("/cases/{case_id}/stations/S05")
 def get_s05(case_id: str, db: Session = Depends(get_db)):
     return _s05_out(_case(db, case_id))
+
+
+@router.get("/cases/{case_id}/stations/S05/research")
+def get_s05_primary_research(case_id: str, live: bool = True, db: Session = Depends(get_db)):
+    """Free primary-source appellate opinion reader (CourtListener TX / CanLII BC, Non-UPL)."""
+    case = _case(db, case_id)
+    claims = list(db.scalars(select(CaseClaim).where(CaseClaim.case_id == case.id, CaseClaim.decision != "cut")).all())
+    fams = [c.family for c in claims]
+    if case.claim_family and case.claim_family not in fams:
+        fams.insert(0, case.claim_family)
+    return case_research.search_primary_cases(case.jurisdiction or "TX", fams, live_lookup=live)
 
 
 @router.post("/cases/{case_id}/stations/S05/rules/{rule_id}")

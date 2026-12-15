@@ -335,7 +335,7 @@ export function App() {
         />
         {loadError ? <div className="load-error">{loadError}</div> : null}
       </div>
-      {panelOpen && !orientationOpen && matrixOverlay === "closed" && viewing !== "S01" && viewing !== "S05" && viewing !== "S06" ? (
+      {panelOpen && !orientationOpen && matrixOverlay === "closed" && viewing !== "S01" && viewing !== "S06" ? (
         viewing === "S02" || viewing === "S08" ? (
           (
           <div

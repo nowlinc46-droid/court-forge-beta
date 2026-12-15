@@ -724,6 +724,16 @@ export const api = {
     body: { email?: string; phone?: string; email_opt_in?: boolean; sms_opt_in?: boolean; cadence_days?: number[] },
   ) => call<DeadlineAlertState>(`/cases/${id}/services/alerts`, json("PUT", body)),
   sendTestAlert: (id: string) => call<{ sent_count: number; state: DeadlineAlertState }>(`/cases/${id}/services/alerts/send-test`, { method: "POST" }),
+  runPublicCalculator: (body: {
+    mode: "limitations" | "answer";
+    jurisdiction: string;
+    claim_family?: string;
+    incident_date?: string;
+    amount?: number;
+    court_tier?: string;
+    served_date?: string;
+  }) => call<PublicCalcResult>("/public/calculator", json("POST", body)),
+  getS05Research: (id: string) => call<S05ResearchData>(`/cases/${id}/stations/S05/research`),
   parseTrialSetting: (id: string, file: File) => {
     const fd = new FormData();
     fd.append("file", file);
@@ -1045,4 +1055,32 @@ export interface DeadlineAlertState {
   cadence_days: number[];
   upcoming: { key: string; label: string; due_date: string; days_until: number; rule_cite: string }[];
   recent_deliveries: { channel: string; mode: string; to: string; status: string; sent_at?: string }[];
+}
+
+export interface PublicCalcResult {
+  mode: string;
+  jurisdiction: string;
+  label: string;
+  due_date: string;
+  rule_cite: string;
+  roll_note: string;
+  tier_summary: string;
+  disclaimer: string;
+}
+
+export interface S05ResearchData {
+  jurisdiction: string;
+  provider: string;
+  portal_url: string;
+  results: {
+    family: string;
+    case_name: string;
+    citation: string;
+    court: string;
+    year: string;
+    summary: string;
+    url: string;
+    source: string;
+  }[];
+  disclaimer: string;
 }

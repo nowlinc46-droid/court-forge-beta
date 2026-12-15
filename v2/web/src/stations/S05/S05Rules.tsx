@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, ApiError, type RuleBook, type S05Data } from "../../api";
+import { api, ApiError, type RuleBook, type S05Data, type S05ResearchData } from "../../api";
 import { speak } from "../../edu/speak";
 import { useUi } from "../../store";
 
@@ -7,11 +7,15 @@ import { useUi } from "../../store";
 export function S05Rules(props: { locked: boolean }) {
   const { caseData, bumpGate } = useUi();
   const [data, setData] = useState<S05Data | null>(null);
+  const [research, setResearch] = useState<S05ResearchData | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [err, setErr] = useState("");
 
   useEffect(() => {
-    if (caseData) api.getS05(caseData.id).then(setData).catch(() => setErr("Could not load rule books."));
+    if (caseData) {
+      api.getS05(caseData.id).then(setData).catch(() => setErr("Could not load rule books."));
+      api.getS05Research(caseData.id).then(setResearch).catch(() => null);
+    }
   }, [caseData?.id]);
 
   if (!caseData) return null;
@@ -54,6 +58,51 @@ export function S05Rules(props: { locked: boolean }) {
           </button>
         ))}
       </div>
+      {research && (research.results?.length ?? 0) > 0 ? (
+        <div
+          style={{
+            marginTop: 12,
+            padding: "10px 12px",
+            borderRadius: 10,
+            background: "rgba(31,58,95,0.28)",
+            border: "1px solid rgba(212,168,67,0.38)",
+            display: "flex",
+            flexDirection: "column",
+            gap: 8,
+            fontSize: 12,
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <b style={{ color: "#e8c46b" }}>📚 Primary-Source Appellate Opinions ({research.provider})</b>
+            <a className="chip chip-mini" href={research.portal_url} target="_blank" rel="noreferrer">
+              Open {research.jurisdiction === "BC" ? "CanLII" : "CourtListener"} ↗
+            </a>
+          </div>
+          {research.results.map((item) => (
+            <div
+              key={`${item.case_name}-${item.citation}`}
+              style={{
+                padding: "7px 9px",
+                borderRadius: 7,
+                background: "rgba(15,23,42,0.55)",
+                border: "1px solid rgba(148,163,184,0.22)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 3,
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
+                <b style={{ color: "#f8fafc" }}>{item.case_name}</b>
+                <a href={item.url} target="_blank" rel="noreferrer" style={{ color: "#93c5fd", fontSize: 11, whiteSpace: "nowrap" }}>
+                  {item.citation} ↗
+                </a>
+              </div>
+              <div style={{ fontSize: 11, color: "#cbd5e1" }}>{item.summary}</div>
+            </div>
+          ))}
+          <div style={{ fontSize: 10.5, color: "#94a3b8" }}>{research.disclaimer}</div>
+        </div>
+      ) : null}
       {err ? <p className="error">{err}</p> : null}
     </div>
   );

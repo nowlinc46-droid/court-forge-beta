@@ -199,6 +199,37 @@ export function CasePipelineBar(props: {
 
         <button
           type="button"
+          title="Open Law Library — Rules & Primary-Source Appellate Opinions (CourtListener / CanLII)"
+          onClick={() =>
+            props.onSelectStage({
+              num: 5,
+              id: "library",
+              label: "Law Library",
+              target: "S05",
+              status: "current",
+              truth_doc: "Primary-Source Rules & Appellate Opinions",
+            })
+          }
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 5,
+            padding: "5px 10px",
+            borderRadius: 999,
+            border: viewing === "S05" ? "2px solid #60a5fa" : "1px solid rgba(212,168,67,0.45)",
+            background: viewing === "S05" ? "rgba(59,130,246,0.22)" : "rgba(31,58,95,0.48)",
+            color: "#f2c14e",
+            fontSize: 11.5,
+            fontWeight: 700,
+            cursor: "pointer",
+            whiteSpace: "nowrap",
+          }}
+        >
+          📚 Law Library
+        </button>
+
+        <button
+          type="button"
           title={((caseData as { jurisdiction?: string })?.jurisdiction || "TX").toUpperCase() === "BC"
             ? "Objective procedural trigger check for BCSC Applications (Non-UPL)"
             : "Objective procedural trigger check for Texas motions (Non-UPL)"}

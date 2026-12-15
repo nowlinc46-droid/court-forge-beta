@@ -799,7 +799,7 @@ export function EFileWorkbench(props: {
             <DropZone
               busy={busy}
               label={isBc ? "📥 Drop File-Stamped Copy / BC CSO Filing Receipt" : "📥 Drop File-Stamped Copy / eFileTexas Receipt"}
-              hint="Auto-captures Cause Number and turns Stage 4 green."
+              hint={isBc ? "Auto-captures Registry File Number and turns Stage 4 green." : "Auto-captures Cause Number and turns Stage 4 green."}
               accept=".pdf,.txt,image/*"
               onFile={(f) => void handleReceiptUpload(f)}
             />
@@ -815,8 +815,47 @@ export function EFileWorkbench(props: {
               🎙️ Open My Clerk Kiosk (Intake &amp; Redact)
             </button>
           ) : null}
-          <a className="chip chip-mini chip-on doc-link" href={`/api/v2/cases/${id}/binder.pdf`} download>
+          <button
+            type="button"
+            className="chip chip-mini chip-on"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setErr("");
+              try {
+                const res = await fetch(`/api/v2/cases/${id}/binder.pdf`, { credentials: "include" });
+                if (res.status === 402) {
+                  const j = await res.json().catch(() => ({ detail: "Compiled Case Binder requires checkout ($49.00)." }));
+                  setErr(`🔒 ${j.detail || "Compiled Case Binder requires checkout ($49.00) — complete your beta checkout or preview first."}`);
+                  return;
+                }
+                if (!res.ok) throw new Error("Could not compile Case Binder PDF.");
+                const blob = await res.blob();
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = isBc ? `CourtForge_BC_Case_Binder_${id.slice(0, 8)}.pdf` : `CourtForge_TX_Case_Binder_${id.slice(0, 8)}.pdf`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                URL.revokeObjectURL(url);
+                setNotice("✓ Interactive Bates-Stamped Case Binder (.pdf) downloaded.");
+              } catch (e) {
+                setErr(e instanceof Error ? e.message : "Could not compile Case Binder PDF.");
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
             📘 Compile Case Binder (.pdf)
+          </button>
+          <a
+            className="chip chip-mini doc-link"
+            href={`/api/v2/cases/${id}/services/attorney-handoff.zip`}
+            download
+            title="Exports Cover Memo + Bates Case Binder + Portal Step Card for optional 1-hour unbundled attorney review"
+          >
+            🤝 Export Attorney Review Handoff (.zip)
           </a>
         </div>
         {props.onNextStep ? (
