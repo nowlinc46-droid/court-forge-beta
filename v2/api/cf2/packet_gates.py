@@ -351,14 +351,141 @@ def _bc_gates(case: Case, *, is_def: bool) -> list[dict[str, Any]]:
     ]
 
 
+def _tx_family_gates(case: Case, *, is_def: bool) -> list[dict[str, Any]]:
+    subtrack = (case.family_subtrack or "divorce").strip().lower()
+    fee_path = (case.fee_path or "").strip()
+    pet_title = (
+        "Original Petition in SAPCR (Custody / Support)"
+        if subtrack == "sapcr"
+        else ("Application for TRO / Protective Order" if subtrack == "tro_po" else "Original Petition for Divorce")
+    )
+    return [
+        {
+            "id": "original_petition",
+            "packet": "petition",
+            "title": pet_title,
+            "requiredness": "required",
+            "direction": "opposing_party" if is_def else "user_filed",
+            "map_node": "S06-S08",
+            "user_action": "confirm" if is_def else "fill_sign_and_drop_receipt",
+            "proof": "File-stamped copy or eFileTexas portal receipt tied to Original Petition (minor initials only — TRCP 21c)",
+            "does_not_prove": "Service on Respondent or satisfaction of 60-day Divorce wait",
+            "clock_or_fork": "Starts 60-day Divorce waiting period (§ 6.702) & opens S09 Service / Waiver",
+            "upload_treatment": "Lead document (separate from CIS & Standing Orders)",
+            "rule_cite": "Tex. Fam. Code § 6.402 / § 102.008; TRCP 21c",
+            "citation_status": "verified_primary",
+        },
+        {
+            "id": "civil_case_info_sheet",
+            "packet": "petition",
+            "title": "Civil Case Information Sheet (Family)",
+            "requiredness": "required_companion",
+            "direction": "user_filed",
+            "map_node": "S06-S08",
+            "user_action": "fill_and_upload_separately",
+            "proof": "Accepted separate upload / receipt entry for Civil Case Information Sheet",
+            "does_not_prove": "Filing of the Original Petition",
+            "clock_or_fork": "Administrative categorization (District / County Family Clerk)",
+            "upload_treatment": "Separate administrative upload — NOT the lead document",
+            "rule_cite": "TRCP 78a",
+            "citation_status": "verified_primary",
+        },
+        {
+            "id": "county_standing_orders",
+            "packet": "petition",
+            "title": "County Standing Orders (Mandatory Attachment)",
+            "requiredness": "required_companion",
+            "direction": "court_issued",
+            "map_node": "S06-S08",
+            "user_action": "attach_county_standing_order",
+            "proof": "County Standing Orders attached to Petition & served with Citation",
+            "does_not_prove": "Service on Respondent",
+            "clock_or_fork": "Preserves marital property & children's status quo automatically",
+            "upload_treatment": "Attach to Petition per local District Clerk rules",
+            "rule_cite": "Local Texas Family District Court Standing Orders",
+            "citation_status": "verified_primary",
+        },
+        {
+            "id": "fee_or_inability",
+            "packet": "petition",
+            "title": (
+                "Statement of Inability to Afford Payment of Court Costs"
+                if fee_path == "fee_waiver"
+                else "Filing-Fee Payment OR Statement of Inability (TRCP 145)"
+            ),
+            "requiredness": "one_path_required",
+            "direction": "user_filed",
+            "map_node": "S06-S08",
+            "user_action": "sign_and_drop_inability_statement" if fee_path == "fee_waiver" else "pay_fee_or_select_inability",
+            "proof": "Payment receipt OR filed sworn Statement of Inability",
+            "does_not_prove": "Filing of the Original Petition",
+            "clock_or_fork": "Satisfies District Clerk cost prerequisite",
+            "upload_treatment": "Payment account or separate Statement of Inability filing",
+            "rule_cite": "TRCP 145",
+            "citation_status": "verified_primary",
+        },
+        {
+            "id": "return_of_service",
+            "packet": "service",
+            "title": "Return of Service OR Post-Filing Waiver of Service (§ 6.4035)",
+            "requiredness": "required",
+            "direction": "court_issued",
+            "map_node": "S09",
+            "user_action": "drop_proof",
+            "proof": "Signed Return of Service (TRCP 107) OR sworn Waiver signed AFTER Petition filing (§ 6.4035)",
+            "does_not_prove": "Answer filed or 60-day Divorce wait complete",
+            "clock_or_fork": "Greens S09; arms Respondent Answer clock (TRCP 99(b)) or Fork B Agreed path",
+            "upload_treatment": "Separate proof filing (pre-filing Waivers are legally void)",
+            "rule_cite": "TRCP 107; Tex. Fam. Code § 6.4035",
+            "citation_status": "verified_primary",
+        },
+        {
+            "id": "original_answer",
+            "packet": "answer",
+            "title": "Respondent's Original Answer (Family)",
+            "requiredness": "required",
+            "direction": "user_filed" if is_def else "opposing_party",
+            "map_node": "S10",
+            "user_action": "fill_sign_and_drop_receipt" if is_def else "drop_and_confirm_pending",
+            "proof": "File-stamped Respondent's Original Answer on record",
+            "does_not_prove": "Temporary Orders or Final Decree",
+            "clock_or_fork": "Moots Default; spawns 30-day TRCP 194.2(c) Mandatory Financial Disclosures",
+            "upload_treatment": "Lead Answer filing in existing cause number",
+            "rule_cite": "TRCP 92; TRCP 194.2(c)",
+            "citation_status": "verified_primary",
+        },
+        {
+            "id": "initial_disclosures_clock",
+            "packet": "answer",
+            "title": "Mandatory Family Financial Disclosures (30d -> S11)",
+            "requiredness": "triggered",
+            "direction": "court_rule_clock",
+            "map_node": "S11",
+            "user_action": "wait_and_exchange_financial_disclosures",
+            "proof": "Triggered automatically 30 days after first Answer (TRCP 194.2(c))",
+            "does_not_prove": "Fork A completion",
+            "clock_or_fork": "Spawns 30-day Family Financial Disclosure clock (2 yrs tax returns, pay stubs, property)",
+            "upload_treatment": "Served on opposing party (not filed as lead pleading)",
+            "rule_cite": "TRCP 194.2(c)",
+            "citation_status": "verified_primary",
+        },
+    ]
+
+
 def evaluate_packet_gates(db: Session, case: Case) -> list[dict[str, Any]]:
     """Return every foundational gate-document row with live proof state & status taxonomy."""
     jur = (case.jurisdiction or "TX").upper()
     is_bc = jur == "BC"
+    is_family = (case.track or "civil").lower() == "family"
     is_jp = (case.court_tier or "county").lower() == "jp"
     is_def = (case.role or "plaintiff").lower() == "defendant"
 
-    rows = _bc_gates(case, is_def=is_def) if is_bc else _tx_gates(case, is_jp=is_jp, is_def=is_def)
+    if is_bc:
+        rows = _bc_gates(case, is_def=is_def)
+    elif is_family:
+        rows = _tx_family_gates(case, is_def=is_def)
+    else:
+        rows = _tx_gates(case, is_jp=is_jp, is_def=is_def)
 
     filings = list(db.scalars(select(Filing).where(Filing.case_id == case.id)).all())
     service_events = list(db.scalars(select(ServiceEvent).where(ServiceEvent.case_id == case.id)).all())

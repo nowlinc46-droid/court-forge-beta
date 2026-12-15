@@ -19,6 +19,9 @@ class Case(Base):  # S01, S08
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
     user_id: Mapped[str] = mapped_column(String(32), default="", index=True)
     jurisdiction: Mapped[str] = mapped_column(String(8), default="TX")  # TX | BC
+    track: Mapped[str] = mapped_column(String(16), default="civil")  # civil | family
+    family_subtrack: Mapped[str] = mapped_column(String(24), default="")  # "" | divorce | sapcr | tro_po
+    family_meta: Mapped[dict] = mapped_column(JSON, default=dict)
     role: Mapped[str] = mapped_column(String(16), default="")  # plaintiff | defendant
     court_tier: Mapped[str] = mapped_column(String(16), default="")  # jp | county | district
     county: Mapped[str] = mapped_column(String(64), default="")

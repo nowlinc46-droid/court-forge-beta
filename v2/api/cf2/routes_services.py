@@ -1052,3 +1052,29 @@ def download_attorney_handoff_zip(case_id: str, db: Session = Depends(get_db)):
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{fname}"'},
     )
+
+
+@router.get("/family/summary")
+def get_family_summary(case_id: str, db: Session = Depends(get_db)):
+    """Read-only Texas Family clocks, clerical § 154.125 child-support guideline math, and SPO quick reference."""
+    from cf2.cartridges import tx_family
+    from cf2.models import ServiceEvent
+
+    case = _case(db, case_id)
+    filings = list(db.scalars(select(Filing).where(Filing.case_id == case.id)).all())
+    svc_events = list(db.scalars(select(ServiceEvent).where(ServiceEvent.case_id == case.id)).all())
+    fmeta = dict(case.family_meta or {})
+    net_res = float(fmeta.get("net_monthly_resources") or 0.0)
+    num_kids = int(fmeta.get("num_children") or len(fmeta.get("minor_initials") or []) or (1 if fmeta.get("has_children") else 0))
+
+    return {
+        "track": (case.track or "civil").lower(),
+        "family_subtrack": (case.family_subtrack or "divorce").lower(),
+        "minor_initials": fmeta.get("minor_initials") or [],
+        "has_children": bool(fmeta.get("has_children")),
+        "family_violence_flag": bool(fmeta.get("family_violence_flag")),
+        "residency_confirmed": bool(fmeta.get("residency_confirmed")),
+        "clocks": tx_family.compute_family_clocks(case, filings, svc_events),
+        "guideline_support": tx_family.compute_guideline_support(net_res, num_kids),
+        "spo_reference": tx_family.SPO_QUICK_REFERENCE,
+    }

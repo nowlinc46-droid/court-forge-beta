@@ -230,14 +230,17 @@ export function EFileWorkbench(props: {
     : (isDef ? FILING_CODES_DEFENDANT : isJp ? FILING_CODES_PLAINTIFF : [FILING_CODES_PLAINTIFF[0]]);
 
   const ledgerAmt = ledgerTotal ?? 0;
+  const isFamily = (caseData.track || "civil") === "family";
+  const jpLockedByFamily = !isBc && isFamily;
   const jpLockedByLedger = !isBc && !isDef && ledgerAmt > 20000;
-  const countyOver250k = !isBc && !isDef && tier === "county" && ledgerAmt > 250000;
+  const jpLocked = jpLockedByFamily || jpLockedByLedger;
+  const countyOver250k = !isBc && !isDef && !isFamily && tier === "county" && ledgerAmt > 250000;
   const crtLockedByLedger = isBc && !isDef && ledgerAmt > 5000;
   const smallClaimsLockedByLedger = isBc && !isDef && ledgerAmt > 35000;
   const hasTierChosen = Boolean((caseData.court_tier || "").trim());
   const tierInvalidForDeparture =
     !hasTierChosen ||
-    (jpLockedByLedger && isJp) ||
+    (jpLocked && isJp) ||
     (crtLockedByLedger && tier === "crt") ||
     (smallClaimsLockedByLedger && tier === "small_claims");
 
@@ -269,9 +272,13 @@ export function EFileWorkbench(props: {
               ? isDef
                 ? "DEFENDANT RESPONSE PACKET (FORM 2)"
                 : "PLAINTIFF NOTICE OF CIVIL CLAIM PACKET (FORM 1)"
-              : isDef
-                ? "DEFENDANT ANSWER PACKET"
-                : "PLAINTIFF PETITION PACKET"}
+              : isFamily
+                ? isDef
+                  ? "RESPONDENT FAMILY ANSWER PACKET"
+                  : "PETITIONER TEXAS FAMILY PACKET"
+                : isDef
+                  ? "DEFENDANT ANSWER PACKET"
+                  : "PLAINTIFF PETITION PACKET"}
           </div>
           <div className="hint" style={{ margin: 0 }}>
             {isBc
@@ -287,7 +294,14 @@ export function EFileWorkbench(props: {
                 ["supreme", "BCSC (Supreme)", false, ""],
               ] as const)
             : ([
-                ["jp", jpLockedByLedger ? "🔒 JP (≤$20k cap)" : "JP (≤$20k)", jpLockedByLedger, `Locked: ledger ($${ledgerAmt.toLocaleString("en-US")}) exceeds Texas Justice Court $20,000 cap (Tex. Gov't Code § 27.031)`],
+                [
+                  "jp",
+                  jpLockedByFamily ? "🔒 JP (No Family Juris.)" : jpLockedByLedger ? "🔒 JP (≤$20k cap)" : "JP (≤$20k)",
+                  jpLocked,
+                  jpLockedByFamily
+                    ? "Locked: Texas Justice Courts have zero Divorce/SAPCR jurisdiction (Tex. Gov't Code § 27.031(b))"
+                    : `Locked: ledger ($${ledgerAmt.toLocaleString("en-US")}) exceeds Texas Justice Court $20,000 cap (Tex. Gov't Code § 27.031)`,
+                ],
                 ["county", "County Court", false, ""],
                 ["district", "District Court", false, ""],
               ] as const)
@@ -307,6 +321,26 @@ export function EFileWorkbench(props: {
         </div>
       </div>
 
+      {jpLockedByFamily && isJp ? (
+        <p className="error" style={{ margin: 0 }}>
+          ⛔ Texas Justice Courts have zero jurisdiction over Divorce or SAPCR Custody cases (Tex. Gov&apos;t Code § 27.031(b)). Select District Court or County Court at Law above.
+        </p>
+      ) : null}
+      {isFamily && !isBc ? (
+        <p
+          style={{
+            margin: 0,
+            padding: "8px 12px",
+            borderRadius: 8,
+            background: "rgba(30, 58, 138, 0.28)",
+            border: "1px solid rgba(96, 165, 250, 0.45)",
+            color: "#dbeafe",
+            fontSize: 12,
+          }}
+        >
+          👨‍👩‍👧 <b>Texas Family Packet Guardrails:</b> Minor children use initials only (TRCP 21c) · Attach County Standing Orders · Divorce requires a 60-day waiting period (Tex. Fam. Code § 6.702) &amp; BVS Form VS-165.
+        </p>
+      ) : null}
       {jpLockedByLedger && isJp ? (
         <p className="error" style={{ margin: 0 }}>
           ⛔ Ledger total (${ledgerAmt.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}) exceeds the $20,000 Texas Justice Court cap (Tex. Gov&apos;t Code § 27.031). Select County Court or District Court above.

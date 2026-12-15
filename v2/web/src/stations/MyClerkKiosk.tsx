@@ -37,11 +37,18 @@ export function MyClerkKiosk(props: {
   const [pendingServed, setPendingServed] = useState<PendingParseResult | null>(null);
   const [servedAccepted, setServedAccepted] = useState<Record<string, boolean>>({});
   const [jurisdictions, setJurisdictions] = useState<{ code: string; short_label: string }[]>([]);
+  const [enabledTracks, setEnabledTracks] = useState<string[]>(["civil"]);
   const [dismissedJurSug, setDismissedJurSug] = useState("");
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    void api.getJurisdictions().then((r) => setJurisdictions(r.enabled || [])).catch(() => null);
+    void api
+      .getJurisdictions()
+      .then((r) => {
+        setJurisdictions(r.enabled || []);
+        if (r.tracks?.length) setEnabledTracks(r.tracks);
+      })
+      .catch(() => null);
   }, []);
 
   const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -627,8 +634,56 @@ export function MyClerkKiosk(props: {
                 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
                   <b style={{ color: "#f2c14e", fontSize: 12.5 }}>🏛️ Welcome to the CourtForge Check-In Kiosk</b>
                   <div style={{ display: "flex", gap: 5, flexWrap: "wrap", fontSize: 10.5 }}>
-                    <span className="chip chip-mini chip-on" style={{ cursor: "default" }}>⚖️ Civil (Active)</span>
-                    <span className="chip chip-mini" style={{ opacity: 0.5, cursor: "default" }}>👨‍👩‍👧 Family · Soon</span>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className={(caseData.track || "civil") === "civil" ? "chip chip-mini chip-on" : "chip chip-mini"}
+                      onClick={async () => {
+                        if ((caseData.track || "civil") === "civil") return;
+                        setBusy(true);
+                        setErr("");
+                        try {
+                          const updated = await api.saveS01(id, { track: "civil" });
+                          setCase(updated);
+                          bumpGate();
+                        } catch (e) {
+                          setErr(e instanceof ApiError ? e.message : "Could not switch to Civil track.");
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    >
+                      ⚖️ Civil {(caseData.track || "civil") === "civil" ? "(Active)" : ""}
+                    </button>
+                    {enabledTracks.includes("family") ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className={caseData.track === "family" ? "chip chip-mini chip-on" : "chip chip-mini"}
+                        onClick={async () => {
+                          if (caseData.track === "family") return;
+                          setBusy(true);
+                          setErr("");
+                          try {
+                            const updated = await api.saveS01(id, {
+                              track: "family",
+                              family_subtrack: caseData.family_subtrack || "divorce",
+                              court_tier: caseData.court_tier === "county" ? "county" : "district",
+                            });
+                            setCase(updated);
+                            bumpGate();
+                          } catch (e) {
+                            setErr(e instanceof ApiError ? e.message : "Could not switch to Family track.");
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                      >
+                        👨‍👩‍👧 Family {caseData.track === "family" ? "(Active)" : ""}
+                      </button>
+                    ) : (
+                      <span className="chip chip-mini" style={{ opacity: 0.5, cursor: "default" }}>👨‍👩‍👧 Family · Soon</span>
+                    )}
                     <span className="chip chip-mini" style={{ opacity: 0.5, cursor: "default" }}>🛡️ Criminal · Soon</span>
                     <span className="chip chip-mini" style={{ opacity: 0.5, cursor: "default" }}>📜 Probate · Soon</span>
                   </div>
@@ -638,6 +693,81 @@ export function MyClerkKiosk(props: {
                 </div>
                 <div style={{ fontSize: 11, color: "#94a3b8" }}>
                   Strictly non-UPL clerical prep &amp; court-rules education — nothing is saved until you tap Accept.
+                </div>
+              </div>
+            ) : null}
+            {caseData.track === "family" ? (
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 6,
+                  padding: "8px 10px",
+                  borderRadius: 8,
+                  background: "rgba(30, 58, 138, 0.24)",
+                  border: "1px solid rgba(96, 165, 250, 0.4)",
+                  marginBottom: 8,
+                  fontSize: 11.5,
+                }}
+              >
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                  <span style={{ fontWeight: 700, color: "#93c5fd" }}>👨‍👩‍👧 Family Track:</span>
+                  {[
+                    { id: "divorce", label: "💍 Divorce" },
+                    { id: "sapcr", label: "🧒 Custody / Support (SAPCR)" },
+                    { id: "tro_po", label: "🛡️ TRO / Protective Order" },
+                  ].map((sub) => (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      disabled={busy}
+                      className={(caseData.family_subtrack || "divorce") === sub.id ? "chip chip-mini chip-on" : "chip chip-mini"}
+                      onClick={async () => {
+                        setBusy(true);
+                        try {
+                          const updated = await api.saveS01(id, { family_subtrack: sub.id });
+                          setCase(updated);
+                          bumpGate();
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    >
+                      {sub.label}
+                    </button>
+                  ))}
+                </div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                  <span style={{ color: "#cbd5e1", fontSize: 11 }}>TRCP 21c Guardrails:</span>
+                  {[
+                    { key: "has_children", label: "Minor Children (Initials Only)" },
+                    { key: "residency_confirmed", label: "TX 6mo / 90d Residency Confirmed" },
+                    { key: "family_violence_flag", label: "Safety / Family Violence Flag (§ 6.702(c))" },
+                  ].map((flag) => {
+                    const active = Boolean((caseData.family_meta as Record<string, unknown> | undefined)?.[flag.key]);
+                    return (
+                      <button
+                        key={flag.key}
+                        type="button"
+                        disabled={busy}
+                        className={active ? "chip chip-mini chip-on" : "chip chip-mini"}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            const updated = await api.saveS01(id, {
+                              family_meta: { ...(caseData.family_meta || {}), [flag.key]: !active },
+                            });
+                            setCase(updated);
+                            bumpGate();
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                      >
+                        {active ? "✓ " : ""}{flag.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             ) : null}
@@ -662,19 +792,23 @@ export function MyClerkKiosk(props: {
                     bumpGate();
                     await refreshReview(false);
                   } catch (e) {
-                    setErr(e instanceof ApiError ? e.message : "Could not set Plaintiff role.");
+                    setErr(e instanceof ApiError ? e.message : "Could not set Petitioner/Plaintiff role.");
                   } finally {
                     setBusy(false);
                   }
                 }}
               >
-                <span style={{ fontSize: 22, lineHeight: 1 }}>⚖️</span>
+                <span style={{ fontSize: 22, lineHeight: 1 }}>{caseData.track === "family" ? "👨‍👩‍👧" : "⚖️"}</span>
                 <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                  <b style={{ fontSize: 13 }}>I am suing (Plaintiff)</b>
+                  <b style={{ fontSize: 13 }}>
+                    {caseData.track === "family" ? "I am filing (Petitioner)" : "I am suing (Plaintiff)"}
+                  </b>
                   <small style={{ opacity: 0.85 }}>
-                    {((caseData as { jurisdiction?: string }).jurisdiction || "TX") === "BC"
-                      ? "Notice of Civil Claim (Form 1)"
-                      : "Original Petition · Limitations & Damages"}
+                    {caseData.track === "family"
+                      ? "Original Petition · 60-Day Wait & Standing Orders"
+                      : ((caseData as { jurisdiction?: string }).jurisdiction || "TX") === "BC"
+                        ? "Notice of Civil Claim (Form 1)"
+                        : "Original Petition · Limitations & Damages"}
                   </small>
                 </span>
               </button>
@@ -698,7 +832,7 @@ export function MyClerkKiosk(props: {
                     bumpGate();
                     await refreshReview(false);
                   } catch (e) {
-                    setErr(e instanceof ApiError ? e.message : "Could not set Defendant role.");
+                    setErr(e instanceof ApiError ? e.message : "Could not set Respondent/Defendant role.");
                   } finally {
                     setBusy(false);
                   }
@@ -706,11 +840,15 @@ export function MyClerkKiosk(props: {
               >
                 <span style={{ fontSize: 22, lineHeight: 1 }}>🛡️</span>
                 <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                  <b style={{ fontSize: 13 }}>I was served (Defendant)</b>
+                  <b style={{ fontSize: 13 }}>
+                    {caseData.track === "family" ? "I was served (Respondent)" : "I was served (Defendant)"}
+                  </b>
                   <small style={{ opacity: 0.85 }}>
-                    {((caseData as { jurisdiction?: string }).jurisdiction || "TX") === "BC"
-                      ? "Response to Civil Claim (Form 2 · 21d)"
-                      : "Original Answer · Answer Clock & Default Guard"}
+                    {caseData.track === "family"
+                      ? "Original Answer · 30d Financial Disclosures & Waiver Guard"
+                      : ((caseData as { jurisdiction?: string }).jurisdiction || "TX") === "BC"
+                        ? "Response to Civil Claim (Form 2 · 21d)"
+                        : "Original Answer · Answer Clock & Default Guard"}
                   </small>
                 </span>
               </button>

@@ -380,6 +380,33 @@ def compute_all_deadlines(db: Session, case: Case, as_of: date | None = None) ->
         for pj in clocks.post_judgment_clocks(case.court_tier, date.fromisoformat(judg_raw)):
             emit(pj, "S15")
 
+    # 4b. Texas Family & Custody statutory clocks (§ 6.702 60d wait, TRCP 194.2(c) 30d disclosures, TRCP 680 14d TRO, § 6.4035 waiver guard)
+    if (case.track or "civil").lower() == "family":
+        from cf2.cartridges.tx_family import compute_family_clocks
+        for fc in compute_family_clocks(case, filings, services):
+            due_str = fc.get("due_date")
+            trig_str = fc.get("trigger_date")
+            if due_str and trig_str:
+                try:
+                    r = clocks.ClockResult(
+                        fc["kind"],
+                        fc["label"],
+                        date.fromisoformat(trig_str),
+                        date.fromisoformat(due_str),
+                        fc.get("rule_cite", "Tex. Fam. Code"),
+                        fc.get("basis", ""),
+                        fc.get("roll_note", ""),
+                    )
+                    d = r.as_dict(today)
+                    d["station_id"] = fc.get("station_id", "S08")
+                    if fc.get("severity"):
+                        d["severity"] = fc["severity"]
+                    if "waiver_eligible" in fc:
+                        d["waiver_eligible"] = fc["waiver_eligible"]
+                    out.append(d)
+                except ValueError:
+                    pass
+
     # 5. Any standalone judge-ordered Scheduling Order overrides not matched to an existing kind
     emitted_kinds = {c["kind"] for c in out}
     for ov in overrides:

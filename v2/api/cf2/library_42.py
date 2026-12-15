@@ -561,8 +561,94 @@ def tiers_for(doc_id: str) -> list[str]:
     return ["jp", "county", "district"]
 
 
+FAMILY_TX_LIBRARY: list[dict[str, Any]] = [
+    {
+        "num": 1, "id": "tx_fam_01_original_petition_divorce", "track": "family", "category": "foundation", "station": "S06",
+        "title": "Original Petition for Divorce", "rule": "Tex. Fam. Code §§ 6.301, 6.402", "party": "Petitioner",
+        "heading": "ORIGINAL PETITION FOR DIVORCE",
+        "intro": "Petitioner files this Original Petition for Divorce under Texas Family Code Title 1. Minor children MUST be identified by initials only (TRCP 21c):",
+        "sections": [
+            ("1. RESIDENCY & JURISDICTION (6 Months TX / 90 Days County — § 6.301)", 75),
+            ("2. MARRIAGE, SEPARATION & GROUNDS (Insupportability § 6.001)", 85),
+            ("3. MINOR CHILDREN (INITIALS ONLY, e.g. A.B. — TRCP 21c) & UCCJEA", 85),
+            ("4. PROPERTY, DEBTS & REQUESTED RELIEF (Subject to 60-Day Wait § 6.702)", 85),
+        ],
+        "checkboxes": ["No Minor Children", "Minor Children Involved (Initials Only)", "County Standing Orders Attached", "Protective Order / Family Violence Flag (§ 6.702(c))"],
+        "cos": False, "verification": False, "conference": False,
+    },
+    {
+        "num": 2, "id": "tx_fam_02_original_petition_sapcr", "track": "family", "category": "foundation", "station": "S06",
+        "title": "Original Petition in SAPCR (Custody / Support)", "rule": "Tex. Fam. Code §§ 102.008, 152.201", "party": "Petitioner",
+        "heading": "ORIGINAL PETITION IN SUIT AFFECTING THE PARENT-CHILD RELATIONSHIP",
+        "intro": "Petitioner brings this Suit Affecting the Parent-Child Relationship (SAPCR) under Texas Family Code Title 5. Minor children MUST be identified by initials only (TRCP 21c):",
+        "sections": [
+            ("1. STANDING, VENUE & UCCJEA HOME STATE (6 Months in TX — § 152.201)", 80),
+            ("2. MINOR CHILDREN (INITIALS ONLY, e.g. A.B. — TRCP 21c)", 80),
+            ("3. CONSERVATORSHIP & POSSESSION SCHEDULE REQUESTED", 85),
+            ("4. CHILD SUPPORT & MEDICAL/DENTAL SUPPORT (Tex. Fam. Code Ch. 154)", 85),
+        ],
+        "checkboxes": ["Joint Managing Conservatorship", "Sole Managing Conservatorship", "Standard Possession Order (SPO)", "County Standing Orders Attached"],
+        "cos": False, "verification": False, "conference": False,
+    },
+    {
+        "num": 3, "id": "tx_fam_03_waiver_of_service", "track": "family", "category": "foundation", "station": "S09",
+        "title": "Waiver of Service Only (Post-Filing § 6.4035)", "rule": "Tex. Fam. Code § 6.4035", "party": "Respondent",
+        "heading": "RESPONDENT'S WAIVER OF SERVICE ONLY (TEX. FAM. CODE § 6.4035)",
+        "intro": "STATUTORY WARNING: Under Tex. Fam. Code § 6.4035, this Waiver MUST be signed AFTER the Original Petition is filed and after Respondent receives a file-stamped copy. Signing earlier makes the Waiver legally void.",
+        "sections": [
+            ("1. ACKNOWLEDGMENT OF RECEIPT OF FILED ORIGINAL PETITION (Date Received)", 80),
+            ("2. WAIVER OF ISSUANCE & SERVICE OF CITATION (Notice of Hearings Retained)", 85),
+        ],
+        "checkboxes": ["I received a file-stamped copy of the Original Petition BEFORE signing", "I request notice of all hearings and proposed orders"],
+        "cos": False, "verification": True, "conference": False,
+    },
+    {
+        "num": 4, "id": "tx_fam_04_respondents_original_answer_family", "track": "family", "category": "foundation", "station": "S10",
+        "title": "Respondent's Original Answer (Family)", "rule": "TRCP 92; TRCP 194.2(c)", "party": "Respondent",
+        "heading": "RESPONDENT'S ORIGINAL ANSWER — FAMILY",
+        "intro": "Respondent enters a general denial under TRCP 92 and requests notice of all hearings. Filing this Answer triggers Mandatory Family Financial Disclosures within 30 days (TRCP 194.2(c)):",
+        "sections": [
+            ("1. GENERAL DENIAL & APPEARANCE (TRCP 92)", 80),
+            ("2. INFORMATION ABOUT RESPONDENT & REQUEST FOR NOTICE", 85),
+            ("3. OBJECTIONS OR COUNTER-RELIEF NOTES (Optional)", 85),
+        ],
+        "checkboxes": ["General Denial Entered", "Request Notice of All Hearings & Trial Settings", "30-Day TRCP 194.2(c) Disclosures Calendared"],
+        "cos": True, "verification": False, "conference": False,
+    },
+    {
+        "num": 5, "id": "tx_fam_05_financial_info_statement", "track": "family", "category": "discovery", "station": "S11",
+        "title": "Financial Information Statement (TRCP 194.2(c))", "rule": "TRCP 194.2(c); Tex. Fam. Code § 154.062", "party": "Both",
+        "heading": "FINANCIAL INFORMATION STATEMENT & DISCLOSURE WORKSHEET",
+        "intro": "Use this clerical worksheet to organize income, monthly expenses, health insurance, and community assets/debts required within 30 days of the first Answer under TRCP 194.2(c) (redact SSNs/account numbers per TRCP 21c):",
+        "sections": [
+            ("1. GROSS & NET MONTHLY RESOURCES (Pay Stubs / Tax Returns — § 154.062)", 85),
+            ("2. MONTHLY LIVING EXPENSES & CHILD HEALTH/DENTAL INSURANCE", 85),
+            ("3. COMMUNITY & SEPARATE ASSETS / DEBTS SUMMARY", 85),
+        ],
+        "checkboxes": ["2 Years Tax Returns Attached (Redacted)", "Recent Pay Stubs Attached", "Health Insurance Cost Verified"],
+        "cos": True, "verification": False, "conference": False,
+    },
+    {
+        "num": 6, "id": "tx_fam_06_final_decree_proveup_checklist", "track": "family", "category": "trial_post_judgment", "station": "S15",
+        "title": "Agreed Final Decree / Prove-Up Worksheet", "rule": "Tex. Fam. Code §§ 6.702, 154.125", "party": "Both",
+        "heading": "AGREED FINAL DECREE & PROVE-UP SCRIPT WORKSHEET",
+        "intro": "For uncontested/agreed finalization (Day 61+ after Petition filing for Divorce under § 6.702). Confirm BVS Form VS-165 is completed before the final hearing:",
+        "sections": [
+            ("1. PROVE-UP TESTIMONY POINTS (Residency, Marriage, 60-Day Wait, Best Interest)", 85),
+            ("2. AGREED CONSERVATORSHIP, POSSESSION & SUPPORT TERMS", 85),
+            ("3. AGREED PROPERTY & DEBT DIVISION SUMMARY", 85),
+        ],
+        "checkboxes": ["60-Day Divorce Wait Satisfied (§ 6.702)", "BVS Form VS-165 Ready for Clerk", "Both Parties Signed Agreed Decree"],
+        "cos": False, "verification": False, "conference": False, "judge_sig": True,
+    },
+]
+
+
 def get_library_42_spec(doc_id: str) -> dict[str, Any] | None:
     for d in LIBRARY_42:
+        if d["id"] == doc_id:
+            return d
+    for d in FAMILY_TX_LIBRARY:
         if d["id"] == doc_id:
             return d
     try:
@@ -640,13 +726,14 @@ def _add_check(page: fitz.Page, name: str, x: float, y: float, checked: bool = F
     page.add_widget(w)
 
 
-def _footer(page: fitz.Page, num: int, rule: str, is_bc: bool = False) -> None:
+def _footer(page: fitz.Page, num: int, rule: str, is_bc: bool = False, is_family: bool = False) -> None:
     # Minimalist, clean court layout — keep footer unobtrusive at bottom margin
-    txt = (
-        f"BC Supreme Court Drafting Worksheet ({rule}) — NOT an Official Prescribed Form (BC Legal Profession Act, s. 15)"
-        if is_bc
-        else f"Texas Civil Form #{num:02d} ({rule}) — Blank Fillable Template (Tex. Gov't Code § 81.101(c))"
-    )
+    if is_bc:
+        txt = f"BC Supreme Court Drafting Worksheet ({rule}) — NOT an Official Prescribed Form (BC Legal Profession Act, s. 15)"
+    elif is_family:
+        txt = f"Texas Family Form #{num:02d} ({rule}) — Blank Fillable Template (Tex. Gov't Code § 81.101(c))"
+    else:
+        txt = f"Texas Civil Form #{num:02d} ({rule}) — Blank Fillable Template (Tex. Gov't Code § 81.101(c))"
     page.insert_text(
         (72, 768),
         txt,
@@ -673,6 +760,7 @@ def generate_library_42_pdf(doc_id: str, prefill: dict[str, Any] | None = None) 
     m = 72.0
 
     is_bc = (spec.get("jurisdiction") or "TX").upper() == "BC"
+    is_family = (spec.get("track") or "civil").lower() == "family"
     if is_bc:
         # Flag 2 Honesty Banner: clearly label generated BC PDFs as Drafting Worksheets
         p1.draw_rect(fitz.Rect(m, 34, 540, 58), color=(0.75, 0.25, 0.1), fill=(1.0, 0.94, 0.88), width=1.0)
@@ -689,10 +777,10 @@ def generate_library_42_pdf(doc_id: str, prefill: dict[str, Any] | None = None) 
         _add_text(p1, "county_name", fitz.Rect(142, 89, 340, 106), value=_pv("county_name"))
         p1.insert_text((370, 102), "NO.:", fontsize=10.5, fontname="tibo")
         _add_text(p1, "cause_number", fitz.Rect(402, 89, 540, 106), value=_pv("cause_number"))
-        p1.insert_text((m, 144), "PLAINTIFF:", fontsize=10.5, fontname="tibo")
-        _add_text(p1, "plaintiff_name", fitz.Rect(140, 131, 355, 148), value=_pv("plaintiff_name"))
-        p1.insert_text((m, 166), "DEFENDANT:", fontsize=10.5, fontname="tibo")
-        _add_text(p1, "defendant_name", fitz.Rect(150, 153, 355, 170), value=_pv("defendant_name"))
+        p1.insert_text((m, 144), "PETITIONER:" if is_family else "PLAINTIFF:", fontsize=10.5, fontname="tibo")
+        _add_text(p1, "plaintiff_name", fitz.Rect(148 if is_family else 140, 131, 355, 148), value=_pv("plaintiff_name"))
+        p1.insert_text((m, 166), "RESPONDENT:" if is_family else "DEFENDANT:", fontsize=10.5, fontname="tibo")
+        _add_text(p1, "defendant_name", fitz.Rect(156 if is_family else 150, 153, 355, 170), value=_pv("defendant_name"))
     else:
         # ── 1. Clean Minimalist Texas Court Header (matches user's court-accepted standard) ──
         p1.insert_text((m, 78), "IN THE", fontsize=11.5, fontname="tibo")
@@ -704,10 +792,10 @@ def generate_library_42_pdf(doc_id: str, prefill: dict[str, Any] | None = None) 
         p1.insert_text((370, 124), "CASE NO.:", fontsize=10.5, fontname="tibo")
         _add_text(p1, "cause_number", fitz.Rect(432, 111, 540, 128), value=_pv("cause_number"))
 
-        p1.insert_text((m, 144), "PLAINTIFF:", fontsize=10.5, fontname="tibo")
-        _add_text(p1, "plaintiff_name", fitz.Rect(140, 131, 355, 148), value=_pv("plaintiff_name"))
-        p1.insert_text((m, 166), "DEFENDANT:", fontsize=10.5, fontname="tibo")
-        _add_text(p1, "defendant_name", fitz.Rect(150, 153, 355, 170), value=_pv("defendant_name"))
+        p1.insert_text((m, 144), "PETITIONER:" if is_family else "PLAINTIFF:", fontsize=10.5, fontname="tibo")
+        _add_text(p1, "plaintiff_name", fitz.Rect(148 if is_family else 140, 131, 355, 148), value=_pv("plaintiff_name"))
+        p1.insert_text((m, 166), "RESPONDENT:" if is_family else "DEFENDANT:", fontsize=10.5, fontname="tibo")
+        _add_text(p1, "defendant_name", fitz.Rect(156 if is_family else 150, 153, 355, 170), value=_pv("defendant_name"))
 
     # ── 2. Clean Bold Document Heading ──
     p1.insert_textbox(fitz.Rect(m, 182, 540, 206), spec["heading"], fontsize=13.5, fontname="tibo", align=0)
@@ -732,7 +820,7 @@ def generate_library_42_pdf(doc_id: str, prefill: dict[str, Any] | None = None) 
     for idx, (sec_label, raw_h) in enumerate(spec["sections"], start=1):
         box_h = min(raw_h, 88)
         if y + box_h + 22 > 730:
-            _footer(cur_page, spec["num"], spec["rule"], is_bc=is_bc)
+            _footer(cur_page, spec["num"], spec["rule"], is_bc=is_bc, is_family=is_family)
             cur_page = pdf.new_page(width=612, height=792)
             y = 72.0
         cur_page.insert_text((m, y), sec_label, fontsize=10.5, fontname="tibo")
@@ -743,7 +831,7 @@ def generate_library_42_pdf(doc_id: str, prefill: dict[str, Any] | None = None) 
     # ── 5. Compact Signature / Declaration / Certificate of Service (keeps total <= 2 pages) ──
     needed = 110 + (95 if spec.get("verification") else 0) + (55 if spec.get("conference") else 0) + (80 if spec.get("cos") else 0)
     if y + min(needed, 160) > 730 and len(pdf) < 2:
-        _footer(cur_page, spec["num"], spec["rule"], is_bc=is_bc)
+        _footer(cur_page, spec["num"], spec["rule"], is_bc=is_bc, is_family=is_family)
         cur_page = pdf.new_page(width=612, height=792)
         y = 72.0
 
@@ -796,9 +884,11 @@ def generate_library_42_pdf(doc_id: str, prefill: dict[str, Any] | None = None) 
         cur_page.insert_text((m, y + 10), "Date & Recipient:", fontsize=9.5, fontname="tiro")
         _add_text(cur_page, "cert_service", fitz.Rect(150, y - 2, 540, y + 13))
 
-    _footer(cur_page, spec["num"], spec["rule"], is_bc=is_bc)
+    _footer(cur_page, spec["num"], spec["rule"], is_bc=is_bc, is_family=is_family)
     if is_bc:
         filename = f"BC_{spec['num']:02d}_{spec['id'].split('_', 2)[-1]}_DraftingWorksheet.pdf"
+    elif is_family:
+        filename = f"TX_FAM_{spec['num']:02d}_{spec['id'].split('_', 3)[-1]}_Fillable.pdf"
     else:
         filename = f"TX_{spec['num']:02d}_{spec['id'].split('_', 2)[-1]}_Fillable.pdf"
     return pdf.tobytes(), filename

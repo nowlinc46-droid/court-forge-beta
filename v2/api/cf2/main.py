@@ -38,7 +38,7 @@ from cf2.models import (
     StationGate,
 )
 from cf2.routes_auth import auth_required, get_current_user, router as auth_router
-from cf2.cartridges import enabled_jurisdiction_codes, get_cartridge, list_enabled_cartridges
+from cf2.cartridges import enabled_jurisdiction_codes, enabled_track_codes, get_cartridge, list_enabled_cartridges
 from cf2.demo_seed import DEMO_CASE_ID, ensure_demo_case
 from cf2.routes_billing import router as billing_router
 from cf2.routes_legal import router as legal_router
@@ -114,6 +114,9 @@ app.add_middleware(
 # ---------- schemas
 class S01In(BaseModel):
     jurisdiction: str | None = None
+    track: str | None = None
+    family_subtrack: str | None = None
+    family_meta: dict | None = None
     role: str | None = None
     court_tier: str | None = None
     posture: str | None = None
@@ -137,10 +140,22 @@ def _case_out(db: Session, case: Case) -> dict:
     parties = db.scalars(select(Party).where(Party.case_id == case.id, Party.confirmed.is_(True))).all()
     p_names = [p.name for p in parties if p.side == "plaintiff" and p.name]
     d_names = [p.name for p in parties if p.side == "defendant" and p.name]
-    caption = f"{' & '.join(p_names)} v. {' & '.join(d_names)}" if p_names and d_names else ""
+    track = (case.track or "civil").lower()
+    if track == "family" and (p_names or d_names):
+        sub = (case.family_subtrack or "divorce").lower()
+        if sub == "sapcr":
+            minors = (case.family_meta or {}).get("minor_initials") or []
+            caption = f"In the Interest of {', '.join(minors) if minors else 'Minor Child(ren)'}"
+        else:
+            caption = f"In the Matter of the Marriage of {' & '.join(p_names) or 'Petitioner'} and {' & '.join(d_names) or 'Respondent'}"
+    else:
+        caption = f"{' & '.join(p_names)} v. {' & '.join(d_names)}" if p_names and d_names else ""
     return {
         "id": case.id,
         "jurisdiction": (case.jurisdiction or "TX").upper(),
+        "track": track,
+        "family_subtrack": case.family_subtrack or "",
+        "family_meta": case.family_meta or {},
         "caption": caption,
         "role": case.role,
         "court_tier": case.court_tier,
@@ -167,7 +182,7 @@ def get_map():
 
 @app.get("/api/v2/jurisdictions")
 def get_jurisdictions():
-    return {"enabled": list_enabled_cartridges()}
+    return {"enabled": list_enabled_cartridges(), "tracks": enabled_track_codes()}
 
 
 @app.post("/api/v2/cases", status_code=201)
@@ -245,9 +260,38 @@ def mark_edu_heard(case_id: str, station_id: str, db: Session = Depends(get_db))
 @app.put("/api/v2/cases/{case_id}/stations/S01")
 def save_s01(case_id: str, body: S01In, db: Session = Depends(get_db)):
     case = _case(db, case_id)
-    tier_or_jur_only = body.role is None and body.posture is None and (body.court_tier is not None or body.jurisdiction is not None)
+    tier_or_jur_only = (
+        body.role is None
+        and body.posture is None
+        and (
+            body.court_tier is not None
+            or body.jurisdiction is not None
+            or body.track is not None
+            or body.family_subtrack is not None
+            or body.family_meta is not None
+        )
+    )
     if case.current_station not in ("S01", "S02") and not tier_or_jur_only:
         raise HTTPException(409, "Role and posture are locked once you leave Intake.")
+    if body.track is not None:
+        trk = body.track.strip().lower()
+        if trk not in enabled_track_codes():
+            raise HTTPException(422, f"Court track '{trk}' is not enabled on this server.")
+        case.track = trk
+        if trk == "family":
+            if not case.family_subtrack:
+                case.family_subtrack = "divorce"
+            if not body.court_tier and (not case.court_tier or case.court_tier == "jp"):
+                case.court_tier = "district"
+    if body.family_subtrack is not None:
+        sub = body.family_subtrack.strip().lower()
+        if sub not in ("", "divorce", "sapcr", "tro_po"):
+            raise HTTPException(422, "Invalid family subtrack")
+        case.family_subtrack = sub
+    if body.family_meta is not None:
+        merged_meta = dict(case.family_meta or {})
+        merged_meta.update(body.family_meta)
+        case.family_meta = merged_meta
     if body.jurisdiction is not None:
         jur = body.jurisdiction.strip().upper()
         if jur not in enabled_jurisdiction_codes():

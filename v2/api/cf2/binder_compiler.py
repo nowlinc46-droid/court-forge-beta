@@ -42,6 +42,14 @@ def _clip(s: str, n: int = 240) -> str:
 def _caption_for(case: Case, parties: list[Party]) -> str:
     plts = [p.name for p in parties if p.side == "plaintiff" and p.name]
     defs = [p.name for p in parties if p.side == "defendant" and p.name]
+    if (case.track or "civil").lower() == "family":
+        sub = (case.family_subtrack or "divorce").lower()
+        if sub == "sapcr":
+            minors = (case.family_meta or {}).get("minor_initials") or []
+            return f"In the Interest of {', '.join(minors) if minors else 'Minor Child(ren)'}"
+        left = plts[0] if plts else "Petitioner (TBD)"
+        right = defs[0] if defs else "Respondent (TBD)"
+        return f"In the Matter of the Marriage of {left} and {right}"
     left = plts[0] if plts else "Plaintiff (TBD)"
     right = defs[0] if defs else "Defendant (TBD)"
     return f"{left} v. {right}"
@@ -141,6 +149,7 @@ def compile_case_binder_pdf(db: Session, case: Case) -> tuple[bytes, str]:
     ledger = deadlines.compute_money_ledger(db, case.id)
 
     is_bc = (case.jurisdiction or "TX").upper() == "BC"
+    is_family = (case.track or "civil").lower() == "family" and not is_bc
     caption = _caption_for(case, accepted_parties)
     tier_label = (
         {
@@ -167,7 +176,11 @@ def compile_case_binder_pdf(db: Session, case: Case) -> tuple[bytes, str]:
     section_pages["cover"] = 0
     toc_entries.append((1, "Cover Page", "Case caption, court, parties, and interactive jump portals.", "CF-TB-0001", 0))
 
-    banner = "COURTFORGE BC — ORGANIZED CASE BINDER" if is_bc else "COURTFORGE TX — ORGANIZED CASE BINDER"
+    banner = (
+        "COURTFORGE BC — ORGANIZED CASE BINDER"
+        if is_bc
+        else ("COURTFORGE TX — FAMILY & CUSTODY CASE BINDER" if is_family else "COURTFORGE TX — ORGANIZED CASE BINDER")
+    )
     bw = fitz.get_text_length(banner, fontname="hebo", fontsize=10)
     cover.insert_text(((PAGE_W - bw) / 2.0, 108), banner, fontsize=10, fontname="hebo", color=RED_ACCENT)
 
@@ -195,14 +208,27 @@ def compile_case_binder_pdf(db: Session, case: Case) -> tuple[bytes, str]:
             else f"${claimed_amt:,.2f} (TRE 408 offers excluded: ${offers_amt:,.2f})"
         )
     )
+    fmeta = dict(case.family_meta or {})
+    minors_list = fmeta.get("minor_initials") or []
+    role_disp = (
+        ("Respondent" if (case.role or "plaintiff").lower() == "defendant" else "Petitioner")
+        if is_family
+        else (case.role or "plaintiff").title()
+    )
+    family_row_label = "FAMILY SUB-TRACK:" if is_family else "CLAIMED TOTAL:"
+    family_row_val = (
+        f"{(case.family_subtrack or 'divorce').upper()} · Minor Children (TRCP 21c): {', '.join(minors_list) if minors_list else ('None' if not fmeta.get('has_children') else 'Initials Pending')}"
+        if is_family
+        else claimed_disp
+    )
     # Placeholders for jump portals (linked after all pages exist)
     y_cov = _draw_kv_table(
         cover,
         244,
         [
-            ("TRACK & POSTURE:", f"{(case.role or 'plaintiff').title()} · {(case.posture or 'pre_suit').replace('_', ' ').title()}"),
+            ("TRACK & POSTURE:", f"{role_disp} · {(case.posture or 'pre_suit').replace('_', ' ').title()}"),
             ("COURT TIER:", f"{tier_label} ({case.county or ('Registry TBD' if is_bc else 'County TBD')})"),
-            ("CLAIMED TOTAL:", claimed_disp),
+            (family_row_label, family_row_val),
             ("ACCEPTED RECORDS:", f"{len(accepted_facts)} Facts · {len(accepted_stmts)} Statements · {len(accepted_confs)} Conflicts · {len(exhibits)} Exhibits"),
             (
                 "COMPILATION DATE:",
@@ -538,5 +564,5 @@ def compile_case_binder_pdf(db: Session, case: Case) -> tuple[bytes, str]:
     pdf_bytes = doc.tobytes(deflate=True)
     doc.close()
     safe_id = (case.cause_number or case.id[:8]).replace(" ", "_")
-    jur_tag = "BC" if is_bc else "TX"
+    jur_tag = "BC" if is_bc else ("TX_Family" if is_family else "TX")
     return pdf_bytes, f"CourtForge_{jur_tag}_Case_Binder_{safe_id}.pdf"

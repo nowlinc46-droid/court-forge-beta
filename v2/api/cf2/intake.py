@@ -230,6 +230,32 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
                 }
         case.m6_state = m6
 
+    # Family Track TRCP 21c Minor-Child Privacy Shield: extract & scrub minor full names to initials BEFORE LLM or DB storage
+    is_family = (case.track or "civil").lower() == "family"
+    minor_raw_names: list[str] = []
+    if is_family:
+        from cf2.cartridges import tx_family as _tx_fam
+        minor_raw_names, detected_initials = _tx_fam.extract_minor_name_candidates(clean_raw or text)
+        if minor_raw_names:
+            text, _ = _tx_fam.redact_minor_names(text, minor_raw_names)
+            fmeta = dict(case.family_meta or {})
+            existing_inits = list(fmeta.get("minor_initials") or [])
+            for ini in detected_initials:
+                if ini not in existing_inits:
+                    existing_inits.append(ini)
+            fmeta["minor_initials"] = existing_inits
+            fmeta["has_children"] = True
+            if not fmeta.get("num_children"):
+                fmeta["num_children"] = len(existing_inits)
+            case.family_meta = fmeta
+
+    def _scrub_minor(s: str) -> str:
+        if not is_family or not minor_raw_names or not s:
+            return s
+        from cf2.cartridges import tx_family as _tx_fam
+        redacted, _ = _tx_fam.redact_minor_names(s, minor_raw_names)
+        return redacted
+
     result = run_clerical_intake_debrief(text, user_role_hint=case.role)
     if result.get("status") != "ok":
         return {"status": result.get("status", "error"), "provider": result.get("provider", "none"), "added": 0}
@@ -268,14 +294,14 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
 
     added = 0
     for ev in d.get("timeline_events") or []:
-        txt = _clip(ev.get("title") or ev.get("exact_quote", ""))
+        txt = _scrub_minor(_clip(ev.get("title") or ev.get("exact_quote", "")))
         db.add(
             Fact(
                 case_id=case.id,
                 kind="event",
                 fact_type=_classify_fact_type("event", txt),
                 text=txt,
-                quote=_clip(ev.get("exact_quote", ""), 500),
+                quote=_scrub_minor(_clip(ev.get("exact_quote", ""), 500)),
                 occurred_on=_iso(ev.get("date_iso")),
                 source=source,
             )
@@ -307,8 +333,8 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
     )
     for m in d.get("money_amounts") or []:
         raw_role = (m.get("entry_type", "") or "").strip().lower()
-        desc = _clip(m.get("description", ""))
-        quote = _clip(m.get("exact_quote", ""), 500)
+        desc = _scrub_minor(_clip(m.get("description", "")))
+        quote = _scrub_minor(_clip(m.get("exact_quote", ""), 500))
         amt = m.get("amount_usd")
         ftype = _classify_fact_type("money", desc, raw_role)
         blob = f"{desc} {quote}"
@@ -363,9 +389,9 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
     if d.get("court_name") and not case.court_name:
         raw_cn = re.sub(r"\s+\b(?:for|alleging|claiming|seeking|regarding|involving)\b.*$", "", str(d["court_name"] or ""), flags=re.I).strip(" .,;:")
         case.court_name = _clip(raw_cn, 120)
-    # Auto-detect explicit court tier & Precinct from court_name or raw text
+    # Auto-detect explicit court tier & Precinct from court_name or raw text (never set JP on Family cases)
     court_blob = f"{case.court_name or ''} {text or ''}".lower()
-    if any(k in court_blob for k in ("justice court", "justice of the peace", "jp court", "small claims", "precinct")):
+    if not is_family and any(k in court_blob for k in ("justice court", "justice of the peace", "jp court", "small claims", "precinct")):
         case.court_tier = "jp"
     elif any(k in court_blob for k in ("district court", "judicial district")):
         case.court_tier = "district"

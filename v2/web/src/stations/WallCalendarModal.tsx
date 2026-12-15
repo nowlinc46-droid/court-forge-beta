@@ -6,6 +6,7 @@ import {
   type ClockCard,
   type DeadlineAlertState,
   type FactCard,
+  type FamilySummaryData,
   type S03Data,
 } from "../api";
 import { useUi } from "../store";
@@ -47,7 +48,7 @@ function saveNotes(caseId: string, notes: Record<string, string>) {
  * Texas deadline computation (Accept / Cut + tap-a-day trigger) so Stage 2 completes itself.
  */
 export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () => void }) {
-  const { caseData, bumpGate, gateTick } = useUi();
+  const { caseData, setCase, bumpGate, gateTick } = useUi();
   const now = new Date();
   const todayIso = toIso(now.getFullYear(), now.getMonth(), now.getDate());
 
@@ -64,6 +65,7 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
   const [err, setErr] = useState("");
   const [svcNotice, setSvcNotice] = useState("");
   const [alertState, setAlertState] = useState<DeadlineAlertState | null>(null);
+  const [familySummary, setFamilySummary] = useState<FamilySummaryData | null>(null);
   const [mailState, setMailState] = useState<CertifiedMailState | null>(null);
   const [mailOpen, setMailOpen] = useState(false);
   const [noticeKind, setNoticeKind] = useState("dtpa_60");
@@ -81,7 +83,10 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
 
     api.getS03(id).then(setS03).catch(() => null);
     api.getS02(id).then((d2) => setFacts(d2.facts || [])).catch(() => null);
-  }, [id, todayIso, gateTick]);
+    if ((caseData?.track || "civil") === "family") {
+      api.getFamilySummary(id).then(setFamilySummary).catch(() => null);
+    }
+  }, [id, todayIso, gateTick, caseData?.track]);
 
   useEffect(() => {
     setDraftNote(notes[selectedIso] ?? "");
@@ -309,6 +314,118 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
             </button>
           </div>
         </div>
+
+        {(caseData?.track || "civil") === "family" ? (
+          <div
+            style={{
+              margin: "12px 16px 0",
+              padding: "12px 14px",
+              borderRadius: 10,
+              background: "rgba(30, 58, 138, 0.24)",
+              border: "1px solid rgba(96, 165, 250, 0.45)",
+              display: "flex",
+              flexDirection: "column",
+              gap: 8,
+              fontSize: 12,
+            }}
+          >
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+              <b style={{ color: "#93c5fd" }}>
+                👨‍👩‍👧 TEXAS FAMILY CLOCKS &amp; CLERICAL SUPPORT ESTIMATOR (Tex. Fam. Code § 154.125)
+              </b>
+              {familySummary?.minor_initials?.length ? (
+                <span className="chip chip-mini chip-on" style={{ cursor: "default" }}>
+                  TRCP 21c Minors: {familySummary.minor_initials.join(", ")}
+                </span>
+              ) : null}
+            </div>
+            {familySummary?.clocks?.length ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                {familySummary.clocks.map((fc) => (
+                  <div
+                    key={fc.kind}
+                    style={{
+                      padding: "6px 8px",
+                      borderRadius: 6,
+                      background: fc.severity === "defect" ? "rgba(185, 28, 28, 0.35)" : "rgba(15, 23, 42, 0.65)",
+                      border: fc.severity === "defect" ? "1px solid #ef4444" : "1px solid rgba(148,163,184,0.3)",
+                    }}
+                  >
+                    <b>{fc.label}</b> · Due: <b>{fc.due_date}</b> ({fc.rule_cite}) — <span style={{ opacity: 0.9 }}>{fc.basis}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div style={{ color: "#cbd5e1", fontSize: 11.5 }}>
+                60-Day Divorce Waiting Period (§ 6.702) and 30-Day Financial Disclosures (TRCP 194.2(c)) compute automatically once file-stamped dates are logged.
+              </div>
+            )}
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+              <span style={{ color: "#cbd5e1", fontWeight: 700 }}>Children:</span>
+              {[1, 2, 3, 4, 5].map((n) => {
+                const curKids = Number(caseData?.family_meta?.num_children ?? familySummary?.guideline_support.num_children ?? 0);
+                return (
+                  <button
+                    key={n}
+                    type="button"
+                    disabled={busy}
+                    className={curKids === n ? "chip chip-mini chip-on" : "chip chip-mini"}
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        const updated = await api.saveS01(id, {
+                          family_meta: { ...(caseData?.family_meta || {}), has_children: true, num_children: n },
+                        });
+                        setCase(updated);
+                        setFamilySummary(await api.getFamilySummary(id));
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    {n === 5 ? "5+" : String(n)}
+                  </button>
+                );
+              })}
+              <span style={{ color: "#cbd5e1", fontWeight: 700, marginLeft: 8 }}>Net Monthly Resources:</span>
+              {[2500, 4000, 6000, 8000, 9200].map((amt) => {
+                const curRes = Number(caseData?.family_meta?.net_monthly_resources ?? 0);
+                return (
+                  <button
+                    key={amt}
+                    type="button"
+                    disabled={busy}
+                    className={curRes === amt ? "chip chip-mini chip-on" : "chip chip-mini"}
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        const updated = await api.saveS01(id, {
+                          family_meta: { ...(caseData?.family_meta || {}), net_monthly_resources: amt },
+                        });
+                        setCase(updated);
+                        setFamilySummary(await api.getFamilySummary(id));
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    ${amt.toLocaleString("en-US")}{amt === 9200 ? "+ Cap" : ""}
+                  </button>
+                );
+              })}
+            </div>
+            {familySummary && familySummary.guideline_support.estimated_monthly_support > 0 ? (
+              <div style={{ padding: "6px 10px", borderRadius: 6, background: "rgba(15,23,42,0.7)", color: "#fef08a" }}>
+                <b>Clerical Guideline Estimate ({familySummary.guideline_support.rate_pct}%):</b>{" "}
+                ${familySummary.guideline_support.estimated_monthly_support.toLocaleString("en-US", { minimumFractionDigits: 2 })}/mo ·{" "}
+                <span style={{ color: "#cbd5e1", fontSize: 11 }}>{familySummary.guideline_support.disclaimer}</span>
+              </div>
+            ) : null}
+            <div style={{ fontSize: 11, color: "#94a3b8" }}>
+              <b>Standard Possession Order (SPO · Tex. Fam. Code § 153.312):</b> 1st, 3rd &amp; 5th weekends · Thursday evenings during school · Alternating holidays · 30 days summer (≤100 mi).
+            </div>
+          </div>
+        ) : null}
 
         <div style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 14 }}>
           {caseData.role === "defendant" && clocks.some((c) => c.kind === "answer" && c.status !== "satisfied") ? (

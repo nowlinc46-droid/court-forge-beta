@@ -1,5 +1,54 @@
+export interface FamilySummaryData {
+  track: string;
+  family_subtrack: string;
+  minor_initials: string[];
+  has_children: boolean;
+  family_violence_flag: boolean;
+  residency_confirmed: boolean;
+  clocks: {
+    kind: string;
+    station_id: string;
+    label: string;
+    trigger_date: string;
+    due_date: string;
+    rule_cite: string;
+    basis: string;
+    severity?: string;
+    waiver_eligible?: boolean;
+  }[];
+  guideline_support: {
+    num_children: number;
+    net_monthly_resources: number;
+    capped_resources: number;
+    rate_pct: number;
+    estimated_monthly_support: number;
+    cap_applied: boolean;
+    rule_cite: string;
+    disclaimer: string;
+  };
+  spo_reference: {
+    rule_cite: string;
+    under_100_miles: string[];
+    over_100_miles: string[];
+    disclaimer: string;
+  };
+}
+
+export interface FamilyMeta {
+  has_children?: boolean;
+  minor_initials?: string[];
+  family_violence_flag?: boolean;
+  residency_confirmed?: boolean;
+  net_monthly_resources?: number | null;
+  num_children?: number | null;
+}
+
 export interface CaseData {
   id: string;
+  jurisdiction?: string;
+  track?: "civil" | "family" | string;
+  family_subtrack?: "divorce" | "sapcr" | "tro_po" | "" | string;
+  family_meta?: FamilyMeta;
   caption?: string;
   role: string;
   court_tier: string;
@@ -491,7 +540,7 @@ export const api = {
       json("POST", { wtp_answer }),
     ),
   getAuthMe: () => call<AuthMeData>("/auth/me"),
-  getJurisdictions: () => call<{ enabled: { code: string; name: string; short_label: string; currency: string; efiling_portal: string; official_forms_url: string }[] }>("/jurisdictions"),
+  getJurisdictions: () => call<{ enabled: { code: string; name: string; short_label: string; currency: string; efiling_portal: string; official_forms_url: string }[]; tracks?: string[] }>("/jurisdictions"),
   getDemoCase: () => call<CaseData>("/demo/case"),
   requestMagicLink: (email: string, invite_code = "") =>
     call<{ sent: boolean; emailed: boolean; email: string; expires_minutes: number; notice: string; dev_code?: string; dev_magic_url?: string }>(
@@ -506,8 +555,13 @@ export const api = {
   logout: () => call<{ authenticated: boolean }>("/auth/logout", { method: "POST" }),
   deleteAccount: () => call<{ deleted: boolean }>("/auth/account", { method: "DELETE" }),
   hear: (id: string, sid: string) => call<CaseData>(`/cases/${id}/edu/${sid}`, { method: "POST" }),
-  saveS01: (id: string, body: Partial<Pick<CaseData, "role" | "court_tier" | "posture" | "county">> & { jurisdiction?: string; unlock_prep?: boolean }) =>
-    call<CaseData>(`/cases/${id}/stations/S01`, json("PUT", body)),
+  saveS01: (
+    id: string,
+    body: Partial<Pick<CaseData, "role" | "court_tier" | "posture" | "county" | "track" | "family_subtrack" | "family_meta">> & {
+      jurisdiction?: string;
+      unlock_prep?: boolean;
+    },
+  ) => call<CaseData>(`/cases/${id}/stations/S01`, json("PUT", body)),
   gate: (id: string, sid: string) => call<GateResult>(`/cases/${id}/gate/${sid}`),
   advance: (id: string, event?: string) => call<CaseData>(`/cases/${id}/advance`, json("POST", { event: event ?? null })),
 
@@ -719,6 +773,7 @@ export const api = {
     body: { notice_kind: string; recipient_name: string; recipient_address: string; sender_name: string; sender_address: string; summary_note?: string },
   ) => call<CertifiedMailOrderResult>(`/cases/${id}/services/certified-mail`, json("POST", body)),
   getAlerts: (id: string) => call<DeadlineAlertState>(`/cases/${id}/services/alerts`),
+  getFamilySummary: (id: string) => call<FamilySummaryData>(`/cases/${id}/family/summary`),
   saveAlerts: (
     id: string,
     body: { email?: string; phone?: string; email_opt_in?: boolean; sms_opt_in?: boolean; cadence_days?: number[] },

@@ -56,12 +56,22 @@ def _slug(s: str) -> str:
 def tier_violation_for_case(db: Session, case: Case, target_tier: str | None = None) -> str | None:
     """Return a clear statutory violation message if target_tier (or case.court_tier) is missing or illegal for the ledger/claims."""
     jur = (case.jurisdiction or "TX").upper()
+    is_family = (case.track or "civil").lower() == "family"
     tier = (target_tier if target_tier is not None else (case.court_tier or "")).strip().lower()
     if not tier:
         return (
             "Select a valid court tier (BC Supreme Court, Small Claims, or CRT) before downloading your Departure Packet."
             if jur == "BC"
-            else "Select a valid court tier (JP, County Court, or District Court) before downloading your Departure Packet."
+            else (
+                "Select District Court or County Court at Law before downloading your Texas Family Departure Packet."
+                if is_family
+                else "Select a valid court tier (JP, County Court, or District Court) before downloading your Departure Packet."
+            )
+        )
+    if jur == "TX" and is_family and tier == "jp":
+        return (
+            "Texas Justice Courts have zero jurisdiction over Divorce, Custody (SAPCR), or Family Protective Orders "
+            "(Tex. Gov't Code § 27.031(b)) — select District Court or County Court at Law."
         )
     ledger = deadlines.compute_money_ledger(db, case.id)
     claimed_total = float(ledger.get("claimed_total") or 0.0)
@@ -112,12 +122,21 @@ def _tier_label(jurisdiction: str, court_tier: str) -> str:
     }.get(t, "Texas County Court at Law")
 
 
-def _default_filing_code(jurisdiction: str, role: str, court_tier: str) -> str:
+def _default_filing_code(jurisdiction: str, role: str, court_tier: str, track: str = "civil", family_subtrack: str = "") -> str:
     jur = (jurisdiction or "TX").upper()
     is_def = (role or "plaintiff").lower() == "defendant"
     t = (court_tier or "").lower()
     if jur == "BC":
         return "Response to Civil Claim (Form 2 — Rule 3-3)" if is_def else "Notice of Civil Claim (Form 1 — Rule 3-1)"
+    if (track or "civil").lower() == "family":
+        if is_def:
+            return "Respondent's Original Answer — Family"
+        sub = (family_subtrack or "divorce").lower()
+        if sub == "sapcr":
+            return "Original Petition — SAPCR (Parent-Child Relationship)"
+        if sub == "tro_po":
+            return "Application for TRO / Protective Order (Family)"
+        return "Original Petition for Divorce (Family — New Case)"
     if is_def:
         return "Answer / Original Answer"
     if t == "jp":
@@ -130,12 +149,92 @@ def resolve_ordered_packet_specs(
     role: str,
     court_tier: str,
     fee_mode: str,
+    track: str = "civil",
+    family_subtrack: str = "",
 ) -> list[dict[str, Any]]:
     """Return ordered list of PDFs to pack into the Departure Packet .zip."""
     jur = (jurisdiction or "TX").upper()
     is_def = (role or "plaintiff").lower() == "defendant"
     is_jp = (court_tier or "county").lower() == "jp"
     waiver = (fee_mode or "pay_fee") == "fee_waiver"
+    is_family = (track or "civil").lower() == "family"
+
+    if jur == "TX" and is_family:
+        sub = (family_subtrack or "divorce").strip().lower()
+        if is_def:
+            fdocs: list[dict[str, Any]] = [
+                {
+                    "zip_name": "01_Respondents_Original_Answer_Family_LEAD.pdf",
+                    "doc_id": "tx_fam_04_respondents_original_answer_family",
+                    "role_tag": "LEAD",
+                    "portal_code": "Respondent's Original Answer — Family",
+                    "rule": "TRCP 92; TRCP 194.2(c)",
+                },
+                {
+                    "zip_name": "02_Financial_Info_Statement_TRCP194_2c.pdf",
+                    "doc_id": "tx_fam_05_financial_info_statement",
+                    "role_tag": "DISCLOSURES (30d)",
+                    "portal_code": "Financial Information Statement (Serve within 30 days)",
+                    "rule": "TRCP 194.2(c)",
+                },
+                {
+                    "zip_name": "03_Certificate_of_Service_TRCP21a.pdf",
+                    "doc_id": "tx_13_certificate_of_service",
+                    "role_tag": "COMPANION",
+                    "portal_code": "Certificate of Service (eService / Mail)",
+                    "rule": "TRCP 21a",
+                },
+            ]
+            if waiver:
+                fdocs.append({
+                    "zip_name": "04_Statement_of_Inability_TRCP145.pdf",
+                    "doc_id": "tx_04_statement_of_inability",
+                    "role_tag": "FEE WAIVER",
+                    "portal_code": "Statement of Inability to Afford Payment of Court Costs",
+                    "rule": "TRCP 145",
+                })
+            return fdocs
+
+        is_sapcr = sub == "sapcr"
+        fdocs = [
+            {
+                "zip_name": "01_Original_Petition_SAPCR_LEAD.pdf" if is_sapcr else "01_Original_Petition_Divorce_LEAD.pdf",
+                "doc_id": "tx_fam_02_original_petition_sapcr" if is_sapcr else "tx_fam_01_original_petition_divorce",
+                "role_tag": "LEAD",
+                "portal_code": "Original Petition — SAPCR" if is_sapcr else "Original Petition for Divorce",
+                "rule": "Tex. Fam. Code § 102.008" if is_sapcr else "Tex. Fam. Code §§ 6.301, 6.402",
+            },
+            {
+                "zip_name": "02_Civil_Case_Information_Sheet_TRCP78a.pdf",
+                "doc_id": "tx_02_civil_case_info_sheet",
+                "role_tag": "REQUIRED",
+                "portal_code": "Civil Case Information Sheet (Family)",
+                "rule": "TRCP 78a",
+            },
+            {
+                "zip_name": "03_Request_for_Citation_TRCP99.pdf",
+                "doc_id": "tx_03_request_for_citation",
+                "role_tag": "SERVICE",
+                "portal_code": "Request for Issuance of Citation (Attach County Standing Orders)",
+                "rule": "TRCP 99",
+            },
+            {
+                "zip_name": "04_Waiver_of_Service_POST_FILING_ONLY_6_4035.pdf",
+                "doc_id": "tx_fam_03_waiver_of_service",
+                "role_tag": "AGREED ONLY",
+                "portal_code": "Waiver of Service (Sign ONLY AFTER Petition is Filed)",
+                "rule": "Tex. Fam. Code § 6.4035",
+            },
+        ]
+        if waiver:
+            fdocs.append({
+                "zip_name": "05_Statement_of_Inability_TRCP145.pdf",
+                "doc_id": "tx_04_statement_of_inability",
+                "role_tag": "FEE WAIVER",
+                "portal_code": "Statement of Inability to Afford Payment of Court Costs",
+                "rule": "TRCP 145",
+            })
+        return fdocs
 
     if jur == "BC":
         if is_def:
@@ -250,14 +349,18 @@ def build_step_card_pdf(
     """Render a crisp 1-page (auto-flowing to 2 if needed) printable Portal Step Card PDF."""
     jur = (case.jurisdiction or "TX").upper()
     is_bc = jur == "BC"
+    is_family = (case.track or "civil").lower() == "family"
     is_def = (case.role or "plaintiff").lower() == "defendant"
-    tier = (case.court_tier or ("supreme" if is_bc else "county")).lower()
+    tier = (case.court_tier or ("supreme" if is_bc else ("district" if is_family else "county"))).lower()
     is_jp = tier == "jp"
     waiver = (fee_mode or "pay_fee") == "fee_waiver"
 
     plts = [p.name for p in parties if p.side == "plaintiff" and p.name]
     defs = [p.name for p in parties if p.side == "defendant" and p.name]
-    caption = f"{plts[0] if plts else 'Plaintiff (TBD)'} v. {', '.join(defs[:2]) if defs else 'Defendant (TBD)'}"
+    if is_family:
+        caption = f"In re {plts[0] if plts else 'Petitioner (TBD)'} & {', '.join(defs[:2]) if defs else 'Respondent (TBD)'}"
+    else:
+        caption = f"{plts[0] if plts else 'Plaintiff (TBD)'} v. {', '.join(defs[:2]) if defs else 'Defendant (TBD)'}"
 
     pdf = fitz.open()
     page = pdf.new_page(width=PAGE_W, height=PAGE_H)
@@ -268,7 +371,11 @@ def build_step_card_pdf(
     portal_title = (
         "BC COURT SERVICES ONLINE (CSO) — PORTAL FILING STEP CARD"
         if is_bc
-        else "eFILETEXAS.GOV — PORTAL FILING STEP CARD"
+        else (
+            "eFILETEXAS.GOV — TEXAS FAMILY & CUSTODY FILING STEP CARD"
+            if is_family
+            else "eFILETEXAS.GOV — PORTAL FILING STEP CARD"
+        )
     )
     page.insert_text((MARGIN_X + 12, 54), portal_title, fontsize=12.5, fontname="hebo", color=WHITE)
     page.insert_text(
@@ -281,12 +388,13 @@ def build_step_card_pdf(
     ledger_str = (
         "Unliquidated / General Damages"
         if (ledger_total <= 0 and is_bc)
-        else f"${ledger_total:,.2f} {'CAD' if is_bc else 'USD'}"
+        else ("Family / Custody Matter" if is_family else f"${ledger_total:,.2f} {'CAD' if is_bc else 'USD'}")
     )
+    role_lbl = ("Respondent" if is_def else "Petitioner") if is_family else ("Defendant" if is_def else "Plaintiff")
     page.insert_text(
         (MARGIN_X + 12, 83),
         _clip(
-            f"Role: {'Defendant' if is_def else 'Plaintiff'}   |   "
+            f"Role: {role_lbl}   |   "
             f"{'Registry/City' if is_bc else 'County'}: {case.county or 'Confirm at Portal'}   |   "
             f"Ledger: {ledger_str}   |   Generated: {datetime.now(timezone.utc).strftime('%Y-%m-%d')}",
             102,
@@ -297,6 +405,21 @@ def build_step_card_pdf(
     )
 
     y = 104.0
+
+    # Family Guardrail Callout
+    if is_family and not is_bc:
+        warn = fitz.Rect(MARGIN_X, y, PAGE_W - MARGIN_X, y + 38)
+        page.draw_rect(warn, color=WARN_BORDER, fill=WARN_BG, width=1.0)
+        page.insert_textbox(
+            fitz.Rect(MARGIN_X + 8, y + 5, PAGE_W - MARGIN_X - 8, y + 35),
+            "TEXAS FAMILY CHECKLIST: (1) Minor children MUST be listed by INITIALS ONLY (TRCP 21c). "
+            "(2) Attach your County's Standing Orders to the Petition. (3) Divorce requires a 60-day wait (Tex. Fam. Code § 6.702) "
+            "and BVS Form VS-165 before final prove-up. Never sign a Waiver of Service before the Petition is filed (§ 6.4035).",
+            fontsize=7.8,
+            fontname="hebo",
+            color=(0.55, 0.18, 0.05),
+        )
+        y += 45.0
 
     # BC Flag 2 Honesty Callout
     if is_bc:
@@ -526,6 +649,15 @@ def _build_user_accepted_prefill(
         pf["section_1"] = facts_block
         pf["section_2"] = f"{claims_block + '. ' if claims_block else ''}{ledger_line}"
         pf["section_3"] = claims_block or "See user-accepted claims in CourtForge Case Binder."
+    elif doc_id in ("tx_fam_01_original_petition_divorce", "tx_fam_02_original_petition_sapcr"):
+        fmeta = dict(case.family_meta or {})
+        minors = fmeta.get("minor_initials") or []
+        minors_str = ", ".join(str(m) for m in minors) if minors else ("None" if not fmeta.get("has_children") else "List minor initials only (TRCP 21c)")
+        pf["section_1"] = f"County: {case.county or 'TBD'}, Texas. Residency / UCCJEA confirmed: {'Yes' if fmeta.get('residency_confirmed') else 'Confirm before filing'}."
+        pf["section_2"] = facts_block if doc_id == "tx_fam_01_original_petition_divorce" else f"Minor child(ren) (initials only, TRCP 21c): {minors_str}"
+        pf["section_3"] = f"Minor child(ren) (initials only, TRCP 21c): {minors_str}" if doc_id == "tx_fam_01_original_petition_divorce" else facts_block
+        pf["opt_2"] = bool(fmeta.get("has_children"))
+        pf["opt_4"] = bool(fmeta.get("family_violence_flag"))
     return pf
 
 
@@ -538,17 +670,20 @@ def build_departure_packet_zip(
 ) -> tuple[bytes, str]:
     """Assemble the complete Departure Packet .zip: 00_STEP_CARD + ordered fillable PDFs."""
     jur = (case.jurisdiction or "TX").upper()
+    track = (case.track or "civil").lower()
+    subtrack = (case.family_subtrack or "").lower()
+    is_family = track == "family"
     role = (case.role or "plaintiff").lower()
-    tier = (case.court_tier or ("supreme" if jur == "BC" else "county")).lower()
+    tier = (case.court_tier or ("supreme" if jur == "BC" else ("district" if is_family else "county"))).lower()
     eff_fee = fee_mode or case.fee_path or "pay_fee"
-    eff_code = filing_code or _default_filing_code(jur, role, tier)
+    eff_code = filing_code or _default_filing_code(jur, role, tier, track=track, family_subtrack=subtrack)
     eff_svc = service_method or ("eservice" if role == "defendant" else "constable")
 
     parties = list(db.scalars(select(Party).where(Party.case_id == case.id)).all())
     ledger = deadlines.compute_money_ledger(db, case.id)
     claimed_total = float(ledger.get("claimed_total") or 0.0)
 
-    ordered_specs = resolve_ordered_packet_specs(jur, role, tier, eff_fee)
+    ordered_specs = resolve_ordered_packet_specs(jur, role, tier, eff_fee, track=track, family_subtrack=subtrack)
     step_card_bytes = build_step_card_pdf(
         case=case,
         parties=parties,
@@ -558,7 +693,11 @@ def build_departure_packet_zip(
         service_method=eff_svc,
         ordered_specs=ordered_specs,
     )
-    step_card_name = "00_STEP_CARD_BC_CSO.pdf" if jur == "BC" else "00_STEP_CARD_TX_eFileTexas.pdf"
+    step_card_name = (
+        "00_STEP_CARD_BC_CSO.pdf"
+        if jur == "BC"
+        else ("00_STEP_CARD_TX_Family_eFileTexas.pdf" if is_family else "00_STEP_CARD_TX_eFileTexas.pdf")
+    )
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
@@ -568,5 +707,6 @@ def build_departure_packet_zip(
             pdf_bytes, _ = library_42.generate_library_42_pdf(sp["doc_id"], prefill=prefill)
             zf.writestr(sp["zip_name"], pdf_bytes)
 
-    zip_filename = f"CourtForge_{jur}_Departure_Packet_{_slug(case.county or tier)}.zip"
+    prefix = f"CourtForge_{jur}_Family" if is_family else f"CourtForge_{jur}"
+    zip_filename = f"{prefix}_Departure_Packet_{_slug(case.county or tier)}.zip"
     return buf.getvalue(), zip_filename

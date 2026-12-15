@@ -49,6 +49,9 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False
 _COLUMN_UPGRADES: list[tuple[str, str, str]] = [
     ("cases", "user_id", "VARCHAR(32) DEFAULT ''"),
     ("cases", "jurisdiction", "VARCHAR(8) DEFAULT 'TX'"),
+    ("cases", "track", "VARCHAR(16) DEFAULT 'civil'"),
+    ("cases", "family_subtrack", "VARCHAR(24) DEFAULT ''"),
+    ("cases", "family_meta", "JSON DEFAULT '{}'"),
     ("parties", "service_agent", "VARCHAR(200) DEFAULT ''"),
     ("facts", "fact_type", "VARCHAR(16) DEFAULT 'fact'"),
     ("exhibits", "owner", "VARCHAR(16) DEFAULT 'mine'"),
