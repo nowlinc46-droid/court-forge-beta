@@ -806,6 +806,21 @@ export const api = {
       `/cases/${id}/services/ron-session`,
       json("POST", { doc_label }),
     ),
+  runVaultVisionBatch: (id: string) =>
+    call<{ processed: number; skipped: number; exhibits_updated: number; statements_added: number; provider: string; notice: string }>(
+      `/cases/${id}/stations/S04/vision-batch`,
+      { method: "POST" },
+    ),
+  runCrossCompare: (id: string) =>
+    call<{ added: number; conflicts: { id: string; code: string; topic: string; record_a: string; record_b: string }[]; provider: string; notice: string }>(
+      `/cases/${id}/services/cross-compare`,
+      { method: "POST" },
+    ),
+  polishStatementOfFacts: (id: string) =>
+    call<{ narrative: string; paragraphs: string[]; fact_count: number; provider: string; notice: string }>(
+      `/cases/${id}/services/polish-facts`,
+      { method: "POST" },
+    ),
   saveAlerts: (
     id: string,
     body: { email?: string; phone?: string; email_opt_in?: boolean; sms_opt_in?: boolean; cadence_days?: number[] },

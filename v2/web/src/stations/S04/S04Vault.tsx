@@ -42,6 +42,8 @@ export function S04Vault(props: { locked: boolean }) {
   const [missedBusy, setMissedBusy] = useState(false);
   const [missedNotice, setMissedNotice] = useState("");
   const [missedSuggestions, setMissedSuggestions] = useState<MissedLinkSuggestion[]>([]);
+  const [intelBusy, setIntelBusy] = useState(false);
+  const [intelNotice, setIntelNotice] = useState("");
 
   const accept = (d: S04Data) => {
     setData(d);
@@ -182,6 +184,69 @@ export function S04Vault(props: { locked: boolean }) {
 
       {data.exhibits.length ? (
         <div className="group">
+          <div
+            style={{
+              padding: "10px 12px",
+              borderRadius: 9,
+              background: "linear-gradient(135deg, rgba(31,58,95,0.45), rgba(30,27,75,0.38))",
+              border: "1px solid rgba(232,196,107,0.45)",
+              display: "flex",
+              flexDirection: "column",
+              gap: 8,
+              marginBottom: 10,
+            }}
+          >
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+              <b style={{ color: "#f2c14e", fontSize: 12 }}>⚡ Gemini Case Intelligence (100% Non-UPL · All Results Start PENDING)</b>
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <button
+                type="button"
+                className="chip chip-mini chip-on"
+                disabled={busy || intelBusy}
+                onClick={async () => {
+                  setIntelBusy(true);
+                  setErr("");
+                  setIntelNotice("Running Gemini Vision across all unindexed Vault photos & PDFs…");
+                  try {
+                    const res = await api.runVaultVisionBatch(id);
+                    setIntelNotice(`✓ ${res.notice}`);
+                    const refreshed = await api.getS04(id);
+                    setData(refreshed);
+                    bumpGate();
+                  } catch (e) {
+                    setErr(e instanceof ApiError ? e.message : "Could not run Vision Batch.");
+                  } finally {
+                    setIntelBusy(false);
+                  }
+                }}
+              >
+                {intelBusy ? "Working…" : "🔍 Auto-Label & OCR All Photos (Vision Batch)"}
+              </button>
+              <button
+                type="button"
+                className="chip chip-mini"
+                disabled={busy || intelBusy}
+                onClick={async () => {
+                  setIntelBusy(true);
+                  setErr("");
+                  setIntelNotice("Cross-comparing all facts, OCR statements & exhibits…");
+                  try {
+                    const res = await api.runCrossCompare(id);
+                    setIntelNotice(`✓ ${res.notice}`);
+                    bumpGate();
+                  } catch (e) {
+                    setErr(e instanceof ApiError ? e.message : "Could not cross-compare documents.");
+                  } finally {
+                    setIntelBusy(false);
+                  }
+                }}
+              >
+                ⚖️ Cross-Compare All Docs (Find Contradictions)
+              </button>
+            </div>
+            {intelNotice ? <small style={{ color: "#dbeafe" }}>{intelNotice}</small> : null}
+          </div>
           <h4 className="step">2 · Link each locker to a fact &amp; stamp affidavit</h4>
           {data.exhibits.map((ex) => (
             <div key={ex.id} className="locker">

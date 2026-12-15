@@ -62,6 +62,7 @@ export function EFileWorkbench(props: {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [notice, setNotice] = useState("");
+  const [polishedFacts, setPolishedFacts] = useState<string>("");
 
   const id = caseData?.id ?? "";
   const isDef = caseData?.role === "defendant";
@@ -385,6 +386,50 @@ export function EFileWorkbench(props: {
               📚 {isBc ? "FILING PACKET (BC SUPREME COURT ORDER)" : "FILING PACKET (IN TEXAS FILING ORDER)"}
             </b>
             <span style={{ fontSize: 11, color: "#94a3b8" }}>{packetDocs.length} separate PDFs</span>
+          </div>
+
+          {/* Statement of Facts Polisher (flows straight into Original Petition Section 3) */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <button
+              type="button"
+              className="chip chip-mini"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                setErr("");
+                try {
+                  const res = await api.polishStatementOfFacts(id);
+                  setPolishedFacts(res.narrative);
+                  setNotice(`✓ ${res.notice}`);
+                } catch (e) {
+                  setErr(e instanceof ApiError ? e.message : "Could not polish Statement of Facts.");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              ✍️ Polish Numbered Statement of Facts ({isDef ? "Pre-Fills Original Answer" : "Pre-Fills Original Petition"})
+            </button>
+            {polishedFacts ? (
+              <div
+                style={{
+                  padding: "8px 10px",
+                  borderRadius: 8,
+                  background: "rgba(15, 23, 42, 0.72)",
+                  border: "1px solid rgba(96, 165, 250, 0.35)",
+                  fontSize: 11.5,
+                  color: "#e2e8f0",
+                  whiteSpace: "pre-wrap",
+                  maxHeight: 150,
+                  overflowY: "auto",
+                }}
+              >
+                <div style={{ fontWeight: 700, color: "#93c5fd", marginBottom: 4 }}>
+                  ✓ Saved for {isDef ? "Original Answer" : "Original Petition"} Pre-Fill (Accepted Facts Only · TRE 408 Offers Excluded):
+                </div>
+                {polishedFacts}
+              </div>
+            ) : null}
           </div>
 
           {/* One-Click Departure Packet (.zip + Printable Step Card PDF) */}

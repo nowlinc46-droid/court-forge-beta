@@ -491,7 +491,9 @@ export function App() {
             }
             setOrientationOpen(false);
             setFocusScreen(false);
-            view("S03");
+            if (!viewing || viewing === "S01" || viewing === "S02") {
+              view("S03");
+            }
             setHallView(false);
             // Follow the 7-stage track: Orientation opens the Wall Calendar (2 · Clocks) next
             setTimeout(() => setPanelOpen(true), 450);

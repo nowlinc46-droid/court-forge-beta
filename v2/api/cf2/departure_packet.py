@@ -630,7 +630,8 @@ def _build_user_accepted_prefill(
         pf["opt_3"] = tier == "district"
         pf["section_1"] = f"Monetary relief sought per user-accepted ledger: ${claimed_total:,.2f}."
         pf["section_2"] = f"Plaintiff: {pf['plaintiff_name']}. Defendant(s): {pf['defendant_name']}. Venue: {pf['county_name'] or 'Texas'} County."
-        pf["section_3"] = facts_block
+        polished = str((case.m6_state or {}).get("polished_statement_of_facts") or "").strip()
+        pf["section_3"] = polished or facts_block
         pf["section_4"] = f"{claims_block + '. ' if claims_block else ''}{ledger_line}"
         pf["section_5"] = f"Plaintiff requests judgment for accepted damages (${claimed_total:,.2f}), court costs, and further relief to which Plaintiff is entitled."
     elif doc_id == "tx_02_civil_case_info_sheet":

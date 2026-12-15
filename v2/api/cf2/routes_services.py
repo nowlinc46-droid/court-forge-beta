@@ -1296,3 +1296,32 @@ def create_ron_notary_session(case_id: str, body: RonSessionIn, db: Session = De
 
     case = _case(db, case_id)
     return ron_service.start_ron_session(db, case, doc_label=body.doc_label)
+
+
+# ---------------- GEMINI CASE INTELLIGENCE (NON-UPL SUPERPOWERS) ----------------
+
+@router.post("/stations/S04/vision-batch")
+def run_vault_vision_batch(case_id: str, db: Session = Depends(get_db)):
+    """1-Click Batch Vision Auto-Label & OCR across all unindexed image/PDF exhibits in S04 Vault."""
+    from cf2 import case_intelligence
+
+    case = _case(db, case_id)
+    return case_intelligence.run_batch_vault_vision(db, case)
+
+
+@router.post("/services/cross-compare")
+def run_cross_document_compare(case_id: str, db: Session = Depends(get_db)):
+    """Whole-case cross-document comparison surfacing neutral PENDING side-by-side CaseConflict cards."""
+    from cf2 import case_intelligence
+
+    case = _case(db, case_id)
+    return case_intelligence.run_whole_case_cross_compare(db, case)
+
+
+@router.post("/services/polish-facts")
+def polish_statement_of_facts(case_id: str, db: Session = Depends(get_db)):
+    """Organize strictly user-accepted facts (excluding TRE 408 offers) into numbered chronological paragraphs."""
+    from cf2 import case_intelligence
+
+    case = _case(db, case_id)
+    return case_intelligence.build_polished_statement_of_facts(db, case)

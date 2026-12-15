@@ -152,7 +152,7 @@ _PARTY_STOPWORDS = {
 _ORG_SUFFIXES = (
     r"Ltd\.?|Inc\.?|L\.L\.C\.|LLC|Corp\.?|Corporation|Realty|Brokerage|Group|Holdings|"
     r"Centres|Centers|Centre|Center|Lending|Financial|Mortgage|Services|"
-    r"Properties|Management|Associates|Partners|LP|LLP|"
+    r"Properties|Management|Associates|Partners|LP|LLP|N\.A\.|G\.P\.|"
     r"\(Canada\)\s+ULC|ULC|International(?:\s+\(Canada\)\s+ULC)?"
 )
 
@@ -176,17 +176,18 @@ def _extract_opposing_party_candidates(text: str, exclude_names: set[str] | None
         seen_low.add(low)
         found.append(c)
 
-    # 1. Corporate / brokerage / lending entities (e.g., "Dominion Lending Centres", "Acme Roofing LLC")
+    # 1. Corporate / brokerage / lending entities (e.g., "Dominion Lending Centres", "Orca Assets, G.P., L.L.C.")
     corp_pat = re.compile(
-        rf"\b([A-Z][A-Za-z0-9&'.-]+(?:\s+[A-Z][A-Za-z0-9&'.-]+){{0,5}}\s+(?:{_ORG_SUFFIXES}))\b"
+        rf"\b([A-Z][A-Za-z0-9&'.,-]+(?:\s+[A-Z][A-Za-z0-9&'.,-]+){{0,6}}\s+(?:{_ORG_SUFFIXES}))(?=\s|[.,;:]|$)"
     )
     for m in corp_pat.finditer(raw):
         _add(m.group(1))
 
-    # 2. Explicit opposing-party cues ("suing X and Y", "against X", "defendant X", "broker X", "v. X")
+    # 2. Explicit opposing-party cues ("suing X and Y", "against X", "served ... by Plaintiff X", "v. X")
     cue_pats = (
-        r"\b(?:suing|against|vs\.?|v\.)\s+([A-Z][A-Za-z0-9&'.-]+(?:\s+[A-Z][A-Za-z0-9&'.-]+){0,4})(?:\s+and\s+([A-Z][A-Za-z0-9&'.-]+(?:\s+[A-Z][A-Za-z0-9&'.-]+){0,3}))?",
-        r"\b(?:co-?defendant|defendant|broker|principal|owner|manager|supervisor|employer)\s+([A-Z][A-Za-z'.-]+(?:\s+[A-Z][A-Za-z'.-]+){0,2})",
+        r"\b(?:suing|against|vs\.?|v\.)\s+([A-Z][A-Za-z0-9&'.,-]+(?:\s+[A-Z][A-Za-z0-9&'.,-]+){0,4})(?:\s+and\s+([A-Z][A-Za-z0-9&'.,-]+(?:\s+[A-Z][A-Za-z0-9&'.,-]+){0,3}))?",
+        r"\b(?:served\s+[^.]{0,80}?\bby\s+(?:Plaintiff\s+)?|sued\s+by\s+(?:Plaintiff\s+)?)([A-Z][A-Za-z0-9&'.,-]+(?:\s+[A-Z][A-Za-z0-9&'.,-]+){0,5})",
+        r"\b(?:co-?defendant|defendant|plaintiff|broker|principal|owner|manager|supervisor|employer)\s+([A-Z][A-Za-z'.,-]+(?:\s+[A-Z][A-Za-z'.,-]+){0,4})",
     )
     for pat in cue_pats:
         for m in re.finditer(pat, raw):
@@ -269,9 +270,20 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
     role = case.role or "plaintiff"
     people_added = 0
     exclude_names: set[str] = set()
-    if d.get("user_name"):
-        _upsert_party(db, case, role, d.get("user_name", ""), True, source)
-        exclude_names.add(str(d.get("user_name") or "").strip().lower())
+    user_name = str(d.get("user_name") or "").strip()
+    if not user_name:
+        m_self = re.search(
+            r"\b(?:my\s+company|my\s+business|my\s+name\s+is|i\s+am)\s+([A-Z][A-Za-z0-9&'.,-]+(?:\s+[A-Z][A-Za-z0-9&'.,-]+){0,5})",
+            clean_raw or text,
+            flags=re.I,
+        )
+        if m_self:
+            cand_self = re.sub(r"\s+(?:was|is|am|and|in|at|on)$", "", m_self.group(1).strip(" .,;:"), flags=re.I).strip(" .,;:")
+            if len(cand_self) >= 3 and cand_self.lower() not in _PARTY_STOPWORDS:
+                user_name = cand_self
+    if user_name:
+        _upsert_party(db, case, role, user_name, True, source)
+        exclude_names.add(user_name.lower())
         people_added += 1
     llm_other = str(d.get("other_party_name") or "").strip()
     if llm_other:
