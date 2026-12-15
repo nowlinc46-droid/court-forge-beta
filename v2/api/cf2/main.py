@@ -78,7 +78,16 @@ app.include_router(services_router)
 app.include_router(truth_router)
 
 _RATE_BUCKETS: dict[str, list[float]] = defaultdict(list)
-_HEAVY_SUFFIXES = ("/story", "/assistant", "/preflight/inspect", "/auth/request-link", "/auth/verify")
+_HEAVY_SUFFIXES = (
+    "/story",
+    "/assistant",
+    "/preflight/inspect",
+    "/auth/request-link",
+    "/auth/verify",
+    "/auth/register",
+    "/auth/login",
+    "/auth/google",
+)
 
 
 @app.middleware("http")

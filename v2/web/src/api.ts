@@ -586,6 +586,21 @@ export const api = {
       "/auth/verify",
       json("POST", body),
     ),
+  registerWithPassword: (email: string, password: string, invite_code = "") =>
+    call<{ authenticated: boolean; user: { id: string; email: string }; active_case_id: string }>(
+      "/auth/register",
+      json("POST", { email, password, invite_code }),
+    ),
+  loginWithPassword: (email: string, password: string) =>
+    call<{ authenticated: boolean; user: { id: string; email: string }; active_case_id: string }>(
+      "/auth/login",
+      json("POST", { email, password }),
+    ),
+  loginWithGoogle: (credential: string, invite_code = "") =>
+    call<{ authenticated: boolean; user: { id: string; email: string }; active_case_id: string }>(
+      "/auth/google",
+      json("POST", { credential, invite_code }),
+    ),
   logout: () => call<{ authenticated: boolean }>("/auth/logout", { method: "POST" }),
   deleteAccount: () => call<{ deleted: boolean }>("/auth/account", { method: "DELETE" }),
   hear: (id: string, sid: string) => call<CaseData>(`/cases/${id}/edu/${sid}`, { method: "POST" }),
@@ -1013,6 +1028,7 @@ export interface AuthMeData {
   authenticated: boolean;
   auth_required: boolean;
   invite_required: boolean;
+  google_client_id?: string;
   user: { id: string; email: string } | null;
   active_case_id: string;
 }

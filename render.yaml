@@ -15,7 +15,7 @@ services:
       - key: CF2_AUTH_REQUIRED
         value: "on"
       - key: CF2_ENABLED_JURISDICTIONS
-        value: "TX,BC"
+        value: "TX"
       - key: CF2_ENABLED_TRACKS
         value: "civil,municipal"
       - key: CF2_MAX_CASES_PER_USER
@@ -23,15 +23,17 @@ services:
       - key: CF2_BINDER_PRICE_CENTS
         value: "10000"
       - key: CF2_BETA_INVITE_CODE
-        value: TXBETA26
+        value: ""
       - key: CF2_PUBLIC_ORIGIN
         sync: false
       - key: CF2_SESSION_SECRET
         generateValue: true
+      - key: GOOGLE_CLIENT_ID
+        sync: false
       - key: RESEND_API_KEY
         sync: false
       - key: CF2_FROM_EMAIL
-        value: CourtForge TX <onboarding@resend.dev>
+        value: CourtForge TX <login@courtforgetx.com>
       - key: CF2_SUPPORT_EMAIL
         value: support@courtforgetx.com
       - key: GEMINI_API_KEY

@@ -264,10 +264,12 @@ class ServiceOrder(Base):  # Integration Law audit log for all 12 services (pend
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
-class User(Base):  # Passwordless Magic-Link Beta Account (1 free beta case per account)
+class User(Base):  # Beta Account: Email+Password, Google Sign-In, or Magic Link (1 free beta case per account)
     __tablename__ = "users"
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
     email: Mapped[str] = mapped_column(String(200), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(255), default="")
+    google_sub: Mapped[str] = mapped_column(String(128), default="")
     invite_code_used: Mapped[str] = mapped_column(String(64), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 

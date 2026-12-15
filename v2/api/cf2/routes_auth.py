@@ -84,6 +84,62 @@ def _valid_invite_codes() -> set[str]:
     return {c.strip().upper() for c in raw.split(",") if c.strip()}
 
 
+def _google_client_id() -> str:
+    return (os.getenv("GOOGLE_CLIENT_ID") or "").strip()
+
+
+def _hash_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    dk = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=16384, r=8, p=1, dklen=32)
+    return f"scrypt${salt.hex()}${dk.hex()}"
+
+
+def _verify_password(password: str, stored: str) -> bool:
+    if not stored or not stored.startswith("scrypt$"):
+        return False
+    parts = stored.split("$")
+    if len(parts) != 3:
+        return False
+    try:
+        salt = bytes.fromhex(parts[1])
+        expected = bytes.fromhex(parts[2])
+    except ValueError:
+        return False
+    actual = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=16384, r=8, p=1, dklen=len(expected))
+    return hmac.compare_digest(actual, expected)
+
+
+def _issue_session(user: User, response: Response, db: Session) -> dict:
+    existing_case = db.scalars(select(Case).where(Case.user_id == user.id).order_by(Case.created_at.desc())).first()
+    if not existing_case:
+        existing_case = Case(user_id=user.id)
+        db.add(existing_case)
+        db.flush()
+    db.commit()
+
+    is_https = (os.getenv("CF2_PUBLIC_ORIGIN") or "").startswith("https://")
+    response.set_cookie(
+        key=COOKIE_NAME,
+        value=_sign_user_id(user.id),
+        httponly=True,
+        samesite="lax",
+        secure=is_https,
+        max_age=60 * 60 * 24 * 30,
+    )
+    return {
+        "authenticated": True,
+        "user": {"id": user.id, "email": user.email},
+        "active_case_id": existing_case.id,
+    }
+
+
+def _is_production_email_mode() -> bool:
+    """Return True when real email delivery is expected (RESEND_API_KEY set or HTTPS public origin)."""
+    resend_key = (os.getenv("RESEND_API_KEY") or "").strip()
+    origin = (os.getenv("CF2_PUBLIC_ORIGIN") or "").strip().lower()
+    return bool(resend_key) or origin.startswith("https://")
+
+
 def _send_magic_email(email: str, code: str, magic_url: str) -> bool:
     resend_key = (os.getenv("RESEND_API_KEY") or "").strip()
     if not resend_key:
@@ -121,6 +177,22 @@ class VerifyIn(BaseModel):
     token: str = ""
 
 
+class RegisterIn(BaseModel):
+    email: str
+    password: str
+    invite_code: str = ""
+
+
+class LoginIn(BaseModel):
+    email: str
+    password: str
+
+
+class GoogleAuthIn(BaseModel):
+    credential: str
+    invite_code: str = ""
+
+
 @router.get("/me")
 def read_me(request: Request, db: Session = Depends(get_db)):
     user = get_current_user(request, db)
@@ -133,9 +205,102 @@ def read_me(request: Request, db: Session = Depends(get_db)):
         "authenticated": bool(user),
         "auth_required": auth_required(),
         "invite_required": bool(_valid_invite_codes()),
+        "google_client_id": _google_client_id(),
         "user": {"id": user.id, "email": user.email} if user else None,
         "active_case_id": active_case_id,
     }
+
+
+@router.post("/register")
+def register_with_password(body: RegisterIn, response: Response, db: Session = Depends(get_db)):
+    email = (body.email or "").strip().lower()
+    if "@" not in email or "." not in email.split("@")[-1] or len(email) > 190:
+        raise HTTPException(422, "Please enter a valid email address.")
+    password = body.password or ""
+    if len(password) < 8 or len(password) > 128:
+        raise HTTPException(422, "Password must be at least 8 characters.")
+
+    existing_user = db.scalars(select(User).where(User.email == email)).first()
+    if existing_user:
+        if existing_user.password_hash:
+            raise HTTPException(409, "An account with this email already exists. Please sign in.")
+        existing_user.password_hash = _hash_password(password)
+        return _issue_session(existing_user, response, db)
+
+    codes = _valid_invite_codes()
+    supplied = (body.invite_code or "").strip().upper()
+    if codes and supplied not in codes:
+        raise HTTPException(403, "A valid Texas Beta invite code is required for new accounts.")
+
+    user = User(email=email, password_hash=_hash_password(password), invite_code_used=supplied)
+    db.add(user)
+    db.flush()
+    return _issue_session(user, response, db)
+
+
+@router.post("/login")
+def login_with_password(body: LoginIn, response: Response, db: Session = Depends(get_db)):
+    email = (body.email or "").strip().lower()
+    password = body.password or ""
+    if not email or not password:
+        raise HTTPException(422, "Enter your email and password.")
+
+    user = db.scalars(select(User).where(User.email == email)).first()
+    if not user or not _verify_password(password, user.password_hash or ""):
+        raise HTTPException(401, "Invalid email or password.")
+    return _issue_session(user, response, db)
+
+
+@router.post("/google")
+def login_with_google(body: GoogleAuthIn, response: Response, db: Session = Depends(get_db)):
+    client_id = _google_client_id()
+    if not client_id:
+        raise HTTPException(503, "Google Sign-In is not configured on this server.")
+    token = (body.credential or "").strip()
+    if not token:
+        raise HTTPException(422, "Missing Google credential token.")
+
+    try:
+        r = httpx.get(
+            "https://oauth2.googleapis.com/tokeninfo",
+            params={"id_token": token},
+            timeout=10.0,
+        )
+    except Exception:
+        raise HTTPException(502, "Could not reach Google to verify sign-in. Please try again.")
+    if r.status_code != 200:
+        raise HTTPException(401, "Invalid or expired Google sign-in token.")
+
+    info = r.json()
+    if str(info.get("aud") or "") != client_id:
+        raise HTTPException(401, "Google sign-in token audience mismatch.")
+    if str(info.get("iss") or "") not in ("https://accounts.google.com", "accounts.google.com"):
+        raise HTTPException(401, "Invalid Google token issuer.")
+    if str(info.get("email_verified") or "").lower() != "true":
+        raise HTTPException(401, "Google account email must be verified.")
+
+    email = str(info.get("email") or "").strip().lower()
+    sub = str(info.get("sub") or "").strip()
+    if not email or not sub:
+        raise HTTPException(401, "Google account did not return an email address.")
+
+    user = db.scalars(select(User).where(User.google_sub == sub)).first()
+    if not user:
+        user = db.scalars(select(User).where(User.email == email)).first()
+    if user:
+        if not user.google_sub:
+            user.google_sub = sub
+        return _issue_session(user, response, db)
+
+    codes = _valid_invite_codes()
+    supplied = (body.invite_code or "").strip().upper()
+    if codes and supplied not in codes:
+        raise HTTPException(403, "A valid Texas Beta invite code is required for new accounts.")
+
+    user = User(email=email, google_sub=sub, invite_code_used=supplied)
+    db.add(user)
+    db.flush()
+    return _issue_session(user, response, db)
 
 
 @router.post("/request-link")
@@ -168,6 +333,12 @@ def request_magic_link(body: RequestLinkIn, db: Session = Depends(get_db)):
     origin = (os.getenv("CF2_PUBLIC_ORIGIN") or "http://127.0.0.1:8790").rstrip("/")
     magic_url = f"{origin}/?magic_token={token}"
     emailed = _send_magic_email(email, code, magic_url)
+
+    if not emailed and _is_production_email_mode():
+        raise HTTPException(
+            503,
+            "Sign-in email could not be delivered right now. Please try again in a moment or contact support.",
+        )
 
     out: dict = {
         "sent": True,

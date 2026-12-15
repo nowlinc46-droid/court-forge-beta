@@ -64,6 +64,8 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False
 
 # Additive column upgrades for existing DBs (idempotent, never destructive; works on SQLite & Postgres)
 _COLUMN_UPGRADES: list[tuple[str, str, str]] = [
+    ("users", "password_hash", "VARCHAR(255) DEFAULT ''"),
+    ("users", "google_sub", "VARCHAR(128) DEFAULT ''"),
     ("cases", "user_id", "VARCHAR(32) DEFAULT ''"),
     ("cases", "jurisdiction", "VARCHAR(8) DEFAULT 'TX'"),
     ("cases", "track", "VARCHAR(16) DEFAULT 'civil'"),

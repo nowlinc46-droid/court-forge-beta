@@ -1,10 +1,27 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiError, type AuthMeData, type PublicCalcResult } from "../api";
+
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        id?: {
+          initialize: (cfg: {
+            client_id: string;
+            callback: (resp: { credential?: string }) => void;
+          }) => void;
+          renderButton: (el: HTMLElement, opts: Record<string, unknown>) => void;
+        };
+      };
+    };
+  }
+}
 
 /**
  * Clean Beta Entry Gate:
- * - Tab 1: Passwordless Magic-Link / 6-Digit Code Sign-In (+ Beta Invite Code) -> 1 real case, unlimited edits & compiles.
- * - Tab 2: Read-Only Interactive Demo Preview (synthetic Texas JP sample — zero DB writes, zero PII, zero AI burn).
+ * - Tab 1: Google 1-Tap Sign-In + Email & Password (zero email-server dependency) + optional Magic Code.
+ * - Tab 2: Free Public Texas Limitations & Answer Deadline Calculator.
+ * - Tab 3: Read-Only Interactive Demo Preview (synthetic Texas JP sample — zero DB writes, zero PII, zero AI burn).
  */
 export function AuthGateModal(props: {
   auth: AuthMeData;
@@ -21,7 +38,9 @@ export function AuthGateModal(props: {
   const [calcTier, setCalcTier] = useState("county");
   const [calcRes, setCalcRes] = useState<PublicCalcResult | null>(null);
   const [step, setStep] = useState<"email" | "code">("email");
+  const [authMethod, setAuthMethod] = useState<"register" | "login" | "magic">("register");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [inviteCode, setInviteCode] = useState(() => {
     try {
       return new URLSearchParams(window.location.search).get("invite")?.trim() || "";
@@ -35,6 +54,65 @@ export function AuthGateModal(props: {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [enabledJurs, setEnabledJurs] = useState<string[]>(["TX"]);
+  const googleBtnRef = useRef<HTMLDivElement | null>(null);
+  const inviteCodeRef = useRef(inviteCode);
+  inviteCodeRef.current = inviteCode;
+  const googleClientId = (props.auth.google_client_id || "").trim();
+
+  useEffect(() => {
+    if (mode !== "signin" || !googleClientId) return;
+    let cancelled = false;
+    const renderGoogle = () => {
+      if (cancelled || !googleBtnRef.current || !window.google?.accounts?.id) return;
+      googleBtnRef.current.innerHTML = "";
+      window.google.accounts.id.initialize({
+        client_id: googleClientId,
+        callback: async (resp: { credential?: string }) => {
+          const cred = (resp.credential || "").trim();
+          if (!cred) return;
+          setErr("");
+          setBusy(true);
+          try {
+            const res = await api.loginWithGoogle(cred, inviteCodeRef.current.trim());
+            props.onAuthenticated(res.active_case_id);
+          } catch (e) {
+            setErr(e instanceof ApiError ? e.message : "Google sign-in failed. Please try again.");
+          } finally {
+            setBusy(false);
+          }
+        },
+      });
+      window.google.accounts.id.renderButton(googleBtnRef.current, {
+        theme: "filled_black",
+        size: "large",
+        shape: "pill",
+        width: 320,
+        text: "continue_with",
+      });
+    };
+
+    if (window.google?.accounts?.id) {
+      renderGoogle();
+      return () => { cancelled = true; };
+    }
+
+    const scriptId = "cf2-google-gsi-script";
+    let script = document.getElementById(scriptId) as HTMLScriptElement | null;
+    if (!script) {
+      script = document.createElement("script");
+      script.id = scriptId;
+      script.src = "https://accounts.google.com/gsi/client";
+      script.async = true;
+      script.defer = true;
+      document.head.appendChild(script);
+    }
+    const onLoad = () => renderGoogle();
+    script.addEventListener("load", onLoad);
+    return () => {
+      cancelled = true;
+      script?.removeEventListener("load", onLoad);
+    };
+  }, [mode, googleClientId]);
 
   useEffect(() => {
     void api
@@ -50,6 +128,29 @@ export function AuthGateModal(props: {
   const headerBrand = isMultiJur
     ? `⚖️ COURTFORGE · BETA (${enabledJurs.join(" · ")})`
     : "⚖️ COURTFORGE TX · TEXAS BETA";
+
+  const submitPasswordAuth = async () => {
+    setErr("");
+    setNotice("");
+    setBusy(true);
+    try {
+      const res =
+        authMethod === "register"
+          ? await api.registerWithPassword(email.trim(), password, inviteCode.trim())
+          : await api.loginWithPassword(email.trim(), password);
+      props.onAuthenticated(res.active_case_id);
+    } catch (e) {
+      setErr(
+        e instanceof ApiError
+          ? e.message
+          : authMethod === "register"
+            ? "Could not create account."
+            : "Invalid email or password.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const requestCode = async () => {
     setErr("");
@@ -295,17 +396,85 @@ export function AuthGateModal(props: {
               </button>
             ) : null}
             <button type="button" className="chip chip-mini" onClick={() => setMode("signin")}>
-              🔑 Ready for Your Real Case? Sign In with Beta Invite →
+              {props.auth.invite_required
+                ? "🔑 Ready for Your Real Case? Sign In with Beta Invite →"
+                : "🔑 Ready for Your Real Case? Sign In to Start Free →"}
             </button>
           </div>
         ) : (
           <>
             <p style={{ margin: 0, fontSize: 13, color: "#cbd5e1", lineHeight: 1.5 }}>
-              Sign in <b>before</b> entering real case facts — zero passwords, zero lost work. Your account includes{" "}
-              <b>1 full Texas case</b> with unlimited edits, Pre-Flight scans, and Binder recompiles.
+              Start <b>free</b> — includes the <b>Free City Ticket Resolution Roadmap</b> and{" "}
+              <b>Texas Civil Court Prep</b> (unlimited edits, Pre-Flight scans, and 1-tap Delete My Data anytime).
             </p>
 
-            {step === "email" ? (
+            {googleClientId ? (
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
+                <div ref={googleBtnRef} style={{ minHeight: 42 }} />
+                <div style={{ fontSize: 11.5, color: "#94a3b8" }}>— or continue with email &amp; password —</div>
+              </div>
+            ) : null}
+
+            <div style={{ display: "flex", gap: 6 }}>
+              <button
+                type="button"
+                className={authMethod === "register" ? "chip chip-mini chip-on" : "chip chip-mini"}
+                style={{ flex: 1 }}
+                onClick={() => { setAuthMethod("register"); setErr(""); }}
+              >
+                ✨ Create Free Account
+              </button>
+              <button
+                type="button"
+                className={authMethod === "login" ? "chip chip-mini chip-on" : "chip chip-mini"}
+                style={{ flex: 1 }}
+                onClick={() => { setAuthMethod("login"); setErr(""); }}
+              >
+                🔑 Sign In
+              </button>
+            </div>
+
+            {authMethod !== "magic" ? (
+              <>
+                <input
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  style={{ width: "100%", padding: "10px 12px", borderRadius: 8, fontSize: 14 }}
+                />
+                <input
+                  type="password"
+                  autoComplete={authMethod === "register" ? "new-password" : "current-password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={authMethod === "register" ? "Create password (8+ characters)" : "Your password"}
+                  style={{ width: "100%", padding: "10px 12px", borderRadius: 8, fontSize: 14 }}
+                />
+                {authMethod === "register" && props.auth.invite_required ? (
+                  <input
+                    type="text"
+                    value={inviteCode}
+                    onChange={(e) => setInviteCode(e.target.value)}
+                    placeholder="Texas Beta Invite Code (required for new accounts)"
+                    style={{ width: "100%", padding: "10px 12px", borderRadius: 8, fontSize: 14 }}
+                  />
+                ) : null}
+                <button
+                  type="button"
+                  className="tap tap-go"
+                  disabled={busy || !email.includes("@") || password.length < (authMethod === "register" ? 8 : 1)}
+                  onClick={() => void submitPasswordAuth()}
+                >
+                  {busy
+                    ? "Working…"
+                    : authMethod === "register"
+                      ? "✓ Create Free Account & Enter Courthouse"
+                      : "✓ Sign In & Open My Case"}
+                </button>
+              </>
+            ) : step === "email" ? (
               <>
                 <input
                   type="email"

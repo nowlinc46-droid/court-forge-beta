@@ -133,3 +133,128 @@ def test_live_readonly_demo_case_and_write_guard(client, monkeypatch):
     assert r_story.status_code == 403
     r_del = client.delete("/api/v2/cases/demo-tamara-ellis")
     assert r_del.status_code == 403
+
+
+def test_open_beta_signup_without_invite_code(client, monkeypatch):
+    monkeypatch.setenv("CF2_BETA_INVITE_CODE", "")
+    monkeypatch.setenv("RESEND_API_KEY", "")
+    monkeypatch.setenv("CF2_PUBLIC_ORIGIN", "http://127.0.0.1:8790")
+
+    me = client.get("/api/v2/auth/me")
+    assert me.status_code == 200
+    assert me.json()["invite_required"] is False
+
+    req = client.post("/api/v2/auth/request-link", json={"email": "openbeta@example.com"})
+    assert req.status_code == 200, req.text
+    dev_code = req.json()["dev_code"]
+
+    ver = client.post("/api/v2/auth/verify", json={"email": "openbeta@example.com", "code": dev_code})
+    assert ver.status_code == 200, ver.text
+    assert ver.json()["authenticated"] is True
+    assert ver.json()["active_case_id"]
+
+
+def test_production_resend_failure_never_leaks_dev_code(client, monkeypatch):
+    import cf2.routes_auth as routes_auth
+
+    monkeypatch.setenv("CF2_BETA_INVITE_CODE", "")
+    monkeypatch.setenv("RESEND_API_KEY", "re_test_live_key")
+    monkeypatch.setenv("CF2_PUBLIC_ORIGIN", "https://courtforgetx.com")
+
+    class _FakeResp:
+        status_code = 403
+
+    monkeypatch.setattr(routes_auth.httpx, "post", lambda *args, **kwargs: _FakeResp())
+
+    res = client.post("/api/v2/auth/request-link", json={"email": "stranger@example.com"})
+    assert res.status_code == 503
+    body = res.json()
+    assert "dev_code" not in body
+    assert "dev_magic_url" not in body
+
+
+def test_email_password_register_and_login_flow(client, monkeypatch):
+    monkeypatch.setenv("CF2_BETA_INVITE_CODE", "")
+
+    # Short password rejected (422)
+    short = client.post("/api/v2/auth/register", json={"email": "texan@example.com", "password": "short"})
+    assert short.status_code == 422
+
+    # Register creates user + 1 free case + session cookie
+    reg = client.post("/api/v2/auth/register", json={"email": "texan@example.com", "password": "StrongPassword123!"})
+    assert reg.status_code == 200, reg.text
+    cid = reg.json()["active_case_id"]
+    assert cid
+
+    # Duplicate register rejected (409)
+    dup = client.post("/api/v2/auth/register", json={"email": "texan@example.com", "password": "AnotherPassword123!"})
+    assert dup.status_code == 409
+
+    # Logout, then wrong password rejected (401)
+    client.post("/api/v2/auth/logout")
+    bad = client.post("/api/v2/auth/login", json={"email": "texan@example.com", "password": "WrongPassword!"})
+    assert bad.status_code == 401
+
+    # Valid login restores exact same case
+    ok = client.post("/api/v2/auth/login", json={"email": "texan@example.com", "password": "StrongPassword123!"})
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["active_case_id"] == cid
+
+
+def test_google_id_token_sign_in_and_audience_guard(client, monkeypatch):
+    import cf2.routes_auth as routes_auth
+
+    monkeypatch.setenv("CF2_BETA_INVITE_CODE", "")
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "12345-test.apps.googleusercontent.com")
+
+    me = client.get("/api/v2/auth/me").json()
+    assert me["google_client_id"] == "12345-test.apps.googleusercontent.com"
+
+    class _FakeResp:
+        def __init__(self, status_code: int, payload: dict):
+            self.status_code = status_code
+            self._payload = payload
+
+        def json(self):
+            return self._payload
+
+    # Audience mismatch blocked (401)
+    monkeypatch.setattr(
+        routes_auth.httpx,
+        "get",
+        lambda *args, **kwargs: _FakeResp(
+            200,
+            {
+                "aud": "wrong-client-id.apps.googleusercontent.com",
+                "iss": "https://accounts.google.com",
+                "email": "googleuser@example.com",
+                "email_verified": "true",
+                "sub": "google-sub-001",
+            },
+        ),
+    )
+    bad = client.post("/api/v2/auth/google", json={"credential": "fake.jwt.token"})
+    assert bad.status_code == 401
+
+    # Valid Google ID token creates user + 1 free case + session cookie
+    monkeypatch.setattr(
+        routes_auth.httpx,
+        "get",
+        lambda *args, **kwargs: _FakeResp(
+            200,
+            {
+                "aud": "12345-test.apps.googleusercontent.com",
+                "iss": "https://accounts.google.com",
+                "email": "googleuser@example.com",
+                "email_verified": "true",
+                "sub": "google-sub-001",
+            },
+        ),
+    )
+    ok = client.post("/api/v2/auth/google", json={"credential": "valid.jwt.token"})
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["authenticated"] is True
+    assert ok.json()["user"]["email"] == "googleuser@example.com"
+    assert ok.json()["active_case_id"]
+
+
