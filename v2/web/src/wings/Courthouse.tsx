@@ -1,4 +1,4 @@
-import { Html, OrbitControls } from "@react-three/drei";
+import { ContactShadows, Environment, Html, Lightformer, OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
@@ -167,9 +167,9 @@ function HomeRoom({
       <mesh position={[cx, 0, cfg.z]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[roomW, roomD]} />
         {cfg.woodFloor ? (
-          <meshStandardMaterial map={tex.walnut} roughness={0.62} />
+          <meshStandardMaterial map={tex.walnut} bumpMap={tex.walnutBump} bumpScale={0.015} roughness={0.38} metalness={0.05} />
         ) : (
-          <meshStandardMaterial map={tex.marble} color={cfg.wallColor} roughness={0.55} />
+          <meshStandardMaterial map={tex.marble} bumpMap={tex.marbleBump} bumpScale={0.014} color={cfg.wallColor} roughness={0.24} metalness={0.06} />
         )}
       </mesh>
       <mesh position={[cx, 5.4, cfg.z]} rotation={[Math.PI / 2, 0, 0]}>
@@ -283,7 +283,7 @@ function GrandHallArchitecture({
       {/* Grand Marble Corridor & Entry Lobby Floor (z = +16 down to -34) */}
       <mesh position={[0, 0, -9]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[10.2, 50]} />
-        <meshStandardMaterial map={tex.marble} roughness={0.42} />
+        <meshStandardMaterial map={tex.marble} bumpMap={tex.marbleBump} bumpScale={0.016} roughness={0.22} metalness={0.08} />
       </mesh>
       {/* Deep-Navy & Gold Courthouse Runner Carpet */}
       <mesh position={[0, 0.012, -14]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
@@ -418,7 +418,7 @@ function GrandHallArchitecture({
 
         <mesh position={[0, 0, -41]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
           <planeGeometry args={[14, 14]} />
-          <meshStandardMaterial map={tex.walnut} roughness={0.55} />
+          <meshStandardMaterial map={tex.walnut} bumpMap={tex.walnutBump} bumpScale={0.016} roughness={0.36} metalness={0.05} />
         </mesh>
         <mesh position={[0, 6.2, -41]} rotation={[Math.PI / 2, 0, 0]}>
           <planeGeometry args={[14, 14]} />
@@ -532,15 +532,33 @@ export function Courthouse({
   };
 
   return (
-    <Canvas shadows camera={{ position: [0, 1.68, 10.2], fov: 60 }}>
-      <color attach="background" args={["#1b1f29"]} />
-      <fog attach="fog" args={["#1b1f29", 36, 72]} />
-      <ambientLight intensity={0.45} color="#fff6e6" />
-      <hemisphereLight args={["#fff5e0", "#3a3228", 0.75]} />
-      <directionalLight position={[6, 18, 12]} intensity={0.95} color="#fff1d0" castShadow />
+    <Canvas
+      shadows
+      dpr={[1, 2]}
+      gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.06 }}
+      camera={{ position: [0, 1.68, 10.2], fov: 60 }}
+    >
+      <color attach="background" args={["#151922"]} />
+      <fog attach="fog" args={["#151922", 38, 76]} />
+
+      {/* Offline procedural HDR studio reflection rig for realistic brass, marble & walnut highlights */}
+      <Environment resolution={256} frames={1}>
+        <Lightformer intensity={2.2} color="#fff2d6" position={[0, 8, 4]} scale={[18, 10, 1]} rotation={[Math.PI / 2, 0, 0]} />
+        <Lightformer intensity={1.4} color="#ffe4b5" position={[-12, 4, -10]} scale={[8, 6, 1]} rotation={[0, Math.PI / 2, 0]} />
+        <Lightformer intensity={1.4} color="#ffe4b5" position={[12, 4, -10]} scale={[8, 6, 1]} rotation={[0, -Math.PI / 2, 0]} />
+        <Lightformer intensity={0.9} color="#93c5fd" position={[0, 6, -34]} scale={[14, 6, 1]} />
+      </Environment>
+
+      <ambientLight intensity={0.34} color="#fff5e4" />
+      <hemisphereLight args={["#fff4dc", "#2d241b", 0.68]} />
+      <directionalLight position={[6, 18, 12]} intensity={1.1} color="#ffefc8" castShadow shadow-mapSize-width={1024} shadow-mapSize-height={1024} />
       {[11, 4, -10, -24].map((z) => (
-        <pointLight key={z} position={[0, 4.9, z]} intensity={10} distance={20} decay={2} color="#ffefc8" />
+        <pointLight key={z} position={[0, 4.9, z]} intensity={11} distance={22} decay={2} color="#ffebb8" />
       ))}
+      {/* Warm architectural pools inside Clerk's Office (R1) & Workspace/Library (R2) */}
+      <pointLight position={[-12.2, 4.1, -10]} intensity={12} distance={16} decay={2} color="#ffebc2" />
+      <pointLight position={[12.2, 4.1, -10]} intensity={12} distance={16} decay={2} color="#ffebc2" />
+      <ContactShadows position={[0, 0.015, -14]} opacity={0.38} scale={44} blur={2.1} far={8} resolution={256} color="#090c12" />
 
       <GrandHallArchitecture
         tex={tex}

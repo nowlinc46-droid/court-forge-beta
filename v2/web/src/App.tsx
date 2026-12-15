@@ -13,7 +13,7 @@ import { Room2Orientation } from "./stations/Room2Orientation";
 import { S04Vault } from "./stations/S04/S04Vault";
 import { StationPanel } from "./stations/StationPanel";
 import { WallCalendarModal } from "./stations/WallCalendarModal";
-import { STATUS_COLOR, statusOf, useUi } from "./store";
+import { statusOf, useUi } from "./store";
 import { Courthouse } from "./wings/Courthouse";
 
 const CASE_KEY = "cf2.caseId";
@@ -219,6 +219,7 @@ export function App() {
                   await api.logout().catch(() => null);
                   const me = await api.getAuthMe().catch(() => null);
                   setAuth(me);
+                  setAuthModalOpen(true);
                 } else {
                   setAuthModalOpen(true);
                 }
@@ -252,17 +253,18 @@ export function App() {
             </button>
           ) : null}
         </div>
-        {caseData && (caseData.role || caseData.caption) ? (
+        {!authModalOpen && caseData && (caseData.role || caseData.caption) ? (
           <div className="nameplate" aria-label="Active case nameplate">
             {caseData.caption ? (
               <b>{caseData.caption}</b>
             ) : (
               <b>{((caseData as { jurisdiction?: string }).jurisdiction || "TX") === "BC" ? "New BC Case · Supreme Court of BC" : "New Texas Case"}</b>
             )}
-            {caseData.role ? <span>· {caseData.role === "plaintiff" ? "Plaintiff" : "Defendant"}</span> : null}
+            {caseData.role ? (
+              <span className="hud-pill">{caseData.role === "plaintiff" ? "⚖️ Plaintiff" : "🛡️ Defendant"}</span>
+            ) : null}
             {caseData.court_tier ? (
-              <span>
-                ·{" "}
+              <span className="hud-pill">
                 {caseData.court_tier === "jp"
                   ? "Justice Court"
                   : caseData.court_tier === "county"
@@ -276,44 +278,21 @@ export function App() {
                           : "District Court"}
               </span>
             ) : null}
-            {caseData.posture ? <span>· {caseData.posture.replace("_", " ")}</span> : null}
+            {caseData.posture ? <span className="hud-pill hud-pill-muted">{caseData.posture.replace("_", " ")}</span> : null}
           </div>
         ) : null}
-        {/* Bottom 4-Room Iconic Courthouse Homes Dock */}
-        <nav className="room-dock" aria-label="Courthouse Rooms">
-          {COURTHOUSE_ROOMS.map((room, idx) => {
-            const list = stationsInRoom(room.id);
-            const active = list.some((s) => s.id === viewing) || (room.id === "R1" && viewing === "S01");
-            const statuses = list.map((s) => statusOf(caseData, s.id));
-            const st = statuses.includes("current")
-              ? "current"
-              : statuses.every((x) => x === "done")
-                ? "done"
-                : statuses.includes("review") || statuses.includes("done")
-                  ? "review"
-                  : "locked";
-            const target = list.find((s) => statusOf(caseData, s.id) === "current") ?? list[0];
-            return (
-              <button
-                key={room.id}
-                type="button"
-                className={"room-tab" + (active ? " room-tab-on" : "")}
-                onClick={() => {
-                  if (!target) return;
-                  view(target.id);
-                  setHallView(false);
-                  setPanelOpen(false);
-                }}
-              >
-                <span className="room-dot" style={{ background: STATUS_COLOR[st] }} />
-                <span className="room-num">{idx + 1}</span>
-                <span className="room-name">{room.name}</span>
-              </button>
-            );
-          })}
-        </nav>
 
         <CasePipelineBar
+          onSelectRoom={(roomId) => {
+            const room = COURTHOUSE_ROOMS.find((r) => r.id === roomId);
+            if (!room) return;
+            const list = stationsInRoom(room.id);
+            const target = list.find((s) => statusOf(caseData, s.id) === "current") ?? list[0];
+            if (!target) return;
+            view(target.id);
+            setHallView(false);
+            setPanelOpen(false);
+          }}
           onSelectStage={(st) => {
             setHallView(false);
             if (st.target === "kiosk") {

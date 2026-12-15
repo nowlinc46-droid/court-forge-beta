@@ -313,7 +313,18 @@ export function EFileWorkbench(props: {
         </p>
       ) : null}
       {countyOver250k ? (
-        <p className="run-badge" style={{ margin: 0, borderColor: "#f59e0b", color: "#fde68a" }}>
+        <p
+          style={{
+            margin: 0,
+            padding: "8px 12px",
+            borderRadius: 8,
+            background: "rgba(180, 83, 9, 0.34)",
+            border: "1px solid #f59e0b",
+            color: "#fef3c7",
+            fontSize: 12.5,
+            fontWeight: 600,
+          }}
+        >
           ⚠ Ledger total (${ledgerAmt.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}) exceeds the standard $250,000 County Court at Law cap (Tex. Gov&apos;t Code § 25.0003) — verify local statutory cap or select District Court above.
         </p>
       ) : null}
@@ -874,6 +885,50 @@ export function EFileWorkbench(props: {
           </button>
         ) : null}
       </div>
+
+      {/* Floating Bottom-Right Feedback Toast (never hidden above the scroll fold) */}
+      {notice || err ? (
+        <div
+          role="status"
+          style={{
+            position: "fixed",
+            right: 20,
+            bottom: 20,
+            zIndex: 130,
+            maxWidth: "min(440px, 90vw)",
+            padding: "10px 14px",
+            borderRadius: 10,
+            background: err ? "rgba(127, 29, 29, 0.96)" : "rgba(20, 83, 45, 0.96)",
+            border: err ? "1.5px solid #f87171" : "1.5px solid #4ade80",
+            color: "#f8fafc",
+            boxShadow: "0 14px 36px rgba(0,0,0,0.65)",
+            display: "flex",
+            alignItems: "flex-start",
+            justifyContent: "space-between",
+            gap: 10,
+            fontSize: 12.5,
+            fontWeight: 600,
+          }}
+        >
+          <span>{err || notice}</span>
+          <button
+            type="button"
+            aria-label="Dismiss message"
+            onClick={() => { setErr(""); setNotice(""); }}
+            style={{
+              background: "transparent",
+              border: "none",
+              color: "#f8fafc",
+              cursor: "pointer",
+              fontSize: 14,
+              lineHeight: 1,
+              padding: 0,
+            }}
+          >
+            ✕
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }
