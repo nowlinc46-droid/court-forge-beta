@@ -292,7 +292,7 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
     if is_municipal:
         questions = [
             "Why shouldn't I just pay my traffic ticket online?",
-            "Am I eligible for Deferred Disposition (Art. 45.051) or Driving Safety Course (Art. 45.0511)?",
+            "Am I eligible for Deferred Disposition (Art. 45A.302) or Driving Safety Course (Art. 45A.352)?",
             "What is the difference between pleading No Contest vs. Not Guilty?",
         ]
     elif not is_bc and st_key == "S03" and case.role == "defendant":

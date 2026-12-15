@@ -2,7 +2,7 @@
 
 Strictly Non-UPL (Tex. Gov't Code § 81.101(c)):
 - FREE ($0) Tier: Deterministic Anti-Trap Warning, Appearance Date countdown,
-  factual statutory eligibility check (CCP Art. 45.0511 / 45.051), and plain-English
+  factual statutory eligibility check (CCP Ch. 45A, Arts. 45A.301–45A.359), and plain-English
   text-only roadmaps for Deferred Disposition, Driving Safety Course (DSC),
   20-Day Compliance Dismissal, Ability-to-Pay Plan, and Contested Trial.
 - $20 One-Time Full Resolution Kit (CF2_MUNICIPAL_PRICE_CENTS=2000): Unlocks
@@ -106,24 +106,24 @@ def evaluate_municipal_summary(meta_raw: dict[str, Any] | None, case_m6_state: d
     today = clocks.today_tx()
     days_to_appearance = (app_date - today).days if app_date else None
 
-    # Statutory DSC disqualifiers (Tex. Code Crim. Proc. Art. 45.0511)
+    # Statutory DSC disqualifiers (Tex. Code Crim. Proc. Ch. 45A, Arts. 45A.351–45A.359, eff. Jan 1, 2025)
     dsc_disqualifiers: list[str] = []
     if subtrack == "paperwork":
-        dsc_disqualifiers.append("Driving Safety Course (CCP Art. 45.0511) applies to moving violations — for expired registration or DL paperwork, use 20-Working-Day Compliance Dismissal instead.")
+        dsc_disqualifiers.append("Driving Safety Course (CCP Art. 45A.351) applies to moving violations — for expired registration or DL paperwork, use 20-Working-Day Compliance Dismissal instead.")
     if has_cdl:
-        dsc_disqualifiers.append("Commercial Driver's License (CDL) holders are statutorily ineligible for DSC (CCP Art. 45.0511(s)).")
+        dsc_disqualifiers.append("Commercial Driver's License (CDL) holders are statutorily ineligible for DSC (CCP Art. 45A.351(c)).")
     if over_25:
-        dsc_disqualifiers.append("Speeding ≥25 mph over the posted limit or ≥95 mph total is ineligible for DSC (CCP Art. 45.0511(b)(5)).")
+        dsc_disqualifiers.append("Speeding ≥25 mph over the posted limit or ≥95 mph total is ineligible for DSC (CCP Art. 45A.351(b)).")
     if work_zone:
         dsc_disqualifiers.append("Moving violations in a construction/maintenance zone with workers present are ineligible (Transp. Code § 542.404).")
     if dsc_12m:
-        dsc_disqualifiers.append("Only one Driving Safety Course dismissal is allowed per 12-month period (CCP Art. 45.0511(b)(4)).")
+        dsc_disqualifiers.append("Only one Driving Safety Course dismissal is allowed per 12-month period (CCP Art. 45A.352(b)).")
 
     deferred_disqualifiers: list[str] = []
     if has_cdl:
-        deferred_disqualifiers.append("CDL holders are generally ineligible for Deferred Disposition on moving violations (CCP Art. 45.051(f)).")
+        deferred_disqualifiers.append("CDL holders are generally ineligible for Deferred Disposition on moving violations (CCP Art. 45A.301).")
     if work_zone:
-        deferred_disqualifiers.append("Construction zone offenses with workers present are generally ineligible for Deferred Disposition (CCP Art. 45.051(f)).")
+        deferred_disqualifiers.append("Construction zone offenses with workers present are generally ineligible for Deferred Disposition (CCP Art. 45A.301).")
 
     compliance_disqualifiers: list[str] = []
     if subtrack != "paperwork":
@@ -133,34 +133,34 @@ def evaluate_municipal_summary(meta_raw: dict[str, Any] | None, case_m6_state: d
         {
             "id": "deferred",
             "title": "Deferred Disposition — Off Your Driving Record",
-            "rule": "Tex. Code Crim. Proc. Art. 45.051",
+            "rule": "Tex. Code Crim. Proc. Arts. 45A.301–45A.307",
             "plea": "No Contest (Nolo Contendere) or Guilty",
             "eligible": len(deferred_disqualifiers) == 0,
             "disqualifiers": deferred_disqualifiers,
             "badge": "MOST POPULAR · OFF RECORD",
-            "summary": "Ask the Judge/Clerk for a 90–180 day probation period (no new moving violations). Complete it cleanly and the ticket is DISMISSED — zero points, never reported to TX DPS or insurance.",
+            "summary": "Ask the Judge/Clerk for a 90–180 day probation period (no new moving violations). Complete it cleanly and the ticket is DISMISSED under Art. 45A.305 — zero points, never reported to TX DPS or insurance.",
             "free_roadmap_steps": [
-                "1. DO NOT pay the fine online as a regular guilty plea — contact the Municipal/JP Clerk ON OR BEFORE your Appearance Date and ask for Deferred Disposition (CCP Art. 45.051).",
+                "1. DO NOT pay the fine online as a regular guilty plea — contact the Municipal/JP Clerk ON OR BEFORE your Appearance Date and ask for Deferred Disposition (CCP Art. 45A.302).",
                 "2. Enter a plea of No Contest (Nolo Contendere) and pay the court's Special Expense Fee (usually close to the base fine + court costs).",
-                "3. Follow the Judge's deferral conditions (typically 90–180 days with no new moving citations in that city/state; under-25 drivers may also take a safety course).",
-                "4. At the end of the deferral period, submit any required compliance affidavit — the court enters a DISMISSAL so it stays off your driving record and auto insurance.",
+                "3. Follow the Judge's deferral conditions (typically 90–180 days with no new moving citations; under-25 drivers must also take a driving safety course under Art. 45A.304).",
+                "4. At the end of the deferral period, submit any required compliance affidavit — the court enters a DISMISSAL (Art. 45A.305) so it stays off your driving record and auto insurance.",
             ],
             "pdf_ids": ["tx_mun_01_deferred_disposition"],
         },
         {
             "id": "dsc",
             "title": "Driving Safety Course (Defensive Driving)",
-            "rule": "Tex. Code Crim. Proc. Art. 45.0511",
+            "rule": "Tex. Code Crim. Proc. Arts. 45A.351–45A.359",
             "plea": "No Contest (Nolo Contendere) or Guilty",
             "eligible": len(dsc_disqualifiers) == 0 and subtrack != "paperwork",
             "disqualifiers": dsc_disqualifiers,
             "badge": "STATUTORY RIGHT · OFF RECORD",
-            "summary": "Finish a 6-hour TEA-approved online course within 90 days + submit your TX DPS Type 3A driving record → DISMISSED off your record and insurance.",
+            "summary": "Finish a 6-hour TDLR-approved online course within 90 days + submit your TX DPS Type 3A driving record → DISMISSED off your record and insurance (Arts. 45A.355–45A.357).",
             "free_roadmap_steps": [
-                "1. ON OR BEFORE your Appearance Date, submit a No Contest plea + Sworn DSC Affidavit + proof of valid TX liability insurance + TX Driver's License + court costs (~$144).",
+                "1. ON OR BEFORE your Appearance Date, submit a No Contest plea + Sworn DSC Affidavit + proof of valid TX liability insurance + TX Driver's License + court costs (~$144) under CCP Art. 45A.352.",
                 "2. Wait for the court's approval order (do not take the course before confirming the court grants DSC unless allowed by that court).",
-                "3. Within 90 days, complete a TEA-approved 6-hour Driving Safety Course (~$25 online) and order your Certified Type 3A Driving Record from TX DPS.",
-                "4. Turn in BOTH the signed course certificate and Type 3A driving record before Day 90 → citation is DISMISSED off your record.",
+                "3. Within 90 days (Art. 45A.355), complete a TDLR-approved 6-hour Driving Safety Course (~$25 online) and order your Certified Type 3A Driving Record from TX DPS.",
+                "4. Turn in BOTH the signed course certificate and Type 3A driving record before Day 90 (Art. 45A.356) → citation is DISMISSED off your record.",
             ],
             "pdf_ids": ["tx_mun_02_dsc_request_affidavit"],
         },
@@ -184,16 +184,16 @@ def evaluate_municipal_summary(meta_raw: dict[str, Any] | None, case_m6_state: d
         {
             "id": "ability",
             "title": "Payment Plan / Community Service / Indigency",
-            "rule": "Tex. Code Crim. Proc. Art. 45.041 & 45.049",
+            "rule": "Tex. Code Crim. Proc. Arts. 45A.251, 45A.254, 45A.257 & Art. 1.053",
             "plea": "Ability-to-Pay Hearing Request",
             "eligible": True,
             "disqualifiers": [],
             "badge": "CUSTOM AFFORDABLE PLAN",
-            "summary": "Texas judges MUST evaluate your ability to pay before issuing a warrant. Request monthly installments, community service credit ($100+ per 8 hours), or partial/full waiver.",
+            "summary": "Texas judges MUST evaluate your present ability to pay (Art. 1.053) before issuing a warrant. Request monthly installments, community service credit (Art. 45A.254), or partial/full indigency waiver (Art. 45A.257).",
             "free_roadmap_steps": [
-                "1. Appear on or before your Appearance Date and ask the Clerk to schedule an Ability-to-Pay / Indigency docket with the Judge (CCP Art. 45.041(a-1)).",
+                "1. Appear on or before your Appearance Date and ask the Clerk to schedule an Ability-to-Pay / Indigency docket with the Judge (CCP Art. 45A.251 & Art. 1.053).",
                 "2. Bring simple proof of income, benefits, or monthly household expenses (pay stubs, SNAP/SSI letter, rent/utility bills).",
-                "3. Ask for a manageable monthly payment plan, Community Service hours (Art. 45.049), or a partial/full indigency waiver (Art. 45.0491).",
+                "3. Ask for a manageable monthly payment plan, Community Service hours (Art. 45A.254), or a partial/full indigency waiver (Art. 45A.257).",
                 "4. Get the signed payment/community-service schedule in writing so no warrant issues.",
             ],
             "pdf_ids": ["tx_mun_04_ability_to_pay"],
@@ -201,17 +201,17 @@ def evaluate_municipal_summary(meta_raw: dict[str, Any] | None, case_m6_state: d
         {
             "id": "contest",
             "title": "Contest Ticket — Not Guilty Plea & Discovery",
-            "rule": "Tex. Code Crim. Proc. Art. 45.022 & Art. 39.14",
+            "rule": "Tex. Code Crim. Proc. Arts. 45A.151, 45A.154 & Art. 39.14",
             "plea": "Not Guilty (Bench or Jury Trial)",
             "eligible": True,
             "disqualifiers": [],
             "badge": "FIGHT TICKET · CDL PATH",
             "summary": "Enter Not Guilty ONLY when you want to contest guilt (or for CDL holders ineligible for Deferred/DSC). Triggers your Michael Morton Act right to dashcam, bodycam & radar logs.",
             "free_roadmap_steps": [
-                "1. Submit a written Plea of Not Guilty ON OR BEFORE your Appearance Date and choose Bench Trial (Judge) or Jury Trial (CCP Art. 45.022 / 45.025).",
+                "1. Submit a written Plea of Not Guilty ON OR BEFORE your Appearance Date and choose Bench Trial (Judge) or Jury Trial (CCP Arts. 45A.151 / 45A.154).",
                 "2. Serve a written Michael Morton Act Discovery Request (CCP Art. 39.14) on the City Prosecutor requesting dashcam/bodycam video, officer notes, and radar/lidar calibration logs.",
                 "3. Review the discovery and organize your own photos, GPS logs, or witness statements before your Pre-Trial or Trial date.",
-                "4. Attend your scheduled docket cleanly — missing a trial setting can trigger a Failure to Appear warrant.",
+                "4. Attend your scheduled docket cleanly — missing a trial setting can trigger a Failure to Appear warrant (Art. 45A.104).",
             ],
             "pdf_ids": ["tx_mun_05_not_guilty_morton"],
         },
@@ -225,7 +225,7 @@ def evaluate_municipal_summary(meta_raw: dict[str, Any] | None, case_m6_state: d
             "label": "Appearance Date (Warrant Shield)",
             "due_date": app_date.isoformat(),
             "days_remaining": days_to_appearance,
-            "rule": "CCP Art. 45.014 / Transp. Code Ch. 706",
+            "rule": "CCP Art. 45A.104 / Transp. Code Ch. 706",
             "tier": "free",
         })
     if cit_date:
@@ -246,7 +246,7 @@ def evaluate_municipal_summary(meta_raw: dict[str, Any] | None, case_m6_state: d
             "label": "Est. 90-Day DSC Certificate + Type 3A Deadline",
             "due_date": dsc_due.isoformat(),
             "days_remaining": (dsc_due - today).days,
-            "rule": "CCP Art. 45.0511(c)",
+            "rule": "CCP Arts. 45A.355–45A.356",
             "tier": "kit",
         })
         clocks_list.append({
@@ -254,7 +254,7 @@ def evaluate_municipal_summary(meta_raw: dict[str, Any] | None, case_m6_state: d
             "label": "Est. Max 180-Day Deferred Probation End",
             "due_date": def_due.isoformat(),
             "days_remaining": (def_due - today).days,
-            "rule": "CCP Art. 45.051(a)",
+            "rule": "CCP Art. 45A.302",
             "tier": "kit",
         })
 

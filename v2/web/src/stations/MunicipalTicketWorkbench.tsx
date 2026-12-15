@@ -451,7 +451,7 @@ export function MunicipalTicketWorkbench() {
                       setBusy(true);
                       setErr("");
                       try {
-                        const res = await api.startRonSession(id, "Driving Safety Course Sworn Affidavit (Art. 45.0511)");
+                        const res = await api.startRonSession(id, "Driving Safety Course Sworn Affidavit (CCP Art. 45A.352)");
                         window.open(res.session_url, "_blank", "noopener,noreferrer");
                         setNotice("Opened Remote Online Notary (RON) session for DSC Sworn Affidavit.");
                       } catch (e) {
