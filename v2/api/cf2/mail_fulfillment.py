@@ -56,6 +56,29 @@ NOTICE_TYPES: dict[str, dict[str, str]] = {
     },
 }
 
+NOTICE_TYPES_BC: dict[str, dict[str, str]] = {
+    "bc_demand": {
+        "label": "BC Formal Pre-Action Demand Letter",
+        "rule": "BC Civil Rules / CRT Pre-Filing",
+        "heading": "FORMAL WRITTEN DEMAND — BRITISH COLUMBIA",
+    },
+    "bc_notice_mediate": {
+        "label": "Notice to Mediate (General)",
+        "rule": "Notice to Mediate (General) Regulation",
+        "heading": "NOTICE TO MEDIATE — BRITISH COLUMBIA",
+    },
+    "bc_strata_rta": {
+        "label": "Residential Tenancy / Strata Notice",
+        "rule": "BC RTA / Strata Property Act",
+        "heading": "FORMAL WRITTEN NOTICE — BC RTA / STRATA",
+    },
+    "bc_service_copy": {
+        "label": "BC Registered Mail Service Copy",
+        "rule": "BCSC Rule 4-2 / Small Claims Rule 18",
+        "heading": "FORMAL SERVICE COPY — CANADA POST REGISTERED MAIL",
+    },
+}
+
 
 def _vault_dir() -> Path:
     return Path(os.environ.get("CF2_VAULT_DIR") or (API_ROOT / "data" / "vault"))
@@ -98,7 +121,7 @@ def build_certified_notice_pdf(
 ) -> bytes:
     """Build a clean US Letter (8.5x11") Certified Mail cover/notice PDF."""
     is_bc = (case.jurisdiction or "TX").upper() == "BC"
-    spec = NOTICE_TYPES.get(notice_kind) or NOTICE_TYPES["service_copy"]
+    spec = NOTICE_TYPES.get(notice_kind) or NOTICE_TYPES_BC.get(notice_kind) or NOTICE_TYPES["service_copy"]
     today_str = datetime.now(timezone.utc).strftime("%B %d, %Y")
 
     doc = fitz.open()
@@ -208,7 +231,7 @@ def dispatch_certified_mail(
     summary_note: str = "",
 ) -> dict[str, Any]:
     """Dispatch Certified Mail (Lob live/test or $0 sandbox), log ServiceOrder, and auto-file Proof PDF to S04."""
-    spec = NOTICE_TYPES.get(notice_kind) or NOTICE_TYPES["service_copy"]
+    spec = NOTICE_TYPES.get(notice_kind) or NOTICE_TYPES_BC.get(notice_kind) or NOTICE_TYPES["service_copy"]
     is_bc = (case.jurisdiction or "TX").upper() == "BC"
     mode = lob_mode()
     now_iso = datetime.now(timezone.utc).isoformat()
@@ -340,11 +363,13 @@ def list_certified_mail_state(db: Session, case: Case) -> dict[str, Any]:
             .order_by(ServiceOrder.created_at.desc())
         ).all()
     )
+    is_bc = (case.jurisdiction or "TX").upper() == "BC"
+    active_notices = NOTICE_TYPES_BC if is_bc else NOTICE_TYPES
     return {
         "mode": lob_mode(),
         "price_cents": CERTIFIED_MAIL_PRICE_CENTS,
         "price_display": "$19.00",
-        "notice_types": [{"id": k, "label": v["label"], "rule": v["rule"]} for k, v in NOTICE_TYPES.items()],
+        "notice_types": [{"id": k, "label": v["label"], "rule": v["rule"]} for k, v in active_notices.items()],
         "defaults": {
             "sender_name": me.name if me else "",
             "sender_address": me.address if me else "",

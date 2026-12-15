@@ -213,18 +213,26 @@ export function S09Service(props: { locked: boolean }) {
             fontSize: 12,
           }}
         >
-          <b style={{ color: "#f2c14e" }}>🚓 Texas Registered Agent Lookup &amp; Process Server Dispatch</b>
+          <b style={{ color: "#f2c14e" }}>
+            {isBc
+              ? "🚓 BC Corporate Registry Lookup & Process Server Dispatch"
+              : "🚓 Texas Registered Agent Lookup & Process Server Dispatch"}
+          </b>
           <div style={{ color: "#cbd5e1" }}>
-            Suing an LLC or Corporation? Texas law (Tex. Bus. Orgs. Code § 5.201) requires serving its official Registered Agent.
+            {isBc
+              ? "Suing a BC corporation or society? Under BCSC Rule 4-3(2)(b), serve at its Registered Office listed on OrgBook BC."
+              : "Suing an LLC or Corporation? Texas law (Tex. Bus. Orgs. Code § 5.201) requires serving its official Registered Agent."}
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <a
               className="chip chip-mini doc-link"
-              href="https://mycpa.cpa.state.tx.us/coa/"
+              href={isBc ? "https://www.orgbook.gov.bc.ca/" : "https://mycpa.cpa.state.tx.us/coa/"}
               target="_blank"
               rel="noopener noreferrer"
             >
-              🔍 Look Up TX Registered Agent (Comptroller) ↗
+              {isBc
+                ? "🔍 Look Up BC Registered Office (OrgBook BC) ↗"
+                : "🔍 Look Up TX Registered Agent (Comptroller) ↗"}
             </a>
             <button
               type="button"

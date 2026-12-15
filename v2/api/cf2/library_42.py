@@ -673,6 +673,35 @@ COLLECTION_TX_LIBRARY: list[dict[str, Any]] = [
     },
 ]
 
+COLLECTION_BC_LIBRARY: list[dict[str, Any]] = [
+    {
+        "num": 1, "id": "bc_col_01_garnishing_order_after_judgment", "category": "trial_post_judgment", "station": "S15",
+        "title": "Affidavit & Garnishing Order After Judgment", "rule": "BC Court Order Enforcement Act, s. 3", "party": "Creditor",
+        "heading": "AFFIDAVIT IN SUPPORT OF GARNISHING ORDER AFTER JUDGMENT (COEA s. 3)",
+        "intro": "Judgment Creditor applies to the BC Court Registry for a Garnishing Order After Judgment directing a garnishee (bank or employer) to pay funds into Court (Court Order Enforcement Act, s. 3):",
+        "sections": [
+            ("1. ORDER / JUDGMENT DATE, PRINCIPAL AMOUNT, COURT COSTS & CREDITS", 85),
+            ("2. JUDGMENT DEBTOR NAME, ADDRESS & GARNISHEE (BANK / EMPLOYER) DETAILS", 85),
+            ("3. SWORN STATEMENT OF AMOUNT STILL JUSTLY DUE AND OWING", 80),
+        ],
+        "checkboxes": ["Sworn before Commissioner / BC Notary", "Served on Garnishee & Judgment Debtor", "Copy Filed at BC Registry"],
+        "cos": False, "verification": True, "conference": False,
+    },
+    {
+        "num": 2, "id": "bc_col_02_subpoena_to_debtor_payment_hearing", "category": "trial_post_judgment", "station": "S15",
+        "title": "Subpoena to Debtor / Payment Hearing Request", "rule": "BCSC Rule 13-3 / Small Claims Rule 12", "party": "Creditor",
+        "heading": "SUBPOENA TO DEBTOR / PAYMENT HEARING REQUEST (BC)",
+        "intro": "Judgment Creditor requests a Payment Hearing / Subpoena to Debtor requiring the debtor to attend Court under oath and disclose income, bank accounts, and assets:",
+        "sections": [
+            ("1. JUDGMENT DETAILS & UNPAID BALANCE", 85),
+            ("2. DEBTOR PERSONAL SERVICE ADDRESS & REQUESTED HEARING REGISTRY", 85),
+            ("3. FINANCIAL RECORDS REQUESTED (PAY STUBS, BANK STATEMENTS, TAX RETURNS)", 85),
+        ],
+        "checkboxes": ["Personal Service Required (7+ Days Before Hearing)", "Affidavit of Personal Service to be Filed"],
+        "cos": False, "verification": False, "conference": False,
+    },
+]
+
 
 def get_library_42_spec(doc_id: str) -> dict[str, Any] | None:
     for d in LIBRARY_42:
@@ -682,6 +711,9 @@ def get_library_42_spec(doc_id: str) -> dict[str, Any] | None:
         if d["id"] == doc_id:
             return d
     for d in COLLECTION_TX_LIBRARY:
+        if d["id"] == doc_id:
+            return d
+    for d in COLLECTION_BC_LIBRARY:
         if d["id"] == doc_id:
             return d
     try:

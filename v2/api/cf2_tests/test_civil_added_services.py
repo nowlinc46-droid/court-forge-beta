@@ -89,3 +89,43 @@ def test_all_six_civil_added_services(monkeypatch: pytest.MonkeyPatch):
         assert ron_res.status_code == 200
         assert "132.001" in ron_res.json()["cprc_132_note"]
         assert ron_res.json()["session_url"].startswith("https://")
+
+
+def test_bc_civil_services_parity(monkeypatch: pytest.MonkeyPatch):
+    """Verify BC-native Registered Mail, OrgBook BC, BC Notary/Commissioner, and BC Enforcement Pack."""
+    monkeypatch.setenv("CF2_AUTH_REQUIRED", "off")
+    monkeypatch.setenv("CF2_PAYWALL_MODE", "off")
+    monkeypatch.setenv("CF2_ENABLED_JURISDICTIONS", "TX,BC")
+
+    with TestClient(app) as client:
+        cid = client.post("/api/v2/cases").json()["id"]
+        assert client.put(
+            f"/api/v2/cases/{cid}/stations/S01",
+            json={"jurisdiction": "BC", "role": "plaintiff", "court_tier": "district", "unlock_prep": True},
+        ).status_code == 200
+
+        # 1. BC Registered Mail notice types (zero TX DTPA/Ch.38 leakage)
+        mail_res = client.get(f"/api/v2/cases/{cid}/services/certified-mail")
+        assert mail_res.status_code == 200
+        ids = {n["id"] for n in mail_res.json()["notice_types"]}
+        assert "bc_demand" in ids and "dtpa_60" not in ids
+
+        # 2. BC OrgBook Corporate Registry portal
+        ra_res = client.get(f"/api/v2/cases/{cid}/services/registered-agents")
+        assert ra_res.status_code == 200
+        assert "orgbook.gov.bc.ca" in ra_res.json()["portal_url"]
+
+        # 3. BC Notary / Commissioner tip (BC Evidence Act, s. 60)
+        ron_res = client.post(f"/api/v2/cases/{cid}/services/ron-session", json={"doc_label": "Affidavit of Personal Service"})
+        assert ron_res.status_code == 200
+        assert "BC Evidence Act, s. 60" in ron_res.json()["cprc_132_note"]
+        assert "snpbc.ca" in ron_res.json()["session_url"]
+
+        # 4. BC Post-Judgment Enforcement Pack (.zip)
+        col_res = client.get(f"/api/v2/cases/{cid}/services/collection-pack.zip")
+        assert col_res.status_code == 200
+        with zipfile.ZipFile(io.BytesIO(col_res.content)) as zf:
+            names = set(zf.namelist())
+            assert "00_STEP_CARD_BC_Post_Judgment_Enforcement.pdf" in names
+            assert "01_Garnishing_Order_After_Judgment_COEA.pdf" in names
+            assert "02_Subpoena_to_Debtor_Payment_Hearing.pdf" in names

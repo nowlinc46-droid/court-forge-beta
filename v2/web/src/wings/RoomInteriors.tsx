@@ -301,39 +301,39 @@ export function SideWingFurniture({
               <Html position={[0, 0, 0.08]} center transform distanceFactor={2.6} zIndexRange={[10, 0]}>
                 <div
                   style={{
-                    width: 265,
-                    padding: "12px 14px",
+                    width: 272,
+                    padding: "11px 14px",
                     borderRadius: 6,
                     background: "linear-gradient(160deg, #1b140d 0%, #2a1e12 100%)",
                     border: "2px solid #d4a843",
                     boxShadow: "inset 0 0 0 1px rgba(242,193,78,0.35), 0 6px 18px rgba(0,0,0,0.45)",
-                    color: "#f8efe0",
-                    fontFamily: "Georgia, 'Times New Roman', serif",
+                    color: "#ffffff",
+                    fontFamily: "system-ui, -apple-system, 'Segoe UI', sans-serif",
                     textAlign: "left",
                     userSelect: "none",
                   }}
                 >
                   <div
                     style={{
-                      fontSize: 9.5,
-                      fontWeight: 800,
-                      letterSpacing: 2.0,
-                      color: "#e8c46b",
+                      fontSize: 11.5,
+                      fontWeight: 900,
+                      letterSpacing: 1.8,
+                      color: "#f2c14e",
                       textTransform: "uppercase",
                       textAlign: "center",
-                      borderBottom: "1px solid rgba(212,168,67,0.45)",
+                      borderBottom: "1.5px solid rgba(212,168,67,0.55)",
                       paddingBottom: 5,
-                      marginBottom: 7,
+                      marginBottom: 8,
                     }}
                   >
                     🏛️ SERVICES PROVIDED
                   </div>
-                  <div style={{ fontSize: 10.2, fontWeight: 700, lineHeight: 1.48, color: "#ffffff" }}>
-                    <div>• Guided Intake &amp; Evidence Vault (Vision OCR)</div>
-                    <div>• Exact Statutory Clocks &amp; Calendar Alerts</div>
-                    <div>• Pre-Filled eFile Packet (.zip) &amp; Bates Binder</div>
-                    <div>• Certified / Registered Mail &amp; Service Tools</div>
-                    <div>• Plain-English Rules &amp; Collection Pack</div>
+                  <div style={{ fontSize: 12.2, fontWeight: 800, lineHeight: 1.58, letterSpacing: 0.25, color: "#ffffff" }}>
+                    <div>• GUIDED INTAKE &amp; VISION OCR</div>
+                    <div>• STATUTORY CLOCKS &amp; ALERTS</div>
+                    <div>• FILING PACKET &amp; BATES BINDER</div>
+                    <div>• MAIL, SERVICE &amp; NOTARY TOOLS</div>
+                    <div>• RULES &amp; ENFORCEMENT PACK</div>
                   </div>
                 </div>
               </Html>

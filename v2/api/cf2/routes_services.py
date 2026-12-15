@@ -1188,15 +1188,49 @@ def download_post_judgment_collection_pack(case_id: str, db: Session = Depends(g
     from cf2 import library_42
 
     case = _case(db, case_id)
+    is_bc = (case.jurisdiction or "TX").upper() == "BC"
     parties = list(db.scalars(select(Party).where(Party.case_id == case.id)).all())
     ledger = deadlines.compute_money_ledger(db, case.id)
     claimed_total = float(ledger.get("claimed_total") or 0.0)
 
-    # 1-page Post-Judgment Collection Step Card
+    # 1-page Post-Judgment Collection / Enforcement Step Card
     card = fitz.open()
     pg = card.new_page(width=612, height=792)
     m = 48.0
     pg.draw_rect(fitz.Rect(m, 36, 612 - m, 88), color=(0.11, 0.21, 0.36), fill=(0.11, 0.21, 0.36))
+    if is_bc:
+        pg.insert_text((m + 12, 56), "BC POST-JUDGMENT ENFORCEMENT STEP CARD (S15)", fontsize=12, fontname="hebo", color=(1, 1, 1))
+        pg.insert_text((m + 12, 74), f"File No.: {case.cause_number or 'Pending'}  |  Registry: {case.county or 'British Columbia'}  |  Non-UPL Clerical Guide", fontsize=8.5, fontname="helv", color=(0.88, 0.93, 0.99))
+        pg.insert_textbox(
+            fitz.Rect(m, 108, 612 - m, 430),
+            "HOW TO ENFORCE A BRITISH COLUMBIA CIVIL JUDGMENT (3 CORE CLERICAL STEPS):\n\n"
+            "1. GARNISHING ORDER AFTER JUDGMENT (Court Order Enforcement Act, s. 3) — Swear 01_Garnishing_Order_After_Judgment_COEA.pdf "
+            "before a Commissioner/Notary and file at the BC Court Registry to garnish a debtor's bank account or wages (subject to statutory exemptions).\n\n"
+            "2. PAYMENT HEARING / SUBPOENA TO DEBTOR (BCSC Rule 13-3 / Small Claims Rule 12) — File and personally serve "
+            "02_Subpoena_to_Debtor_Payment_Hearing.pdf so the debtor must appear under oath with income, bank, and asset records.\n\n"
+            "3. WRIT OF SEIZURE AND SALE / LAND TITLE REGISTRATION — Register your judgment against BC real property via the Land Title Office "
+            "or request an Order for Seizure and Sale through a Court Bailiff.\n\n"
+            "Disclaimer: Clerical information & fillable forms only (BC Legal Profession Act, s. 15). Not legal advice.",
+            fontsize=9.5,
+            fontname="helv",
+            color=(0.12, 0.14, 0.18),
+        )
+        pf_1 = departure_packet._build_user_accepted_prefill(db, case, parties, claimed_total, "bc_col_01_garnishing_order_after_judgment")
+        pdf_1, _ = library_42.generate_library_42_pdf("bc_col_01_garnishing_order_after_judgment", prefill=pf_1)
+        pf_2 = departure_packet._build_user_accepted_prefill(db, case, parties, claimed_total, "bc_col_02_subpoena_to_debtor_payment_hearing")
+        pdf_2, _ = library_42.generate_library_42_pdf("bc_col_02_subpoena_to_debtor_payment_hearing", prefill=pf_2)
+
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("00_STEP_CARD_BC_Post_Judgment_Enforcement.pdf", card.tobytes(deflate=True))
+            zf.writestr("01_Garnishing_Order_After_Judgment_COEA.pdf", pdf_1)
+            zf.writestr("02_Subpoena_to_Debtor_Payment_Hearing.pdf", pdf_2)
+
+        db.add(ServiceOrder(case_id=case.id, service_kind="collection_pack", status="downloaded", payload={"cause_number": case.cause_number or "", "jurisdiction": "BC"}))
+        db.commit()
+        fname = f"CourtForge_BC_Enforcement_Pack_{case.id[:8]}.zip"
+        return Response(content=buf.getvalue(), media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+
     pg.insert_text((m + 12, 56), "TEXAS POST-JUDGMENT COLLECTION STEP CARD (S15)", fontsize=12, fontname="hebo", color=(1, 1, 1))
     pg.insert_text((m + 12, 74), f"Cause No.: {case.cause_number or 'Pending'}  |  County: {case.county or 'Texas'}  |  Non-UPL Clerical Guide", fontsize=8.5, fontname="helv", color=(0.88, 0.93, 0.99))
     pg.insert_textbox(
@@ -1238,12 +1272,14 @@ class ProcessServerIn(BaseModel):
 
 @router.get("/services/registered-agents")
 def list_registered_agent_guidance(case_id: str, db: Session = Depends(get_db)):
-    """Service #1A: Guided Texas Secretary of State / Comptroller Registered Agent lookup cards for opposing parties."""
+    """Service #1A: Guided TX Comptroller/SOS or BC OrgBook Corporate Registry lookup cards for opposing parties."""
     from cf2 import process_service
 
     case = _case(db, case_id)
+    jur = (case.jurisdiction or "TX").upper()
     parties = list(db.scalars(select(Party).where(Party.case_id == case.id)).all())
-    return {"cards": process_service.registered_agent_guidance(parties), "portal_url": process_service.TX_COMPTROLLER_ENTITY_URL}
+    portal = process_service.BC_ORGBOOK_ENTITY_URL if jur == "BC" else process_service.TX_COMPTROLLER_ENTITY_URL
+    return {"cards": process_service.registered_agent_guidance(parties, jurisdiction=jur), "portal_url": portal}
 
 
 @router.post("/services/process-server")

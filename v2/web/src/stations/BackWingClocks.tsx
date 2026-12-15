@@ -884,23 +884,31 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
                   <div style={{ fontSize: 11.5, color: "#cbd5e1", marginTop: 3 }}>{exitDoors.door_c_enforcement.writ_rule}</div>
                 </div>
               ) : null}
+              <a className="tap tap-go doc-link" href={`/api/v2/cases/${id}/services/collection-pack.zip`} download>
+                {isBc
+                  ? "💰 Download BC Post-Judgment Enforcement Pack (.zip · Garnishing Order + Payment Hearing + Step Card)"
+                  : "💰 Download Post-Judgment Collection Pack (.zip · Abstract + TRCP 621a Interrogatories + 30d Writ Guide)"}
+              </a>
               {!isBc ? (
-                <a className="tap tap-go doc-link" href={`/api/v2/cases/${id}/services/collection-pack.zip`} download>
-                  💰 Download Post-Judgment Collection Pack (.zip · Abstract + TRCP 621a Interrogatories + 30d Writ Guide)
-                </a>
+                <>
+                  <a className="chip chip-mini doc-link" href={pdfUrl("tx_18_abstract_of_judgment")} download>
+                    ⬇ Download Blank Fillable Abstract of Judgment (.pdf)
+                  </a>
+                  <a className="chip chip-mini doc-link" href={pdfUrl("tx_42_writ_execution_garnishment")} download>
+                    ⬇ Blank Fillable Writ of Execution / Garnishment (.pdf)
+                  </a>
+                </>
               ) : null}
-              <a className="chip chip-mini doc-link" href={pdfUrl("tx_18_abstract_of_judgment")} download>
-                ⬇ Download Blank Fillable Abstract of Judgment (.pdf)
-              </a>
-              <a className="chip chip-mini doc-link" href={pdfUrl("tx_42_writ_execution_garnishment")} download>
-                ⬇ Blank Fillable Writ of Execution / Garnishment (.pdf)
-              </a>
               {docs.abstract_of_judgment ? (
-                <p className="run-badge">✓ Recorded Abstract / Writ on record: {docs.abstract_of_judgment.filename}</p>
+                <p className="run-badge">✓ Recorded Enforcement Order on record: {docs.abstract_of_judgment.filename}</p>
               ) : null}
               <DropZone
                 busy={busy}
-                label="📥 Drop Recorded Abstract of Judgment or Writ of Execution"
+                label={
+                  isBc
+                    ? "📥 Drop Filed Garnishing Order, Payment Order, or Writ of Seizure & Sale"
+                    : "📥 Drop Recorded Abstract of Judgment or Writ of Execution"
+                }
                 accept=".pdf,.txt,image/*"
                 onFile={(f) =>
                   void run(

@@ -622,7 +622,15 @@ export function S04Vault(props: { locked: boolean }) {
           }}
         >
           <span>
-            <b>✒️ Need a Notarized Affidavit?</b> Most Texas filings accept a free Unsworn Declaration (CPRC § 132.001). For Sworn Accounts (TRCP 185) or lien affidavits, use Remote Online Notarization.
+            {(caseData?.jurisdiction || "TX").toUpperCase() === "BC" ? (
+              <>
+                <b>✒️ Need a Commissioned Affidavit?</b> In British Columbia, court affidavits must be sworn before a BC Notary Public, lawyer, or Commissioner for Taking Affidavits (BC Evidence Act, s. 60).
+              </>
+            ) : (
+              <>
+                <b>✒️ Need a Notarized Affidavit?</b> Most Texas filings accept a free Unsworn Declaration (CPRC § 132.001). For Sworn Accounts (TRCP 185) or lien affidavits, use Remote Online Notarization.
+              </>
+            )}
           </span>
           <button
             type="button"
@@ -635,13 +643,15 @@ export function S04Vault(props: { locked: boolean }) {
                 const res = await api.startRonSession(id, "Sworn Affidavit / Business Records Verification");
                 window.open(res.session_url, "_blank", "noopener,noreferrer");
               } catch (e) {
-                setErr(e instanceof ApiError ? e.message : "Could not open Remote Online Notarization session.");
+                setErr(e instanceof ApiError ? e.message : "Could not open Notary / Commissioning session.");
               } finally {
                 setBusy(false);
               }
             }}
           >
-            ✒️ Open Remote Online Notary (RON) ↗
+            {(caseData?.jurisdiction || "TX").toUpperCase() === "BC"
+              ? "✒️ Find a BC Notary / Commissioner ↗"
+              : "✒️ Open Remote Online Notary (RON) ↗"}
           </button>
         </div>
       ) : null}

@@ -24,15 +24,32 @@ from cf2.models import Case, Exhibit, Party, ServiceOrder
 _ENTITY_RE = re.compile(r"\b(?:llc|l\.l\.c\.|inc\.?|corp\.?|corporation|ltd\.?|l\.p\.|lp|ulc|company|co\.)\b", re.I)
 
 TX_COMPTROLLER_ENTITY_URL = "https://mycpa.cpa.state.tx.us/coa/"
+BC_ORGBOOK_ENTITY_URL = "https://www.orgbook.gov.bc.ca/"
 
 
-def registered_agent_guidance(parties: list[Party]) -> list[dict[str, Any]]:
-    """Return guided Texas Comptroller / SOS Registered Agent lookup cards for business defendants."""
+def registered_agent_guidance(parties: list[Party], jurisdiction: str = "TX") -> list[dict[str, Any]]:
+    """Return guided TX Comptroller/SOS or BC OrgBook Corporate Registry lookup cards for opposing parties."""
+    is_bc = (jurisdiction or "TX").strip().upper() == "BC"
+    portal = BC_ORGBOOK_ENTITY_URL if is_bc else TX_COMPTROLLER_ENTITY_URL
     cards: list[dict[str, Any]] = []
     for p in parties:
         if p.side not in ("defendant", "plaintiff") or p.is_user:
             continue
         is_entity = bool(_ENTITY_RE.search(p.name or ""))
+        if is_bc:
+            guidance = (
+                "BC corporation / entity detected — under BCSC Rule 4-3(2)(b) and the BC Business Corporations Act, "
+                "serve by leaving or mailing (Registered Mail) at the company's Registered Office listed on OrgBook BC / BC Registry."
+                if is_entity
+                else "Individual party — serve personally under BCSC Rule 4-3(2)(a) or Small Claims Rule 2 and file an Affidavit of Personal Service."
+            )
+        else:
+            guidance = (
+                "Business entity detected — Texas law (Tex. Bus. Orgs. Code § 5.201) requires serving its "
+                "Registered Agent on file with the Texas Secretary of State / Comptroller."
+                if is_entity
+                else "Individual party — serve personally at home or workplace via licensed process server or Constable (TRCP 103)."
+            )
         cards.append(
             {
                 "party_id": p.id,
@@ -40,13 +57,8 @@ def registered_agent_guidance(parties: list[Party]) -> list[dict[str, Any]]:
                 "is_business_entity": is_entity,
                 "service_agent": p.service_agent or "",
                 "address": p.address or "",
-                "lookup_url": TX_COMPTROLLER_ENTITY_URL,
-                "guidance": (
-                    "Business entity detected — Texas law (Tex. Bus. Orgs. Code § 5.201) requires serving its "
-                    "Registered Agent on file with the Texas Secretary of State / Comptroller."
-                    if is_entity
-                    else "Individual party — serve personally at home or workplace via licensed process server or Constable (TRCP 103)."
-                ),
+                "lookup_url": portal,
+                "guidance": guidance,
             }
         )
     return cards
@@ -65,14 +77,20 @@ def _render_dispatch_receipt_pdf(case: Case, target_name: str, target_addr: str,
         fontname="helv",
         color=(0.88, 0.93, 0.99),
     )
+    is_bc = (case.jurisdiction or "TX").upper() == "BC"
     y = 112.0
     for k, v in (
-        ("RECIPIENT / AGENT:", target_name),
+        ("RECIPIENT / OFFICE:", target_name),
         ("SERVICE ADDRESS:", target_addr or "Confirm address before dispatch"),
-        ("COURT / COUNTY:", f"{case.court_tier or 'county'} · {case.county or 'Texas'}"),
-        ("CAUSE NO.:", case.cause_number or "Pending"),
-        ("MODE:", f"{mode} (Set CF2_PROCESS_SERVER_API_KEY on Render to dispatch live via Proof / ABC Legal)"),
-        ("IMPORTANT:", "This dispatch receipt is NOT a Return of Service (TRCP 107). S09 turns green only when the signed Return of Service is filed."),
+        ("COURT / REGISTRY:", f"{case.court_tier or 'county'} · {case.county or ('British Columbia' if is_bc else 'Texas')}"),
+        ("FILE / CAUSE NO.:", case.cause_number or "Pending"),
+        ("MODE:", f"{mode} (Set CF2_PROCESS_SERVER_API_KEY on Render to dispatch live)"),
+        (
+            "IMPORTANT:",
+            "This dispatch receipt is NOT an Affidavit of Personal Service (BCSC Rule 4-6). S09 turns green only when the sworn Affidavit of Service is filed."
+            if is_bc
+            else "This dispatch receipt is NOT a Return of Service (TRCP 107). S09 turns green only when the signed Return of Service is filed.",
+        ),
     ):
         page.insert_text((m, y), k, fontsize=9.0, fontname="hebo", color=(0.11, 0.21, 0.36))
         page.insert_textbox(fitz.Rect(m + 135, y - 10, 612 - m, y + 26), str(v), fontsize=8.8, fontname="helv", color=(0.12, 0.14, 0.18))

@@ -415,7 +415,11 @@ export function S10Default(props: { locked: boolean }) {
                   </p>
                 ) : null}
 
-                <h4 className="step" style={{ margin: "4px 0 0" }}>1 · Required Texas Default Judgment attachments</h4>
+                <h4 className="step" style={{ margin: "4px 0 0" }}>
+                  {(caseData?.jurisdiction || "TX").toUpperCase() === "BC"
+                    ? "1 · Required BC Default Judgment attachments (BCSC Rule 3-8 / Small Claims Rule 6)"
+                    : "1 · Required Texas Default Judgment attachments"}
+                </h4>
                 <div className="pick-row">
                   <button
                     type="button"
@@ -423,8 +427,17 @@ export function S10Default(props: { locked: boolean }) {
                     disabled={busy}
                     onClick={() => void save({ scra_checked: !data.packet.scra_checked })}
                   >
-                    <span>{data.packet.scra_checked ? "✓ " : "+ "}SCRA Military Status Affidavit verified</span>
-                    <small>Required by federal law (50 U.S.C. § 3931)</small>
+                    <span>
+                      {data.packet.scra_checked ? "✓ " : "+ "}
+                      {(caseData?.jurisdiction || "TX").toUpperCase() === "BC"
+                        ? "Affidavit of Personal Service (Form 15) on file"
+                        : "SCRA Military Status Affidavit verified"}
+                    </span>
+                    <small>
+                      {(caseData?.jurisdiction || "TX").toUpperCase() === "BC"
+                        ? "Required by BCSC Rule 3-8(2)"
+                        : "Required by federal law (50 U.S.C. § 3931)"}
+                    </small>
                   </button>
                   <button
                     type="button"
@@ -432,52 +445,63 @@ export function S10Default(props: { locked: boolean }) {
                     disabled={busy}
                     onClick={() => void save({ last_known_address: !data.packet.last_known_address })}
                   >
-                    <span>{data.packet.last_known_address ? "✓ " : "+ "}Certificate of Last Known Address</span>
-                    <small>Required by TRCP 239a</small>
+                    <span>
+                      {data.packet.last_known_address ? "✓ " : "+ "}
+                      {(caseData?.jurisdiction || "TX").toUpperCase() === "BC"
+                        ? "Requisition for Default Judgment (Form 17)"
+                        : "Certificate of Last Known Address"}
+                    </span>
+                    <small>
+                      {(caseData?.jurisdiction || "TX").toUpperCase() === "BC"
+                        ? "Filed at BC Court Registry"
+                        : "Required by TRCP 239a"}
+                    </small>
                   </button>
                 </div>
 
-                <div
-                  style={{
-                    padding: "9px 11px",
-                    borderRadius: 8,
-                    background: "rgba(31,58,95,0.28)",
-                    border: "1px solid rgba(96,165,250,0.38)",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 6,
-                    fontSize: 12,
-                  }}
-                >
-                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                    <b style={{ color: "#93c5fd" }}>🎖️ Free DoD SCRA Military Status Check (50 U.S.C. § 3931)</b>
-                    <a
-                      className="chip chip-mini doc-link"
-                      href="https://scra.dmdc.osd.mil/scra/#/single-record"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Open Official DoD DMDC Portal ↗
-                    </a>
-                  </div>
-                  <DropZone
-                    busy={busy}
-                    label="📥 Drop DoD DMDC Military Status Certificate (.pdf) to verify SCRA"
-                    accept=".pdf,.txt,image/*"
-                    onFile={async (f) => {
-                      setBusy(true);
-                      setErr("");
-                      try {
-                        await api.uploadScraProof(id, f);
-                        await save({ scra_checked: true });
-                      } catch (e) {
-                        setErr(e instanceof ApiError ? e.message : "Could not upload SCRA Military Certificate.");
-                      } finally {
-                        setBusy(false);
-                      }
+                {(caseData?.jurisdiction || "TX").toUpperCase() !== "BC" ? (
+                  <div
+                    style={{
+                      padding: "9px 11px",
+                      borderRadius: 8,
+                      background: "rgba(31,58,95,0.28)",
+                      border: "1px solid rgba(96,165,250,0.38)",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 6,
+                      fontSize: 12,
                     }}
-                  />
-                </div>
+                  >
+                    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                      <b style={{ color: "#93c5fd" }}>🎖️ Free DoD SCRA Military Status Check (50 U.S.C. § 3931)</b>
+                      <a
+                        className="chip chip-mini doc-link"
+                        href="https://scra.dmdc.osd.mil/scra/#/single-record"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Open Official DoD DMDC Portal ↗
+                      </a>
+                    </div>
+                    <DropZone
+                      busy={busy}
+                      label="📥 Drop DoD DMDC Military Status Certificate (.pdf) to verify SCRA"
+                      accept=".pdf,.txt,image/*"
+                      onFile={async (f) => {
+                        setBusy(true);
+                        setErr("");
+                        try {
+                          await api.uploadScraProof(id, f);
+                          await save({ scra_checked: true });
+                        } catch (e) {
+                          setErr(e instanceof ApiError ? e.message : "Could not upload SCRA Military Certificate.");
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    />
+                  </div>
+                ) : null}
 
                 <PickList
                   label="2 · Are your damages liquidated or unliquidated?"
