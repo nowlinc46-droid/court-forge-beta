@@ -644,11 +644,44 @@ FAMILY_TX_LIBRARY: list[dict[str, Any]] = [
 ]
 
 
+COLLECTION_TX_LIBRARY: list[dict[str, Any]] = [
+    {
+        "num": 1, "id": "tx_col_01_abstract_of_judgment_request", "category": "trial_post_judgment", "station": "S15",
+        "title": "Request for Issuance of Abstract of Judgment", "rule": "Tex. Prop. Code § 52.001–52.004", "party": "Creditor",
+        "heading": "REQUEST FOR ISSUANCE OF ABSTRACT OF JUDGMENT",
+        "intro": "Judgment Creditor requests that the Clerk issue an Abstract of Judgment for recording in the Real Property Records of the County Clerk (Tex. Prop. Code § 52.001):",
+        "sections": [
+            ("1. JUDGMENT DATE, PRINCIPAL AMOUNT, INTEREST RATE & COURT COSTS", 85),
+            ("2. JUDGMENT DEBTOR NAME, LAST KNOWN ADDRESS & LAST 3 DIGITS OF DL/SSN (IF KNOWN)", 85),
+            ("3. CREDITS / PAYMENTS RECEIVED TO DATE & DELIVERY INSTRUCTIONS", 80),
+        ],
+        "checkboxes": ["Issue Abstract of Judgment", "Return Abstract to Judgment Creditor for County Clerk Recording"],
+        "cos": False, "verification": False, "conference": False,
+    },
+    {
+        "num": 2, "id": "tx_col_02_post_judgment_interrogatories", "category": "trial_post_judgment", "station": "S15",
+        "title": "Post-Judgment Asset Interrogatories (TRCP 621a)", "rule": "TRCP 621a & TRCP 197", "party": "Creditor",
+        "heading": "POST-JUDGMENT INTERROGATORIES IN AID OF JUDGMENT (TRCP 621a)",
+        "intro": "Pursuant to TRCP 621a, Judgment Creditor serves these Post-Judgment Interrogatories requiring sworn written answers within 30 days disclosing non-exempt assets:",
+        "sections": [
+            ("1. EMPLOYER, WAGES & BANK / FINANCIAL INSTITUTION ACCOUNTS", 85),
+            ("2. REAL ESTATE, VEHICLES & NON-EXEMPT PERSONAL PROPERTY", 85),
+            ("3. BUSINESS INTERESTS, RECEIVABLES & TRANSFERS IN PAST 2 YEARS", 85),
+        ],
+        "checkboxes": ["Served via Certified Mail RRR", "Served via eFileTexas eService", "30-Day Response Deadline Noted"],
+        "cos": True, "verification": False, "conference": False,
+    },
+]
+
+
 def get_library_42_spec(doc_id: str) -> dict[str, Any] | None:
     for d in LIBRARY_42:
         if d["id"] == doc_id:
             return d
     for d in FAMILY_TX_LIBRARY:
+        if d["id"] == doc_id:
+            return d
+    for d in COLLECTION_TX_LIBRARY:
         if d["id"] == doc_id:
             return d
     try:

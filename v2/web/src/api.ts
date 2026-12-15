@@ -774,6 +774,38 @@ export const api = {
   ) => call<CertifiedMailOrderResult>(`/cases/${id}/services/certified-mail`, json("POST", body)),
   getAlerts: (id: string) => call<DeadlineAlertState>(`/cases/${id}/services/alerts`),
   getFamilySummary: (id: string) => call<FamilySummaryData>(`/cases/${id}/family/summary`),
+  generateExhibitTranscript: (id: string, exId: string) =>
+    call<{ exhibit_id: string; exhibit_code: string; filename: string; line_count: number; pii_redacted: number; notice: string }>(
+      `/cases/${id}/exhibits/${exId}/transcript`,
+      { method: "POST" },
+    ),
+  uploadScraProof: (id: string, file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return call<{ scra_verified: boolean; exhibit_code: string; filename: string; notice: string }>(
+      `/cases/${id}/stations/S10/scra-proof`,
+      { method: "POST", body: fd },
+    );
+  },
+  getRegisteredAgents: (id: string) =>
+    call<{ cards: { party_id: string; name: string; is_business_entity: boolean; service_agent: string; address: string; lookup_url: string; guidance: string }[]; portal_url: string }>(
+      `/cases/${id}/services/registered-agents`,
+    ),
+  dispatchProcessServer: (id: string, target_name = "", target_address = "") =>
+    call<{ order_id: string; order_ref: string; mode: string; vault_exhibit_code: string; notice: string }>(
+      `/cases/${id}/services/process-server`,
+      json("POST", { target_name, target_address }),
+    ),
+  orderPrintBinders: (id: string, copies = 3) =>
+    call<{ order_id: string; order_ref: string; mode: string; quote: { copies: number; page_count: number; total_display: string }; spec_pdf_url: string; notice: string }>(
+      `/cases/${id}/services/print-binders`,
+      json("POST", { copies }),
+    ),
+  startRonSession: (id: string, doc_label = "Sworn Affidavit / Verification") =>
+    call<{ order_id: string; order_ref: string; mode: string; session_url: string; cprc_132_note: string; next_step: string }>(
+      `/cases/${id}/services/ron-session`,
+      json("POST", { doc_label }),
+    ),
   saveAlerts: (
     id: string,
     body: { email?: string; phone?: string; email_opt_in?: boolean; sms_opt_in?: boolean; cadence_days?: number[] },

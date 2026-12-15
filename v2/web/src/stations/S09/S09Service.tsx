@@ -200,6 +200,56 @@ export function S09Service(props: { locked: boolean }) {
         </div>
       ) : null}
 
+      {!isDef && !isBc ? (
+        <div
+          style={{
+            padding: "10px 12px",
+            borderRadius: 9,
+            background: "rgba(31,58,95,0.32)",
+            border: "1px solid rgba(212,168,67,0.4)",
+            display: "flex",
+            flexDirection: "column",
+            gap: 8,
+            fontSize: 12,
+          }}
+        >
+          <b style={{ color: "#f2c14e" }}>🚓 Texas Registered Agent Lookup &amp; Process Server Dispatch</b>
+          <div style={{ color: "#cbd5e1" }}>
+            Suing an LLC or Corporation? Texas law (Tex. Bus. Orgs. Code § 5.201) requires serving its official Registered Agent.
+          </div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <a
+              className="chip chip-mini doc-link"
+              href="https://mycpa.cpa.state.tx.us/coa/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              🔍 Look Up TX Registered Agent (Comptroller) ↗
+            </a>
+            <button
+              type="button"
+              className="chip chip-mini chip-on"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                setErr("");
+                try {
+                  const res = await api.dispatchProcessServer(id);
+                  setData((prev) => (prev ? { ...prev, notice: `✓ ${res.notice}` } : prev));
+                  bumpGate();
+                } catch (e) {
+                  setErr(e instanceof ApiError ? e.message : "Could not dispatch process server.");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              🚓 1-Click Dispatch Process Server (Receipt → Vault)
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <h4 className="step">3 · {isDef ? "Proof of service (optional)" : isBc ? "Affidavit of Personal Service (Form 15 · Rule 4-6)" : "Return of Service (TRCP 107)"}</h4>
       {data.notice ? <p className="run-badge">{data.notice}</p> : null}
       {data.event?.return_uploaded ? <p className="run-badge">✓ Return / Proof of Service on file.</p> : null}

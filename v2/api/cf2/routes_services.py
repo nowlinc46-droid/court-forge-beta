@@ -1078,3 +1078,221 @@ def get_family_summary(case_id: str, db: Session = Depends(get_db)):
         "guideline_support": tx_family.compute_guideline_support(net_res, num_kids),
         "spo_reference": tx_family.SPO_QUICK_REFERENCE,
     }
+
+
+# ---------------- CIVIL TRANSACTIONAL FULFILLMENT SERVICES (ALL 6) ----------------
+
+@router.post("/exhibits/{exhibit_id}/transcript")
+def generate_exhibit_transcript(case_id: str, exhibit_id: str, db: Session = Depends(get_db)):
+    """Service #3: 1-Click Timestamped Audio/Video Exhibit Transcript PDF auto-filed into S04 Vault."""
+    import hashlib
+    from sqlalchemy import func
+    from cf2 import exhibit_transcript
+
+    case = _case(db, case_id)
+    ex = db.get(Exhibit, exhibit_id)
+    if not ex or ex.case_id != case.id:
+        raise HTTPException(404, "Exhibit not found.")
+    if not exhibit_transcript.is_audio_video_exhibit(ex):
+        raise HTTPException(422, "Only audio or video exhibits can generate a media transcript.")
+
+    media_path = _vault_dir() / case.id / (ex.storage_key or "")
+    pdf_bytes, fname, meta = exhibit_transcript.build_exhibit_transcript_pdf(case, ex, media_path)
+
+    case_dir = _vault_dir() / case.id
+    case_dir.mkdir(parents=True, exist_ok=True)
+    key = f"{uuid.uuid4().hex}_{fname}"
+    (case_dir / key).write_bytes(pdf_bytes)
+
+    max_locker = db.scalar(select(func.max(Exhibit.locker_no)).where(Exhibit.case_id == case.id)) or 0
+    comp = Exhibit(
+        case_id=case.id,
+        locker_no=int(max_locker) + 1,
+        owner=ex.owner or "mine",
+        label=f"Transcript of EX-{ex.locker_no:02d} ({ex.label or ex.filename})",
+        filename=fname,
+        storage_key=key,
+        sha256=hashlib.sha256(pdf_bytes).hexdigest(),
+        mime="application/pdf",
+        size_bytes=len(pdf_bytes),
+        is_image=False,
+        linked_fact_ids=list(ex.linked_fact_ids or []),
+        linked_claim_ids=list(ex.linked_claim_ids or []),
+        proof_note=f"Verbatim transcript companion to EX-{ex.locker_no:02d} (verify accuracy under TRE 901).",
+    )
+    db.add(comp)
+    db.add(ServiceOrder(case_id=case.id, service_kind="exhibit_transcript", status="completed", payload={"source_exhibit_id": ex.id, **meta}))
+    db.commit()
+    return {
+        "exhibit_id": comp.id,
+        "exhibit_code": f"EX-{comp.locker_no:02d}",
+        "filename": fname,
+        **meta,
+        "notice": f"Timestamped transcript saved to Vault as EX-{comp.locker_no:02d} ({meta['line_count']} lines · {meta['pii_redacted']} PII scrubbed).",
+    }
+
+
+@router.post("/stations/S10/scra-proof")
+async def upload_scra_military_proof(case_id: str, file: UploadFile = File(...), db: Session = Depends(get_db)):
+    """Service #4: Upload DoD DMDC SCRA Military Status Certificate (50 U.S.C. § 3931) into S04 & mark S10 verified."""
+    import hashlib
+    from sqlalchemy import func
+
+    case = _case(db, case_id)
+    raw = await file.read()
+    if not raw or len(raw) > MAX_UPLOAD:
+        raise HTTPException(400, "SCRA certificate file is empty or exceeds 25 MB.")
+
+    safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", file.filename or "SCRA_DMDC_Certificate.pdf")[:120]
+    case_dir = _vault_dir() / case.id
+    case_dir.mkdir(parents=True, exist_ok=True)
+    key = f"{uuid.uuid4().hex}_{safe_name}"
+    (case_dir / key).write_bytes(raw)
+
+    max_locker = db.scalar(select(func.max(Exhibit.locker_no)).where(Exhibit.case_id == case.id)) or 0
+    ex = Exhibit(
+        case_id=case.id,
+        locker_no=int(max_locker) + 1,
+        owner="mine",
+        label="SCRA Military Status Certificate (50 U.S.C. § 3931)",
+        filename=safe_name,
+        storage_key=key,
+        sha256=hashlib.sha256(raw).hexdigest(),
+        mime=file.content_type or "application/pdf",
+        size_bytes=len(raw),
+        is_image=False,
+        proof_note="DoD DMDC SCRA Active-Duty Status Certificate attached for Default Judgment.",
+    )
+    db.add(ex)
+    dp = dict(case.default_packet or {})
+    dp["scra_verified"] = True
+    dp["scra_exhibit_code"] = f"EX-{ex.locker_no:02d}"
+    dp["scra_filename"] = safe_name
+    case.default_packet = dp
+    db.add(ServiceOrder(case_id=case.id, service_kind="scra_proof", status="verified", payload={"filename": safe_name, "exhibit_code": f"EX-{ex.locker_no:02d}"}))
+    db.commit()
+    return {
+        "scra_verified": True,
+        "exhibit_code": f"EX-{ex.locker_no:02d}",
+        "filename": safe_name,
+        "notice": f"SCRA Military Status Certificate filed as EX-{ex.locker_no:02d} — Default Judgment non-military requirement satisfied (50 U.S.C. § 3931).",
+    }
+
+
+@router.get("/services/collection-pack.zip")
+def download_post_judgment_collection_pack(case_id: str, db: Session = Depends(get_db)):
+    """Service #6: Post-Judgment Collection Pack (.zip) — Abstract of Judgment + TRCP 621a Interrogatories + 30d Writ Guide."""
+    import io
+    import zipfile
+    import fitz
+    from cf2 import library_42
+
+    case = _case(db, case_id)
+    parties = list(db.scalars(select(Party).where(Party.case_id == case.id)).all())
+    ledger = deadlines.compute_money_ledger(db, case.id)
+    claimed_total = float(ledger.get("claimed_total") or 0.0)
+
+    # 1-page Post-Judgment Collection Step Card
+    card = fitz.open()
+    pg = card.new_page(width=612, height=792)
+    m = 48.0
+    pg.draw_rect(fitz.Rect(m, 36, 612 - m, 88), color=(0.11, 0.21, 0.36), fill=(0.11, 0.21, 0.36))
+    pg.insert_text((m + 12, 56), "TEXAS POST-JUDGMENT COLLECTION STEP CARD (S15)", fontsize=12, fontname="hebo", color=(1, 1, 1))
+    pg.insert_text((m + 12, 74), f"Cause No.: {case.cause_number or 'Pending'}  |  County: {case.county or 'Texas'}  |  Non-UPL Clerical Guide", fontsize=8.5, fontname="helv", color=(0.88, 0.93, 0.99))
+    pg.insert_textbox(
+        fitz.Rect(m, 108, 612 - m, 420),
+        "HOW TO COLLECT A TEXAS CIVIL JUDGMENT (3 CORE CLERICAL STEPS):\n\n"
+        "1. ABSTRACT OF JUDGMENT (Tex. Prop. Code § 52.001) — File 01_Request_for_Abstract_of_Judgment.pdf with the trial court clerk, "
+        "then record the issued Abstract with the County Clerk Real Property Records in every county where the debtor owns real estate.\n\n"
+        "2. POST-JUDGMENT DISCOVERY (TRCP 621a) — Serve 02_Post_Judgment_Interrogatories_TRCP621a.pdf on the debtor via Certified Mail RRR "
+        "to require sworn disclosure of employer, bank accounts, and non-exempt assets within 30 days.\n\n"
+        "3. WRIT OF EXECUTION (TRCP 627) — Wait 30 days after the Final Judgment is signed (unless earlier exception applies), "
+        "then request a Writ of Execution from the clerk for Constable/Sheriff levy on non-exempt property.\n\n"
+        "Disclaimer: Clerical information & fillable forms only (Tex. Gov't Code § 81.101(c)). Not legal advice.",
+        fontsize=9.5,
+        fontname="helv",
+        color=(0.12, 0.14, 0.18),
+    )
+
+    pf_abs = departure_packet._build_user_accepted_prefill(db, case, parties, claimed_total, "tx_col_01_abstract_of_judgment_request")
+    abs_pdf, _ = library_42.generate_library_42_pdf("tx_col_01_abstract_of_judgment_request", prefill=pf_abs)
+    pf_int = departure_packet._build_user_accepted_prefill(db, case, parties, claimed_total, "tx_col_02_post_judgment_interrogatories")
+    int_pdf, _ = library_42.generate_library_42_pdf("tx_col_02_post_judgment_interrogatories", prefill=pf_int)
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("00_STEP_CARD_TX_Post_Judgment_Collection.pdf", card.tobytes(deflate=True))
+        zf.writestr("01_Request_for_Abstract_of_Judgment_Prop52.pdf", abs_pdf)
+        zf.writestr("02_Post_Judgment_Interrogatories_TRCP621a.pdf", int_pdf)
+
+    db.add(ServiceOrder(case_id=case.id, service_kind="collection_pack", status="downloaded", payload={"cause_number": case.cause_number or ""}))
+    db.commit()
+    fname = f"CourtForge_TX_Collection_Pack_{case.id[:8]}.zip"
+    return Response(content=buf.getvalue(), media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+
+
+class ProcessServerIn(BaseModel):
+    target_name: str = ""
+    target_address: str = ""
+
+
+@router.get("/services/registered-agents")
+def list_registered_agent_guidance(case_id: str, db: Session = Depends(get_db)):
+    """Service #1A: Guided Texas Secretary of State / Comptroller Registered Agent lookup cards for opposing parties."""
+    from cf2 import process_service
+
+    case = _case(db, case_id)
+    parties = list(db.scalars(select(Party).where(Party.case_id == case.id)).all())
+    return {"cards": process_service.registered_agent_guidance(parties), "portal_url": process_service.TX_COMPTROLLER_ENTITY_URL}
+
+
+@router.post("/services/process-server")
+def order_process_server(case_id: str, body: ProcessServerIn, db: Session = Depends(get_db)):
+    """Service #1B: 1-Click Process Server Dispatch ($0 sandbox when API key unset, auto-files receipt into S04 Vault)."""
+    from cf2 import process_service
+
+    case = _case(db, case_id)
+    return process_service.dispatch_process_server(db, case, _vault_dir(), target_name=body.target_name, target_address=body.target_address)
+
+
+class PrintBindersIn(BaseModel):
+    copies: int = 3
+
+
+@router.post("/services/print-binders")
+def order_print_binders(case_id: str, body: PrintBindersIn, db: Session = Depends(get_db)):
+    """Service #2: 1-Click 'Print & Ship 3 Court Binders' quote & fulfillment ($0 sandbox print spec ready immediately)."""
+    from cf2 import binder_fulfillment
+
+    case = _case(db, case_id)
+    res = binder_fulfillment.create_print_binder_order(db, case, copies=body.copies)
+    res.pop("spec_pdf_bytes", None)
+    res["spec_pdf_url"] = f"/api/v2/cases/{case.id}/services/print-binders/spec.pdf?copies={body.copies}"
+    return res
+
+
+@router.get("/services/print-binders/spec.pdf")
+def download_print_binders_spec(case_id: str, copies: int = 3, db: Session = Depends(get_db)):
+    """Download printable FedEx Office / UPS Store 3-Binder Specification Sheet PDF."""
+    from cf2 import binder_fulfillment
+
+    case = _case(db, case_id)
+    res = binder_fulfillment.create_print_binder_order(db, case, copies=copies)
+    return Response(
+        content=res["spec_pdf_bytes"],
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{res["spec_pdf_filename"]}"'},
+    )
+
+
+class RonSessionIn(BaseModel):
+    doc_label: str = "Sworn Affidavit / Verification"
+
+
+@router.post("/services/ron-session")
+def create_ron_notary_session(case_id: str, body: RonSessionIn, db: Session = Depends(get_db)):
+    """Service #5: Remote Online Notarization (RON) guided session + CPRC § 132.001 Texas Unsworn Declaration tip."""
+    from cf2 import ron_service
+
+    case = _case(db, case_id)
+    return ron_service.start_ron_session(db, case, doc_label=body.doc_label)

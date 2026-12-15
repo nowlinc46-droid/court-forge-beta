@@ -249,6 +249,36 @@ export function S04Vault(props: { locked: boolean }) {
                 <audio controls preload="metadata" className="vault-audio" src={ex.file_url} />
               ) : null}
 
+              {ex.is_video || ex.is_audio ? (
+                <div className="locker-sec">
+                  <div className="pick-row">
+                    <button
+                      type="button"
+                      className="chip chip-mini"
+                      disabled={busy || ocrBusyId === ex.id}
+                      onClick={async () => {
+                        setOcrBusyId(ex.id);
+                        setErr("");
+                        try {
+                          const res = await api.generateExhibitTranscript(id, ex.id);
+                          setOcrNoticeById((m) => ({ ...m, [ex.id]: `✓ ${res.notice}` }));
+                          const refreshed = await api.getS04(id);
+                          setData(refreshed);
+                          bumpGate();
+                        } catch (e) {
+                          setErr(e instanceof ApiError ? e.message : "Could not generate exhibit transcript.");
+                        } finally {
+                          setOcrBusyId(null);
+                        }
+                      }}
+                    >
+                      <span>{ocrBusyId === ex.id ? "Generating Transcript…" : "🎙️ Generate Timestamped Transcript (.pdf)"}</span>
+                    </button>
+                  </div>
+                  {ocrNoticeById[ex.id] ? <small className="locker-file">{ocrNoticeById[ex.id]}</small> : null}
+                </div>
+              ) : null}
+
               {ex.is_image || ex.filename.toLowerCase().endsWith(".pdf") ? (
                 <div className="locker-sec">
                   <div className="pick-row">
@@ -509,6 +539,47 @@ export function S04Vault(props: { locked: boolean }) {
           </button>
         </div>
       )}
+
+      {!isBc ? (
+        <div
+          style={{
+            marginTop: 10,
+            padding: "9px 11px",
+            borderRadius: 8,
+            background: "rgba(31,58,95,0.28)",
+            border: "1px solid rgba(148,163,184,0.28)",
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 8,
+            fontSize: 12,
+          }}
+        >
+          <span>
+            <b>✒️ Need a Notarized Affidavit?</b> Most Texas filings accept a free Unsworn Declaration (CPRC § 132.001). For Sworn Accounts (TRCP 185) or lien affidavits, use Remote Online Notarization.
+          </span>
+          <button
+            type="button"
+            className="chip chip-mini"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setErr("");
+              try {
+                const res = await api.startRonSession(id, "Sworn Affidavit / Business Records Verification");
+                window.open(res.session_url, "_blank", "noopener,noreferrer");
+              } catch (e) {
+                setErr(e instanceof ApiError ? e.message : "Could not open Remote Online Notarization session.");
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            ✒️ Open Remote Online Notary (RON) ↗
+          </button>
+        </div>
+      ) : null}
 
       {err ? <p className="error">{err}</p> : null}
     </div>

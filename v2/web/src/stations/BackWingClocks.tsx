@@ -884,7 +884,12 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
                   <div style={{ fontSize: 11.5, color: "#cbd5e1", marginTop: 3 }}>{exitDoors.door_c_enforcement.writ_rule}</div>
                 </div>
               ) : null}
-              <a className="tap tap-go doc-link" href={pdfUrl("tx_18_abstract_of_judgment")} download>
+              {!isBc ? (
+                <a className="tap tap-go doc-link" href={`/api/v2/cases/${id}/services/collection-pack.zip`} download>
+                  💰 Download Post-Judgment Collection Pack (.zip · Abstract + TRCP 621a Interrogatories + 30d Writ Guide)
+                </a>
+              ) : null}
+              <a className="chip chip-mini doc-link" href={pdfUrl("tx_18_abstract_of_judgment")} download>
                 ⬇ Download Blank Fillable Abstract of Judgment (.pdf)
               </a>
               <a className="chip chip-mini doc-link" href={pdfUrl("tx_42_writ_execution_garnishment")} download>

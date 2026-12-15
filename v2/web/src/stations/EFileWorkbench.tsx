@@ -894,6 +894,27 @@ export function EFileWorkbench(props: {
           >
             📘 Compile Case Binder (.pdf)
           </button>
+          <button
+            type="button"
+            className="chip chip-mini"
+            disabled={busy}
+            title="Prepares a 3-copy (Judge + Opposing + Litigant) tabbed court binder print & ship order or FedEx Office spec sheet"
+            onClick={async () => {
+              setBusy(true);
+              setErr("");
+              try {
+                const res = await api.orderPrintBinders(id, 3);
+                setNotice(`✓ ${res.notice}`);
+                window.open(res.spec_pdf_url, "_blank", "noopener,noreferrer");
+              } catch (e) {
+                setErr(e instanceof ApiError ? e.message : "Could not prepare Print & Ship binder order.");
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            🖨️ Print &amp; Ship 3 Court Binders
+          </button>
           <a
             className="chip chip-mini doc-link"
             href={`/api/v2/cases/${id}/services/attorney-handoff.zip`}
