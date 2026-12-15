@@ -239,9 +239,8 @@ def delete_case_and_vault(case_id: str, db: Session = Depends(get_db)):
     db.delete(case)
     db.commit()
 
-    vault_dir = Path(os.environ.get("CF2_VAULT_DIR") or (API_ROOT / "data" / "vault")) / case_id
-    if vault_dir.exists() and vault_dir.is_dir():
-        shutil.rmtree(vault_dir, ignore_errors=True)
+    from cf2 import vault_storage
+    vault_storage.delete_case_prefix(case_id)
     return {"deleted": True, "case_id": case_id}
 
 

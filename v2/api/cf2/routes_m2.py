@@ -245,6 +245,11 @@ async def upload_exhibit(case_id: str, file: UploadFile = File(...), db: Session
         matched_evidence_fact_id=matched_id,
         origin="upload",
     )
+    from cf2 import vault_storage
+    try:
+        vault_storage.mirror_file_to_r2(f"{case.id}/{key}", dest, content_type=mime)
+    except Exception:
+        pass
     db.add(ex)
     case.vault_deferred = False
     db.commit()
@@ -259,13 +264,13 @@ async def upload_exhibit(case_id: str, file: UploadFile = File(...), db: Session
 
 @router.get("/exhibits/{exhibit_id}/file")
 def read_exhibit_file(case_id: str, exhibit_id: str, db: Session = Depends(get_db)):
+    from cf2 import vault_storage
     case = _case(db, case_id)
     ex = db.get(Exhibit, exhibit_id)
     if not ex or ex.case_id != case.id or not ex.storage_key:
         raise HTTPException(404, "Exhibit file not found")
-    base = _vault_dir().resolve()
-    target = (base / ex.storage_key).resolve()
-    if base not in target.parents or not target.is_file():
+    target = vault_storage.ensure_local(ex.storage_key)
+    if not target or not target.is_file():
         raise HTTPException(404, "Exhibit file missing on disk")
     media = ex.mime or mimetypes.guess_type(ex.filename)[0] or "application/octet-stream"
     return FileResponse(target, media_type=media)
@@ -278,13 +283,13 @@ def ocr_exhibit(case_id: str, exhibit_id: str, db: Session = Depends(get_db)):
     Redacts TRCP 21c sensitive data before saving and records a PENDING CaseStatement
     so the user explicitly taps Accept/Cut (Tex. Gov't Code § 81.101(c)).
     """
+    from cf2 import vault_storage
     case = _case(db, case_id, require_unlocked=True)
     ex = db.get(Exhibit, exhibit_id)
     if not ex or ex.case_id != case.id or not ex.storage_key:
         raise HTTPException(404, "Exhibit file not found")
-    base = _vault_dir().resolve()
-    target = (base / ex.storage_key).resolve()
-    if base not in target.parents or not target.is_file():
+    target = vault_storage.ensure_local(ex.storage_key)
+    if not target or not target.is_file():
         raise HTTPException(404, "Exhibit file missing on disk")
 
     lower = (ex.filename or "").lower()
