@@ -16,16 +16,258 @@ try:
 except ZoneInfoNotFoundError:  # Windows without tzdata: Central Time fallback (matches legacy behavior)
     TX_TZ = timezone(timedelta(hours=-6))
 
-# Plaintiff claim families -> general limitations period (exceptions such as the discovery rule and tolling exist).
+# 5 plain-English Pass 1 domain buckets (used by the 2-stage LLM router & S03 browse drawer).
+DOMAIN_BUCKETS: dict[str, dict] = {
+    "contract_money": {
+        "id": "contract_money",
+        "label": "Contract & Money",
+        "summary": "Unpaid debts, broken written or oral agreements, unpaid services, reliance promises.",
+    },
+    "consumer_fraud": {
+        "id": "consumer_fraud",
+        "label": "Consumer, Fraud & Business",
+        "summary": "Deceptive trade (DTPA), warranties, fraud, fiduciary breach, tortious interference.",
+    },
+    "property_tenant": {
+        "id": "property_tenant",
+        "label": "Property & Landlord–Tenant",
+        "summary": "Security deposits, physical damage to property or vehicles, wrongful taking (conversion).",
+    },
+    "injury_tort": {
+        "id": "injury_tort",
+        "label": "Injury & Personal Harm",
+        "summary": "Bodily injury, collisions, slip-and-fall, and ordinary negligence.",
+    },
+    "reputation": {
+        "id": "reputation",
+        "label": "Reputation & Speech",
+        "summary": "False published statements harming reputation (libel or slander).",
+    },
+}
+
+# Known Texas TRCP 48 alternative-pleading pairs (flagged side-by-side, never hard-blocked).
+ALTERNATIVE_CLAIM_PAIRS: list[dict] = [
+    {
+        "pair": ("debt_contract", "quantum_meruit"),
+        "cite": "Tex. R. Civ. P. 48; Fortune Prod. Co. v. Conoco, Inc., 52 S.W.3d 671, 684 (Tex. 2000)",
+        "note": (
+            "Alternative theories (TRCP 48): Texas allows pleading Breach of Contract and Quantum Meruit "
+            "in the alternative, though recovery is generally limited to one if a valid express contract "
+            "covers the same work."
+        ),
+    },
+    {
+        "pair": ("debt_contract", "unjust_enrichment"),
+        "cite": "Tex. R. Civ. P. 48; Fortune Prod. Co. v. Conoco, Inc., 52 S.W.3d 671, 684 (Tex. 2000)",
+        "note": (
+            "Alternative theories (TRCP 48): Texas allows pleading Breach of Contract (4-year rule) and "
+            "Unjust Enrichment (2-year rule) in the alternative, though you generally cannot recover on "
+            "both for the same subject matter."
+        ),
+    },
+    {
+        "pair": ("debt_contract", "promissory_estoppel"),
+        "cite": "Tex. R. Civ. P. 48; Subaru of Am., Inc. v. David McDavid Nissan, Inc., 84 S.W.3d 212, 226 (Tex. 2002)",
+        "note": (
+            "Alternative theories (TRCP 48): Promissory Estoppel is typically pleaded in the alternative "
+            "when an enforceable express contract may not exist for the promise."
+        ),
+    },
+    {
+        "pair": ("fraud", "negligence"),
+        "cite": "Tex. R. Civ. P. 48",
+        "note": (
+            "Alternative theories (TRCP 48): Fraud involves intentional or reckless conduct (4-year rule), "
+            "while Negligence involves lack of ordinary care (2-year rule). Texas allows pleading both "
+            "in the alternative."
+        ),
+    },
+]
+
+# Plaintiff claim families -> general limitations period + primary-source Texas elements.
+# Exceptions such as the discovery rule, fraudulent concealment, and tolling exist.
 CLAIM_FAMILIES: dict[str, dict] = {
-    "debt_contract": {"label": "Unpaid debt / broken contract", "years": 4, "cite": "Tex. Civ. Prac. & Rem. Code § 16.004, § 16.051"},
-    "dtpa": {"label": "Deceptive trade practice (DTPA)", "years": 2, "cite": "Tex. Bus. & Com. Code § 17.565", "notice_days": 60, "notice_cite": "Tex. Bus. & Com. Code § 17.505"},
-    "property_damage": {"label": "Property damage", "years": 2, "cite": "Tex. Civ. Prac. & Rem. Code § 16.003"},
-    "personal_injury": {"label": "Personal injury", "years": 2, "cite": "Tex. Civ. Prac. & Rem. Code § 16.003"},
-    "fraud": {"label": "Fraud", "years": 4, "cite": "Tex. Civ. Prac. & Rem. Code § 16.004(a)(4)"},
-    "deposit": {"label": "Security deposit not returned", "years": 4, "cite": "Tex. Civ. Prac. & Rem. Code § 16.004; Tex. Prop. Code § 92.109"},
-    "tortious_interference": {"label": "Tortious interference with contract", "years": 2, "cite": "Tex. Civ. Prac. & Rem. Code § 16.003"},
-    "conversion": {"label": "Conversion / wrongful taking of property", "years": 2, "cite": "Tex. Civ. Prac. & Rem. Code § 16.003"},
+    "debt_contract": {
+        "domain": "contract_money",
+        "label": "Unpaid debt / broken contract",
+        "years": 4,
+        "cite": "Tex. Civ. Prac. & Rem. Code § 16.004, § 16.051",
+        "elements_cite": "Pathfinder Oil & Gas, Inc. v. Great W. Drilling, Ltd., 574 S.W.3d 882, 890 (Tex. 2019); Texas PJC 101.2",
+        "elements": [
+            "Valid contract or agreement",
+            "Plaintiff performed or tendered performance",
+            "Defendant breached the agreement",
+            "Damages caused by the breach",
+        ],
+    },
+    "dtpa": {
+        "domain": "consumer_fraud",
+        "label": "Deceptive trade practice (DTPA)",
+        "years": 2,
+        "cite": "Tex. Bus. & Com. Code § 17.565",
+        "notice_days": 60,
+        "notice_cite": "Tex. Bus. & Com. Code § 17.505",
+        "elements_cite": "Tex. Bus. & Com. Code § 17.50(a); Doe v. Boys Clubs of Greater Dallas, Inc., 907 S.W.2d 472, 478 (Tex. 1995)",
+        "elements": [
+            "Plaintiff is a consumer who sought/acquired goods or services",
+            "False, misleading, or deceptive act or breach of warranty",
+            "Act was a producing cause of economic or mental-anguish damages",
+            "Detrimental reliance (for laundry-list misrepresentations)",
+        ],
+    },
+    "property_damage": {
+        "domain": "property_tenant",
+        "label": "Property damage",
+        "years": 2,
+        "cite": "Tex. Civ. Prac. & Rem. Code § 16.003",
+        "elements_cite": "Tex. Civ. Prac. & Rem. Code § 16.003(a); Coinmach Corp. v. Aspenwood Apartment Corp., 417 S.W.3d 909 (Tex. 2013)",
+        "elements": [
+            "Plaintiff owned or had a lawful interest in the property",
+            "Defendant's wrongful or negligent act caused physical damage",
+            "Proximate causation",
+            "Measurable repair cost or loss in market value",
+        ],
+    },
+    "personal_injury": {
+        "domain": "injury_tort",
+        "label": "Personal injury",
+        "years": 2,
+        "cite": "Tex. Civ. Prac. & Rem. Code § 16.003",
+        "elements_cite": "Tex. Civ. Prac. & Rem. Code § 16.003(a); Kroger Co. v. Elwood, 197 S.W.3d 793, 794 (Tex. 2006)",
+        "elements": [
+            "Legal duty owed by Defendant to Plaintiff",
+            "Breach of that duty",
+            "Proximate causation",
+            "Bodily injury and resulting damages",
+        ],
+    },
+    "fraud": {
+        "domain": "consumer_fraud",
+        "label": "Fraud",
+        "years": 4,
+        "cite": "Tex. Civ. Prac. & Rem. Code § 16.004(a)(4)",
+        "elements_cite": "Ernst & Young, L.L.P. v. Pac. Mut. Life Ins. Co., 51 S.W.3d 573, 577 (Tex. 2001); Texas PJC 105.2",
+        "elements": [
+            "Material misrepresentation (or actionable nondisclosure)",
+            "Defendant knew it was false or made it recklessly",
+            "Intent that Plaintiff act on the representation",
+            "Justifiable reliance causing injury",
+        ],
+    },
+    "deposit": {
+        "domain": "property_tenant",
+        "label": "Security deposit not returned",
+        "years": 4,
+        "cite": "Tex. Civ. Prac. & Rem. Code § 16.004; Tex. Prop. Code § 92.109",
+        "elements_cite": "Tex. Prop. Code §§ 92.103, 92.107, 92.109",
+        "elements": [
+            "Residential lease and security deposit paid",
+            "Tenant surrendered the premises",
+            "Tenant provided written forwarding address",
+            "Landlord failed to refund or itemize within 30 days (bad faith for statutory remedies)",
+        ],
+    },
+    "tortious_interference": {
+        "domain": "consumer_fraud",
+        "label": "Tortious interference with contract",
+        "years": 2,
+        "cite": "Tex. Civ. Prac. & Rem. Code § 16.003",
+        "elements_cite": "Prudential Ins. Co. of Am. v. Fin. Review Servs., Inc., 29 S.W.3d 74, 77 (Tex. 2000); Texas PJC 106.1",
+        "elements": [
+            "Existing contract subject to interference",
+            "Willful and intentional act of interference by third party",
+            "Interference proximately caused injury",
+            "Actual damage or loss occurred",
+        ],
+    },
+    "conversion": {
+        "domain": "property_tenant",
+        "label": "Conversion / wrongful taking of property",
+        "years": 2,
+        "cite": "Tex. Civ. Prac. & Rem. Code § 16.003",
+        "elements_cite": "Waisath v. Lack's Stores, Inc., 474 S.W.2d 444, 447 (Tex. 1971); Green Int'l, Inc. v. Solis, 951 S.W.2d 384, 391 (Tex. 1997)",
+        "elements": [
+            "Plaintiff owned, possessed, or had right to immediate possession of personal property",
+            "Defendant unlawfully assumed and exercised dominion/control over it",
+            "Plaintiff demanded return (where possession was initially lawful) and Defendant refused",
+            "Resulting injury or fair market value loss",
+        ],
+    },
+    "fiduciary_duty": {
+        "domain": "consumer_fraud",
+        "label": "Breach of fiduciary duty",
+        "years": 4,
+        "cite": "Tex. Civ. Prac. & Rem. Code § 16.004(a)(5)",
+        "elements_cite": "First United Pentecostal Church of Beaumont v. Parker, 514 S.W.3d 214, 220 (Tex. 2017); Texas PJC 104.1",
+        "elements": [
+            "Fiduciary relationship existed between Plaintiff and Defendant",
+            "Defendant breached its fiduciary duty",
+            "Breach resulted in injury to Plaintiff or benefit to Defendant",
+        ],
+    },
+    "quantum_meruit": {
+        "domain": "contract_money",
+        "label": "Quantum meruit (unpaid reasonable value of services)",
+        "years": 4,
+        "cite": "Tex. Civ. Prac. & Rem. Code § 16.004(a)(3)",
+        "elements_cite": "Vortt Exploration Co. v. Chevron U.S.A., Inc., 787 S.W.2d 942, 944 (Tex. 1990); Texas PJC 101.42",
+        "elements": [
+            "Valuable services were rendered or materials furnished",
+            "For the person sought to be charged",
+            "Services/materials were accepted, used, and enjoyed by Defendant",
+            "Reasonable notice that Plaintiff expected to be paid",
+        ],
+    },
+    "unjust_enrichment": {
+        "domain": "contract_money",
+        "label": "Unjust enrichment",
+        "years": 2,
+        "cite": "Tex. Civ. Prac. & Rem. Code § 16.003(a)",
+        "elements_cite": "Elledge v. Friberg-Cooper Water Supply Corp., 240 S.W.3d 869, 871 (Tex. 2007); Heldenfels Bros., Inc. v. City of Corpus Christi, 832 S.W.2d 39, 41 (Tex. 1992)",
+        "elements": [
+            "Defendant obtained a benefit from Plaintiff",
+            "Benefit was obtained by fraud, duress, or taking of an undue advantage",
+            "Retention of the benefit without payment is unjust",
+        ],
+    },
+    "defamation_tx": {
+        "domain": "reputation",
+        "label": "Defamation (libel / slander)",
+        "years": 1,
+        "cite": "Tex. Civ. Prac. & Rem. Code § 16.002(a)",
+        "elements_cite": "WFAA-TV, Inc. v. McLemore, 978 S.W.2d 568, 571 (Tex. 1998); Tex. Civ. Prac. & Rem. Code § 73.001",
+        "elements": [
+            "Publication of a false statement of fact to a third party",
+            "Statement was defamatory concerning Plaintiff",
+            "Requisite degree of fault (negligence or actual malice)",
+            "Damages (unless defamatory per se)",
+        ],
+    },
+    "negligence": {
+        "domain": "injury_tort",
+        "label": "Negligence",
+        "years": 2,
+        "cite": "Tex. Civ. Prac. & Rem. Code § 16.003(a)",
+        "elements_cite": "Lee Lewis Constr., Inc. v. Harrison, 70 S.W.3d 778, 782 (Tex. 2001); Texas PJC 2.1",
+        "elements": [
+            "Legal duty owed by Defendant to Plaintiff",
+            "Breach of the duty of ordinary care",
+            "Proximate cause (cause in fact and foreseeability)",
+            "Damages resulting from the breach",
+        ],
+    },
+    "promissory_estoppel": {
+        "domain": "contract_money",
+        "label": "Promissory estoppel",
+        "years": 4,
+        "cite": "Tex. Civ. Prac. & Rem. Code § 16.051",
+        "elements_cite": "English v. Fischer, 660 S.W.2d 521, 524 (Tex. 1983); Texas PJC 101.41",
+        "elements": [
+            "A promise made by Defendant",
+            "Foreseeability of reliance thereon by the promisor",
+            "Substantial reliance by Plaintiff to Plaintiff's detriment",
+        ],
+    },
 }
 
 # Texas statutory pre-suit notice rules (user decides whether each applies; Python computes exact dates).

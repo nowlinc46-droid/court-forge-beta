@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, ApiError, type ExhibitCard, type S04Data } from "../../api";
+import { api, ApiError, type ExhibitCard, type MissedLinkSuggestion, type S04Data } from "../../api";
 import { DropZone } from "../../input/cards";
 import { prettyDate } from "../../input/DateTap";
 import { useUi } from "../../store";
@@ -30,6 +30,12 @@ export function S04Vault(props: { locked: boolean }) {
   const [editLabel, setEditLabel] = useState("");
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [editNote, setEditNote] = useState("");
+  const [ocrBusyId, setOcrBusyId] = useState<string | null>(null);
+  const [ocrTextById, setOcrTextById] = useState<Record<string, string>>({});
+  const [ocrNoticeById, setOcrNoticeById] = useState<Record<string, string>>({});
+  const [missedBusy, setMissedBusy] = useState(false);
+  const [missedNotice, setMissedNotice] = useState("");
+  const [missedSuggestions, setMissedSuggestions] = useState<MissedLinkSuggestion[]>([]);
 
   const accept = (d: S04Data) => {
     setData(d);
@@ -90,6 +96,49 @@ export function S04Vault(props: { locked: boolean }) {
     const trimmed = editLabel.trim();
     setEditingId(null);
     if (trimmed && trimmed !== ex.label) void run(() => api.patchExhibit(id, ex.id, { label: trimmed }));
+  };
+
+  const transcribeExhibit = async (ex: ExhibitCard) => {
+    setErr("");
+    setOcrBusyId(ex.id);
+    try {
+      const res = await api.ocrExhibit(id, ex.id);
+      if (res.ocr_text) {
+        setOcrTextById((prev) => ({ ...prev, [ex.id]: res.ocr_text }));
+      }
+      setOcrNoticeById((prev) => ({ ...prev, [ex.id]: res.notice }));
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : "Could not transcribe exhibit.");
+    } finally {
+      setOcrBusyId(null);
+    }
+  };
+
+  const runMissedLinkCheck = async () => {
+    setErr("");
+    setMissedBusy(true);
+    try {
+      const res = await api.checkMissedLinks(id);
+      setMissedSuggestions(res.suggestions ?? []);
+      setMissedNotice(res.notice || "");
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : "Could not check for missed links.");
+    } finally {
+      setMissedBusy(false);
+    }
+  };
+
+  const applyMissedLink = async (s: MissedLinkSuggestion) => {
+    const ex = data.exhibits.find((e) => e.id === s.exhibit_id);
+    if (!ex) return;
+    if (s.target_type === "claim") {
+      const next = Array.from(new Set([...(ex.linked_claim_ids ?? []), s.target_id]));
+      await run(() => api.patchExhibit(id, ex.id, { linked_claim_ids: next }));
+    } else {
+      const next = Array.from(new Set([...(ex.linked_fact_ids ?? []), s.target_id]));
+      await run(() => api.patchExhibit(id, ex.id, { linked_fact_ids: next }));
+    }
+    setMissedSuggestions((prev) => prev.filter((item) => item.id !== s.id));
   };
 
   return (
@@ -190,6 +239,50 @@ export function S04Vault(props: { locked: boolean }) {
                 <video controls preload="metadata" className="vault-video" src={ex.file_url} />
               ) : ex.is_audio ? (
                 <audio controls preload="metadata" className="vault-audio" src={ex.file_url} />
+              ) : null}
+
+              {ex.is_image || ex.filename.toLowerCase().endsWith(".pdf") ? (
+                <div className="locker-sec">
+                  <div className="pick-row">
+                    <button
+                      type="button"
+                      className="chip chip-mini"
+                      disabled={busy || ocrBusyId === ex.id}
+                      onClick={() => void transcribeExhibit(ex)}
+                    >
+                      <span>
+                        {ocrBusyId === ex.id
+                          ? "Transcribing…"
+                          : (ocrTextById[ex.id] || ex.ocr_text)
+                            ? "🔍 Re-transcribe Screenshot / Scan"
+                            : "🔍 Transcribe Screenshot / Scan"}
+                      </span>
+                    </button>
+                  </div>
+                  {ocrNoticeById[ex.id] ? (
+                    <small className="locker-file">{ocrNoticeById[ex.id]}</small>
+                  ) : null}
+                  {ocrTextById[ex.id] || ex.ocr_text ? (
+                    <div
+                      style={{
+                        marginTop: 6,
+                        padding: "8px 10px",
+                        borderRadius: 6,
+                        background: "rgba(15, 23, 42, 0.55)",
+                        border: "1px solid rgba(148, 163, 184, 0.25)",
+                        fontSize: 12,
+                        whiteSpace: "pre-wrap",
+                        maxHeight: 160,
+                        overflowY: "auto",
+                      }}
+                    >
+                      <div style={{ fontWeight: 600, marginBottom: 4, opacity: 0.85 }}>
+                        Verbatim Transcript (TRCP 21c redacted · saved as PENDING statement)
+                      </div>
+                      {ocrTextById[ex.id] || ex.ocr_text}
+                    </div>
+                  ) : null}
+                </div>
               ) : null}
 
               {(data.claims ?? []).length ? (
@@ -322,6 +415,75 @@ export function S04Vault(props: { locked: boolean }) {
               </div>
             </div>
           ))}
+
+          <div
+            className="locker"
+            style={{ marginTop: 12, borderColor: "rgba(212, 168, 67, 0.45)" }}
+          >
+            <div className="locker-head" style={{ alignItems: "center" }}>
+              <div className="locker-meta">
+                <div className="locker-title">3 · Check for Missed Links (After Manual Match)</div>
+                <small className="locker-file">
+                  Cross-checks your transcribed screenshots &amp; PDFs against your active claims and confirmed facts. Nothing is linked until you tap ✓ Add Link.
+                </small>
+              </div>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={busy || missedBusy}
+                onClick={() => void runMissedLinkCheck()}
+              >
+                {missedBusy ? "Checking…" : "🔎 Check for Missed Links"}
+              </button>
+            </div>
+            {missedNotice ? <p className="run-badge" style={{ marginTop: 8 }}>{missedNotice}</p> : null}
+            {missedSuggestions.length > 0 ? (
+              <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
+                {missedSuggestions.map((s) => (
+                  <div
+                    key={s.id}
+                    style={{
+                      padding: "8px 10px",
+                      borderRadius: 6,
+                      background: "rgba(15, 23, 42, 0.55)",
+                      border: "1px solid rgba(148, 163, 184, 0.25)",
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                      <div>
+                        <span className="badge">{s.exhibit_code}</span>{" "}
+                        <strong>→ {s.target_type === "claim" ? "Claim" : "Fact"}: {s.target_label}</strong>
+                      </div>
+                      <div className="card-btns">
+                        <button
+                          type="button"
+                          className="yes"
+                          disabled={busy}
+                          onClick={() => void applyMissedLink(s)}
+                        >
+                          ✓ Add Link
+                        </button>
+                        <button
+                          type="button"
+                          className="no"
+                          disabled={busy}
+                          onClick={() => setMissedSuggestions((prev) => prev.filter((item) => item.id !== s.id))}
+                        >
+                          ✕ Dismiss
+                        </button>
+                      </div>
+                    </div>
+                    {s.reason ? <p className="hint" style={{ margin: "4px 0 2px" }}>{s.reason}</p> : null}
+                    {s.quote ? (
+                      <small style={{ opacity: 0.8, fontStyle: "italic" }}>
+                        Quote from {s.exhibit_code}: “{s.quote}”
+                      </small>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
         </div>
       ) : (
         <div className="defer-box">

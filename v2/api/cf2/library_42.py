@@ -561,7 +561,27 @@ def tiers_for(doc_id: str) -> list[str]:
     return ["jp", "county", "district"]
 
 
-def list_library_42_grouped() -> list[dict[str, Any]]:
+def get_library_42_spec(doc_id: str) -> dict[str, Any] | None:
+    for d in LIBRARY_42:
+        if d["id"] == doc_id:
+            return d
+    try:
+        from cf2.cartridges.bc import BC_FORMS_LIBRARY
+        for d in BC_FORMS_LIBRARY:
+            if d["id"] == doc_id:
+                return d
+    except Exception:
+        pass
+    return None
+
+
+def list_library_42_grouped(jurisdiction: str = "TX") -> list[dict[str, Any]]:
+    jur = (jurisdiction or "TX").strip().upper()
+    if jur == "BC":
+        from cf2.cartridges.bc import BC_FORMS_LIBRARY
+        source = BC_FORMS_LIBRARY
+    else:
+        source = LIBRARY_42
     out = []
     for cat in DRAWER_CATEGORIES:
         items = [
@@ -572,13 +592,16 @@ def list_library_42_grouped() -> list[dict[str, Any]]:
                 "rule_citation": d["rule"],
                 "party_tag": d["party"],
                 "station": d["station"],
-                "tiers": tiers_for(d["id"]),
+                "tiers": ["supreme", "small_claims", "crt"] if jur == "BC" else tiers_for(d["id"]),
+                "is_official_prescribed": d.get("is_official_prescribed", True),
+                "official_form_url": d.get("official_form_url", ""),
                 "pdf_url": f"/api/v2/library42/{d['id']}/pdf",
             }
-            for d in LIBRARY_42
+            for d in source
             if d["category"] == cat["id"]
         ]
-        out.append({**cat, "templates": items})
+        if items or jur == "TX":
+            out.append({**cat, "templates": items})
     return out
 
 
@@ -631,20 +654,42 @@ def generate_library_42_pdf(doc_id: str) -> tuple[bytes, str]:
     p1 = pdf.new_page(width=612, height=792)  # Standard 8.5 x 11 inch Letter
     m = 72.0
 
-    # ── 1. Clean Minimalist Texas Court Header (matches user's court-accepted standard) ──
-    p1.insert_text((m, 78), "IN THE", fontsize=11.5, fontname="tibo")
-    _add_text(p1, "court_name", fitz.Rect(118, 65, 360, 82))
-    p1.insert_text((m, 102), "COUNTY OF", fontsize=11.5, fontname="tibo")
-    _add_text(p1, "county_name", fitz.Rect(148, 89, 310, 106))
-    p1.insert_text((316, 102), ", TEXAS", fontsize=11.5, fontname="tibo")
+    is_bc = (spec.get("jurisdiction") or "TX").upper() == "BC"
+    if is_bc:
+        # Flag 2 Honesty Banner: clearly label generated BC PDFs as Drafting Worksheets
+        p1.draw_rect(fitz.Rect(m, 34, 540, 58), color=(0.75, 0.25, 0.1), fill=(1.0, 0.94, 0.88), width=1.0)
+        p1.insert_textbox(
+            fitz.Rect(m + 6, 38, 534, 56),
+            "DRAFTING WORKSHEET — NOT AN OFFICIAL PRESCRIBED BCSC FORM (transfer to gov.bc.ca form before CSO filing)",
+            fontsize=8.2,
+            fontname="tibo",
+            color=(0.65, 0.12, 0.05),
+            align=1,
+        )
+        p1.insert_text((m, 78), "IN THE SUPREME COURT OF BRITISH COLUMBIA", fontsize=11.5, fontname="tibo")
+        p1.insert_text((m, 102), "REGISTRY:", fontsize=10.5, fontname="tibo")
+        _add_text(p1, "county_name", fitz.Rect(142, 89, 340, 106))
+        p1.insert_text((370, 102), "NO.:", fontsize=10.5, fontname="tibo")
+        _add_text(p1, "cause_number", fitz.Rect(402, 89, 540, 106))
+        p1.insert_text((m, 144), "PLAINTIFF:", fontsize=10.5, fontname="tibo")
+        _add_text(p1, "plaintiff_name", fitz.Rect(140, 131, 355, 148))
+        p1.insert_text((m, 166), "DEFENDANT:", fontsize=10.5, fontname="tibo")
+        _add_text(p1, "defendant_name", fitz.Rect(150, 153, 355, 170))
+    else:
+        # ── 1. Clean Minimalist Texas Court Header (matches user's court-accepted standard) ──
+        p1.insert_text((m, 78), "IN THE", fontsize=11.5, fontname="tibo")
+        _add_text(p1, "court_name", fitz.Rect(118, 65, 360, 82))
+        p1.insert_text((m, 102), "COUNTY OF", fontsize=11.5, fontname="tibo")
+        _add_text(p1, "county_name", fitz.Rect(148, 89, 310, 106))
+        p1.insert_text((316, 102), ", TEXAS", fontsize=11.5, fontname="tibo")
 
-    p1.insert_text((370, 124), "CASE NO.:", fontsize=10.5, fontname="tibo")
-    _add_text(p1, "cause_number", fitz.Rect(432, 111, 540, 128))
+        p1.insert_text((370, 124), "CASE NO.:", fontsize=10.5, fontname="tibo")
+        _add_text(p1, "cause_number", fitz.Rect(432, 111, 540, 128))
 
-    p1.insert_text((m, 144), "PLAINTIFF:", fontsize=10.5, fontname="tibo")
-    _add_text(p1, "plaintiff_name", fitz.Rect(140, 131, 355, 148))
-    p1.insert_text((m, 166), "DEFENDANT:", fontsize=10.5, fontname="tibo")
-    _add_text(p1, "defendant_name", fitz.Rect(150, 153, 355, 170))
+        p1.insert_text((m, 144), "PLAINTIFF:", fontsize=10.5, fontname="tibo")
+        _add_text(p1, "plaintiff_name", fitz.Rect(140, 131, 355, 148))
+        p1.insert_text((m, 166), "DEFENDANT:", fontsize=10.5, fontname="tibo")
+        _add_text(p1, "defendant_name", fitz.Rect(150, 153, 355, 170))
 
     # ── 2. Clean Bold Document Heading ──
     p1.insert_textbox(fitz.Rect(m, 182, 540, 206), spec["heading"], fontsize=13.5, fontname="tibo", align=0)
@@ -734,5 +779,8 @@ def generate_library_42_pdf(doc_id: str) -> tuple[bytes, str]:
         _add_text(cur_page, "cert_service", fitz.Rect(150, y - 2, 540, y + 13))
 
     _footer(cur_page, spec["num"], spec["rule"])
-    filename = f"TX_{spec['num']:02d}_{spec['id'].split('_', 2)[-1]}_Fillable.pdf"
+    if is_bc:
+        filename = f"BC_{spec['num']:02d}_{spec['id'].split('_', 2)[-1]}_DraftingWorksheet.pdf"
+    else:
+        filename = f"TX_{spec['num']:02d}_{spec['id'].split('_', 2)[-1]}_Fillable.pdf"
     return pdf.tobytes(), filename

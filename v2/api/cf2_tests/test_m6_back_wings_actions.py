@@ -112,3 +112,85 @@ def test_m6_full_stations_11_to_15_gates_and_docx(client):
 
     done = client.post(f"/api/v2/cases/{cid}/m6/complete")
     assert done.status_code == 200 and done.json()["current_station"] == "CLOSED"
+
+
+def test_s12_to_s15_document_drops_sync_clocks_moot_trial_and_green_stage7(client):
+    """End-to-end proof for S12 Mediation, S13 Trial Setting, S14 Exhibit List, S15 Final Judgment drops."""
+    from cf2.db import SessionLocal
+    from cf2.models import Case, Clock
+    from sqlalchemy import select
+
+    cid = client.post("/api/v2/cases").json()["id"]
+    with SessionLocal() as db:
+        c = db.get(Case, cid)
+        c.role = "plaintiff"
+        c.court_tier = "jp"
+        c.posture = "answered"
+        c.current_station = "S11"
+        c.unlocked = [f"S{n:02d}" for n in range(1, 16)]
+        db.commit()
+
+    # Stage 7 should NOT be done before judgment or settlement
+    pipe0 = client.get(f"/api/v2/cases/{cid}/pipeline").json()
+    st7_0 = next(s for s in pipe0["stages"] if s["id"] == "courtroom")
+    assert st7_0["status"] != "done"
+
+    # 1. S12 Mediation Order drop with date -> syncs mediation clock on unified calendar
+    r12 = client.post(
+        f"/api/v2/cases/{cid}/m6/document",
+        data={"station_id": "S12", "doc_type": "mediation_order", "doc_date": "2026-09-10"},
+        files={"file": ("mediation_order.pdf", b"%PDF-1.4 mediation order", "application/pdf")},
+    )
+    assert r12.status_code == 200
+    assert "mediation_order" in r12.json()["documents"]
+
+    # 2. S13 Trial Setting drop with date -> syncs trial_date + 14d JP jury_demand clock
+    r13 = client.post(
+        f"/api/v2/cases/{cid}/m6/document",
+        data={"station_id": "S13", "doc_type": "trial_setting", "doc_date": "2026-10-15"},
+        files={"file": ("trial_setting.pdf", b"%PDF-1.4 notice of trial setting", "application/pdf")},
+    )
+    assert r13.status_code == 200
+    assert "trial_setting" in r13.json()["documents"]
+    with SessionLocal() as db:
+        s13_kinds = {cl.kind for cl in db.scalars(select(Clock).where(Clock.case_id == cid, Clock.station_id == "S13")).all()}
+    assert s13_kinds == {"trial_date", "jury_demand"}
+
+    # 3. S14 Exhibit & Witness List drop
+    r14 = client.post(
+        f"/api/v2/cases/{cid}/m6/document",
+        data={"station_id": "S14", "doc_type": "exhibit_witness_list", "doc_date": "2026-10-01"},
+        files={"file": ("exhibit_witness_list.pdf", b"%PDF-1.4 exhibit list", "application/pdf")},
+    )
+    assert r14.status_code == 200
+    assert "exhibit_witness_list" in r14.json()["documents"]
+
+    # 4. S15 Signed Final Judgment drop -> greens Stage 7 & arms 21d JP Appeal clock on unified calendar
+    r15 = client.post(
+        f"/api/v2/cases/{cid}/m6/document",
+        data={"station_id": "S15", "doc_type": "final_judgment", "doc_date": "2026-10-20"},
+        files={"file": ("signed_judgment.pdf", b"%PDF-1.4 signed final judgment", "application/pdf")},
+    )
+    assert r15.status_code == 200
+    assert "final_judgment" in r15.json()["documents"]
+
+    pipe1 = client.get(f"/api/v2/cases/{cid}/pipeline").json()
+    st7_1 = next(s for s in pipe1["stages"] if s["id"] == "courtroom")
+    assert st7_1["status"] == "done"
+
+    with SessionLocal() as db:
+        appeal_cl = db.scalars(select(Clock).where(Clock.case_id == cid, Clock.station_id == "S15", Clock.kind == "appeal")).first()
+    assert appeal_cl is not None
+    assert "TRCP 506.1" in appeal_cl.rule_cite
+    assert appeal_cl.due_date.isoformat() == "2026-11-10"  # 2026-10-20 + 21 days = Tue Nov 10
+
+    # 5. S12 Settlement / Nonsuit drop moots pending S13 trial/jury clocks
+    r_settle = client.post(
+        f"/api/v2/cases/{cid}/m6/document",
+        data={"station_id": "S12", "doc_type": "settlement_nonsuit", "doc_date": "2026-10-05"},
+        files={"file": ("rule11_settlement.pdf", b"%PDF-1.4 rule 11 settlement", "application/pdf")},
+    )
+    assert r_settle.status_code == 200
+    with SessionLocal() as db:
+        s13_after = db.scalars(select(Clock).where(Clock.case_id == cid, Clock.station_id == "S13")).all()
+    assert s13_after == []

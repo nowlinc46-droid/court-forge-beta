@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CourtForge Living Map — Spec v5.6</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .svg-node {
+      cursor: pointer;
+      transition: opacity 150ms ease;
+    }
+    .svg-node:hover rect {
+      stroke-width: 2.3;
+    }
+    .svg-edge {
+      fill: none;
+      transition: stroke 160ms ease, stroke-width 160ms ease, opacity 160ms ease;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-3 sm:p-5">
+  <div class="max-w-5xl mx-auto space-y-3">
+    <!-- Top Spec Header + 3-Layer Controls -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex flex-wrap items-center gap-2 min-w-0">
+        <span class="text-sm font-bold text-[var(--foreground)]">CourtForge Living Map</span>
+        <span class="text-xs font-mono px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)]">Spec v5.6</span>
+        <span class="text-xs text-[var(--muted-foreground)] hidden sm:inline">· Map is spec, app is evidence</span>
+      </div>
+
+      <!-- Layer Controls: Cartridge Switcher + Layer Toggles -->
+      <div class="flex flex-wrap items-center gap-1.5 text-xs">
+        <div class="inline-flex rounded-lg border border-[var(--border)] overflow-hidden">
+          <button id="jur-TX" type="button" onclick="setJur('TX')" class="px-2.5 py-1 font-semibold cursor-pointer border-0">TX</button>
+          <button id="jur-BC" type="button" onclick="setJur('BC')" class="px-2.5 py-1 font-semibold cursor-pointer border-0">BC</button>
+        </div>
+        <button id="layer-spine" type="button" onclick="toggleLayer('spine')" class="px-2.5 py-1 rounded-lg border font-medium cursor-pointer">1·Spine</button>
+        <button id="layer-cartridge" type="button" onclick="toggleLayer('cartridge')" class="px-2.5 py-1 rounded-lg border font-medium cursor-pointer">2·Cartridge</button>
+        <button id="layer-gates" type="button" onclick="toggleLayer('gates')" class="px-2.5 py-1 rounded-lg border font-medium cursor-pointer">3·Gates</button>
+        <button id="btn-reset" type="button" class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:opacity-85 cursor-pointer">Reset</button>
+      </div>
+    </div>
+
+    <!-- Active Path & Spec Grade Strip -->
+    <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
+      <div id="path-pill" class="text-[var(--muted-foreground)] font-mono"></div>
+      <div id="grade-pill" class="flex items-center gap-2"></div>
+    </div>
+
+    <!-- Minimal-Text Visual SVG Graph -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-2 sm:p-3 overflow-x-auto">
+      <svg id="graph" viewBox="0 0 960 790" class="w-full min-w-[780px] h-auto block" role="img" aria-label="CourtForge 3-Layer Living Map v5.3"></svg>
+    </div>
+
+    <!-- Click-to-Drop Sub-Explain Drawer -->
+    <div id="explain-drawer" class="hidden bg-[var(--card)] border border-[var(--primary)] rounded-xl p-3.5 sm:p-4 text-xs space-y-2"></div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // LAYER 2: JURISDICTION CARTRIDGES (TX + BC)
+    // =========================================================================
+    const CARTRIDGES = {
+      TX: {
+        code: "TX",
+        name: "Texas Civil Courts",
+        portal: "eFileTexas",
+        formsLabel: "43 TX Forms",
+        redaction: "TRCP 21c",
+        nonUpl: "Tex. Gov't Code § 81.101(c)",
+        answerRule: "14d JP / Mon+20 Cty-Dist",
+        presuitSummary: "DTPA 60d · Ch.38 30d · RCLA 60d · TTCA 180d",
+        tierSummary: "JP ≤$20k · County ≤$250k · District >$250k",
+        defaultRule: "TRCP 239 / 503.1 + SCRA",
+        appealRule: "21d JP / 30d TRAP",
+        domains: {
+          contract: {
+            label: "Contract",
+            full: "Contract & Money",
+            explain: "TX Pass 1 bucket: unpaid debt, written/oral contracts, services, reliance promises.",
+            claims: [
+              { id: "debt_contract", label: "Contract (4y)", full: "Unpaid Debt / Broken Contract", statute: "CPRC §§ 16.004, 16.051", cite: "Pathfinder Oil & Gas (Tex. 2019); PJC 101.2", elements: ["Valid contract", "Plaintiff performed", "Defendant breached", "Damages"], note: "TRCP 48: Alternative to Quantum Meruit / Unjust Enrichment." },
+              { id: "quantum_meruit", label: "Quantum Meruit (4y)", full: "Quantum Meruit", statute: "CPRC § 16.004(a)(3)", cite: "Vortt Exploration (Tex. 1990); PJC 101.42", elements: ["Valuable services", "For Defendant", "Accepted/used", "Notice of pay"], note: "4-year limitations for unpaid reasonable value of services." },
+              { id: "unjust_enrichment", label: "Unjust Enrich (2y)", full: "Unjust Enrichment", statute: "CPRC § 16.003(a)", cite: "Elledge v. Friberg-Cooper (Tex. 2007)", elements: ["Benefit obtained", "Fraud/duress/undue advantage", "Unjust retention"], note: "2-year Texas cliff — separate from Quantum Meruit." },
+              { id: "promissory_estoppel", label: "Estoppel (4y)", full: "Promissory Estoppel", statute: "CPRC § 16.051", cite: "English v. Fischer (Tex. 1983); PJC 101.41", elements: ["Promise made", "Foreseeable reliance", "Detrimental reliance"], note: "Equitable reliance without formal contract." }
+            ]
+          },
+          consumer: {
+            label: "Consumer / Fraud",
+            full: "Consumer, Fraud & Business",
+            explain: "TX Pass 1 bucket: DTPA, fraud, fiduciary breach, tortious interference.",
+            claims: [
+              { id: "dtpa", label: "DTPA (2y+60d)", full: "Deceptive Trade Practice (DTPA)", statute: "Bus. & Com. §§ 17.565, 17.505", cite: "Tex. Bus. & Com. Code § 17.50(a)", elements: ["Consumer", "Deceptive act / warranty", "Producing cause", "Reliance"], note: "Triggers mandatory 60-day written pre-suit notice letter." },
+              { id: "fraud", label: "Fraud (4y)", full: "Fraud", statute: "CPRC § 16.004(a)(4)", cite: "Ernst & Young (Tex. 2001); PJC 105.2", elements: ["Material false statement", "Knowledge/recklessness", "Intent", "Reliance + injury"], note: "4-year limitations even though it is a tort." },
+              { id: "fiduciary_duty", label: "Fiduciary (4y)", full: "Breach of Fiduciary Duty", statute: "CPRC § 16.004(a)(5)", cite: "First United Pentecostal (Tex. 2017); PJC 104.1", elements: ["Fiduciary duty", "Breach", "Injury or benefit"], note: "Brokers, trustees, partners, escrow agents." },
+              { id: "tortious_interference", label: "Interference (2y)", full: "Tortious Interference", statute: "CPRC § 16.003", cite: "Prudential Ins. (Tex. 2000); PJC 106.1", elements: ["Existing contract", "Willful interference", "Proximate cause", "Damages"], note: "Third party inducing breach of existing contract." }
+            ]
+          },
+          property: {
+            label: "Property",
+            full: "Property & Landlord–Tenant",
+            explain: "TX Pass 1 bucket: security deposits, physical property damage, conversion.",
+            claims: [
+              { id: "deposit", label: "Deposit (4y+30d)", full: "Security Deposit", statute: "Prop. Code §§ 92.103, 92.109", cite: "Tex. Prop. Code §§ 92.103–.109", elements: ["Deposit paid", "Surrendered premises", "Forwarding address", "No 30d refund"], note: "Written forwarding address starts 30-day window." },
+              { id: "property_damage", label: "Prop. Damage (2y)", full: "Property Damage", statute: "CPRC § 16.003(a)", cite: "Coinmach Corp. (Tex. 2013)", elements: ["Lawful interest", "Physical damage", "Causation", "Repair/value loss"], note: "Real or personal property physical damage." },
+              { id: "conversion", label: "Conversion (2y)", full: "Conversion", statute: "CPRC § 16.003", cite: "Waisath v. Lack's (Tex. 1971)", elements: ["Right to possession", "Unlawful control", "Demand + refusal", "Value loss"], note: "Personal property only." }
+            ]
+          },
+          injury: {
+            label: "Injury / Tort",
+            full: "Injury & Personal Harm",
+            explain: "TX Pass 1 bucket: bodily injury and ordinary negligence.",
+            claims: [
+              { id: "personal_injury", label: "Personal Inj. (2y)", full: "Personal Injury", statute: "CPRC § 16.003(a)", cite: "Kroger Co. v. Elwood (Tex. 2006)", elements: ["Legal duty", "Breach", "Proximate cause", "Bodily injury"], note: "Check 180-day TTCA notice for gov't units." },
+              { id: "negligence", label: "Negligence (2y)", full: "Negligence", statute: "CPRC § 16.003(a)", cite: "Lee Lewis Constr. (Tex. 2001); PJC 2.1", elements: ["Legal duty", "Breach of care", "Proximate cause", "Damages"], note: "Alternative to intentional torts (TRCP 48)." }
+            ]
+          },
+          reputation: {
+            label: "Reputation",
+            full: "Reputation & Speech",
+            explain: "TX Pass 1 bucket: false published statements harming reputation.",
+            claims: [
+              { id: "defamation_tx", label: "Defamation (1y)", full: "Defamation (Libel / Slander)", statute: "CPRC § 16.002(a)", cite: "WFAA-TV v. McLemore (Tex. 1998); CPRC § 73.001", elements: ["Published false fact", "Defamatory", "Fault", "Damages / per se"], note: "Strict 1-year Texas limitations deadline." }
+            ]
+          }
+        }
+      },
+      BC: {
+        code: "BC",
+        name: "Supreme Court of BC (BCSC)",
+        portal: "Court Services Online (CSO)",
+        formsLabel: "12 BC Worksheets",
+        redaction: "BC Privacy / BCSC Rules",
+        nonUpl: "BC Legal Profession Act, s. 15",
+        answerRule: "21d Response (Rule 3-3)",
+        presuitSummary: "BC Limitation Act s. 6 (2y) · Form 22 (35d)",
+        tierSummary: "CRT ≤$5k · Small Claims ≤$35k · BCSC >$35k/Defam",
+        defaultRule: "BCSC Rule 3-8 Default",
+        appealRule: "30d Court of Appeal",
+        domains: {
+          reputation: {
+            label: "Reputation (BCSC)",
+            full: "Reputation & Regulatory",
+            explain: "BC Pass 1 bucket: excluded from Small Claims Act s. 3(2) — must file in BCSC.",
+            claims: [
+              { id: "defamation", label: "Defamation (2y)", full: "Defamation (BCSC Exclusive)", statute: "BC Limitation Act, s. 6 (2 yr)", cite: "Grant v. Torstar Corp., 2009 SCC 61, para. 28; Small Claims Act s. 3(2)", elements: ["Defamatory words", "Referred to Plaintiff", "Published to third party"], note: "Excluded from Provincial Small Claims; must proceed in BCSC." }
+            ]
+          },
+          contract_employment: {
+            label: "Contract / Employ.",
+            full: "Contract & Employment",
+            explain: "BC Pass 1 bucket: breach of contract, unpaid debt/commissions, and wrongful dismissal.",
+            claims: [
+              { id: "debt_contract", label: "Contract / Debt (2y)", full: "Breach of Contract / Unpaid Debt", statute: "BC Limitation Act, s. 6 & s. 21", cite: "Sattva Capital Corp. v. Creston Moly Corp., 2014 SCC 53", elements: ["Valid contract", "Plaintiff performed", "Defendant breached", "Recoverable loss"], note: "2-year basic discovery period / 15-year ultimate period." },
+              { id: "wrongful_dismissal", label: "Wrongful Dism. (2y)", full: "Wrongful Dismissal / Contractor Termination", statute: "BC Limitation Act, s. 6 (2 yr)", cite: "Honda Canada Inc. v. Keays, 2008 SCC 39; Bardal (1960)", elements: ["Employment/dependent relationship", "Terminated without just cause", "No reasonable notice/pay", "Lost compensation"], note: "Check BCFSA regulatory termination filing checklist." }
+            ]
+          },
+          fraud_business: {
+            label: "Fraud / Business",
+            full: "Fraud & Business Torts",
+            explain: "BC Pass 1 bucket: fraudulent misrepresentation and unlawful interference with economic relations.",
+            claims: [
+              { id: "fraud_misrepresentation", label: "Fraud / Misrep (2y)", full: "Fraud / Misrepresentation", statute: "BC Limitation Act, s. 6 & s. 8", cite: "Bruno Appliance and Furniture, Inc. v. Hryniak, 2014 SCC 8, para. 21", elements: ["False representation", "Knowledge or recklessness", "Induced Plaintiff to act", "Resulting loss"], note: "Discovery rule under s. 8 governs accrual." },
+              { id: "tortious_interference", label: "Interference (2y)", full: "Tortious Interference with Economic Relations", statute: "BC Limitation Act, s. 6 (2 yr)", cite: "A.I. Enterprises Ltd. v. Bram Enterprises Ltd., 2014 SCC 12, para. 23", elements: ["Unlawful means against 3rd party", "Intent to injure Plaintiff", "Actual economic loss"], note: "Strict unlawful-means tort under SCC precedent." }
+            ]
+          },
+          property_tenant: {
+            label: "Property",
+            full: "Property Damage",
+            explain: "BC Pass 1 bucket: physical damage to real or personal property.",
+            claims: [
+              { id: "property_damage", label: "Prop. Damage (2y)", full: "Property Damage", statute: "BC Limitation Act, s. 6 (2 yr)", cite: "Mustapha v. Culligan of Canada Ltd., 2008 SCC 27", elements: ["Lawful property interest", "Wrongful/negligent damage", "Causation + foreseeability", "Repair/value loss"], note: "2-year basic discovery period." }
+            ]
+          },
+          injury_tort: {
+            label: "Injury / Tort",
+            full: "Injury & Negligence",
+            explain: "BC Pass 1 bucket: personal injury and negligence.",
+            claims: [
+              { id: "personal_injury", label: "Personal Inj. (2y)", full: "Personal Injury / Negligence", statute: "BC Limitation Act, s. 6 (2 yr)", cite: "Mustapha v. Culligan of Canada Ltd., 2008 SCC 27, para. 3", elements: ["Duty of care", "Breach of standard", "Injury/damage sustained", "Causation + foreseeability"], note: "2-year basic discovery period under BC Limitation Act, s. 6." }
+            ]
+          }
+        }
+      }
+    };
+
+    // =========================================================================
+    // LAYER 3: GATES (WHAT DOCUMENT / TAP TURNS EACH NODE GREEN) + SPEC GRADE
+    // =========================================================================
+    const GATES = {
+      intake:       { doc: "Confirmed Facts + Parties", status: "LIVE", detail: "S02 greens when user taps ✓ Accept on extracted parties, timeline events, and 5-type money ledger (from voice, PDF, or Vision OCR screenshot)." },
+      pass1:        { doc: "2-Stage Domain Triage",     status: "LIVE", detail: "LIVE: Pass 1 narrows redacted intake + OCR to 1–2 of 5 plain-English TX domains (~150 tokens), then Pass 2 checks primary-source elements ONLY for those domains." },
+      s03_decision: { doc: "✓ Applies + TRCP 48 Flag",  status: "LIVE", detail: "LIVE: Shows pre-tap deadline preview, negative-evidence missing-fact prompts (with ↺ S02 jump), TRCP 48 alternative-pleading banner, and 5-bucket browse drawer." },
+      s03_clocks:   { doc: "Trigger Date + Notices",    status: "LIVE", detail: "Deterministic Python computes exact limitations clocks, TX pre-suit waiting windows (DTPA 60d, Ch. 38 30d, RCLA 60d, TTCA 180d), or Defendant Answer deadline with holiday roll." },
+      s03_tier:     { doc: "Damages + Subject Matter",  status: "LIVE", detail: "Auto-derives court tier from verified damages ledger and claim exclusions (TX: JP ≤$20k, County ≤$250k, District >$250k; BC: BCSC exclusive for defamation)." },
+      vault:        { doc: "Exhibit Lockers + Links",   status: "LIVE", detail: "S04 greens on filed exhibits (or defer), 1-tap 🔍 Vision OCR transcription, manual linking, and 🔎 Check for Missed Links (PENDING only)." },
+      filing:       { doc: "6/6 Stamp + Portal Receipt",status: "LIVE", detail: "S06–S08 green on 6/6 Scanner stamp + dropped eFileTexas/CSO receipt parsed PENDING. S09 greens on Return of Service drop." },
+      s10_answer:   { doc: "Opposing Answer PDF",       status: "LIVE", detail: "Fork A greens on opposing Answer PDF drop, clearing default risk and unlocking S11–S15 (including Deposition Transcript Page:Line parser)." },
+      s10_default:  { doc: "SCRA + Default Packet",     status: "LIVE", detail: "Fork B greens on Return-on-file 10d check, Last Known Address, SCRA affidavit, and Default Packet." },
+      s12_14:       { doc: "Mediation / Trial / Judg.", status: "LIVE", detail: "LIVE: S11 Discovery + Transcript parser, S12 Mediation/Settlement drop (moots Trial clocks), S13 Trial Setting PENDING parse + Jury/Trial clocks, S14 Exhibit/Witness List, and S15 Signed Judgment drop (greens Stage 7 + arms 21d/30d Appeal clock on unified calendar)." },
+      door_settle:  { doc: "Signed Rule 11 / Nonsuit",  status: "LIVE", detail: "Door A greens on dropped signed written settlement / Notice of Nonsuit." },
+      door_appeal:  { doc: "Appeal Notice + Bond",      status: "LIVE", detail: "Door B generates appeal notice + bond checklist (21d JP / 30d TRAP or 30d BC)." },
+      door_enforce: { doc: "Abstract / Writ Packet",    status: "LIVE", detail: "Door C generates Abstract of Judgment & Writ of Execution packet from signed judgment." }
+    };
+
+    const state = {
+      jur: "TX",
+      role: "plaintiff",
+      domain: "contract",
+      s10: "answer",
+      door: "enforce",
+      layers: { spine: true, cartridge: true, gates: true },
+      selected: null
+    };
+
+    function esc(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function setJur(j) {
+      state.jur = j;
+      state.domain = Object.keys(CARTRIDGES[j].domains)[0];
+      state.selected = null;
+      render();
+    }
+
+    function toggleLayer(name) {
+      state.layers[name] = !state.layers[name];
+      render();
+    }
+
+    function selectNode(key, forkType, forkVal) {
+      if (forkType && forkVal) state[forkType] = forkVal;
+      if (state.selected && state.selected.key === key && !forkType) {
+        state.selected = null;
+      } else {
+        state.selected = { key };
+      }
+      render();
+    }
+
+    function closeExplain() {
+      state.selected = null;
+      render();
+    }
+
+    function curve(x1, y1, x2, y2, active) {
+      const midY = (y1 + y2) / 2;
+      const stroke = active ? "var(--primary)" : "var(--border)";
+      const width = active ? 2.3 : 1.25;
+      const op = active ? 1 : 0.45;
+      const marker = active ? "url(#arrow-active)" : "url(#arrow-muted)";
+      return `<path class="svg-edge" d="M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}" stroke="${stroke}" stroke-width="${width}" opacity="${op}" marker-end="${marker}" />`;
+    }
+
+    function gatePillSvg(x, y, gateKey) {
+      if (!state.layers.gates || !GATES[gateKey]) return "";
+      const g = GATES[gateKey];
+      const isGap = g.status === "GAP";
+      const bg = isGap ? "var(--warning)" : "var(--success)";
+      const text = isGap ? "GAP" : "LIVE";
+      return `
+        <g>
+          <rect x="${x}" y="${y}" width="42" height="17" rx="8.5" fill="${bg}" />
+          <text x="${x + 21}" y="${y + 12}" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--background)">${text}</text>
+        </g>
+      `;
+    }
+
+    function nodeBox({ id, x, y, w, h, label, sub, active, gateKey, onClick, dimmed }) {
+      const isSelected = state.selected && state.selected.key === id;
+      const fill = active ? "var(--primary)" : "var(--background)";
+      const textFill = active ? "var(--primary-foreground)" : "var(--foreground)";
+      const subFill = active ? "var(--primary-foreground)" : "var(--muted-foreground)";
+      const g = gateKey ? GATES[gateKey] : null;
+      const stroke = isSelected
+        ? "var(--warning)"
+        : active
+          ? "var(--primary)"
+          : (state.layers.gates && g && g.status === "GAP")
+            ? "var(--warning)"
+            : (state.layers.gates && g)
+              ? "var(--success)"
+              : "var(--border)";
+      const sw = isSelected ? 2.5 : active ? 2 : 1.3;
+      const cx = x + w / 2;
+      const subText = (state.layers.gates && g && !sub) ? `Gate: ${g.doc}` : sub;
+      const labelY = subText ? y + h / 2 - 4 : y + h / 2 + 4;
+      return `
+        <g class="svg-node" opacity="${dimmed ? 0.35 : 1}" onclick="${onClick}">
+          <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" />
+          <text x="${cx}" y="${labelY}" text-anchor="middle" font-size="12.5" font-weight="600" fill="${textFill}">${esc(label)}</text>
+          ${subText ? `<text x="${cx}" y="${y + h / 2 + 12}" text-anchor="middle" font-size="12" fill="${subFill}" opacity="${active ? 0.92 : 0.82}">${esc(subText)}</text>` : ""}
+          ${gateKey ? gatePillSvg(x + w - 46, y - 8, gateKey) : ""}
+        </g>
+      `;
+    }
+
+    function renderExplain() {
+      const box = document.getElementById("explain-drawer");
+      if (!state.selected) {
+        box.classList.add("hidden");
+        box.innerHTML = "";
+        return;
+      }
+      const cart = CARTRIDGES[state.jur];
+      const key = state.selected.key;
+      let title = "", badge = "", lines = [];
+
+      if (key.startsWith("dom_")) {
+        const d = cart.domains[key.slice(4)];
+        title = `Layer 2 Cartridge (${cart.code}) · Pass 1: ${d.full}`;
+        badge = `${d.claims.length} claims`;
+        lines.push(`<p class="text-[var(--muted-foreground)]">${esc(d.explain)}</p>`);
+        lines.push(`<p class="text-[var(--muted-foreground)]"><strong class="text-[var(--foreground)]">Spec Status:</strong> ${esc(GATES.pass1.detail)}</p>`);
+      } else if (key.startsWith("claim_")) {
+        const cid = key.slice(6);
+        let found = null;
+        Object.values(cart.domains).forEach((d) => d.claims.forEach((c) => { if (c.id === cid) found = c; }));
+        if (found) {
+          title = `Pass 2 Claim · ${found.full} (${cart.code})`;
+          badge = found.statute;
+          lines.push(`<div class="flex flex-wrap gap-1.5">${found.elements.map((e) => `<span class="px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]">○ ${esc(e)}</span>`).join("")}</div>`);
+          lines.push(`<div class="text-[var(--muted-foreground)]"><strong class="text-[var(--foreground)]">Primary Source:</strong> ${esc(found.cite)}</div>`);
+          lines.push(`<div class="text-[var(--muted-foreground)]"><strong class="text-[var(--foreground)]">Note:</strong> ${esc(found.note)}</div>`);
+        }
+      } else {
+        const mapInfo = {
+          plaintiff: ["Layer 1 Spine · Plaintiff Track", cart.portal, `Limitations clocks → Pre-suit notices → Drafting (${cart.formsLabel}) → 6/6 Scanner → ${cart.portal} receipt → Service.`],
+          defendant: ["Layer 1 Spine · Defendant Track", cart.answerRule, `Served papers drop → Caption/Cause PENDING → Answer clock (${cart.answerRule}) → Answer → 6/6 Scanner → Receipt.`],
+          intake: ["S02 · Intake + Vision OCR", cart.redaction, GATES.intake.detail],
+          s03_decision: ["S03c · User Decision Gate + TRCP 48", "PENDING Tap", GATES.s03_decision.detail],
+          s03_clocks: [state.role === "plaintiff" ? "S03d · Pre-Suit Notices & Clocks" : "S03d · Defendant Answer Clock", state.role === "plaintiff" ? cart.presuitSummary : cart.answerRule, GATES.s03_clocks.detail],
+          s03_tier: ["S03e · Court Tier & Subject-Matter Gate", cart.tierSummary, GATES.s03_tier.detail],
+          vault: ["S04 · Evidence Vault + Missed-Link Check", cart.nonUpl, GATES.vault.detail],
+          filing: [`S06–S09 · Scanner → ${cart.portal} → Service`, cart.formsLabel, GATES.filing.detail],
+          s10_answer: ["S10 Fork A · Answer Filed → Discovery", "LIVE", GATES.s10_answer.detail],
+          s10_default: ["S10 Fork B · No Answer → Default", cart.defaultRule, GATES.s10_default.detail],
+          s12_14: ["S11–S14 · Discovery / Mediation / Trial / Judgment", "LIVE", GATES.s12_14.detail],
+          door_settle: ["S15 Door A · Settlement / Nonsuit", "LIVE", GATES.door_settle.detail],
+          door_appeal: ["S15 Door B · Appeal", cart.appealRule, GATES.door_appeal.detail],
+          door_enforce: ["S15 Door C · Judgment Enforcement", "LIVE", GATES.door_enforce.detail]
+        };
+        const info = mapInfo[key];
+        if (info) {
+          [title, badge] = [info[0], info[1]];
+          lines.push(`<p class="text-[var(--muted-foreground)]">${esc(info[2])}</p>`);
+          if (GATES[key]) {
+            lines.push(`<div class="text-[var(--muted-foreground)]"><strong class="text-[var(--foreground)]">Green Gate:</strong> <span class="font-mono text-[var(--foreground)]">${esc(GATES[key].doc)}</span> (${GATES[key].status})</div>`);
+          }
+        }
+      }
+
+      box.innerHTML = `
+        <div class="flex items-start justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-semibold text-sm text-[var(--foreground)]">${esc(title)}</span>
+            <span class="px-2 py-0.5 rounded-full border border-[var(--border)] text-[var(--primary)] font-mono">${esc(badge)}</span>
+          </div>
+          <button type="button" onclick="closeExplain()" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] cursor-pointer">✕</button>
+        </div>
+        ${lines.join("")}
+      `;
+      box.classList.remove("hidden");
+    }
+
+    function styleToggle(id, active) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.className = active
+        ? "px-2.5 py-1 rounded-lg border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer"
+        : "px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] font-medium cursor-pointer";
+    }
+
+    function render() {
+      const cart = CARTRIDGES[state.jur];
+      if (!cart.domains[state.domain]) state.domain = Object.keys(cart.domains)[0];
+      const dom = cart.domains[state.domain];
+
+      ["TX", "BC"].forEach((j) => {
+        const b = document.getElementById(`jur-${j}`);
+        b.className = state.jur === j
+          ? "px-2.5 py-1 font-semibold cursor-pointer border-0 bg-[var(--primary)] text-[var(--primary-foreground)]"
+          : "px-2.5 py-1 font-medium cursor-pointer border-0 bg-[var(--background)] text-[var(--muted-foreground)]";
+      });
+      styleToggle("layer-spine", state.layers.spine);
+      styleToggle("layer-cartridge", state.layers.cartridge);
+      styleToggle("layer-gates", state.layers.gates);
+
+      document.getElementById("path-pill").textContent =
+        `[${cart.code}] ${state.role === "plaintiff" ? "Plaintiff" : "Defendant"} → ${dom.label} → Decision/Clocks/Tier → ${state.s10 === "answer" ? "Fork A" : "Fork B"} → ${state.door === "settle" ? "Door A" : state.door === "appeal" ? "Door B" : "Door C"}`;
+
+      const liveCount = Object.values(GATES).filter((g) => g.status === "LIVE").length;
+      const gapCount = Object.values(GATES).filter((g) => g.status === "GAP").length;
+      const totalGates = Object.keys(GATES).length;
+      document.getElementById("grade-pill").innerHTML = `
+        <span class="px-2 py-0.5 rounded-full bg-[var(--card)] border border-[var(--success)] text-[var(--success)] font-semibold">${liveCount}/${totalGates} Gates LIVE</span>
+        ${gapCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-[var(--card)] border border-[var(--warning)] text-[var(--warning)] font-semibold">${gapCount} Spec Gap${gapCount === 1 ? "" : "s"}</span>` : `<span class="px-2 py-0.5 rounded-full bg-[var(--card)] border border-[var(--success)] text-[var(--success)] font-semibold">0 Spec Gaps</span>`}
+      `;
+
+      const defs = `
+        <defs>
+          <marker id="arrow-active" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--primary)" />
+          </marker>
+          <marker id="arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--border)" />
+          </marker>
+          <marker id="arrow-warn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--warning)" />
+          </marker>
+        </defs>
+      `;
+
+      const edges = [], nodes = [], labels = [];
+      const dimSpine = !state.layers.spine;
+      const dimCart = !state.layers.cartridge;
+
+      // Row 1: Role Fork (y=16)
+      labels.push(`<text x="14" y="42" font-size="12" font-weight="600" fill="var(--muted-foreground)">S01</text>`);
+      nodes.push(nodeBox({ id: "plaintiff", x: 275, y: 16, w: 185, h: 40, label: "Plaintiff (Suing)", active: state.role === "plaintiff", dimmed: dimSpine, onClick: "selectNode('plaintiff','role','plaintiff')" }));
+      nodes.push(nodeBox({ id: "defendant", x: 500, y: 16, w: 185, h: 40, label: "Defendant (Served)", active: state.role === "defendant", dimmed: dimSpine, onClick: "selectNode('defendant','role','defendant')" }));
+
+      // Row 2: S02 Intake + OCR (y=92)
+      labels.push(`<text x="14" y="118" font-size="12" font-weight="600" fill="var(--muted-foreground)">S02</text>`);
+      edges.push(curve(367, 56, 480, 90, state.role === "plaintiff"));
+      edges.push(curve(592, 56, 480, 90, state.role === "defendant"));
+      nodes.push(nodeBox({ id: "intake", x: 335, y: 92, w: 290, h: 46, label: "Story + Screenshot OCR", gateKey: "intake", dimmed: dimSpine, onClick: "selectNode('intake')" }));
+
+      // Row 3: Pass 1 Domain Triage (y=176)
+      labels.push(`<text x="14" y="202" font-size="12" font-weight="600" fill="var(--primary)">${cart.code} P1</text>`);
+      const domKeys = Object.keys(cart.domains);
+      const domW = domKeys.length <= 3 ? 210 : 148;
+      const domGap = 14;
+      const totalDomW = domKeys.length * domW + (domKeys.length - 1) * domGap;
+      const domStartX = Math.max(115, 480 - totalDomW / 2);
+      const domCenters = {};
+      domKeys.forEach((dk, idx) => {
+        const x = domStartX + idx * (domW + domGap);
+        const cx = x + domW / 2;
+        domCenters[dk] = cx;
+        const isAct = state.domain === dk;
+        edges.push(curve(480, 138, cx, 174, isAct && !dimCart));
+        nodes.push(nodeBox({
+          id: `dom_${dk}`, x, y: 176, w: domW, h: 42,
+          label: cart.domains[dk].label,
+          gateKey: idx === domKeys.length - 1 ? "pass1" : null,
+          active: isAct && !dimCart,
+          dimmed: dimCart,
+          onClick: `selectNode('dom_${dk}','domain','${dk}')`
+        }));
+      });
+
+      // Row 4: Pass 2 Specific Claims (y=260)
+      labels.push(`<text x="14" y="286" font-size="12" font-weight="600" fill="var(--primary)">${cart.code} P2</text>`);
+      const claims = dom.claims;
+      const cW = claims.length === 1 ? 230 : claims.length === 2 ? 215 : claims.length === 3 ? 200 : 178;
+      const cGap = 14;
+      const totalCW = claims.length * cW + (claims.length - 1) * cGap;
+      const cStartX = Math.max(115, 480 - totalCW / 2);
+      const activeDomCx = domCenters[state.domain];
+      claims.forEach((c, idx) => {
+        const x = cStartX + idx * (cW + cGap);
+        const cx = x + cW / 2;
+        edges.push(curve(activeDomCx, 218, cx, 258, !dimCart));
+        edges.push(curve(cx, 304, 240, 344, !dimCart));
+        nodes.push(nodeBox({
+          id: `claim_${c.id}`, x, y: 260, w: cW, h: 44,
+          label: c.label,
+          sub: "Tap for elements",
+          dimmed: dimCart,
+          onClick: `selectNode('claim_${c.id}')`
+        }));
+      });
+
+      // Dashed Loop-Back: Missing Fact (Pass 2 -> S02) on left margin
+      edges.push(`<path d="M ${cStartX} 282 C 66 282, 66 115, 333 115" fill="none" stroke="var(--warning)" stroke-width="1.5" stroke-dasharray="5 4" opacity="${dimCart ? 0.25 : 0.85}" marker-end="url(#arrow-warn)" />`);
+      labels.push(`<text x="72" y="246" font-size="11.5" font-weight="600" fill="var(--warning)" opacity="${dimCart ? 0.25 : 0.9}">↺ Missing fact?</text>`);
+
+      // Row 5: S03c User Decision -> S03d Pre-Suit & Clocks -> S03e Court Tier (y=346)
+      labels.push(`<text x="14" y="374" font-size="12" font-weight="600" fill="var(--muted-foreground)">S03c–e</text>`);
+      nodes.push(nodeBox({ id: "s03_decision", x: 115, y: 346, w: 250, h: 48, label: "S03c · ✓ Applies / TRCP 48", gateKey: "s03_decision", dimmed: dimSpine, onClick: "selectNode('s03_decision')" }));
+      nodes.push(nodeBox({
+        id: "s03_clocks", x: 395, y: 346, w: 240, h: 48,
+        label: state.role === "plaintiff" ? "S03d · Pre-Suit & Clocks" : "S03d · Answer Clock",
+        gateKey: "s03_clocks", dimmed: dimSpine, onClick: "selectNode('s03_clocks')"
+      }));
+      nodes.push(nodeBox({ id: "s03_tier", x: 665, y: 346, w: 220, h: 48, label: "S03e · Court Tier Gate", gateKey: "s03_tier", dimmed: dimSpine, onClick: "selectNode('s03_tier')" }));
+      edges.push(curve(365, 370, 393, 370, !dimSpine));
+      edges.push(curve(635, 370, 663, 370, !dimSpine));
+
+      // Row 6: S04 Vault + S06-S09 Filing (y=436)
+      labels.push(`<text x="14" y="464" font-size="12" font-weight="600" fill="var(--muted-foreground)">S04–S09</text>`);
+      edges.push(curve(775, 394, 290, 434, !dimSpine));
+      nodes.push(nodeBox({ id: "vault", x: 135, y: 436, w: 310, h: 48, label: "S04 · Vault → Missed-Link Check", gateKey: "vault", dimmed: dimSpine, onClick: "selectNode('vault')" }));
+      nodes.push(nodeBox({
+        id: "filing", x: 515, y: 436, w: 325, h: 48,
+        label: state.role === "plaintiff" ? `S06–S09 · Scan → ${cart.portal} → Serve` : `S06–S08 · Answer → Scan → ${cart.portal}`,
+        gateKey: "filing", dimmed: dimSpine, onClick: "selectNode('filing')"
+      }));
+      edges.push(curve(445, 460, 513, 460, !dimSpine));
+
+      // Dashed Loop-Back: New OCR Claim (S04 -> Pass 2) on right margin
+      const cEndX = cStartX + totalCW;
+      edges.push(`<path d="M 445 450 C 920 450, 920 282, ${cEndX + 2} 282" fill="none" stroke="var(--primary)" stroke-width="1.4" stroke-dasharray="5 4" opacity="${dimCart ? 0.2 : 0.7}" marker-end="url(#arrow-active)" />`);
+      labels.push(`<text x="842" y="332" font-size="11.5" font-weight="600" fill="var(--primary)" opacity="${dimCart ? 0.2 : 0.85}">↺ OCR re-check</text>`);
+
+      // Row 7: S10 Post-Service Fork (y=526)
+      labels.push(`<text x="14" y="554" font-size="12" font-weight="600" fill="var(--muted-foreground)">S10 FORK</text>`);
+      edges.push(curve(677, 484, 340, 524, state.s10 === "answer" && !dimSpine));
+      edges.push(curve(677, 484, 620, 524, state.s10 === "default" && !dimSpine));
+      nodes.push(nodeBox({ id: "s10_answer", x: 225, y: 526, w: 230, h: 46, label: "Fork A · Answer Filed", gateKey: "s10_answer", active: state.s10 === "answer" && !dimSpine, dimmed: dimSpine, onClick: "selectNode('s10_answer','s10','answer')" }));
+      nodes.push(nodeBox({ id: "s10_default", x: 505, y: 526, w: 230, h: 46, label: "Fork B · Default / SCRA", gateKey: "s10_default", active: state.s10 === "default" && !dimSpine, dimmed: dimSpine, onClick: "selectNode('s10_default','s10','default')" }));
+
+      // Row 8: S11-S14 Courtroom (y=614)
+      labels.push(`<text x="14" y="642" font-size="12" font-weight="600" fill="var(--muted-foreground)">S11–S14</text>`);
+      edges.push(curve(340, 572, 480, 612, state.s10 === "answer" && !dimSpine));
+      edges.push(curve(620, 572, 480, 612, state.s10 === "default" && !dimSpine));
+      nodes.push(nodeBox({ id: "s12_14", x: 310, y: 614, w: 340, h: 46, label: "Discovery · Mediation · Trial · Judgment", gateKey: "s12_14", dimmed: dimSpine, onClick: "selectNode('s12_14')" }));
+
+      // Row 9: S15 Exit Doors (y=704)
+      labels.push(`<text x="14" y="732" font-size="12" font-weight="600" fill="var(--muted-foreground)">S15 EXIT</text>`);
+      const doors = [
+        { id: "door_settle", val: "settle", x: 175, label: "Door A · Settle" },
+        { id: "door_appeal", val: "appeal", x: 395, label: "Door B · Appeal" },
+        { id: "door_enforce", val: "enforce", x: 615, label: "Door C · Enforce" }
+      ];
+      doors.forEach((dr) => {
+        const isAct = state.door === dr.val && !dimSpine;
+        edges.push(curve(480, 660, dr.x + 85, 702, isAct));
+        nodes.push(nodeBox({
+          id: dr.id, x: dr.x, y: 704, w: 170, h: 46,
+          label: dr.label, gateKey: dr.id,
+          active: isAct, dimmed: dimSpine,
+          onClick: `selectNode('${dr.id}','door','${dr.val}')`
+        }));
+      });
+
+      document.getElementById("graph").innerHTML = defs + labels.join("") + edges.join("") + nodes.join("");
+      renderExplain();
+    }
+
+    document.getElementById("btn-reset").addEventListener("click", () => {
+      state.jur = "TX";
+      state.role = "plaintiff";
+      state.domain = "contract";
+      state.s10 = "answer";
+      state.door = "enforce";
+      state.layers = { spine: true, cartridge: true, gates: true };
+      state.selected = null;
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>

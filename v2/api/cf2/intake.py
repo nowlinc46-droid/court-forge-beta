@@ -61,6 +61,18 @@ def _classify_fact_type(kind: str, text: str, money_role: str = "") -> str:
 
 
 def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> dict:
+    # Persist TRCP 21c-redacted raw intake narrative (capped at 12,000 chars) inside case.m6_state
+    # so Station 3's claim optimizer sees full context and DELETE /cases/{id} wipes it automatically.
+    clean_raw, _ = redact_sensitive_text(text or "")
+    clean_raw = clean_raw.strip()
+    if clean_raw:
+        m6 = dict(case.m6_state or {})
+        prev = str(m6.get("raw_intake_log") or "").strip()
+        if clean_raw not in prev:
+            combined = f"{prev}\n\n[{source.upper()}] {clean_raw}".strip() if prev else f"[{source.upper()}] {clean_raw}"
+            m6["raw_intake_log"] = combined[-12000:]
+            case.m6_state = m6
+
     result = run_clerical_intake_debrief(text, user_role_hint=case.role)
     if result.get("status") != "ok":
         return {"status": result.get("status", "error"), "provider": result.get("provider", "none"), "added": 0}

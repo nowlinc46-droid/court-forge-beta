@@ -314,9 +314,36 @@ async def post_document(case_id: str, file: UploadFile = File(...), db: Session 
     elif lower.endswith(".txt"):
         text = data.decode("utf-8", errors="ignore")
 
+    ocr_status = ""
+    ocr_text = ""
+    pii_masked = 0
+    needs_ocr = is_img or (lower.endswith(".pdf") and len(text.strip()) < 20)
+    if needs_ocr:
+        from app.services.vision_ocr import run_vision_ocr_sync
+        from cf2 import ai_brain
+
+        norm_mime = (mime or "").split(";", 1)[0].strip().lower()
+        if not norm_mime or norm_mime == "application/octet-stream":
+            if lower.endswith(".png"):
+                norm_mime = "image/png"
+            elif lower.endswith((".jpg", ".jpeg")):
+                norm_mime = "image/jpeg"
+            elif lower.endswith(".webp"):
+                norm_mime = "image/webp"
+            elif lower.endswith(".pdf"):
+                norm_mime = "application/pdf"
+        raw_ocr, ocr_status = run_vision_ocr_sync(data, norm_mime)
+        if ocr_status == "ok" and raw_ocr:
+            ocr_text, pii_masked = ai_brain.mask_pii(raw_ocr)
+            text = ocr_text
+
     run = {"status": "stored", "provider": "none", "added": 0}
     if len(text.strip()) >= 10:
         run = intake.ingest_story(db, case, text, source="doc")
+    if ocr_status:
+        run["ocr_status"] = ocr_status
+        run["ocr_text"] = ocr_text
+        run["pii_masked"] = pii_masked
     run["vault_locker"] = count + 1
     db.commit()
     return _s02_out(db, case, run)
@@ -332,16 +359,21 @@ def confirm_fact(case_id: str, fact_id: str, body: ConfirmIn, db: Session = Depe
     if body.text is not None and body.text.strip():
         f.text = intake._clip(body.text, 240)
         f.source = "manual"
-    if body.money_role is not None and body.money_role in ("demand", "offer", "expense", "payment_credit"):
+    if body.money_role is not None and body.money_role in (
+        "damages", "quote", "paid", "offer", "total", "plaintiff_claim", "counterclaim_damages",
+        "demand", "expense", "payment_credit",
+    ):
         f.money_role = body.money_role
     f.confirmed = body.confirmed
     if f.kind == "money" and f.amount is not None:
         for mi in db.scalars(
             select(MoneyItem).where(MoneyItem.case_id == case.id, MoneyItem.amount == float(f.amount))
         ).all():
-            if mi.description == old_text or mi.description == f.text:
+            if mi.description == old_text or mi.description == f.text or mi.source_fact_id == f.id:
                 mi.confirmed = body.confirmed
                 mi.description = f.text
+                if f.money_role:
+                    mi.money_type = f.money_role
     db.commit()
     return _s02_out(db, case)
 
@@ -456,11 +488,12 @@ def _get_s03_state(case: Case) -> dict:
     if isinstance(raw, dict):
         return {
             "provider": raw.get("provider", "none"),
+            "triaged_domains": list(raw.get("triaged_domains") or []),
             "story_runs_analyzed": int(raw.get("story_runs_analyzed", -1)),
             "claims": dict(raw.get("claims") or {}),
             "notices": dict(raw.get("notices") or {}),
         }
-    return {"provider": "none", "story_runs_analyzed": -1, "claims": {}, "notices": {}}
+    return {"provider": "none", "triaged_domains": [], "story_runs_analyzed": -1, "claims": {}, "notices": {}}
 
 
 def _save_s03_state(case: Case, state: dict) -> None:
@@ -489,6 +522,14 @@ def _merge_analyzed_options(case: Case, db: Session, force: bool = False) -> dic
             "decision": existing.get("decision", "undecided"),
             "trigger_date": existing.get("trigger_date"),
             "source": item.get("source", "llm"),
+            "domain": item.get("domain", ""),
+            "elements_cite": item.get("elements_cite", ""),
+            "elements": item.get("elements") or [],
+            "elements_matched": int(item.get("elements_matched") or 0),
+            "elements_total": int(item.get("elements_total") or 0),
+            "matched_quotes": item.get("matched_quotes") or [],
+            "missing_facts": item.get("missing_facts") or [],
+            "missing_prompts": item.get("missing_prompts") or [],
         }
     for item in analyzed.get("notice_options") or []:
         nid = item["id"]
@@ -511,6 +552,7 @@ def _merge_analyzed_options(case: Case, db: Session, force: bool = False) -> dic
 
     state = {
         "provider": analyzed.get("provider", "offline"),
+        "triaged_domains": analyzed.get("triaged_domains") or [],
         "story_runs_analyzed": case.story_runs or 0,
         "claims": claims,
         "notices": notices,
@@ -528,7 +570,31 @@ def _parse_iso(val: str | None) -> date | None:
         return None
 
 
+def _claim_families_for(case: Case) -> dict[str, dict]:
+    from cf2.cartridges import get_cartridge
+    return get_cartridge(case.jurisdiction or "TX").claim_families
+
+
 def compute_clocks(db: Session, case: Case) -> list[dict]:
+    if (case.jurisdiction or "TX").upper() == "BC":
+        from cf2 import deadlines as _deadlines
+        bc_list = _deadlines.compute_all_deadlines(db, case)
+        db.execute(delete(Clock).where(Clock.case_id == case.id, Clock.station_id == "S03"))
+        for d in bc_list:
+            db.add(Clock(
+                case_id=case.id,
+                station_id=d.get("station_id") or "S03",
+                kind=d["kind"],
+                label=d["label"],
+                basis=d.get("basis", ""),
+                roll_note=d.get("roll_note", ""),
+                trigger_date=_parse_iso(d.get("trigger_date")),
+                due_date=_parse_iso(d.get("due_date")),
+                rule_cite=d.get("rule_cite", ""),
+            ))
+        db.flush()
+        return bc_list
+
     results: list[clocks.ClockResult] = []
     state = _get_s03_state(case)
     claims_map = state.get("claims") or {}
@@ -661,22 +727,69 @@ def compute_clocks(db: Session, case: Case) -> list[dict]:
 
 def _s03_out(case: Case, clock_list: list[dict]) -> dict:
     state = _get_s03_state(case)
+    fams = _claim_families_for(case)
+    is_bc = (case.jurisdiction or "TX").upper() == "BC"
+    today = clocks.today_tx()
     claim_options = []
     for cid, item in (state.get("claims") or {}).items():
-        if cid not in clocks.CLAIM_FAMILIES:
+        if cid not in fams:
             continue
-        spec = clocks.CLAIM_FAMILIES[cid]
+        spec = fams[cid]
+        trig = _parse_iso(item.get("trigger_date")) or _parse_iso(item.get("suggested_date")) or case.incident_on
+        preview_deadline = None
+        if trig:
+            if is_bc:
+                from cf2.cartridges.bc import roll_bc_non_court_day
+                raw_due = clocks.add_years(trig, int(spec.get("years") or 2))
+                due_d, roll_note = roll_bc_non_court_day(raw_due)
+                preview_deadline = clocks.ClockResult(
+                    kind=f"limitations:{cid}",
+                    label=f"BC 2-Year Basic Limitation ({spec['label']})",
+                    trigger_date=trig,
+                    due_date=due_d,
+                    rule_cite=spec.get("cite", "BC Limitation Act, s. 6"),
+                    basis=f"2 years from discovery/incident ({trig.isoformat()}) under BC Limitation Act, s. 6.",
+                    roll_note=roll_note,
+                ).as_dict(today)
+            elif cid in clocks.CLAIM_FAMILIES:
+                preview_deadline = clocks.limitations_deadline(cid, trig).as_dict(today)
+        missing_prompts = list(item.get("missing_prompts") or [])
+        if not trig and not any("date" in p.lower() for p in missing_prompts):
+            missing_prompts.insert(0, "No date for the alleged breach or incident in your facts yet.")
         claim_options.append({
             "id": cid,
+            "domain": item.get("domain") or spec.get("domain", ""),
             "label": spec["label"],
             "years": spec["years"],
             "cite": spec["cite"],
+            "elements_cite": item.get("elements_cite") or spec.get("elements_cite", ""),
+            "elements": item.get("elements") or [],
+            "elements_matched": int(item.get("elements_matched") or 0),
+            "elements_total": int(item.get("elements_total") or len(spec.get("elements") or [])),
+            "matched_quotes": item.get("matched_quotes") or [],
+            "missing_facts": item.get("missing_facts") or [],
+            "missing_prompts": missing_prompts,
+            "preview_deadline": preview_deadline,
             "reason": item.get("reason", ""),
             "suggested_date": item.get("suggested_date"),
             "decision": item.get("decision", "undecided"),
             "trigger_date": item.get("trigger_date"),
             "source": item.get("source", "llm"),
         })
+
+    # TRCP 48 alternative-pleading flags when both claims in an overlapping pair are surfaced/applied
+    active_or_pending = {c["id"] for c in claim_options if c.get("decision") != "not_applicable"}
+    alternative_flags = []
+    if not is_bc:
+        for rule in clocks.ALTERNATIVE_CLAIM_PAIRS:
+            a, b = rule["pair"]
+            if a in active_or_pending and b in active_or_pending:
+                alternative_flags.append({
+                    "pair": [a, b],
+                    "labels": [fams[a]["label"], fams[b]["label"]],
+                    "cite": rule["cite"],
+                    "note": rule["note"],
+                })
 
     notice_options = []
     for nid, item in (state.get("notices") or {}).items():
@@ -698,6 +811,7 @@ def _s03_out(case: Case, clock_list: list[dict]) -> dict:
             "source": item.get("source", "llm"),
         })
 
+    from cf2.cartridges.bc import BC_DOMAIN_BUCKETS
     return {
         "served_on": case.served_on.isoformat() if case.served_on else None,
         "served_on_suggested": case.served_on_suggested.isoformat() if case.served_on_suggested else None,
@@ -705,8 +819,14 @@ def _s03_out(case: Case, clock_list: list[dict]) -> dict:
         "claim_family": case.claim_family,
         "dtpa_notice": case.dtpa_notice,
         "dtpa_notice_on": case.dtpa_notice_on.isoformat() if case.dtpa_notice_on else None,
-        "claim_families": [{"id": k, "label": v["label"], "years": v["years"], "cite": v["cite"]} for k, v in clocks.CLAIM_FAMILIES.items()],
-        "all_notices": [
+        "claim_families": [
+            {"id": k, "domain": v.get("domain", ""), "label": v["label"], "years": v["years"], "cite": v["cite"]}
+            for k, v in fams.items()
+        ],
+        "domain_buckets": list(BC_DOMAIN_BUCKETS.values()) if is_bc else list(clocks.DOMAIN_BUCKETS.values()),
+        "triaged_domains": list(state.get("triaged_domains") or []),
+        "alternative_flags": alternative_flags,
+        "all_notices": [] if is_bc else [
             {"id": k, "label": v["label"], "wait_days": v["wait_days"], "mode": v["mode"], "cite": v["cite"], "date_prompt": v["date_prompt"], "basis": v["basis"]}
             for k, v in clocks.PRE_SUIT_NOTICES.items()
         ],
@@ -751,8 +871,9 @@ def put_s03(case_id: str, body: S03In, db: Session = Depends(get_db)):
     claims_map = dict(state["claims"])
     notices_map = dict(state["notices"])
 
+    fams = _claim_families_for(case)
     if body.claim_family is not None:
-        if body.claim_family not in clocks.CLAIM_FAMILIES:
+        if body.claim_family not in fams:
             raise HTTPException(422, "Unknown claim type")
         case.claim_family = body.claim_family
         existing = dict(claims_map.get(body.claim_family) or {"id": body.claim_family, "source": "manual"})
@@ -774,7 +895,7 @@ def put_s03(case_id: str, body: S03In, db: Session = Depends(get_db)):
 
     if body.claim_decision is not None:
         cd = body.claim_decision
-        if cd.id not in clocks.CLAIM_FAMILIES:
+        if cd.id not in fams:
             raise HTTPException(422, "Unknown claim type")
         if cd.decision not in ("applies", "not_applicable", "undecided"):
             raise HTTPException(422, "Unknown decision")
@@ -782,7 +903,7 @@ def put_s03(case_id: str, body: S03In, db: Session = Depends(get_db)):
             raise HTTPException(422, "That date is in the future. Tap a date on or before today.")
         existing = dict(claims_map.get(cd.id) or {
             "id": cd.id,
-            "reason": f"General {clocks.CLAIM_FAMILIES[cd.id]['years']}-year Texas limitations rule.",
+            "reason": f"General {fams[cd.id]['years']}-year limitations rule ({fams[cd.id]['cite']}).",
             "source": "manual",
         })
         existing["decision"] = cd.decision
@@ -838,7 +959,7 @@ def put_s03(case_id: str, body: S03In, db: Session = Depends(get_db)):
 
     # Sync first-class CaseClaim rows (so /truth and on-read deadlines read directly from `claims`)
     for cid, citem in claims_map.items():
-        if cid not in clocks.CLAIM_FAMILIES:
+        if cid not in fams:
             continue
         row = db.scalars(select(CaseClaim).where(CaseClaim.case_id == case.id, CaseClaim.family == cid)).first()
         accrual = _parse_iso(citem.get("trigger_date")) or (case.incident_on if citem.get("decision") == "applies" else None)

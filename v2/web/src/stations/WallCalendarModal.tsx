@@ -509,8 +509,8 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
               <b style={{ fontSize: 12.5, color: clocks.length > 0 ? "#86efac" : "#f2c14e" }}>
                 {clocks.length > 0
-                  ? `✓ ${clocks.length} Texas Deadline Clock${clocks.length === 1 ? "" : "s"} Active`
-                  : `⏰ Compute Texas Deadline (using selected day ${triggerDateForAction})`}
+                  ? `✓ ${clocks.length} ${((caseData as { jurisdiction?: string })?.jurisdiction || "TX") === "BC" ? "BC" : "Texas"} Deadline Clock${clocks.length === 1 ? "" : "s"} Active`
+                  : `⏰ Compute ${((caseData as { jurisdiction?: string })?.jurisdiction || "TX") === "BC" ? "BC" : "Texas"} Deadline (using selected day ${triggerDateForAction})`}
               </b>
               <button type="button" className="chip chip-mini" disabled={busy} onClick={() => void reanalyze()}>
                 ✨ Re-check Story
@@ -634,7 +634,7 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
             ) : families.length > 0 ? (
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
                 <select
-                  aria-label="Texas limitations claim family"
+                  aria-label={((caseData as { jurisdiction?: string })?.jurisdiction || "TX") === "BC" ? "BC limitations claim family" : "Texas limitations claim family"}
                   value={quickClaim}
                   onChange={(e) => setQuickClaim(e.target.value)}
                   style={{

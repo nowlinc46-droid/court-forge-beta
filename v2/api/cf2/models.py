@@ -18,6 +18,7 @@ class Case(Base):  # S01, S08
     __tablename__ = "cases"
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
     user_id: Mapped[str] = mapped_column(String(32), default="", index=True)
+    jurisdiction: Mapped[str] = mapped_column(String(8), default="TX")  # TX | BC
     role: Mapped[str] = mapped_column(String(16), default="")  # plaintiff | defendant
     court_tier: Mapped[str] = mapped_column(String(16), default="")  # jp | county | district
     county: Mapped[str] = mapped_column(String(64), default="")

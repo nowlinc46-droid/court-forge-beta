@@ -188,7 +188,7 @@ def _s06_out(db: Session, case: Case, notice: str = "") -> dict:
     selected_codes = {c.code for c in claims}
     me = next((p for p in parties if p.is_user and p.side == case.role), None)
 
-    drawers = library_42.list_library_42_grouped()
+    drawers = library_42.list_library_42_grouped(case.jurisdiction or "TX")
 
     pleading_facts = [
         {"id": f.id, "kind": f.kind, "text": f.text, "occurred_on": f.occurred_on.isoformat() if f.occurred_on else None, "amount": f.amount}
@@ -351,9 +351,9 @@ def download_motion_template_pdf(motion_id: str):
 
 
 @router.get("/library42")
-def list_library_42(station: str | None = None, role: str | None = None):
-    """List all 42 blank fillable Texas AcroForm PDFs, optionally filtered by station or role."""
-    groups = library_42.list_library_42_grouped()
+def list_library_42(station: str | None = None, role: str | None = None, jurisdiction: str = "TX"):
+    """List blank fillable AcroForm PDFs for the active jurisdiction (TX default, BC Drafting Worksheets)."""
+    groups = library_42.list_library_42_grouped(jurisdiction)
     if station or role:
         role_l = (role or "").lower()
         filtered = []
@@ -366,7 +366,7 @@ def list_library_42(station: str | None = None, role: str | None = None):
             if items:
                 filtered.append({**g, "templates": items})
         return {"total": sum(len(g["templates"]) for g in filtered), "drawers": filtered}
-    return {"total": len(library_42.LIBRARY_42), "drawers": groups}
+    return {"total": sum(len(g["templates"]) for g in groups), "drawers": groups}
 
 
 @router.get("/library42/{doc_id}/pdf")

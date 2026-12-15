@@ -7,6 +7,7 @@ import {
   type ClockCard,
   type ExitDoorsData,
   type PendingParseResult,
+  type TranscriptParseResult,
 } from "../api";
 import { speak } from "../edu/speak";
 import { BinderValueModal } from "../components/BinderValueModal";
@@ -41,6 +42,9 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
   const [binderPreview, setBinderPreview] = useState<BinderPreviewData | null>(null);
   const [pendingParse, setPendingParse] = useState<PendingParseResult | null>(null);
   const [acceptedMap, setAcceptedMap] = useState<Record<string, boolean>>({});
+  const [trParse, setTrParse] = useState<TranscriptParseResult | null>(null);
+  const [trTab, setTrTab] = useState<"admissions" | "requests" | "objections" | "exhibits" | "conflicts">("admissions");
+  const [trPicked, setTrPicked] = useState<Record<string, boolean>>({});
   const [openStep, setOpenStep] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -159,7 +163,11 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
             </>
           )}
 
-          <h4 className="step">2 · Log Discovery Sent or Received (30-Day Clocks)</h4>
+          <h4 className="step">
+            {((caseData as { jurisdiction?: string })?.jurisdiction || "TX") === "BC"
+              ? "2 · BC Discovery Log (Form 22 List of Documents · 35 Days · Rule 7-2 Examination — 7-Hr Limit)"
+              : "2 · Log Discovery Sent or Received (30-Day Clocks)"}
+          </h4>
           <div className="pick-row">
             <button type="button" className="chip chip-mini" disabled={busy} onClick={() => void run(() => api.addDiscovery(id, { direction: "received", kind: "admissions" }))}>
               <span>+ Received Admissions (TRCP 198)</span>
@@ -191,6 +199,139 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
             onPick={(discovery_received_on) => saveDate({ discovery_received_on })}
           />
           {data.clocks.S11.map((c) => <ClockMini key={c.kind} c={c} />)}
+
+          {/* Deposition / Examination for Discovery Transcript Processor (TX & BC) */}
+          <div
+            style={{
+              marginTop: 10,
+              padding: 10,
+              borderRadius: 9,
+              background: "rgba(18,25,38,0.88)",
+              border: "1px solid rgba(212,168,67,0.45)",
+              display: "flex",
+              flexDirection: "column",
+              gap: 8,
+            }}
+          >
+            <b style={{ fontSize: 12.5, color: "#f2c14e" }}>
+              🎙️ Deposition / Examination for Discovery Transcript Processor
+            </b>
+            <p className="hint" style={{ margin: 0 }}>
+              Drop any transcript PDF to extract exact <b>Page:Line</b> sworn admissions, open requests, objection log, exhibit gaps, and side-by-side conflicts. Every item stays <b>PENDING</b> until you tap Accept.
+            </p>
+            <DropZone
+              busy={busy}
+              label="Drop Deposition / Examination for Discovery Transcript (.pdf)"
+              accept=".pdf"
+              onFile={async (f) => {
+                setBusy(true);
+                setErr("");
+                try {
+                  const res = await api.parseTranscript(id, f);
+                  setTrParse(res);
+                  const init: Record<string, boolean> = {};
+                  res.admissions.forEach((a) => (init[a.id] = true));
+                  res.open_requests.forEach((r) => (init[r.id] = true));
+                  res.objections.forEach((o) => (init[o.id] = true));
+                  res.conflicts.forEach((c) => (init[c.id] = true));
+                  setTrPicked(init);
+                  setNotice(res.notice);
+                } catch (e) {
+                  setErr(e instanceof ApiError ? e.message : "Could not parse transcript PDF.");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            />
+            {trParse ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div style={{ fontSize: 12, color: "#cbd5e1" }}>
+                  <b>{trParse.witness}</b> · {trParse.body_pages_parsed} pages parsed ({trParse.concordance_pages_stripped.length} concordance index pages stripped) · {trParse.total_questions_parsed} Q&amp;A turns
+                </div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  <button type="button" className={trTab === "admissions" ? "chip chip-mini chip-on" : "chip chip-mini"} onClick={() => setTrTab("admissions")}>
+                    Admissions ({trParse.admissions.length})
+                  </button>
+                  <button type="button" className={trTab === "requests" ? "chip chip-mini chip-on" : "chip chip-mini"} onClick={() => setTrTab("requests")}>
+                    Requests ({trParse.open_requests.length})
+                  </button>
+                  <button type="button" className={trTab === "objections" ? "chip chip-mini chip-on" : "chip chip-mini"} onClick={() => setTrTab("objections")}>
+                    Objections ({trParse.objections.length})
+                  </button>
+                  <button type="button" className={trTab === "exhibits" ? "chip chip-mini chip-on" : "chip chip-mini"} onClick={() => setTrTab("exhibits")}>
+                    Exhibits ({trParse.exhibits.length})
+                  </button>
+                  <button type="button" className={trTab === "conflicts" ? "chip chip-mini chip-on" : "chip chip-mini"} onClick={() => setTrTab("conflicts")}>
+                    Conflicts ({trParse.conflicts.length})
+                  </button>
+                </div>
+                <div style={{ maxHeight: 220, overflowY: "auto", display: "flex", flexDirection: "column", gap: 6 }}>
+                  {trTab === "admissions" &&
+                    trParse.admissions.map((a) => (
+                      <label key={a.id} style={{ display: "flex", gap: 8, fontSize: 12, padding: "6px 8px", borderRadius: 6, background: "rgba(255,255,255,0.04)" }}>
+                        <input type="checkbox" checked={!!trPicked[a.id]} onChange={(e) => setTrPicked((p) => ({ ...p, [a.id]: e.target.checked }))} />
+                        <span><b>[{a.cite}]</b> {a.quote}</span>
+                      </label>
+                    ))}
+                  {trTab === "requests" &&
+                    trParse.open_requests.map((r) => (
+                      <label key={r.id} style={{ display: "flex", gap: 8, fontSize: 12, padding: "6px 8px", borderRadius: 6, background: "rgba(255,255,255,0.04)" }}>
+                        <input type="checkbox" checked={!!trPicked[r.id]} onChange={(e) => setTrPicked((p) => ({ ...p, [r.id]: e.target.checked }))} />
+                        <span><b>[{r.cite}]</b> {r.title}</span>
+                      </label>
+                    ))}
+                  {trTab === "objections" &&
+                    trParse.objections.map((o) => (
+                      <label key={o.id} style={{ display: "flex", gap: 8, fontSize: 12, padding: "6px 8px", borderRadius: 6, background: "rgba(255,255,255,0.04)" }}>
+                        <input type="checkbox" checked={!!trPicked[o.id]} onChange={(e) => setTrPicked((p) => ({ ...p, [o.id]: e.target.checked }))} />
+                        <span><b>[{o.cite}]</b> ({o.ground}) {o.question || o.excerpt}</span>
+                      </label>
+                    ))}
+                  {trTab === "exhibits" &&
+                    trParse.exhibits.map((ex) => (
+                      <div key={ex.code} style={{ fontSize: 12, padding: "6px 8px", borderRadius: 6, background: "rgba(255,255,255,0.04)" }}>
+                        <b>Doc {ex.code}</b> · pp. {ex.pages.join(", ")} {ex.flags.length ? `· ⚠ ${ex.flags.join(", ")}` : ""}
+                      </div>
+                    ))}
+                  {trTab === "conflicts" &&
+                    trParse.conflicts.map((c) => (
+                      <label key={c.id} style={{ display: "flex", gap: 8, fontSize: 12, padding: "6px 8px", borderRadius: 6, background: "rgba(255,255,255,0.04)" }}>
+                        <input type="checkbox" checked={!!trPicked[c.id]} onChange={(e) => setTrPicked((p) => ({ ...p, [c.id]: e.target.checked }))} />
+                        <span><b>{c.topic}:</b> {c.record_a} <b>vs.</b> {c.record_b}</span>
+                      </label>
+                    ))}
+                </div>
+                <button
+                  type="button"
+                  className="tap tap-go"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    setErr("");
+                    try {
+                      const res = await api.commitTranscript(id, {
+                        order_id: trParse.order_id,
+                        accepted_admission_ids: trParse.admissions.filter((a) => trPicked[a.id]).map((a) => a.id),
+                        accepted_request_ids: trParse.open_requests.filter((r) => trPicked[r.id]).map((r) => r.id),
+                        accepted_objection_ids: trParse.objections.filter((o) => trPicked[o.id]).map((o) => o.id),
+                        accepted_conflict_ids: trParse.conflicts.filter((c) => trPicked[c.id]).map((c) => c.id),
+                      });
+                      setNotice(
+                        `✓ Committed to Case Record & Binder: ${res.committed.admissions} admissions, ${res.committed.open_requests} requests, ${res.committed.objections} objections, ${res.committed.conflicts} conflicts.`,
+                      );
+                      setTrParse(null);
+                    } catch (e) {
+                      setErr(e instanceof ApiError ? e.message : "Could not commit transcript items.");
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  ✓ Accept Selected Items into Case Record &amp; Binder
+                </button>
+              </div>
+            ) : null}
+          </div>
         </>
       ) : null}
 

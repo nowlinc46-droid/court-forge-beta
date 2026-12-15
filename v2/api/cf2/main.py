@@ -38,6 +38,8 @@ from cf2.models import (
     StationGate,
 )
 from cf2.routes_auth import auth_required, get_current_user, router as auth_router
+from cf2.cartridges import enabled_jurisdiction_codes, get_cartridge, list_enabled_cartridges
+from cf2.demo_seed import DEMO_CASE_ID, ensure_demo_case
 from cf2.routes_billing import router as billing_router
 from cf2.routes_legal import router as legal_router
 from cf2.routes_m1 import router as m1_router
@@ -80,6 +82,16 @@ _HEAVY_SUFFIXES = ("/story", "/assistant", "/preflight/inspect", "/auth/request-
 
 
 @app.middleware("http")
+async def _demo_readonly_guard(request: Request, call_next):
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and f"/cases/{DEMO_CASE_ID}" in request.url.path:
+        return JSONResponse(
+            {"detail": "Live Demo Mode is read-only. Sign in with your Beta Invite Code to save your own real Texas case."},
+            status_code=403,
+        )
+    return await call_next(request)
+
+
+@app.middleware("http")
 async def _beta_rate_limit(request: Request, call_next):
     limit = int((os.getenv("CF2_RATE_LIMIT_PER_MIN") or "15").strip() or "15")
     if limit > 0 and request.method == "POST" and any(request.url.path.endswith(s) for s in _HEAVY_SUFFIXES):
@@ -101,6 +113,7 @@ app.add_middleware(
 
 # ---------- schemas
 class S01In(BaseModel):
+    jurisdiction: str | None = None
     role: str | None = None
     court_tier: str | None = None
     posture: str | None = None
@@ -127,6 +140,7 @@ def _case_out(db: Session, case: Case) -> dict:
     caption = f"{' & '.join(p_names)} v. {' & '.join(d_names)}" if p_names and d_names else ""
     return {
         "id": case.id,
+        "jurisdiction": (case.jurisdiction or "TX").upper(),
         "caption": caption,
         "role": case.role,
         "court_tier": case.court_tier,
@@ -151,6 +165,11 @@ def get_map():
     return registry.load_map()
 
 
+@app.get("/api/v2/jurisdictions")
+def get_jurisdictions():
+    return {"enabled": list_enabled_cartridges()}
+
+
 @app.post("/api/v2/cases", status_code=201)
 def create_case(request: Request, db: Session = Depends(get_db)):
     user = get_current_user(request, db)
@@ -173,8 +192,17 @@ def create_case(request: Request, db: Session = Depends(get_db)):
     return _case_out(db, case)
 
 
+@app.get("/api/v2/demo/case")
+def get_demo_case(db: Session = Depends(get_db)):
+    """Return the shared read-only Tamara Ellis sample case (zero per-visitor DB writes, zero AI cost)."""
+    case = ensure_demo_case(db)
+    return _case_out(db, case)
+
+
 @app.get("/api/v2/cases/{case_id}")
 def read_case(case_id: str, request: Request, db: Session = Depends(get_db)):
+    if case_id == DEMO_CASE_ID:
+        return _case_out(db, ensure_demo_case(db))
     case = _case(db, case_id)
     if auth_required():
         user = get_current_user(request, db)
@@ -217,21 +245,35 @@ def mark_edu_heard(case_id: str, station_id: str, db: Session = Depends(get_db))
 @app.put("/api/v2/cases/{case_id}/stations/S01")
 def save_s01(case_id: str, body: S01In, db: Session = Depends(get_db)):
     case = _case(db, case_id)
-    tier_only = body.role is None and body.posture is None and body.court_tier is not None
-    if case.current_station != "S01" and not tier_only:
-        raise HTTPException(409, "Role and posture are locked once you leave the Rotunda.")
+    tier_or_jur_only = body.role is None and body.posture is None and (body.court_tier is not None or body.jurisdiction is not None)
+    if case.current_station not in ("S01", "S02") and not tier_or_jur_only:
+        raise HTTPException(409, "Role and posture are locked once you leave Intake.")
+    if body.jurisdiction is not None:
+        jur = body.jurisdiction.strip().upper()
+        if jur not in enabled_jurisdiction_codes():
+            raise HTTPException(422, f"Jurisdiction '{jur}' is not enabled on this server.")
+        case.jurisdiction = jur
+    cartridge = get_cartridge(case.jurisdiction)
     if body.role is not None:
         if body.role not in machine.VALID_ROLES:
             raise HTTPException(422, "Invalid role")
         case.role = body.role
     if body.court_tier is not None:
-        if body.court_tier not in machine.VALID_TIERS:
+        valid_tiers = set(machine.VALID_TIERS) | set(cartridge.court_tiers.keys())
+        if body.court_tier not in valid_tiers:
             raise HTTPException(422, "Invalid court tier")
         case.court_tier = body.court_tier
     if body.posture is not None:
-        if not registry.posture(body.posture):
+        if body.posture != "discovery" and not registry.posture(body.posture):
             raise HTTPException(422, "Invalid posture")
         case.posture = body.posture
+        if body.posture == "discovery":
+            unlocked = list(case.unlocked or ["S01"])
+            for sid in ("S01", "S02", "S03", "S04", "S05", "S06", "S07", "S08", "S09", "S10", "S11", "S12", "S13", "S14", "S15"):
+                if sid not in unlocked:
+                    unlocked.append(sid)
+            case.unlocked = unlocked
+            case.review_stations = ["S06", "S07", "S08", "S09", "S10"]
     if body.county is not None:
         case.county = body.county.strip()[:64]
     if body.unlock_prep:

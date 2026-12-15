@@ -36,7 +36,12 @@ export function MyClerkKiosk(props: {
   const [graph, setGraph] = useState<CaseGraphData>({ statements: [], conflicts: [] });
   const [pendingServed, setPendingServed] = useState<PendingParseResult | null>(null);
   const [servedAccepted, setServedAccepted] = useState<Record<string, boolean>>({});
+  const [jurisdictions, setJurisdictions] = useState<{ code: string; short_label: string }[]>([]);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    void api.getJurisdictions().then((r) => setJurisdictions(r.enabled || [])).catch(() => null);
+  }, []);
 
   const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const recRef = useRef<{ stop: () => void } | null>(null);
@@ -509,6 +514,41 @@ export function MyClerkKiosk(props: {
                     : "Tap one button below before speaking, typing, or dropping papers."}
               </div>
             </div>
+            {jurisdictions.length > 1 ? (
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 8 }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: "#93c5fd" }}>🏛️ Jurisdiction:</span>
+                {jurisdictions.map((j) => {
+                  const activeJur = ((caseData as { jurisdiction?: string }).jurisdiction || "TX") === j.code;
+                  return (
+                    <button
+                      key={j.code}
+                      type="button"
+                      disabled={busy}
+                      className={activeJur ? "chip chip-mini chip-on" : "chip chip-mini"}
+                      onClick={async () => {
+                        setBusy(true);
+                        setErr("");
+                        try {
+                          const updated = await api.saveS01(id, {
+                            jurisdiction: j.code,
+                            court_tier: j.code === "BC" ? "supreme" : "jp",
+                          });
+                          setCase(updated);
+                          bumpGate();
+                          await refreshReview(false);
+                        } catch (e) {
+                          setErr(e instanceof ApiError ? e.message : "Could not switch jurisdiction.");
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    >
+                      {j.short_label}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <button
                 type="button"
@@ -552,6 +592,46 @@ export function MyClerkKiosk(props: {
               >
                 🛡️ I was served (Defendant)
               </button>
+            </div>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: "#93c5fd" }}>📍 Case Stage:</span>
+              {[
+                { id: "before", label: "📝 Pre-Filing" },
+                { id: "served", label: "📬 Served / Answered" },
+                { id: "discovery", label: "🎙️ Already in Discovery" },
+              ].map((stOpt) => (
+                <button
+                  key={stOpt.id}
+                  type="button"
+                  disabled={busy}
+                  className={caseData.posture === stOpt.id ? "chip chip-mini chip-on" : "chip chip-mini"}
+                  onClick={async () => {
+                    setBusy(true);
+                    setErr("");
+                    try {
+                      const updated = await api.saveS01(id, { posture: stOpt.id, unlock_prep: true });
+                      setCase(updated);
+                      bumpGate();
+                      await refreshReview(false);
+                    } catch (e) {
+                      setErr(e instanceof ApiError ? e.message : "Could not update case stage.");
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  {stOpt.label}
+                </button>
+              ))}
+              {caseData.posture === "discovery" && props.onJumpStation ? (
+                <button
+                  type="button"
+                  className="chip chip-mini chip-on"
+                  onClick={() => props.onJumpStation?.("S11")}
+                >
+                  🎙️ Open Station 11 Transcript Processor →
+                </button>
+              ) : null}
             </div>
           </div>
 

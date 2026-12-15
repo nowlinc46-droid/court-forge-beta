@@ -22,6 +22,18 @@ const FILING_CODES_DEFENDANT = [
   "Original Answer with Counterclaim",
 ];
 
+const FILING_CODES_BC_PLAINTIFF = [
+  "Notice of Civil Claim (Form 1 — Rule 3-1)",
+  "List of Documents (Form 22 — Rule 7-1)",
+  "Notice of Application (Form 32 — Rule 8-1)",
+];
+
+const FILING_CODES_BC_DEFENDANT = [
+  "Response to Civil Claim (Form 2 — Rule 3-3)",
+  "Counterclaim (Form 3 — Rule 3-4)",
+  "Application Response (Form 33 — Rule 8-1)",
+];
+
 /**
  * Room 2 Desk Computer — Literal Texas Clerk's Window & Live Scanner Inspection Counter.
  * - Left Side: Her filing packet stacked in Texas filing order with Bates-style tabs + live Scanner Bar.
@@ -93,12 +105,25 @@ export function EFileWorkbench(props: {
 
   if (!caseData) return null;
 
+  const isBc = ((caseData as { jurisdiction?: string })?.jurisdiction || "TX").toUpperCase() === "BC";
+
   const alreadyFiled =
     Boolean(caseData.cause_number) ||
     s08?.filing_status === "filed" ||
     ["filed", "served", "answered", "discovery", "mediation", "trial", "post_judgment"].includes(caseData.posture || "");
 
-  const packetDocs: PacketDoc[] = isDef
+  const packetDocs: PacketDoc[] = isBc
+    ? isDef
+      ? [
+          { tab: "PKT-01", title: "Form 2: Response to Civil Claim (Drafting Worksheet)", rule: "BCSC Rule 3-3 (21d)", pdfUrl: "/api/v2/library42/bc_02_response_to_civil_claim/pdf", isLead: true },
+          { tab: "PKT-02", title: "Form 22: List of Documents (Drafting Worksheet)", rule: "BCSC Rule 7-1(1)", pdfUrl: "/api/v2/library42/bc_06_list_of_documents/pdf" },
+        ]
+      : [
+          { tab: "PKT-01", title: "Form 1: Notice of Civil Claim (Drafting Worksheet)", rule: "BCSC Rule 3-1", pdfUrl: "/api/v2/library42/bc_01_notice_of_civil_claim/pdf", isLead: true },
+          { tab: "PKT-02", title: "Form 22: List of Documents (Drafting Worksheet)", rule: "BCSC Rule 7-1(1)", pdfUrl: "/api/v2/library42/bc_06_list_of_documents/pdf" },
+          { tab: "PKT-03", title: "Form 32: Notice of Application (Drafting Worksheet)", rule: "BCSC Rule 8-1 / 7-1(18)", pdfUrl: "/api/v2/library42/bc_08_notice_of_application/pdf" },
+        ]
+    : isDef
     ? [
         { tab: "PKT-01", title: "Original Answer (Lead Document)", rule: "TRCP 92–94", pdfUrl: "/api/v2/library42/tx_05_original_answer/pdf", isLead: true },
         { tab: "PKT-02", title: "Certificate of Service", rule: "TRCP 21a", pdfUrl: "/api/v2/library42/tx_13_certificate_of_service/pdf" },
@@ -162,7 +187,11 @@ export function EFileWorkbench(props: {
       }
       bumpGate();
       if (result.ready) {
-        setNotice("✓ EARNED STAMP — All 6 Texas eFileTexas checks passed real recomputation.");
+        setNotice(
+          isBc
+            ? "✓ EARNED STAMP — All BC Supreme Court / CSO checks passed real recomputation."
+            : "✓ EARNED STAMP — All 6 Texas eFileTexas checks passed real recomputation.",
+        );
       } else if (result.halted_on) {
         const h = result.halted_on;
         setNotice(
@@ -197,7 +226,9 @@ export function EFileWorkbench(props: {
 
   const docReady = Boolean(scan?.ready);
   const canProceedToService = (docReady || alreadyFiled) && caseData.unlocked.includes("S09");
-  const codeOptions = isDef ? FILING_CODES_DEFENDANT : FILING_CODES_PLAINTIFF;
+  const codeOptions = isBc
+    ? (isDef ? FILING_CODES_BC_DEFENDANT : FILING_CODES_BC_PLAINTIFF)
+    : (isDef ? FILING_CODES_DEFENDANT : FILING_CODES_PLAINTIFF);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -220,7 +251,9 @@ export function EFileWorkbench(props: {
             🏛️ CLERK&apos;S WINDOW COUNTER · {isDef ? "DEFENDANT ANSWER PACKET" : "PLAINTIFF PETITION PACKET"}
           </div>
           <div className="hint" style={{ margin: 0 }}>
-            Left: your stacked packet &amp; live scanner bar · Right: pre-answered eFileTexas rail (tap any step to change)
+            {isBc
+              ? "Left: your BC drafting packet & live scanner bar · Right: pre-answered BC CSO rail (tap any step to change)"
+              : "Left: your stacked packet & live scanner bar · Right: pre-answered eFileTexas rail (tap any step to change)"}
           </div>
         </div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -263,7 +296,7 @@ export function EFileWorkbench(props: {
         >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <b style={{ fontSize: 12, letterSpacing: 0.9, color: "#e8c46b" }}>
-              📚 FILING PACKET (IN TEXAS FILING ORDER)
+              📚 {isBc ? "FILING PACKET (BC SUPREME COURT ORDER)" : "FILING PACKET (IN TEXAS FILING ORDER)"}
             </b>
             <span style={{ fontSize: 11, color: "#94a3b8" }}>{packetDocs.length} separate PDFs</span>
           </div>
@@ -377,7 +410,7 @@ export function EFileWorkbench(props: {
                 {scanning
                   ? "🔦 SCANNING PACKET…"
                   : docReady
-                    ? "✓ STAMPED READY FOR eFILETEXAS"
+                    ? (isBc ? "✓ STAMPED READY FOR BC CSO" : "✓ STAMPED READY FOR eFILETEXAS")
                     : scan?.halted_on
                       ? "⛔ SCANNER HALTED — FIX DEFECT"
                       : "🔦 PHYSICAL PRE-FLIGHT SCANNER"}
@@ -406,7 +439,11 @@ export function EFileWorkbench(props: {
             <DropZone
               busy={busy}
               label="📄 Slide filled PDF under Scanner Bar for Inspection"
-              hint="Recomputes: 8.5×11 OCR PDF · TRCP 21c Redaction · Caption · TRCP 57 Signature · Ledger Total · Filing Code"
+              hint={
+                isBc
+                  ? "Recomputes: 8.5×11 OCR PDF · Rule 22-3 Redaction · Official Prescribed BCSC Form (halts on Drafting Worksheets) · Caption · Signature · Ledger Total"
+                  : "Recomputes: 8.5×11 OCR PDF · TRCP 21c Redaction · Caption · TRCP 57 Signature · Ledger Total · Filing Code"
+              }
               accept=".pdf"
               onFile={(f) => void runLiveScanner(f)}
             />
@@ -479,7 +516,7 @@ export function EFileWorkbench(props: {
           }}
         >
           <b style={{ fontSize: 12, letterSpacing: 0.9, color: "#e8c46b" }}>
-            📋 eFILETEXAS VERTICAL RAIL (PRE-ANSWERED · TAP TO CHANGE)
+            📋 {isBc ? "BC COURT SERVICES ONLINE (CSO) RAIL (PRE-ANSWERED · TAP TO CHANGE)" : "eFILETEXAS VERTICAL RAIL (PRE-ANSWERED · TAP TO CHANGE)"}
           </b>
 
           {/* 1. Filing Code */}
@@ -569,17 +606,30 @@ export function EFileWorkbench(props: {
             </div>
           </div>
 
-          {/* 5. Submit on eFileTexas */}
-          <div style={{ padding: "9px 10px", borderRadius: 8, background: "rgba(31,58,95,0.28)", border: "1px solid rgba(255,255,255,0.12)" }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: "#93c5fd", marginBottom: 6 }}>5 · SUBMIT ENVELOPE</div>
+          {/* 5. Submit on eFileTexas / BC CSO */}
+          <div style={{ padding: "9px 10px", borderRadius: 8, background: "rgba(31,58,95,0.28)", border: "1px solid rgba(255,255,255,0.12)", display: "flex", flexDirection: "column", gap: 6 }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color: "#93c5fd" }}>
+              5 · {isBc ? "OFFICIAL BCSC FORMS & CSO E-FILE" : "SUBMIT ENVELOPE"}
+            </div>
+            {isBc ? (
+              <a
+                className="chip chip-mini"
+                href="https://www2.gov.bc.ca/gov/content/justice/courthouse-services/documents-forms-records/court-forms/sup-civil-forms"
+                target="_blank"
+                rel="noreferrer"
+                style={{ textAlign: "center" }}
+              >
+                📄 Official Prescribed BCSC Forms (gov.bc.ca) ↗
+              </a>
+            ) : null}
             <a
               className="tap tap-go doc-link"
-              href="https://www.efiletexas.gov/"
+              href={isBc ? "https://justice.gov.bc.ca/cso/" : "https://www.efiletexas.gov/"}
               target="_blank"
               rel="noreferrer"
               style={{ textAlign: "center", opacity: docReady || alreadyFiled ? 1 : 0.65 }}
             >
-              ↗ Open eFileTexas.gov ({filingCode})
+              {isBc ? "↗ Open BC Court Services Online (CSO)" : `↗ Open eFileTexas.gov (${filingCode})`}
             </a>
           </div>
 
@@ -602,7 +652,7 @@ export function EFileWorkbench(props: {
             ) : null}
             <DropZone
               busy={busy}
-              label="📥 Drop File-Stamped Copy / eFileTexas Receipt"
+              label={isBc ? "📥 Drop File-Stamped Copy / BC CSO Filing Receipt" : "📥 Drop File-Stamped Copy / eFileTexas Receipt"}
               hint="Auto-captures Cause Number and turns Stage 4 green."
               accept=".pdf,.txt,image/*"
               onFile={(f) => void handleReceiptUpload(f)}

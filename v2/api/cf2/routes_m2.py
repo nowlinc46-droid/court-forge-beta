@@ -15,9 +15,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.services.matrix_orchestrator import score_declared_evidence_match
-from cf2 import clocks
+from app.services.vision_ocr import run_vision_ocr_sync
+from cf2 import ai_brain, clocks
 from cf2.db import API_ROOT, get_db
-from cf2.models import Case, Exhibit, Fact
+from cf2.models import Case, CaseStatement, Exhibit, Fact
 
 router = APIRouter(prefix="/api/v2/cases/{case_id}")
 MAX_UPLOAD = 500 * 1024 * 1024  # 500 MB (supports video/audio exhibits)
@@ -104,6 +105,7 @@ def _s04_out(db: Session, case: Case, notice: str = "") -> dict:
     m6 = case.m6_state or {}
     exhibit_claims_map = m6.get("exhibit_claims") or {}
     exhibit_notes_map = m6.get("exhibit_notes") or {}
+    exhibit_ocr_map = m6.get("exhibit_ocr") or {}
 
     # Gather claims from Station 3 applied options + case.claim_family (or all Texas claim families if none chosen yet)
     s03_claims = (m6.get("s03_options") or {}).get("claims") or {}
@@ -136,6 +138,7 @@ def _s04_out(db: Session, case: Case, notice: str = "") -> dict:
                 "linked_fact_ids": list(ex.linked_fact_ids or []),
                 "linked_claim_ids": list(exhibit_claims_map.get(ex.id) or []),
                 "proof_note": str(exhibit_notes_map.get(ex.id) or ""),
+                "ocr_text": str(exhibit_ocr_map.get(ex.id) or ""),
                 "matched_evidence_fact_id": ex.matched_evidence_fact_id or "",
                 "affidavit": bool(ex.affidavit),
                 "affidavit_type": ex.affidavit_type or "",
@@ -266,6 +269,88 @@ def read_exhibit_file(case_id: str, exhibit_id: str, db: Session = Depends(get_d
     return FileResponse(target, media_type=media)
 
 
+@router.post("/exhibits/{exhibit_id}/ocr")
+def ocr_exhibit(case_id: str, exhibit_id: str, db: Session = Depends(get_db)):
+    """Run Gemini Vision OCR on an uploaded screenshot or PDF exhibit.
+
+    Redacts TRCP 21c sensitive data before saving and records a PENDING CaseStatement
+    so the user explicitly taps Accept/Cut (Tex. Gov't Code § 81.101(c)).
+    """
+    case = _case(db, case_id, require_unlocked=True)
+    ex = db.get(Exhibit, exhibit_id)
+    if not ex or ex.case_id != case.id or not ex.storage_key:
+        raise HTTPException(404, "Exhibit file not found")
+    base = _vault_dir().resolve()
+    target = (base / ex.storage_key).resolve()
+    if base not in target.parents or not target.is_file():
+        raise HTTPException(404, "Exhibit file missing on disk")
+
+    lower = (ex.filename or "").lower()
+    mime = (ex.mime or mimetypes.guess_type(ex.filename)[0] or "").split(";", 1)[0].strip().lower()
+    if not mime or mime == "application/octet-stream":
+        if lower.endswith(".png"):
+            mime = "image/png"
+        elif lower.endswith((".jpg", ".jpeg")):
+            mime = "image/jpeg"
+        elif lower.endswith(".webp"):
+            mime = "image/webp"
+        elif lower.endswith(".pdf"):
+            mime = "application/pdf"
+    if mime == "image/jpg":
+        mime = "image/jpeg"
+    if mime not in ("image/png", "image/jpeg", "image/webp", "application/pdf"):
+        raise HTTPException(422, "Screenshot OCR supports PNG, JPG, WebP images and PDFs.")
+
+    raw_bytes = target.read_bytes()
+    raw_ocr, ocr_status = run_vision_ocr_sync(raw_bytes, mime)
+    if ocr_status != "ok" or not raw_ocr:
+        msg = (
+            "Vision OCR needs GEMINI_API_KEY configured on the server."
+            if ocr_status == "no_api_key"
+            else f"Could not transcribe text from {ex.filename} ({ocr_status})."
+        )
+        return {
+            "exhibit_id": ex.id,
+            "ocr_status": ocr_status,
+            "ocr_text": "",
+            "pii_masked": 0,
+            "statement_id": "",
+            "notice": msg,
+        }
+
+    safe_text, pii_masked = ai_brain.mask_pii(raw_ocr)
+    stmt = CaseStatement(
+        case_id=case.id,
+        code=f"EX-{ex.locker_no:02d}",
+        speaker=(ex.label or ex.filename)[:160],
+        quote=safe_text[:900],
+        source_type="screenshot" if mime.startswith("image/") else "doc",
+        exhibit_id=ex.id,
+        confirmed=False,
+    )
+    db.add(stmt)
+    db.flush()
+
+    m6 = dict(case.m6_state or {})
+    eo = dict(m6.get("exhibit_ocr") or {})
+    eo[ex.id] = safe_text[:4000]
+    m6["exhibit_ocr"] = eo
+    case.m6_state = m6
+    db.commit()
+
+    return {
+        "exhibit_id": ex.id,
+        "ocr_status": "ok",
+        "ocr_text": safe_text,
+        "pii_masked": pii_masked,
+        "statement_id": stmt.id,
+        "notice": (
+            f"Transcribed EX-{ex.locker_no:02d} ({pii_masked} sensitive item(s) masked) — "
+            "saved as a PENDING statement for your review."
+        ),
+    }
+
+
 @router.patch("/exhibits/{exhibit_id}")
 def update_exhibit(case_id: str, exhibit_id: str, body: ExhibitPatchIn, db: Session = Depends(get_db)):
     case = _case(db, case_id, require_unlocked=True)
@@ -351,3 +436,250 @@ def defer_vault(case_id: str, body: DeferIn, db: Session = Depends(get_db)):
     case.vault_deferred = bool(body.deferred)
     db.commit()
     return _s04_out(db, case)
+
+
+def _extract_exhibit_text(ex: Exhibit, ocr_map: dict) -> str:
+    """Return TRCP 21c-redacted OCR text or selectable PDF text for an exhibit."""
+    ocr = str(ocr_map.get(ex.id) or "").strip()
+    if ocr:
+        return ocr[:3000]
+    if ex.storage_key and (ex.filename or "").lower().endswith(".pdf"):
+        base = _vault_dir().resolve()
+        target = (base / ex.storage_key).resolve()
+        if base in target.parents and target.is_file():
+            try:
+                import pymupdf as fitz
+
+                with fitz.open(str(target)) as doc:
+                    raw = "\n".join(doc[i].get_text() for i in range(min(len(doc), 6))).strip()
+                if raw:
+                    safe, _ = ai_brain.mask_pii(raw[:3500])
+                    return safe[:3000]
+            except Exception:
+                return ""
+    return ""
+
+
+@router.post("/stations/S04/check-missed-links")
+def check_missed_links(case_id: str, db: Session = Depends(get_db)):
+    """Cross-check transcribed screenshots & PDFs against active claims and confirmed facts.
+
+    Returns PENDING link suggestions only (Tex. Gov't Code § 81.101(c)).
+    Never auto-links or mutates Exhibit.linked_claim_ids / linked_fact_ids.
+    """
+    from cf2 import s03_analyzer
+    from cf2.cartridges import get_cartridge
+
+    case = _case(db, case_id, require_unlocked=True)
+    exhibits = list(
+        db.scalars(select(Exhibit).where(Exhibit.case_id == case.id).order_by(Exhibit.locker_no.asc())).all()
+    )
+    facts = list(
+        db.scalars(
+            select(Fact)
+            .where(Fact.case_id == case.id, Fact.confirmed.is_(True), Fact.kind.in_(("event", "money")))
+            .order_by(Fact.occurred_on.asc().nulls_last())
+        ).all()
+    )
+
+    m6 = case.m6_state or {}
+    exhibit_claims_map = m6.get("exhibit_claims") or {}
+    exhibit_ocr_map = m6.get("exhibit_ocr") or {}
+    fams = get_cartridge(case.jurisdiction or "TX").claim_families
+
+    s03_claims = (m6.get("s03_options") or {}).get("claims") or {}
+    active_claim_ids = [cid for cid, item in s03_claims.items() if item.get("decision") == "applies" and cid in fams]
+    if case.claim_family and case.claim_family in fams and case.claim_family not in active_claim_ids:
+        active_claim_ids.insert(0, case.claim_family)
+
+    ex_texts: dict[str, str] = {}
+    untranscribed_images = 0
+    for ex in exhibits:
+        txt = _extract_exhibit_text(ex, exhibit_ocr_map)
+        if txt:
+            ex_texts[ex.id] = txt
+        elif bool(ex.is_image or _is_image(ex.filename, ex.mime)):
+            untranscribed_images += 1
+
+    if not ex_texts:
+        notice = (
+            f"No transcribed exhibit text found yet ({untranscribed_images} screenshot(s) not yet transcribed). "
+            "Tap 🔍 Transcribe on your screenshots first."
+            if untranscribed_images
+            else "Drop and transcribe screenshots or PDFs first to check for missed links."
+        )
+        return {
+            "provider": "none",
+            "untranscribed_images": untranscribed_images,
+            "suggestions": [],
+            "notice": notice,
+        }
+
+    ex_by_id = {ex.id: ex for ex in exhibits}
+    fact_by_id = {f.id: f for f in facts}
+    existing_claim_links = {
+        ex.id: set(ex.linked_claim_ids or []) | set(exhibit_claims_map.get(ex.id) or [])
+        for ex in exhibits
+    }
+    existing_fact_links = {ex.id: set(ex.linked_fact_ids or []) for ex in exhibits}
+
+    suggestions: list[dict] = []
+    seen_pairs: set[tuple[str, str, str]] = set()
+    provider = "offline"
+
+    def _add_suggestion(ex_id: str, target_type: str, target_id: str, quote: str, reason: str) -> None:
+        if ex_id not in ex_by_id:
+            return
+        if target_type == "claim":
+            if target_id not in active_claim_ids or target_id in existing_claim_links.get(ex_id, set()):
+                return
+            target_label = fams[target_id]["label"]
+        elif target_type == "fact":
+            if target_id not in fact_by_id or target_id in existing_fact_links.get(ex_id, set()):
+                return
+            target_label = fact_by_id[target_id].text[:120]
+        else:
+            return
+        key = (ex_id, target_type, target_id)
+        if key in seen_pairs:
+            return
+        seen_pairs.add(key)
+        ex = ex_by_id[ex_id]
+        suggestions.append({
+            "id": f"ml_{len(suggestions) + 1}",
+            "exhibit_id": ex.id,
+            "exhibit_code": f"EX-{ex.locker_no:02d}",
+            "exhibit_label": ex.label or _clean_label(ex.filename),
+            "target_type": target_type,
+            "target_id": target_id,
+            "target_label": target_label,
+            "quote": (quote or "").strip()[:200],
+            "reason": (reason or "").strip()[:240],
+        })
+
+    # 1. Try Gemini LLM cross-check when API key is configured
+    if ai_brain.api_key() and (active_claim_ids or facts):
+        ex_lines = []
+        for ex in exhibits:
+            if ex.id not in ex_texts:
+                continue
+            already_c = sorted(existing_claim_links.get(ex.id, set()))
+            already_f = sorted(existing_fact_links.get(ex.id, set()))
+            ex_lines.append(
+                f"EXHIBIT id={ex.id} code=EX-{ex.locker_no:02d} label={ex.label!r} "
+                f"already_linked_claims={already_c} already_linked_facts={already_f}:\n"
+                f"{ex_texts[ex.id][:1200]}"
+            )
+        claim_lines = [
+            f"- {cid}: {fams[cid]['label']} (elements: {', '.join(fams[cid].get('elements') or [])})"
+            for cid in active_claim_ids
+        ]
+        fact_lines = [
+            f"- {f.id}: [{f.kind}] {f.text[:160]}"
+            + (f" (date={f.occurred_on.isoformat()})" if f.occurred_on else "")
+            + (f" (${f.amount:,.2f})" if f.amount is not None else "")
+            for f in facts[:30]
+        ]
+        sys_prompt = (
+            "You are CourtForge's clerical evidence cross-checker (Tex. Gov't Code § 81.101(c)). "
+            "Compare each exhibit's verbatim text against the user's active claims and confirmed facts, "
+            "and list ONLY unlinked pairs where the exhibit text directly quotes or corroborates a claim element "
+            "or confirmed fact that is NOT in already_linked_claims or already_linked_facts. "
+            "RULES: Never give legal advice. Quote an exact short phrase from the exhibit text. "
+            "Return valid JSON only: {\"suggestions\": [{\"exhibit_id\": \"...\", \"target_type\": \"claim|fact\", "
+            "\"target_id\": \"...\", \"quote\": \"<verbatim snippet>\", \"reason\": \"<1 neutral clerical sentence>\"}]}."
+        )
+        user_prompt = (
+            "ACTIVE CLAIMS:\n" + ("\n".join(claim_lines) or "(none)") + "\n\n"
+            "CONFIRMED FACTS:\n" + ("\n".join(fact_lines) or "(none)") + "\n\n"
+            "EXHIBITS WITH TRANSCRIBED TEXT:\n" + "\n\n".join(ex_lines)
+        )
+        safe_prompt, _ = ai_brain.mask_pii(user_prompt)
+        parsed, _model = ai_brain.generate_json(sys_prompt, safe_prompt, max_tokens=1600, temperature=0.0, timeout=25.0)
+        if isinstance(parsed, dict) and isinstance(parsed.get("suggestions"), list):
+            provider = "google_gemini"
+            for s in parsed["suggestions"][:12]:
+                if not isinstance(s, dict):
+                    continue
+                _add_suggestion(
+                    str(s.get("exhibit_id") or "").strip(),
+                    str(s.get("target_type") or "").strip().lower(),
+                    str(s.get("target_id") or "").strip(),
+                    str(s.get("quote") or ""),
+                    str(s.get("reason") or ""),
+                )
+
+    # 2. Deterministic offline fallback when no API key or LLM returned nothing
+    if provider == "offline":
+        for ex in exhibits:
+            txt = ex_texts.get(ex.id)
+            if not txt:
+                continue
+            low = txt.lower()
+            lines_list = [ln.strip() for ln in txt.splitlines() if ln.strip()]
+
+            def _snippet_for(term: str) -> str:
+                for ln in lines_list:
+                    if term in ln.lower():
+                        return ln[:180]
+                return txt[:180]
+
+            for cid in active_claim_ids:
+                if cid in existing_claim_links.get(ex.id, set()):
+                    continue
+                kw_entry = s03_analyzer._CLAIM_KEYWORDS.get(cid)
+                kws = kw_entry[1] if kw_entry else []
+                hit = next((kw for kw in kws if kw in low), None)
+                if hit:
+                    _add_suggestion(
+                        ex.id,
+                        "claim",
+                        cid,
+                        _snippet_for(hit),
+                        f"Exhibit text mentions '{hit}', which may relate to your {fams[cid]['label']} claim.",
+                    )
+
+            for f in facts:
+                if f.id in existing_fact_links.get(ex.id, set()):
+                    continue
+                matched_term = None
+                if f.amount is not None and f.amount >= 1:
+                    amt_int = f"{int(round(f.amount)):,}"
+                    amt_plain = f"{int(round(f.amount))}"
+                    if amt_int in txt or f"${amt_plain}" in txt:
+                        matched_term = amt_int if amt_int in txt else amt_plain
+                if not matched_term and f.occurred_on and f.occurred_on.isoformat() in txt:
+                    matched_term = f.occurred_on.isoformat()
+                if not matched_term:
+                    f_words = [
+                        w for w in re.findall(r"[a-z]{5,}", f.text.lower())
+                        if w not in ("plaintiff", "defendant", "about", "there", "their", "which", "would", "could")
+                    ]
+                    word_hits = [w for w in dict.fromkeys(f_words) if w in low]
+                    if len(word_hits) >= 2:
+                        matched_term = word_hits[0]
+                if matched_term:
+                    _add_suggestion(
+                        ex.id,
+                        "fact",
+                        f.id,
+                        _snippet_for(matched_term.lower()),
+                        f"Exhibit text matches '{matched_term}' from confirmed fact: {f.text[:90]}.",
+                    )
+
+    if suggestions:
+        notice = (
+            f"Found {len(suggestions)} possible missed link{'s' if len(suggestions) != 1 else ''} — "
+            "review each quote and tap Add Link or Dismiss."
+        )
+    else:
+        notice = "No missed links detected across your transcribed exhibits."
+    if untranscribed_images:
+        notice += f" ({untranscribed_images} screenshot(s) not yet transcribed — tap 🔍 Transcribe to include them.)"
+
+    return {
+        "provider": provider,
+        "untranscribed_images": untranscribed_images,
+        "suggestions": suggestions[:12],
+        "notice": notice,
+    }

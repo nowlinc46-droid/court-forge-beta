@@ -108,11 +108,26 @@ export interface ClockCard {
   roll_note: string;
 }
 
+export interface S03ClaimElement {
+  name: string;
+  status: "mentioned" | "not_yet_in_facts";
+  evidence: string;
+}
+
 export interface S03ClaimOption {
   id: string;
+  domain?: string;
   label: string;
   years: number;
   cite: string;
+  elements_cite?: string;
+  elements?: S03ClaimElement[];
+  elements_matched?: number;
+  elements_total?: number;
+  matched_quotes?: string[];
+  missing_facts?: string[];
+  missing_prompts?: string[];
+  preview_deadline?: ClockCard | null;
   reason: string;
   suggested_date: string | null;
   decision: "undecided" | "applies" | "not_applicable";
@@ -142,7 +157,10 @@ export interface S03Data {
   claim_family: string;
   dtpa_notice: string;
   dtpa_notice_on: string | null;
-  claim_families: { id: string; label: string; years: number; cite?: string }[];
+  claim_families: { id: string; domain?: string; label: string; years: number; cite?: string }[];
+  domain_buckets?: { id: string; label: string; summary: string }[];
+  triaged_domains?: string[];
+  alternative_flags?: { pair: [string, string]; labels: [string, string]; cite: string; note: string }[];
   all_notices?: { id: string; label: string; wait_days: number; mode: "wait_before_filing" | "deadline_after_incident"; cite: string; date_prompt: string; basis: string }[];
   claim_options?: S03ClaimOption[];
   notice_options?: S03NoticeOption[];
@@ -176,6 +194,7 @@ export interface ExhibitCard {
   linked_fact_ids: string[];
   linked_claim_ids?: string[];
   proof_note?: string;
+  ocr_text?: string;
   matched_evidence_fact_id: string;
   affidavit: boolean;
   affidavit_type: "" | "business_records" | "personal_knowledge";
@@ -194,6 +213,34 @@ export interface DeclaredEvidenceItem {
   id: string;
   text: string;
   sealed_by_exhibit_id: string | null;
+}
+
+export interface ExhibitOcrResult {
+  exhibit_id: string;
+  ocr_status: string;
+  ocr_text: string;
+  pii_masked: number;
+  statement_id: string;
+  notice: string;
+}
+
+export interface MissedLinkSuggestion {
+  id: string;
+  exhibit_id: string;
+  exhibit_code: string;
+  exhibit_label: string;
+  target_type: "claim" | "fact";
+  target_id: string;
+  target_label: string;
+  quote: string;
+  reason: string;
+}
+
+export interface MissedLinksResult {
+  provider: string;
+  untranscribed_images: number;
+  suggestions: MissedLinkSuggestion[];
+  notice: string;
 }
 
 export interface S04Data {
@@ -401,6 +448,8 @@ export const api = {
       json("POST", { wtp_answer }),
     ),
   getAuthMe: () => call<AuthMeData>("/auth/me"),
+  getJurisdictions: () => call<{ enabled: { code: string; name: string; short_label: string; currency: string; efiling_portal: string; official_forms_url: string }[] }>("/jurisdictions"),
+  getDemoCase: () => call<CaseData>("/demo/case"),
   requestMagicLink: (email: string, invite_code = "") =>
     call<{ sent: boolean; emailed: boolean; email: string; expires_minutes: number; notice: string; dev_code?: string; dev_magic_url?: string }>(
       "/auth/request-link",
@@ -414,7 +463,7 @@ export const api = {
   logout: () => call<{ authenticated: boolean }>("/auth/logout", { method: "POST" }),
   deleteAccount: () => call<{ deleted: boolean }>("/auth/account", { method: "DELETE" }),
   hear: (id: string, sid: string) => call<CaseData>(`/cases/${id}/edu/${sid}`, { method: "POST" }),
-  saveS01: (id: string, body: Partial<Pick<CaseData, "role" | "court_tier" | "posture" | "county">> & { unlock_prep?: boolean }) =>
+  saveS01: (id: string, body: Partial<Pick<CaseData, "role" | "court_tier" | "posture" | "county">> & { jurisdiction?: string; unlock_prep?: boolean }) =>
     call<CaseData>(`/cases/${id}/stations/S01`, json("PUT", body)),
   gate: (id: string, sid: string) => call<GateResult>(`/cases/${id}/gate/${sid}`),
   advance: (id: string, event?: string) => call<CaseData>(`/cases/${id}/advance`, json("POST", { event: event ?? null })),
@@ -456,6 +505,8 @@ export const api = {
     body: Partial<{ linked_fact_ids: string[]; linked_claim_ids: string[]; proof_note: string; affidavit_type: string; matched_evidence_fact_id: string; label: string }>,
   ) => call<S04Data>(`/cases/${id}/exhibits/${exId}`, json("PATCH", body)),
   deleteExhibit: (id: string, exId: string) => call<S04Data>(`/cases/${id}/exhibits/${exId}`, { method: "DELETE" }),
+  ocrExhibit: (id: string, exId: string) => call<ExhibitOcrResult>(`/cases/${id}/exhibits/${exId}/ocr`, { method: "POST" }),
+  checkMissedLinks: (id: string) => call<MissedLinksResult>(`/cases/${id}/stations/S04/check-missed-links`, { method: "POST" }),
   deferVault: (id: string, deferred: boolean) => call<S04Data>(`/cases/${id}/stations/S04/defer`, json("PUT", { deferred })),
 
   // Station 5 (Rules)
@@ -599,6 +650,21 @@ export const api = {
       `/cases/${id}/services/served-petition/commit`,
       json("POST", { order_id, accepted_fields }),
     ),
+  parseTranscript: (id: string, file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return call<TranscriptParseResult>(`/cases/${id}/m6/transcript/parse`, { method: "POST", body: fd });
+  },
+  commitTranscript: (
+    id: string,
+    body: {
+      order_id: string;
+      accepted_admission_ids: string[];
+      accepted_request_ids: string[];
+      accepted_objection_ids: string[];
+      accepted_conflict_ids: string[];
+    },
+  ) => call<{ order_id: string; status: string; committed: { admissions: number; open_requests: number; objections: number; conflicts: number } }>(`/cases/${id}/m6/transcript/commit`, json("POST", body)),
   completeCase: (id: string) => call<{ id: string; current_station: string }>(`/cases/${id}/m6/complete`, { method: "POST" }),
   askAssistant: (id: string, station_id: string, question: string) =>
     call<{ answer: string; provider: string; model: string; pii_masked: number }>(`/cases/${id}/assistant`, json("POST", { station_id, question })),
@@ -791,6 +857,25 @@ export interface ReviewPin {
   action: "keep" | "edit" | "cut";
   note: string;
   created_at: string;
+}
+
+export interface TranscriptParseResult {
+  order_id: string;
+  exhibit_id: string;
+  filename: string;
+  witness: string;
+  exam_date: string;
+  location: string;
+  total_pdf_pages: number;
+  body_pages_parsed: number;
+  concordance_pages_stripped: number[];
+  total_questions_parsed: number;
+  admissions: { id: string; q_num: number; page: number; line: number; cite: string; speaker: string; question: string; answer: string; quote: string }[];
+  open_requests: { id: string; kind: string; page: number; line: number; cite: string; title: string; detail: string }[];
+  objections: { id: string; page: number; line: number; cite: string; q_num: number | null; question: string; counsel: string; ground: string; excerpt: string }[];
+  exhibits: { code: string; pages: number[]; flags: string[]; sample_context: string }[];
+  conflicts: { id: string; topic: string; record_a: string; record_b: string }[];
+  notice: string;
 }
 
 export interface MotionCriticalPoint {

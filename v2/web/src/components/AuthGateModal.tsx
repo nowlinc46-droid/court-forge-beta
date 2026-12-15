@@ -11,6 +11,7 @@ export function AuthGateModal(props: {
   forced?: boolean;
   onClose: () => void;
   onAuthenticated: (activeCaseId: string) => void;
+  onEnterDemo?: () => void;
 }) {
   const [mode, setMode] = useState<"signin" | "demo">("signin");
   const [step, setStep] = useState<"email" | "code">("email");
@@ -148,7 +149,12 @@ export function AuthGateModal(props: {
               <div>• <b>Stage 4 (Clerk&apos;s Window):</b> Blank fillable Texas PDFs + live 6-gate PyMuPDF Scanner bar (halts on exact Page/Line mismatch; green stamp only when recomputed true).</div>
               <div>• <b>Stages 5–7 (Service → Answer/Default → Courtroom):</b> Return of Service starts Answer Clock; operable Fork A (Answer) &amp; Fork B (Default); Signed Judgment &amp; 9-page hyperlinked Bates Case Binder.</div>
             </div>
-            <button type="button" className="tap tap-go" onClick={() => setMode("signin")}>
+            {props.onEnterDemo ? (
+              <button type="button" className="tap tap-go" onClick={props.onEnterDemo}>
+                ▶ Enter Live Sample Courthouse (Read-Only)
+              </button>
+            ) : null}
+            <button type="button" className="chip chip-mini" onClick={() => setMode("signin")}>
               🔑 Ready for Your Real Case? Sign In with Beta Invite →
             </button>
           </div>

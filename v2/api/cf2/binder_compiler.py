@@ -350,6 +350,62 @@ def compile_case_binder_pdf(db: Session, case: Case) -> tuple[bytes, str]:
             p7.insert_text((MARGIN_X + 125, y), _clip(f.text, 78), fontsize=8.5, fontname="helv", color=TEXT_DARK)
             y += 17
 
+    # ---- SECTION 8B (OPTIONAL): DISCOVERY TRANSCRIPT READ-INS, OPEN REQUESTS & OBJECTIONS ----
+    from cf2.models import ServiceOrder
+    tr_orders = list(
+        db.scalars(
+            select(ServiceOrder).where(
+                ServiceOrder.case_id == case.id,
+                ServiceOrder.service_kind == "transcript_parse",
+                ServiceOrder.status == "completed",
+            )
+        ).all()
+    )
+    if tr_orders:
+        latest_tr = tr_orders[-1].payload or {}
+        c_reqs = latest_tr.get("committed_requests") or []
+        c_objs = latest_tr.get("committed_objections") or []
+        p_tr = _new_page(doc, page_bates, "CF-TR-0001")
+        section_pages["transcript"] = len(doc) - 1
+        toc_entries.append((
+            9,
+            "Discovery Read-Ins & Objections",
+            f"{latest_tr.get('witness', 'Witness')} · {len(c_reqs)} open request(s) · {len(c_objs)} logged objection(s).",
+            "CF-TR-0001",
+            section_pages["transcript"],
+        ))
+        y = _section_header(
+            p_tr,
+            "Section 9: Discovery Read-Ins, Open Requests & Objection Log",
+            f"Witness: {latest_tr.get('witness', 'Examined Witness')} · {latest_tr.get('exam_date', '')} · {latest_tr.get('location', '')}",
+        )
+        p_tr.insert_text((MARGIN_X, y), "OPEN REQUESTS / UNDERTAKINGS:", fontsize=9.5, fontname="hebo", color=NAVY)
+        y += 16
+        if not c_reqs:
+            p_tr.insert_text((MARGIN_X, y), "No open discovery requests committed.", fontsize=8.8, fontname="helv", color=MUTED)
+            y += 16
+        else:
+            for r in c_reqs[:10]:
+                p_tr.insert_text((MARGIN_X, y), _clip(f"• [{r.get('cite', '')}] {r.get('title', '')}", 104), fontsize=8.5, fontname="helv", color=TEXT_DARK)
+                y += 14
+        y += 8
+        p_tr.insert_text((MARGIN_X, y), "LOGGED OBJECTIONS / INSTRUCTIONS NOT TO ANSWER (MOTION TO COMPEL INDEX):", fontsize=9.5, fontname="hebo", color=NAVY)
+        y += 16
+        if not c_objs:
+            p_tr.insert_text((MARGIN_X, y), "No discovery objections committed.", fontsize=8.8, fontname="helv", color=MUTED)
+        else:
+            for o in c_objs[:20]:
+                if y > PAGE_H - 75:
+                    break
+                p_tr.insert_text(
+                    (MARGIN_X, y),
+                    _clip(f"• [{o.get('cite', '')}] ({o.get('ground', '')}) Q{o.get('q_num') or ''}: {o.get('question', '')}", 104),
+                    fontsize=8.2,
+                    fontname="helv",
+                    color=TEXT_DARK,
+                )
+                y += 14
+
     # ---- SECTION 8: FORMAL EXHIBITS REGISTER ----
     p8 = _new_page(doc, page_bates, "CF-EX-001")
     section_pages["exhibits"] = len(doc) - 1

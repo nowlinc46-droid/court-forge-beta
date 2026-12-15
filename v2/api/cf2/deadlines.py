@@ -216,6 +216,81 @@ def compute_all_deadlines(db: Session, case: Case, as_of: date | None = None) ->
             d["label"] = satisfied_label
         out.append(d)
 
+    jur = (case.jurisdiction or "TX").upper()
+    if jur == "BC":
+        from cf2.cartridges.bc import (
+            BC_CLAIM_FAMILIES,
+            compute_bc_answer_deadline,
+            compute_bc_appeal_deadline,
+            compute_bc_discovery_clocks,
+            roll_bc_non_court_day,
+        )
+        served_anchor = case.served_on or next((s.served_on for s in services if s.served_on), None)
+        if served_anchor:
+            ans_d = compute_bc_answer_deadline(served_anchor)
+            sat = "SATISFIED · Response to Civil Claim filed" if opposing_answer is not None else None
+            emit(
+                clocks.ClockResult(
+                    ans_d["kind"], ans_d["label"], ans_d["trigger_date"], ans_d["due_date"],
+                    ans_d["rule_cite"], ans_d["basis"], ans_d["roll_note"],
+                ),
+                "S03" if case.role == "defendant" else "S09",
+                sat,
+            )
+            # Form 22 List of Documents: 35 days after end of pleading period (Rule 7-1(1))
+            pleading_end = (opposing_answer.file_stamp_date if opposing_answer and opposing_answer.file_stamp_date else ans_d["due_date"])
+            for dc in compute_bc_discovery_clocks(pleading_end):
+                emit(
+                    clocks.ClockResult(
+                        dc["kind"], dc["label"], dc["trigger_date"], dc["due_date"],
+                        dc["rule_cite"], dc["basis"], dc["roll_note"],
+                    ),
+                    "S11",
+                )
+        # BC Limitation Act s. 6 (2-year basic)
+        bc_claims = [c for c in claims if c.decision == "applies" and c.family in BC_CLAIM_FAMILIES]
+        if not bc_claims and case.claim_family in BC_CLAIM_FAMILIES and case.incident_on:
+            bc_claims = [CaseClaim(case_id=case.id, family=case.claim_family, decision="applies", accrual_date=case.incident_on)]
+        for cl in bc_claims:
+            accrual = cl.accrual_date or case.incident_on
+            if not accrual:
+                continue
+            fam = BC_CLAIM_FAMILIES[cl.family]
+            try:
+                raw_due = accrual.replace(year=accrual.year + fam["years"])
+            except ValueError:
+                raw_due = accrual.replace(month=2, day=28, year=accrual.year + fam["years"])
+            due, roll = roll_bc_non_court_day(raw_due)
+            emit(
+                clocks.ClockResult(
+                    f"limitations:{cl.family}",
+                    f"{fam['label']} — {fam['years']}-Year Basic Limitation (BC)",
+                    accrual,
+                    due,
+                    fam["cite"],
+                    f"Accrual {accrual.isoformat()} + {fam['years']} years (BC Limitation Act, s. 6; 15-year ultimate limit s. 21).",
+                    roll,
+                ),
+                "S03",
+                f"SATISFIED · Notice of Civil Claim filed" if my_opening_filed else None,
+            )
+        # BC Appeal deadline if judgment date recorded
+        jud_date_raw = (case.back_wing_dates or {}).get("judgment_on")
+        if jud_date_raw:
+            try:
+                jdate = date.fromisoformat(str(jud_date_raw)[:10])
+                ap = compute_bc_appeal_deadline(jdate)
+                emit(
+                    clocks.ClockResult(
+                        ap["kind"], ap["label"], ap["trigger_date"], ap["due_date"],
+                        ap["rule_cite"], ap["basis"], ap["roll_note"],
+                    ),
+                    "S15",
+                )
+            except ValueError:
+                pass
+        return out
+
     # 1. Answer deadline from Service anchor (S03 / S09)
     served_anchor = case.served_on or next((s.served_on for s in services if s.served_on), None)
     if served_anchor and case.court_tier:

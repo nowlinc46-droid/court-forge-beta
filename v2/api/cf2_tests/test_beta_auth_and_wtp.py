@@ -105,3 +105,31 @@ def test_magic_link_invite_code_one_case_unlimited_and_earned_wtp_unlock(client)
     # 9. Returning user can request a new magic link WITHOUT re-entering invite code
     req2 = client.post("/api/v2/auth/request-link", json={"email": "tamara@example.com"})
     assert req2.status_code == 200
+
+
+def test_live_readonly_demo_case_and_write_guard(client, monkeypatch):
+    monkeypatch.setenv("CF2_AUTH_REQUIRED", "on")
+    monkeypatch.setenv("CF2_BETA_INVITE_CODE", "TXBETA26")
+
+    # Unauthenticated visitor can enter the live read-only Tamara Ellis sample courthouse
+    res = client.get("/api/v2/demo/case")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["id"] == "demo-tamara-ellis"
+    assert "Tamara Ellis" in data["caption"]
+    assert "Lone Star Movers LLC" in data["caption"]
+    assert data["cause_number"] == "J2-CV-26-004340"
+    assert "S15" in data["unlocked"]
+
+    # Truth ledger sums DAMAGES only ($4,340.00), excluding $2,400 paid and $800 TRE 408 offer
+    truth = client.get("/api/v2/cases/demo-tamara-ellis/truth")
+    assert truth.status_code == 200
+    money = truth.json()["money"]
+    assert money["claimed_total"] == 4340.0
+    assert money["offer_total_excluded"] == 800.0
+
+    # All mutating / AI calls against the demo case are strictly blocked with 403
+    r_story = client.post("/api/v2/cases/demo-tamara-ellis/stations/S02/story", json={"text": "overwrite"})
+    assert r_story.status_code == 403
+    r_del = client.delete("/api/v2/cases/demo-tamara-ellis")
+    assert r_del.status_code == 403

@@ -30,6 +30,8 @@ export function App() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [auth, setAuth] = useState<AuthMeData | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [demoMode, setDemoMode] = useState(false);
+  const [jurisdictions, setJurisdictions] = useState<{ code: string; short_label: string }[]>([]);
   const [binderModalOpen, setBinderModalOpen] = useState(false);
   const [loadError, setLoadError] = useState("");
 
@@ -61,6 +63,8 @@ export function App() {
 
         const me = await api.getAuthMe().catch(() => null);
         if (me) setAuth(me);
+        const jurs = await api.getJurisdictions().catch(() => null);
+        if (jurs?.enabled) setJurisdictions(jurs.enabled);
 
         // If Beta Auth is required and user is not signed in, stop here and show Demo / Sign-In modal (zero guest DB writes)
         if (me?.auth_required && !me.authenticated) {
@@ -169,9 +173,34 @@ export function App() {
           >
             {panelOpen ? "✕ Hide card" : "📋 Open station card"}
           </button>
-          <button type="button" className={"tool" + (confirmReset ? " tool-warn" : "")} onClick={() => void startOver()}>
-            {confirmReset ? "⚠ Tap again to start new case" : "↺ New case"}
-          </button>
+          {!demoMode && caseData && jurisdictions.length > 1 ? (
+            <select
+              aria-label="Jurisdiction Cartridge"
+              className="tool"
+              value={(caseData as { jurisdiction?: string }).jurisdiction || "TX"}
+              onChange={async (e) => {
+                const jur = e.target.value;
+                const updated = await api
+                  .saveS01(caseData.id, { jurisdiction: jur, court_tier: jur === "BC" ? "supreme" : "jp" })
+                  .catch(() => null);
+                if (updated) {
+                  setCase(updated);
+                  bumpGate();
+                }
+              }}
+            >
+              {jurisdictions.map((j) => (
+                <option key={j.code} value={j.code}>
+                  {j.short_label}
+                </option>
+              ))}
+            </select>
+          ) : null}
+          {!demoMode ? (
+            <button type="button" className={"tool" + (confirmReset ? " tool-warn" : "")} onClick={() => void startOver()}>
+              {confirmReset ? "⚠ Tap again to start new case" : "↺ New case"}
+            </button>
+          ) : null}
           {auth ? (
             <button
               type="button"
@@ -186,10 +215,10 @@ export function App() {
                 }
               }}
             >
-              {auth.authenticated ? `👤 ${auth.user?.email} · Sign out` : "🔑 Sign in"}
+              {auth.authenticated ? `👤 ${auth.user?.email} · Sign out` : demoMode ? "🎬 Demo (Read-Only) · 🔑 Sign in" : "🔑 Sign in"}
             </button>
           ) : null}
-          {caseData ? (
+          {caseData && !demoMode ? (
             <button
               type="button"
               className={"tool" + (confirmDelete ? " tool-warn" : "")}
@@ -219,7 +248,20 @@ export function App() {
             {caseData.caption ? <b>{caseData.caption}</b> : <b>New Texas Case</b>}
             {caseData.role ? <span>· {caseData.role === "plaintiff" ? "Plaintiff" : "Defendant"}</span> : null}
             {caseData.court_tier ? (
-              <span>· {caseData.court_tier === "jp" ? "Justice Court" : caseData.court_tier === "county" ? "County Court" : "District Court"}</span>
+              <span>
+                ·{" "}
+                {caseData.court_tier === "jp"
+                  ? "Justice Court"
+                  : caseData.court_tier === "county"
+                    ? "County Court"
+                    : caseData.court_tier === "supreme"
+                      ? "BC Supreme Court"
+                      : caseData.court_tier === "small_claims"
+                        ? "BC Small Claims"
+                        : caseData.court_tier === "crt"
+                          ? "BC CRT"
+                          : "District Court"}
+              </span>
             ) : null}
             {caseData.posture ? <span>· {caseData.posture.replace("_", " ")}</span> : null}
           </div>
@@ -508,19 +550,68 @@ export function App() {
       {binderModalOpen && caseData ? (
         <BinderValueModal caseId={caseData.id} onClose={() => setBinderModalOpen(false)} />
       ) : null}
-      {auth && (authModalOpen || (auth.auth_required && !auth.authenticated)) ? (
+      {demoMode ? (
+        <div
+          role="status"
+          style={{
+            position: "fixed",
+            top: 8,
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 95,
+            background: "rgba(20, 26, 36, 0.94)",
+            border: "1.5px solid #d4a843",
+            borderRadius: 999,
+            padding: "6px 14px",
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            fontSize: 12.5,
+            color: "#f4efe4",
+            boxShadow: "0 8px 28px rgba(0,0,0,0.55)",
+            maxWidth: "94vw",
+          }}
+        >
+          <span>
+            🎬 <b>LIVE DEMO (Read-Only)</b> · Walk any room or station freely
+          </span>
+          <button
+            type="button"
+            className="chip chip-mini chip-on"
+            onClick={() => setAuthModalOpen(true)}
+          >
+            🔑 Sign In for Your Real Case
+          </button>
+        </div>
+      ) : null}
+      {auth && (authModalOpen || (auth.auth_required && !auth.authenticated && !demoMode)) ? (
         <AuthGateModal
           auth={auth}
-          forced={auth.auth_required && !auth.authenticated}
+          forced={auth.auth_required && !auth.authenticated && !demoMode}
           onClose={() => setAuthModalOpen(false)}
+          onEnterDemo={async () => {
+            const c = await api.getDemoCase().catch(() => null);
+            if (!c) return;
+            setDemoMode(true);
+            setAuthModalOpen(false);
+            setCase(c);
+            send({ type: "SYNC", station: c.current_station });
+            view("S01");
+            setHallView(true);
+          }}
           onAuthenticated={async (activeCaseId) => {
+            setDemoMode(false);
             setAuthModalOpen(false);
             const me = await api.getAuthMe().catch(() => null);
             if (me) setAuth(me);
             if (activeCaseId) {
               localStorage.setItem(CASE_KEY, activeCaseId);
               const c = await api.getCase(activeCaseId).catch(() => null);
-              if (c) setCase(c);
+              if (c) {
+                setCase(c);
+                send({ type: "SYNC", station: c.current_station });
+                if (c.current_station !== CLOSED) view(c.current_station);
+              }
             }
           }}
         />

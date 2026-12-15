@@ -401,6 +401,37 @@ def inspect_filing_pdf(
                 "detail": "Verification or Unsworn Declaration found." if ver_ok else f"{lib_doc['title']} must be verified or include an Unsworn Declaration under penalty of perjury (CPRC § 132.001).",
             })
 
+        # ---- BC PRESCRIBED FORM HONESTY GATE (Flag 2) ----
+        if ((case.jurisdiction or "TX") if case else "TX").upper() == "BC":
+            is_worksheet = (
+                "drafting worksheet" in low_full
+                or "not an official prescribed bcsc form" in low_full
+            )
+            has_prescribed = (not is_worksheet) and (
+                "supreme court of british columbia" in low_full
+                or bool(re.search(r"\bform\s+\d+\b", low_full))
+            )
+            checks.append({
+                "id": "bc_prescribed_form",
+                "label": "Official Prescribed BCSC Form (Not Drafting Worksheet)",
+                "rule": "BCSC Civil Rules (B.C. Reg. 168/2009) · CSO",
+                "passed": has_prescribed,
+                "page": None if has_prescribed else 1,
+                "line": None if has_prescribed else 1,
+                "excerpt": (
+                    "Official BCSC prescribed form header verified"
+                    if has_prescribed
+                    else "DRAFTING WORKSHEET detected — not an official prescribed BCSC Form"
+                    if is_worksheet
+                    else "Missing official BCSC Form header / form number"
+                ),
+                "detail": (
+                    "Document uses official BC Supreme Court form formatting."
+                    if has_prescribed
+                    else "CourtForge BC PDFs are Drafting Worksheets only. Copy your text into the official prescribed BCSC Form from gov.bc.ca before filing in CSO."
+                ),
+            })
+
         return _finish(filename, page_count, checks)
 
 

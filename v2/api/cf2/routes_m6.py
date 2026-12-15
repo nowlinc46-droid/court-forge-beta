@@ -4,19 +4,19 @@ from __future__ import annotations
 import os
 import re
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.services.case_truth import roll_non_court_day
-from cf2 import clocks, docx_builder
+from cf2 import clocks, docx_builder, transcript_parser
 from cf2.db import API_ROOT, get_db
-from cf2.models import Case, DiscoveryItem, Exhibit, Fact, Filing, Party
+from cf2.models import Case, CaseConflict, CaseStatement, Clock, DiscoveryItem, Exhibit, Fact, Filing, Party, ServiceOrder
 from cf2.routes_m5 import _out as m5_out
 
 router = APIRouter(prefix="/api/v2/cases/{case_id}/m6")
@@ -245,16 +245,83 @@ async def upload_m6_document(
 
     st = dict(case.m6_state or {})
     bw = dict(case.back_wing_dates or {})
+    is_jp = (case.court_tier or "jp").lower() == "jp"
+    is_bc = (case.jurisdiction or "TX").upper() == "BC"
+
     if doc_type == "settlement_nonsuit":
         st["mediation_status"] = "settled"
         case.posture = "post_judgment"
-    elif doc_type == "mediation_order" and not st.get("mediation_status"):
-        st["mediation_status"] = "scheduled"
+        # Moot pending trial/jury clocks on the unified calendar when settled/nonsuited
+        db.execute(delete(Clock).where(Clock.case_id == case.id, Clock.station_id == "S13"))
+    elif doc_type == "mediation_order":
+        if not st.get("mediation_status"):
+            st["mediation_status"] = "scheduled"
+        if doc_date.strip():
+            bw["mediation_on"] = stamp_date.isoformat()
+            db.execute(delete(Clock).where(Clock.case_id == case.id, Clock.station_id == "S12", Clock.kind == "mediation"))
+            db.add(
+                Clock(
+                    case_id=case.id,
+                    station_id="S12",
+                    kind="mediation",
+                    label="Court-Ordered Mediation Session",
+                    trigger_date=stamp_date,
+                    due_date=stamp_date,
+                    rule_cite="BC Notice to Mediate Reg." if is_bc else "Tex. Civ. Prac. & Rem. Code Ch. 154",
+                    basis="Scheduled mediation date from dropped Mediation Order.",
+                )
+            )
     elif doc_type == "trial_setting" and doc_date.strip():
         bw["trial_on"] = stamp_date.isoformat()
+        db.execute(delete(Clock).where(Clock.case_id == case.id, Clock.station_id == "S13"))
+        jury_days = 14 if is_jp else 30
+        jury_due, _, jury_note = roll_non_court_day(stamp_date - timedelta(days=jury_days))
+        db.add(
+            Clock(
+                case_id=case.id,
+                station_id="S13",
+                kind="trial_date",
+                label="Trial Setting Date",
+                trigger_date=stamp_date,
+                due_date=stamp_date,
+                rule_cite="BCSC Rule 12-1" if is_bc else ("TRCP 503.3" if is_jp else "TRCP 245"),
+                basis="Trial date logged from dropped Notice of Trial Setting.",
+            )
+        )
+        if not is_bc:
+            db.add(
+                Clock(
+                    case_id=case.id,
+                    station_id="S13",
+                    kind="jury_demand",
+                    label=f"Jury Demand Deadline ({jury_days}d before trial)",
+                    trigger_date=stamp_date,
+                    due_date=jury_due,
+                    rule_cite="TRCP 504.1" if is_jp else "TRCP 216",
+                    basis=f"Written jury demand and fee due at least {jury_days} days before trial.",
+                    roll_note=jury_note or "",
+                )
+            )
     elif doc_type == "final_judgment":
         bw["judgment_on"] = stamp_date.isoformat()
         case.posture = "post_judgment"
+        db.execute(delete(Clock).where(Clock.case_id == case.id, Clock.station_id == "S15"))
+        appeal_days = 30 if is_bc else (21 if is_jp else 30)
+        appeal_due, _, appeal_note = roll_non_court_day(stamp_date + timedelta(days=appeal_days))
+        appeal_cite = "BC Court of Appeal Act, s. 14" if is_bc else ("TRCP 506.1" if is_jp else "TRAP 26.1")
+        db.add(
+            Clock(
+                case_id=case.id,
+                station_id="S15",
+                kind="appeal",
+                label=f"Appeal Deadline ({appeal_days} days from judgment)",
+                trigger_date=stamp_date,
+                due_date=appeal_due,
+                rule_cite=appeal_cite,
+                basis=f"Notice of appeal / appeal bond due within {appeal_days} days of signed judgment.",
+                roll_note=appeal_note or "",
+            )
+        )
     case.m6_state = st
     case.back_wing_dates = bw
 
@@ -290,3 +357,139 @@ def complete_case(case_id: str, db: Session = Depends(get_db)):
     case.current_station = "CLOSED"
     db.commit()
     return {"id": case.id, "current_station": case.current_station}
+
+
+class TranscriptCommitIn(BaseModel):
+    order_id: str
+    accepted_admission_ids: list[str] = []
+    accepted_request_ids: list[str] = []
+    accepted_objection_ids: list[str] = []
+    accepted_conflict_ids: list[str] = []
+
+
+@router.post("/transcript/parse")
+async def parse_discovery_transcript(
+    case_id: str,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    """Station 11: Upload a Deposition / Examination for Discovery PDF -> deterministic Page:Line PENDING review cards."""
+    case = _case(db, case_id)
+    blob = await file.read()
+    if not blob or len(blob) > MAX_UPLOAD:
+        raise HTTPException(400, "Transcript PDF must be between 1 byte and 25 MB.")
+    orig_name = file.filename or "discovery_transcript.pdf"
+    if not orig_name.lower().endswith(".pdf"):
+        raise HTTPException(400, "Please upload a PDF transcript.")
+
+    parsed = transcript_parser.parse_transcript_pdf(blob, filename=orig_name)
+
+    # Save transcript into Evidence Vault
+    cdir = _vault_dir() / case.id
+    cdir.mkdir(parents=True, exist_ok=True)
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "_", orig_name)[:90]
+    key = f"{case.id}/{uuid.uuid4().hex[:10]}_{safe}"
+    (_vault_dir() / key).write_bytes(blob)
+
+    existing_ex = list(db.scalars(select(Exhibit).where(Exhibit.case_id == case.id)).all())
+    ex = Exhibit(
+        case_id=case.id,
+        locker_no=len(existing_ex) + 1,
+        owner="mine",
+        label=f"Discovery Transcript — {parsed['witness']}",
+        filename=orig_name,
+        storage_key=key,
+        mime="application/pdf",
+        size_bytes=len(blob),
+        proof_note=f"Parsed {parsed['body_pages_parsed']} pages · {parsed['total_questions_parsed']} Q&A turns.",
+    )
+    db.add(ex)
+    db.flush()
+
+    order = ServiceOrder(
+        case_id=case.id,
+        service_kind="transcript_parse",
+        station_id="S11",
+        status="pending",
+        provider="local_pymupdf",
+        artifact_key=key,
+        payload={**parsed, "exhibit_id": ex.id},
+    )
+    db.add(order)
+    db.commit()
+    return {"order_id": order.id, "exhibit_id": ex.id, **parsed}
+
+
+@router.post("/transcript/commit")
+def commit_discovery_transcript(case_id: str, body: TranscriptCommitIn, db: Session = Depends(get_db)):
+    """Commit ONLY user-accepted transcript admissions, open requests, objections, and conflicts into the record."""
+    case = _case(db, case_id)
+    order = db.get(ServiceOrder, body.order_id)
+    if not order or order.case_id != case.id or order.service_kind != "transcript_parse":
+        raise HTTPException(404, "Pending transcript parse order not found.")
+
+    data = dict(order.payload or {})
+    ex_id = data.get("exhibit_id", "")
+    adm_ids = set(body.accepted_admission_ids)
+    req_ids = set(body.accepted_request_ids)
+    obj_ids = set(body.accepted_objection_ids)
+    conf_ids = set(body.accepted_conflict_ids)
+
+    committed_admissions = [a for a in data.get("admissions", []) if a["id"] in adm_ids]
+    committed_requests = [r for r in data.get("open_requests", []) if r["id"] in req_ids]
+    committed_objections = [o for o in data.get("objections", []) if o["id"] in obj_ids]
+    committed_conflicts = [c for c in data.get("conflicts", []) if c["id"] in conf_ids]
+
+    for a in committed_admissions:
+        db.add(
+            CaseStatement(
+                case_id=case.id,
+                code=a["cite"],
+                speaker=a.get("speaker") or data.get("witness") or "Witness",
+                quote=a["quote"],
+                source_type="transcript",
+                exhibit_id=ex_id,
+                confirmed=True,
+            )
+        )
+    for c in committed_conflicts:
+        db.add(
+            CaseConflict(
+                case_id=case.id,
+                code=c["id"].upper(),
+                topic=c["topic"],
+                record_a=c["record_a"],
+                record_b=c["record_b"],
+                exhibit_id=ex_id,
+                confirmed=True,
+            )
+        )
+    for r in committed_requests:
+        db.add(
+            DiscoveryItem(
+                case_id=case.id,
+                direction="sent",
+                kind=f"request:{r['cite']}",
+            )
+        )
+
+    order.status = "completed"
+    order.completed_at = datetime.utcnow()
+    order.payload = {
+        **data,
+        "committed_admissions": committed_admissions,
+        "committed_requests": committed_requests,
+        "committed_objections": committed_objections,
+        "committed_conflicts": committed_conflicts,
+    }
+    db.commit()
+    return {
+        "order_id": order.id,
+        "status": "completed",
+        "committed": {
+            "admissions": len(committed_admissions),
+            "open_requests": len(committed_requests),
+            "objections": len(committed_objections),
+            "conflicts": len(committed_conflicts),
+        },
+    }
