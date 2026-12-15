@@ -25,6 +25,11 @@ export interface MunicipalSummary {
   kit_price_cents: number;
   kit_price_display: string;
   kit_benefits: string[];
+  docs?: {
+    t08_filing_receipt?: { exhibit_id: string; exhibit_code: string; filename: string; uploaded_at: string } | null;
+    t09_completion_proof?: { exhibit_id: string; exhibit_code: string; filename: string; uploaded_at: string } | null;
+    t10_dismissal_order?: { exhibit_id: string; exhibit_code: string; filename: string; uploaded_at: string } | null;
+  };
 }
 
 export interface FamilySummaryData {
@@ -853,6 +858,22 @@ export const api = {
   getMunicipalSummary: (id: string) => call<MunicipalSummary>(`/cases/${id}/municipal/summary`),
   putMunicipalMeta: (id: string, body: Record<string, unknown>) =>
     call<MunicipalSummary>(`/cases/${id}/municipal/meta`, json("PUT", body)),
+  scanMunicipalTicket: (id: string, file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return call<{ fields_found: number; notice: string; summary: MunicipalSummary }>(
+      `/cases/${id}/municipal/scan-ticket`,
+      { method: "POST", body: fd },
+    );
+  },
+  uploadMunicipalProof: (id: string, stage: "t08_filing_receipt" | "t09_completion_proof" | "t10_dismissal_order", file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return call<{ stage: string; exhibit_code: string; notice: string; summary: MunicipalSummary }>(
+      `/cases/${id}/municipal/proof/${stage}`,
+      { method: "POST", body: fd },
+    );
+  },
   unlockMunicipalKit: (id: string) =>
     call<{ unlocked: boolean; mode: string; checkout_url?: string; price_display: string; notice?: string }>(
       `/cases/${id}/municipal/unlock`,

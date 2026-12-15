@@ -237,7 +237,7 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
     # Determine ONE calm, crystal-clear next step
     if is_municipal:
         greeting = (
-            "Welcome to Free City Ticket Resolution! STOP before paying online blindly — open the Traffic Workbench (S08) "
+            "Welcome to Free City Ticket Resolution! STOP before paying online blindly — open the Free Ticket Window "
             "for your free plain-English Deferred Disposition / Driving Safety Course / Compliance Dismissal roadmap."
         )
         primary = {"label": "Open Free Traffic Ticket Roadmap →", "station_id": "S08", "hint": "Free Text Roadmap · $20 Optional Full Kit"}

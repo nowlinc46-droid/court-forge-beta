@@ -70,7 +70,23 @@ def test_tx_municipal_free_roadmap_and_20_dollar_kit_gate(monkeypatch: pytest.Mo
             assert "00_STEP_CARD_TX_Traffic_Ticket.pdf" in names
             assert "01_tx_mun_05_not_guilty_morton.pdf" in names
 
-        # 5. Guide status returns Municipal Traffic persona & Ch. 45 guided questions
+        # 5. Document-gated T08–T10 proof upload turns stages green and saves into Evidence Vault
+        p8 = client.post(
+            f"/api/v2/cases/{cid}/municipal/proof/t08_filing_receipt",
+            files={"file": ("Clerk_Receipt.pdf", b"%PDF-1.4\n%stub\n", "application/pdf")},
+        )
+        assert p8.status_code == 200
+        assert p8.json()["exhibit_code"] == "EX-01"
+        assert p8.json()["summary"]["docs"]["t08_filing_receipt"]["filename"] == "Clerk_Receipt.pdf"
+
+        p10 = client.post(
+            f"/api/v2/cases/{cid}/municipal/proof/t10_dismissal_order",
+            files={"file": ("Signed_Dismissal_Order.pdf", b"%PDF-1.4\n%stub\n", "application/pdf")},
+        )
+        assert p10.status_code == 200
+        assert p10.json()["summary"]["docs"]["t10_dismissal_order"]["exhibit_code"] == "EX-02"
+
+        # 6. Guide status returns Municipal Traffic persona & Ch. 45 guided questions
         g_res = client.get(f"/api/v2/cases/{cid}/guide/status?station_id=S08")
         assert g_res.status_code == 200
         assert "Deferred Disposition" in g_res.json()["greeting"]

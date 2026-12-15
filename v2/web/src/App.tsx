@@ -30,6 +30,7 @@ export function App() {
   const [kioskOpen, setKioskOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [trafficWindowOpen, setTrafficWindowOpen] = useState(false);
+  const [lockedWing, setLockedWing] = useState<"family" | "criminal" | "probate" | "mediation" | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [auth, setAuth] = useState<AuthMeData | null>(null);
@@ -159,7 +160,14 @@ export function App() {
           onOpenTrafficWindow={() => {
             setPanelOpen(false);
             setKioskOpen(false);
+            setLockedWing(null);
             setTrafficWindowOpen(true);
+          }}
+          onOpenLockedWing={(w) => {
+            setPanelOpen(false);
+            setKioskOpen(false);
+            setTrafficWindowOpen(false);
+            setLockedWing(w);
           }}
           onLaunchTrack={() => {
             view("S03");
@@ -686,9 +694,103 @@ export function App() {
           </div>
         </div>
       ) : null}
+      {lockedWing ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Upcoming Courthouse Wing Preview"
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 89,
+            background: "rgba(10, 14, 22, 0.84)",
+            backdropFilter: "blur(6px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 18,
+          }}
+        >
+          <div
+            style={{
+              width: "min(540px, 94vw)",
+              background: "#141a24",
+              border: "2px solid #d4a843",
+              borderRadius: 14,
+              boxShadow: "0 24px 70px rgba(0,0,0,0.8)",
+              color: "#f4efe4",
+              overflow: "hidden",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                padding: "11px 16px",
+                background: "linear-gradient(90deg, #2c2117, #1f3350)",
+                borderBottom: "1px solid rgba(212,168,67,0.45)",
+              }}
+            >
+              <span style={{ fontSize: 12.5, fontWeight: 800, color: "#f2c14e", letterSpacing: 0.9 }}>
+                {lockedWing === "family"
+                  ? "🔒 FAMILY & CUSTODY WING · OPENING NEXT"
+                  : lockedWing === "criminal"
+                    ? "🔒 CRIMINAL & CODE ENFORCEMENT WING · COMING SOON"
+                    : lockedWing === "probate"
+                      ? "🔒 PROBATE & ESTATES WING · COMING SOON"
+                      : "🔒 MEDIATION & TRIAL COACH WING · OPENING NEXT"}
+              </span>
+              <button type="button" className="chip chip-mini" onClick={() => setLockedWing(null)}>
+                ✕ Close
+              </button>
+            </div>
+            <div style={{ padding: "18px 20px", display: "flex", flexDirection: "column", gap: 12, fontSize: 13 }}>
+              <p style={{ margin: 0, color: "#e2e8f0", lineHeight: 1.55 }}>
+                {lockedWing === "family"
+                  ? "Built on the same verified CourtForge spine: Texas Divorce & SAPCR Custody petitions, automatic TRCP 21c minor-initials redaction, 60-day waiting clocks, County Standing Orders, and a zero-typing § 154.125 Child Support Estimator."
+                  : lockedWing === "criminal"
+                    ? "Dedicated guidance for Class B/A misdemeanors and city code enforcement compliance (dated Before/After yard clean-up cure sheets, re-inspection requests, and abatement schedules)."
+                    : lockedWing === "probate"
+                      ? "Guided clerical preparation for Small Estate Affidavits, Muniment of Title, and Texas probate checklists — keeping every statutory notice and heirship document organized."
+                      : "Your post-filing settlement & courtroom wing: 1-click Mediation Prep Pack (Confidential Position Summary + BATNA Sheet), 2-Page Court Day Cue Card, and Bench-Question Rehearsal Coach."}
+              </p>
+              <div style={{ fontSize: 11.5, color: "#fde68a", background: "rgba(242,193,78,0.12)", padding: "8px 10px", borderRadius: 8, border: "1px solid rgba(242,193,78,0.35)" }}>
+                This wing is behind a hard gate while <b>Civil Court (TX &amp; BC)</b> and the <b>Main Hall Free City Ticket Window</b> are live in beta.
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
+                <button
+                  type="button"
+                  className="tap tap-go"
+                  onClick={() => {
+                    setLockedWing(null);
+                    setTrafficWindowOpen(true);
+                  }}
+                >
+                  🚦 Visit Free City Ticket Window →
+                </button>
+                <button
+                  type="button"
+                  className="chip chip-mini chip-on"
+                  onClick={() => {
+                    setLockedWing(null);
+                    setHallView(false);
+                    view("S01");
+                    setKioskOpen(true);
+                  }}
+                >
+                  ⚖️ Enter Live Civil Wing
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {!authModalOpen && caseData ? (
         <CourthouseGuideDrawer
           open={guideOpen}
+          compact={trafficWindowOpen || panelOpen || kioskOpen || Boolean(lockedWing)}
           onToggle={setGuideOpen}
           onJumpStation={(sid) => {
             setHallView(false);

@@ -108,6 +108,8 @@ def evaluate_municipal_summary(meta_raw: dict[str, Any] | None, case_m6_state: d
 
     # Statutory DSC disqualifiers (Tex. Code Crim. Proc. Art. 45.0511)
     dsc_disqualifiers: list[str] = []
+    if subtrack == "paperwork":
+        dsc_disqualifiers.append("Driving Safety Course (CCP Art. 45.0511) applies to moving violations — for expired registration or DL paperwork, use 20-Working-Day Compliance Dismissal instead.")
     if has_cdl:
         dsc_disqualifiers.append("Commercial Driver's License (CDL) holders are statutorily ineligible for DSC (CCP Art. 45.0511(s)).")
     if over_25:
@@ -122,6 +124,10 @@ def evaluate_municipal_summary(meta_raw: dict[str, Any] | None, case_m6_state: d
         deferred_disqualifiers.append("CDL holders are generally ineligible for Deferred Disposition on moving violations (CCP Art. 45.051(f)).")
     if work_zone:
         deferred_disqualifiers.append("Construction zone offenses with workers present are generally ineligible for Deferred Disposition (CCP Art. 45.051(f)).")
+
+    compliance_disqualifiers: list[str] = []
+    if subtrack != "paperwork":
+        compliance_disqualifiers.append("20-Working-Day Compliance Dismissal applies to fixable paperwork defects (expired registration, expired DL, or fail to display DL) — not speeding/moving violations.")
 
     doors = [
         {
@@ -163,8 +169,8 @@ def evaluate_municipal_summary(meta_raw: dict[str, Any] | None, case_m6_state: d
             "title": "20-Working-Day Compliance Dismissal",
             "rule": "Transp. Code §§ 502.407, 521.025, 521.026",
             "plea": "Administrative Proof of Remedy ($10–$20 fee)",
-            "eligible": True,
-            "disqualifiers": [],
+            "eligible": len(compliance_disqualifiers) == 0,
+            "disqualifiers": compliance_disqualifiers,
             "badge": "FIX & DISMISS · $10–$20 FEE",
             "summary": "For expired registration, expired driver's license, or fail to display DL: fix the issue within 20 working days, show proof + pay a $10–$20 clerk fee → dismissed outright.",
             "free_roadmap_steps": [
@@ -254,6 +260,7 @@ def evaluate_municipal_summary(meta_raw: dict[str, Any] | None, case_m6_state: d
 
     price_cents = municipal_price_cents()
     unlocked = is_municipal_kit_unlocked(case_m6_state)
+    docs_map = dict((case_m6_state or {}).get("municipal_docs") or {})
 
     return {
         "track": "municipal",
@@ -274,8 +281,13 @@ def evaluate_municipal_summary(meta_raw: dict[str, Any] | None, case_m6_state: d
         "kit_price_display": f"${price_cents / 100:.2f}",
         "kit_benefits": [
             "Pre-filled printable Motions & Sworn Affidavits (.zip / .pdf)",
-            "In-depth 90-day DSC & 180-day Deferred completion tracking",
-            ".ics Phone Calendar & Email/SMS Deadline Alerts",
+            "Document-gated T08–T10 tracker (Clerk Receipt → Completion Proof → Signed Dismissal Vault)",
+            ".ics Phone Calendar, Certified Mail RRR & Remote Online Notary (RON) tools",
             "Michael Morton Act (Art. 39.14) Discovery Request & Proof Vault",
         ],
+        "docs": {
+            "t08_filing_receipt": docs_map.get("t08_filing_receipt"),
+            "t09_completion_proof": docs_map.get("t09_completion_proof"),
+            "t10_dismissal_order": docs_map.get("t10_dismissal_order"),
+        },
     }

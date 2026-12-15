@@ -340,6 +340,7 @@ const GUIDE_KEYFRAMES = `
  */
 export function CourthouseGuideDrawer(props: {
   open: boolean;
+  compact?: boolean;
   onToggle: (next: boolean) => void;
   onJumpStation: (stationId: string) => void;
 }) {
@@ -408,8 +409,8 @@ export function CourthouseGuideDrawer(props: {
             pointerEvents: "none",
           }}
         >
-          {/* Compact station-tailored speech bubble beside the character */}
-          {!minimized ? (
+          {/* Compact station-tailored speech bubble beside the character (auto-tucks when modal compact mode is active) */}
+          {!minimized && !props.compact ? (
             <div
               style={{
                 pointerEvents: "auto",

@@ -509,6 +509,7 @@ export function Courthouse({
   onOpenKiosk,
   onOpenGuide,
   onOpenTrafficWindow,
+  onOpenLockedWing,
   onLaunchTrack,
 }: {
   overview: boolean;
@@ -520,6 +521,7 @@ export function Courthouse({
   onOpenKiosk?: () => void;
   onOpenGuide?: () => void;
   onOpenTrafficWindow?: () => void;
+  onOpenLockedWing?: (wingId: "family" | "criminal" | "probate" | "mediation") => void;
   onLaunchTrack?: (role: "plaintiff" | "defendant") => void;
 }) {
   const { caseData, view, viewing } = useUi();
@@ -581,9 +583,9 @@ export function Courthouse({
         onLaunchTrack={onLaunchTrack}
       />
 
-      {/* MAIN HALL WALK-UP WINDOW: Home of the Free City Ticket Resolution (flush in front of x = -5.05 Hall wall) */}
+      {/* LEFT END OF HALL WALK-UP WINDOW: Home of the Free City Ticket Resolution (keeps center runner clear to Courtroom) */}
       <group
-        position={[-4.88, 0, -21.5]}
+        position={[-4.65, 0, -29.2]}
         rotation={[0, Math.PI / 2, 0]}
         onClick={(e) => {
           e.stopPropagation();
@@ -596,53 +598,53 @@ export function Courthouse({
         onPointerOut={() => (document.body.style.cursor = "auto")}
       >
         {/* Walnut Walk-Up Booth Base */}
-        <mesh position={[0, 0.56, 0.25]} castShadow>
-          <boxGeometry args={[3.4, 1.12, 0.6]} />
+        <mesh position={[0, 0.56, 0.18]} castShadow>
+          <boxGeometry args={[2.9, 1.12, 0.72]} />
           <meshStandardMaterial color="#4a2c17" roughness={0.48} />
         </mesh>
         {/* Marble Walk-Up Counter Ledge */}
-        <mesh position={[0, 1.16, 0.36]} castShadow>
-          <boxGeometry args={[3.65, 0.1, 0.82]} />
+        <mesh position={[0, 1.16, 0.28]} castShadow>
+          <boxGeometry args={[3.15, 0.1, 0.92]} />
           <meshStandardMaterial color="#ebe4d6" roughness={0.3} />
         </mesh>
-        {/* Walnut Surround Frame + Brass Cornice */}
-        <mesh position={[-1.58, 2.05, 0.14]}>
-          <boxGeometry args={[0.24, 1.8, 0.32]} />
+        {/* Walnut Corner Pillars + Brass Canopy */}
+        <mesh position={[-1.34, 2.02, 0.24]}>
+          <boxGeometry args={[0.2, 1.72, 0.22]} />
           <meshStandardMaterial color="#4a2c17" roughness={0.46} />
         </mesh>
-        <mesh position={[1.58, 2.05, 0.14]}>
-          <boxGeometry args={[0.24, 1.8, 0.32]} />
+        <mesh position={[1.34, 2.02, 0.24]}>
+          <boxGeometry args={[0.2, 1.72, 0.22]} />
           <meshStandardMaterial color="#4a2c17" roughness={0.46} />
         </mesh>
-        <mesh position={[0, 3.0, 0.18]}>
-          <boxGeometry args={[3.6, 0.2, 0.42]} />
+        <mesh position={[0, 2.94, 0.24]}>
+          <boxGeometry args={[3.2, 0.2, 0.78]} />
           <meshStandardMaterial color="#d4a843" metalness={0.86} roughness={0.22} />
         </mesh>
-        {/* Illuminated Walk-Up Service Window Backing */}
-        <mesh position={[0, 2.05, 0.08]}>
-          <planeGeometry args={[2.95, 1.68]} />
-          <meshStandardMaterial color="#0f2537" emissive="#154259" emissiveIntensity={0.55} roughness={0.25} />
+        {/* Illuminated Service Window Backing */}
+        <mesh position={[0, 2.02, 0.18]}>
+          <planeGeometry args={[2.48, 1.62]} />
+          <meshStandardMaterial color="#0f2537" emissive="#154259" emissiveIntensity={0.62} roughness={0.25} />
         </mesh>
         {/* Classic Brass Teller Window Bars */}
-        {[-1.05, -0.52, 0, 0.52, 1.05].map((bx) => (
-          <mesh key={bx} position={[bx, 2.05, 0.16]}>
-            <cylinderGeometry args={[0.02, 0.02, 1.65, 10]} />
+        {[-0.86, -0.43, 0, 0.43, 0.86].map((bx) => (
+          <mesh key={bx} position={[bx, 2.02, 0.26]}>
+            <cylinderGeometry args={[0.02, 0.02, 1.58, 10]} />
             <meshStandardMaterial color="#e8c46b" metalness={0.88} roughness={0.2} />
           </mesh>
         ))}
-        {/* Walk-Up Window Brass Sign (Click to Open Free City Ticket Resolution) */}
-        <Html position={[0, 3.45, 0.26]} center distanceFactor={10.5} zIndexRange={[10, 0]}>
+        {/* Walk-Up Window Brass Sign */}
+        <Html position={[0, 3.45, 0.34]} center distanceFactor={10.5} zIndexRange={[10, 0]}>
           <div
             onClick={(e) => {
               e.stopPropagation();
               onOpenTrafficWindow?.();
             }}
             style={{
-              padding: "7px 13px",
+              padding: "7px 14px",
               borderRadius: 10,
               background: "linear-gradient(135deg, rgba(11,22,36,0.96), rgba(20,83,45,0.94))",
               border: "2px solid #f2c14e",
-              boxShadow: "0 10px 28px rgba(0,0,0,0.68)",
+              boxShadow: "0 10px 28px rgba(0,0,0,0.7)",
               color: "#ffffff",
               textAlign: "center",
               cursor: "pointer",
@@ -659,6 +661,90 @@ export function Courthouse({
           </div>
         </Html>
       </group>
+
+      {/* SYMMETRICAL BRASS HARD-GATE ADVERTISING WING DOORS (Split Left & Right along Mid-Hall Walls) */}
+      {(
+        [
+          { id: "family" as const, x: -4.88, z: -20.2, rotY: Math.PI / 2, title: "🔒 FAMILY & CUSTODY WING", sub: "Divorce · SAPCR · Minor Shield · Opening Next" },
+          { id: "probate" as const, x: -4.88, z: -24.4, rotY: Math.PI / 2, title: "🔒 PROBATE & ESTATES WING", sub: "Small Estate · Muniment · Coming Soon" },
+          { id: "criminal" as const, x: 4.88, z: -20.2, rotY: -Math.PI / 2, title: "🔒 CRIMINAL & CODE WING", sub: "Misdemeanors · Code Cure · Coming Soon" },
+          { id: "mediation" as const, x: 4.88, z: -24.4, rotY: -Math.PI / 2, title: "🔒 MEDIATION & TRIAL COACH", sub: "Mediation Pack · Cue Card · Opening Next" },
+        ]
+      ).map((wing) => (
+        <group
+          key={wing.id}
+          position={[wing.x, 0, wing.z]}
+          rotation={[0, wing.rotY, 0]}
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenLockedWing?.(wing.id);
+          }}
+          onPointerOver={(e) => {
+            e.stopPropagation();
+            document.body.style.cursor = "pointer";
+          }}
+          onPointerOut={() => (document.body.style.cursor = "auto")}
+        >
+          {/* Recessed Walnut Double-Door Frame */}
+          <mesh position={[0, 1.65, 0.06]}>
+            <boxGeometry args={[2.55, 3.3, 0.14]} />
+            <meshStandardMaterial color="#3b2313" roughness={0.5} />
+          </mesh>
+          {/* Brass Archway Cornice */}
+          <mesh position={[0, 3.38, 0.14]}>
+            <boxGeometry args={[2.8, 0.18, 0.28]} />
+            <meshStandardMaterial color="#d4a843" metalness={0.85} roughness={0.22} />
+          </mesh>
+          {/* Ornate Brass Hard-Gate Vertical Bars */}
+          {[-0.9, -0.45, 0, 0.45, 0.9].map((gx) => (
+            <mesh key={gx} position={[gx, 1.6, 0.18]}>
+              <cylinderGeometry args={[0.025, 0.025, 3.05, 10]} />
+              <meshStandardMaterial color="#e8c46b" metalness={0.88} roughness={0.22} />
+            </mesh>
+          ))}
+          {/* Horizontal Brass Gate Lock Bar */}
+          <mesh position={[0, 1.55, 0.2]}>
+            <boxGeometry args={[2.3, 0.1, 0.06]} />
+            <meshStandardMaterial color="#d4a843" metalness={0.88} roughness={0.22} />
+          </mesh>
+          {/* Burgundy Velvet Stanchion Rope Across Gate */}
+          <mesh position={[-1.1, 0.45, 0.48]}>
+            <cylinderGeometry args={[0.04, 0.05, 0.9, 10]} />
+            <meshStandardMaterial color="#d4a843" metalness={0.86} roughness={0.2} />
+          </mesh>
+          <mesh position={[1.1, 0.45, 0.48]}>
+            <cylinderGeometry args={[0.04, 0.05, 0.9, 10]} />
+            <meshStandardMaterial color="#d4a843" metalness={0.86} roughness={0.2} />
+          </mesh>
+          <mesh position={[0, 0.78, 0.48]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.028, 0.028, 2.2, 10]} />
+            <meshStandardMaterial color="#7f1d1d" roughness={0.8} />
+          </mesh>
+          {/* Advertising Hard-Gate Plaque */}
+          <Html position={[0, 3.78, 0.22]} center distanceFactor={11} zIndexRange={[10, 0]}>
+            <div
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenLockedWing?.(wing.id);
+              }}
+              style={{
+                padding: "5px 10px",
+                borderRadius: 8,
+                background: "rgba(18, 24, 38, 0.94)",
+                border: "1.5px solid #d4a843",
+                boxShadow: "0 8px 20px rgba(0,0,0,0.6)",
+                textAlign: "center",
+                cursor: "pointer",
+                whiteSpace: "nowrap",
+                userSelect: "none",
+              }}
+            >
+              <div style={{ fontSize: 10.5, fontWeight: 900, color: "#f2c14e", letterSpacing: 0.6 }}>{wing.title}</div>
+              <div style={{ fontSize: 8.5, fontWeight: 700, color: "#cbd5e1", marginTop: 1 }}>{wing.sub}</div>
+            </div>
+          </Html>
+        </group>
+      ))}
 
       {MAP.stations
         .filter((s) => !["S05", "S06", "S07", "S08", "S09", "S10"].includes(s.id))
