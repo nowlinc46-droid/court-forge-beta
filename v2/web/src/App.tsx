@@ -102,7 +102,7 @@ export function App() {
     document.title = jur === "BC" ? "CourtForge BC · BC Supreme Court" : "CourtForge TX · Texas Courthouse";
   }, [caseData]);
 
-  useEffect(() => setHallView(false), [viewing]);
+  // App always opens in the Grand Marble Hall; explicit room/stage clicks call setHallView(false).
 
   const startOver = async () => {
     if (!confirmReset) {
@@ -120,6 +120,7 @@ export function App() {
       send({ type: "SYNC", station: c.current_station });
       view("S01");
       setPanelOpen(false);
+      setHallView(true);
       bumpGate();
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : "Could not start a new case (beta account limit reached — sign out or delete current case first).");
