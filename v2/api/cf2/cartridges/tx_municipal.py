@@ -42,18 +42,26 @@ DEFAULT_MUNICIPAL_META: dict[str, Any] = {
     "court_city": "",
     "court_address": "",
     "court_phone": "",
+    "court_website": "",
     "violation_desc": "",
+    "warnings_desc": "",
+    "dl_state": "",
+    "dl_class": "",
     "posted_speed": "",
     "alleged_speed": "",
     "fine_amount": "",
+    "officer_name": "",
     "citation_date": "",
     "appearance_date": "",
+    "appearance_window_days": None,
     "chosen_door": "deferred",  # deferred | dsc | compliance | ability | contest
     "has_cdl": False,
     "over_25_or_95": False,
     "work_zone_workers": False,
     "school_zone": False,
     "dsc_last_12m": False,
+    "pending_fields": {},
+    "ticket_confirmed": False,
 }
 
 
@@ -117,7 +125,11 @@ def evaluate_municipal_summary(
     cit_date = _parse_iso(meta.get("citation_date"))
     app_date = _parse_iso(meta.get("appearance_date"))
     if not app_date and cit_date:
-        rolled, _, _ = clocks.roll_non_court_day(cit_date + timedelta(days=20))
+        try:
+            win_days = int(meta.get("appearance_window_days") or 20)
+        except (TypeError, ValueError):
+            win_days = 20
+        rolled, _, _ = clocks.roll_non_court_day(cit_date + timedelta(days=max(1, win_days)))
         app_date = rolled
 
     today = clocks.today_tx()

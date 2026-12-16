@@ -16,7 +16,8 @@ export function MunicipalTicketWorkbench() {
   const [summary, setSummary] = useState<MunicipalSummary | null>(null);
   const [activeDoor, setActiveDoor] = useState("deferred");
   const [revealed, setRevealed] = useState(false);
-  const [showAdjust, setShowAdjust] = useState(false);
+  const [editingKey, setEditingKey] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [notice, setNotice] = useState("");
@@ -30,7 +31,8 @@ export function MunicipalTicketWorkbench() {
       .then((res) => {
         setSummary(res);
         if (res.meta?.chosen_door) setActiveDoor(String(res.meta.chosen_door));
-        if (res.meta?.citation_number || res.meta?.court_city || res.appearance_date) {
+        const pf = (res.meta?.pending_fields as Record<string, unknown> | undefined) ?? {};
+        if (Object.keys(pf).length > 0 || res.meta?.citation_number || res.meta?.court_city || res.appearance_date) {
           setRevealed(true);
         }
       })
@@ -79,6 +81,43 @@ export function MunicipalTicketWorkbench() {
   const doors = summary?.doors ?? [];
   const selectedDoor = doors.find((d) => d.id === activeDoor) || doors[0];
   const meta = summary?.meta ?? {};
+  const pendingFields = (meta.pending_fields as Record<string, { label: string; value: string; status: string }> | undefined) ?? {};
+  const pendingEntries = Object.entries(pendingFields).filter(([, row]) => row && typeof row === "object");
+  const pendingCount = pendingEntries.filter(([, row]) => row.status === "pending").length;
+  const ticketConfirmed = Boolean(meta.ticket_confirmed);
+
+  const handlePendingDecision = async (key: string, action: "accepted" | "rejected", newValue?: string) => {
+    const cur = pendingFields[key];
+    if (!cur) return;
+    const val = action === "rejected" ? "" : (newValue !== undefined ? newValue.trim() : cur.value);
+    const nextPending = {
+      ...pendingFields,
+      [key]: { ...cur, value: val, status: action },
+    };
+    const nextPatch: Record<string, unknown> = {
+      pending_fields: nextPending,
+      [key]: val,
+    };
+    setEditingKey(null);
+    setEditDraft("");
+    await updateMeta(nextPatch);
+  };
+
+  const handleAcceptAllPending = async () => {
+    const nextPending: Record<string, { label: string; value: string; status: string }> = {};
+    const patch: Record<string, unknown> = {};
+    for (const [k, row] of pendingEntries) {
+      if (row.status === "pending") {
+        nextPending[k] = { ...row, status: "accepted" };
+        patch[k] = row.value;
+      } else {
+        nextPending[k] = row;
+      }
+    }
+    patch.pending_fields = nextPending;
+    patch.ticket_confirmed = true;
+    await updateMeta(patch);
+  };
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -169,7 +208,6 @@ export function MunicipalTicketWorkbench() {
                   if (res.summary.meta?.chosen_door) setActiveDoor(String(res.summary.meta.chosen_door));
                   setNotice(res.notice);
                   setRevealed(true);
-                  setShowAdjust(res.fields_found === 0);
                   bumpGate();
                 } catch (e) {
                   setErr(e instanceof ApiError ? e.message : "Could not scan ticket photo.");
@@ -179,21 +217,200 @@ export function MunicipalTicketWorkbench() {
               }}
             />
           </div>
-          <button
-            type="button"
-            className="chip chip-mini"
-            disabled={busy}
-            onClick={() => {
-              setRevealed(true);
-              setShowAdjust(true);
+        </div>
+      ) : !ticketConfirmed ? (
+        /* Stage 2: PENDING Accept / Edit / Reject Ticket Cards ONLY (zero date pills, zero type pills, zero premature roadmap) */
+        <div
+          style={{
+            padding: "14px 16px",
+            borderRadius: 12,
+            background: "rgba(15,23,42,0.9)",
+            border: "1.5px solid rgba(242,193,78,0.58)",
+            display: "flex",
+            flexDirection: "column",
+            gap: 12,
+          }}
+        >
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <div>
+              <div style={{ fontSize: 12, fontWeight: 900, color: "#f2c14e", letterSpacing: 0.6 }}>
+                🎫 REVIEW EXTRACTED TICKET DETAILS ({pendingCount} PENDING)
+              </div>
+              <div style={{ fontSize: 11.5, color: "#cbd5e1", marginTop: 2 }}>
+                Tap <b>✓ Accept</b>, <b>✎ Edit</b>, or <b>✕ Reject</b> on each item below. Nothing is finalized until you confirm.
+              </div>
+            </div>
+            {pendingCount > 0 ? (
+              <button type="button" className="tap tap-go" style={{ width: "auto", marginTop: 0 }} disabled={busy} onClick={() => void handleAcceptAllPending()}>
+                ✓ Accept All &amp; Continue →
+              </button>
+            ) : pendingEntries.length > 0 ? (
+              <button
+                type="button"
+                className="tap tap-go"
+                style={{ width: "auto", marginTop: 0 }}
+                disabled={busy}
+                onClick={() => void updateMeta({ ticket_confirmed: true })}
+              >
+                ✓ Confirm Ticket &amp; Continue →
+              </button>
+            ) : null}
+          </div>
+
+          <DropZone
+            busy={busy}
+            label={busy ? "🔍 Reading ticket photo…" : "📸 Scan Another Page / Bottom Half of Ticket (merges into cards below)"}
+            accept=".pdf,image/*"
+            onFile={async (f) => {
+              setBusy(true);
+              setErr("");
+              setNotice("");
+              try {
+                const res = await api.scanMunicipalTicket(id, f);
+                setSummary(res.summary);
+                if (res.summary.meta?.chosen_door) setActiveDoor(String(res.summary.meta.chosen_door));
+                setNotice(res.notice);
+                bumpGate();
+              } catch (e) {
+                setErr(e instanceof ApiError ? e.message : "Could not scan ticket photo.");
+              } finally {
+                setBusy(false);
+              }
             }}
-          >
-            Don&apos;t have your ticket photo handy? Pick manually →
-          </button>
+          />
+
+          {pendingEntries.length === 0 ? (
+            <div style={{ fontSize: 12, color: "#fde68a", padding: "10px 12px", borderRadius: 8, background: "rgba(30,41,59,0.65)" }}>
+              No ticket fields extracted yet — drop a clearer photo or the bottom half of your citation above.
+            </div>
+          ) : (
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(265px, 1fr))", gap: 9 }}>
+              {pendingEntries.map(([key, row]) => {
+                const isEditing = editingKey === key;
+                const isAccepted = row.status === "accepted";
+                const isRejected = row.status === "rejected";
+                return (
+                  <div
+                    key={key}
+                    style={{
+                      padding: "10px 12px",
+                      borderRadius: 9,
+                      background: isAccepted
+                        ? "rgba(20, 83, 45, 0.28)"
+                        : isRejected
+                          ? "rgba(127, 29, 29, 0.22)"
+                          : "rgba(30, 41, 59, 0.72)",
+                      border: isAccepted
+                        ? "1.5px solid rgba(52, 211, 153, 0.55)"
+                        : isRejected
+                          ? "1px solid rgba(248, 113, 113, 0.4)"
+                          : "1.5px solid rgba(242, 193, 78, 0.5)",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 7,
+                      opacity: isRejected ? 0.68 : 1,
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                      <span style={{ fontSize: 10.5, fontWeight: 800, color: "#94a3b8", textTransform: "uppercase", letterSpacing: 0.4 }}>
+                        {row.label}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: 9.5,
+                          fontWeight: 900,
+                          padding: "2px 7px",
+                          borderRadius: 999,
+                          background: isAccepted ? "#166534" : isRejected ? "#7f1d1d" : "#78350f",
+                          color: isAccepted ? "#bbf7d0" : isRejected ? "#fecaca" : "#fde68a",
+                        }}
+                      >
+                        {isAccepted ? "ACCEPTED" : isRejected ? "REJECTED" : "PENDING"}
+                      </span>
+                    </div>
+
+                    {isEditing ? (
+                      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                        <input
+                          type="text"
+                          data-optional-edit="true"
+                          value={editDraft}
+                          onChange={(e) => setEditDraft(e.target.value)}
+                          style={{
+                            flex: 1,
+                            padding: "6px 8px",
+                            borderRadius: 6,
+                            border: "1px solid #f2c14e",
+                            background: "#0f172a",
+                            color: "#f8fafc",
+                            fontSize: 12.5,
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="chip chip-mini chip-on"
+                          disabled={busy}
+                          onClick={() => void handlePendingDecision(key, "accepted", editDraft)}
+                        >
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          className="chip chip-mini"
+                          onClick={() => {
+                            setEditingKey(null);
+                            setEditDraft("");
+                          }}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: 13, fontWeight: 700, color: "#f8fafc", wordBreak: "break-word" }}>
+                        {isRejected ? <s>{row.value || "Removed"}</s> : row.value}
+                      </div>
+                    )}
+
+                    {!isEditing ? (
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 2 }}>
+                        <button
+                          type="button"
+                          className={isAccepted ? "chip chip-mini chip-on" : "chip chip-mini"}
+                          disabled={busy}
+                          onClick={() => void handlePendingDecision(key, "accepted")}
+                        >
+                          ✓ Accept
+                        </button>
+                        <button
+                          type="button"
+                          className="chip chip-mini"
+                          disabled={busy}
+                          onClick={() => {
+                            setEditingKey(key);
+                            setEditDraft(row.value || "");
+                          }}
+                        >
+                          ✎ Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="chip chip-mini"
+                          disabled={busy}
+                          onClick={() => void handlePendingDecision(key, "rejected")}
+                        >
+                          ✕ Reject
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       ) : (
         <>
-          {/* Stage 2: Clean Scanned Ticket Summary Card + Inline Adjust Toggle */}
+          {/* Stage 3: Confirmed Ticket Summary Card (Clean header with option to re-open PENDING review/scan) */}
           <div
             style={{
               padding: "13px 15px",
@@ -208,7 +425,7 @@ export function MunicipalTicketWorkbench() {
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
               <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                 <span style={{ fontSize: 10.5, fontWeight: 800, color: "#6ee7b7", letterSpacing: 0.6 }}>
-                  🎫 SCANNED TICKET RECORD
+                  ✓ CONFIRMED TICKET RECORD
                 </span>
                 <b style={{ fontSize: 14, color: "#f8fafc" }}>
                   {String(meta.court_name || meta.court_city || "Texas Municipal / JP Court")}
@@ -231,23 +448,9 @@ export function MunicipalTicketWorkbench() {
                     ⏰ Appearance: {summary.appearance_date}
                     {summary.days_to_appearance != null ? ` (${summary.days_to_appearance}d left)` : ""}
                   </span>
-                ) : (
-                  <span
-                    style={{
-                      fontSize: 11,
-                      fontWeight: 700,
-                      padding: "4px 10px",
-                      borderRadius: 999,
-                      background: "rgba(245,158,11,0.16)",
-                      border: "1px solid rgba(245,158,11,0.45)",
-                      color: "#fcd34d",
-                    }}
-                  >
-                    ⏰ Tap Appearance Date below
-                  </span>
-                )}
-                <button type="button" className="chip chip-mini" onClick={() => setShowAdjust((v) => !v)}>
-                  {showAdjust ? "▾ Hide Details" : "✎ Adjust / Re-Scan"}
+                ) : null}
+                <button type="button" className="chip chip-mini" onClick={() => void updateMeta({ ticket_confirmed: false })}>
+                  ✎ Review / Re-Scan Ticket
                 </button>
               </div>
             </div>
@@ -265,11 +468,17 @@ export function MunicipalTicketWorkbench() {
               }}
             >
               <div>
-                <div style={{ fontSize: 10, color: "#94a3b8", textTransform: "uppercase", fontWeight: 700 }}>Violation</div>
+                <div style={{ fontSize: 10, color: "#94a3b8", textTransform: "uppercase", fontWeight: 700 }}>Citation Charge(s)</div>
                 <div style={{ color: "#f1f5f9", fontWeight: 600 }}>
-                  {String(meta.violation_desc || (summary?.subtracks ?? []).find((s) => s.id === (meta.subtrack || "moving"))?.label || "Moving Violation")}
+                  {String(meta.violation_desc || "Confirmed Citation")}
                 </div>
               </div>
+              {meta.warnings_desc ? (
+                <div>
+                  <div style={{ fontSize: 10, color: "#94a3b8", textTransform: "uppercase", fontWeight: 700 }}>Warnings Only</div>
+                  <div style={{ color: "#cbd5e1", fontWeight: 600 }}>{String(meta.warnings_desc)}</div>
+                </div>
+              ) : null}
               {meta.alleged_speed || meta.posted_speed ? (
                 <div>
                   <div style={{ fontSize: 10, color: "#94a3b8", textTransform: "uppercase", fontWeight: 700 }}>Speed / Zone</div>
@@ -281,112 +490,17 @@ export function MunicipalTicketWorkbench() {
               ) : null}
               <div>
                 <div style={{ fontSize: 10, color: "#94a3b8", textTransform: "uppercase", fontWeight: 700 }}>Cited On</div>
-                <div style={{ color: "#f1f5f9", fontWeight: 600 }}>{String(meta.citation_date || "Tap Adjust to set")}</div>
+                <div style={{ color: "#f1f5f9", fontWeight: 600 }}>{String(meta.citation_date || "On Ticket")}</div>
               </div>
-              {meta.fine_amount || meta.court_phone || meta.court_address ? (
+              {meta.fine_amount || meta.court_phone || meta.court_address || meta.court_website ? (
                 <div>
-                  <div style={{ fontSize: 10, color: "#94a3b8", textTransform: "uppercase", fontWeight: 700 }}>
-                    {meta.fine_amount ? "Listed Fine" : "Court Contact"}
-                  </div>
+                  <div style={{ fontSize: 10, color: "#94a3b8", textTransform: "uppercase", fontWeight: 700 }}>Court Info</div>
                   <div style={{ color: "#f1f5f9", fontWeight: 600 }}>
-                    {meta.fine_amount ? String(meta.fine_amount) : ""}
-                    {meta.fine_amount && meta.court_phone ? " · " : ""}
-                    {meta.court_phone ? String(meta.court_phone) : meta.court_address ? String(meta.court_address) : ""}
+                    {[meta.court_phone, meta.court_website, meta.court_address, meta.fine_amount].filter(Boolean).map(String).join(" · ")}
                   </div>
                 </div>
               ) : null}
             </div>
-
-            {showAdjust ? (
-              <div style={{ display: "flex", flexDirection: "column", gap: 9, paddingTop: 6, borderTop: "1px solid rgba(148,163,184,0.22)" }}>
-                <DropZone
-                  busy={busy}
-                  label="📸 Drop Another Ticket Photo / PDF to Re-Scan"
-                  accept=".pdf,image/*"
-                  onFile={async (f) => {
-                    setBusy(true);
-                    setErr("");
-                    setNotice("");
-                    try {
-                      const res = await api.scanMunicipalTicket(id, f);
-                      setSummary(res.summary);
-                      if (res.summary.meta?.chosen_door) setActiveDoor(String(res.summary.meta.chosen_door));
-                      setNotice(res.notice);
-                      bumpGate();
-                    } catch (e) {
-                      setErr(e instanceof ApiError ? e.message : "Could not scan ticket photo.");
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                />
-
-                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-                  <span style={{ fontSize: 11, color: "#94a3b8", fontWeight: 700 }}>Appearance Date:</span>
-                  {[
-                    { days: 7, label: "In 7 Days" },
-                    { days: 14, label: "In 14 Days" },
-                    { days: 20, label: "In 20 Days" },
-                    { days: 30, label: "In 30 Days" },
-                  ].map((opt) => {
-                    const dt = new Date(Date.now() + opt.days * 86400000).toISOString().slice(0, 10);
-                    const active = summary?.appearance_date === dt;
-                    return (
-                      <button
-                        key={opt.days}
-                        type="button"
-                        disabled={busy}
-                        className={active ? "chip chip-mini chip-on" : "chip chip-mini"}
-                        onClick={() => void updateMeta({ appearance_date: dt })}
-                      >
-                        📅 {opt.label} ({dt.slice(5)})
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                  {(summary?.subtracks ?? []).map((st) => {
-                    const on = (meta.subtrack || "moving") === st.id;
-                    return (
-                      <button
-                        key={st.id}
-                        type="button"
-                        disabled={busy}
-                        className={on ? "chip chip-mini chip-on" : "chip chip-mini"}
-                        onClick={() => void updateMeta({ subtrack: st.id })}
-                      >
-                        {on ? "✓ " : ""}
-                        {st.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                  {[
-                    { key: "has_cdl", label: "I hold a CDL" },
-                    { key: "over_25_or_95", label: "25+ mph over / 95+ mph" },
-                    { key: "work_zone_workers", label: "Work zone w/ workers present" },
-                    { key: "dsc_last_12m", label: "Took DSC in last 12 months" },
-                  ].map((flag) => {
-                    const active = Boolean(meta[flag.key]);
-                    return (
-                      <button
-                        key={flag.key}
-                        type="button"
-                        disabled={busy}
-                        className={active ? "chip chip-mini chip-on" : "chip chip-mini"}
-                        onClick={() => void updateMeta({ [flag.key]: !active })}
-                      >
-                        {active ? "⚠ Yes: " : "No · "}
-                        {flag.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : null}
           </div>
 
           {/* Step 2 · Choose Your Resolution Door (Free Text-Only Roadmap) */}

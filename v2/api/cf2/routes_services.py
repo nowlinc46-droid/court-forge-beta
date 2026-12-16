@@ -1511,15 +1511,30 @@ def polish_statement_of_facts(case_id: str, db: Session = Depends(get_db)):
 class MunicipalMetaIn(BaseModel):
     subtrack: str | None = None
     citation_number: str | None = None
+    court_name: str | None = None
     court_city: str | None = None
+    court_address: str | None = None
+    court_phone: str | None = None
+    court_website: str | None = None
     violation_desc: str | None = None
+    warnings_desc: str | None = None
+    dl_state: str | None = None
+    dl_class: str | None = None
+    posted_speed: str | None = None
+    alleged_speed: str | None = None
+    fine_amount: str | None = None
+    officer_name: str | None = None
     citation_date: str | None = None
     appearance_date: str | None = None
+    appearance_window_days: int | None = None
     chosen_door: str | None = None
     has_cdl: bool | None = None
     over_25_or_95: bool | None = None
     work_zone_workers: bool | None = None
+    school_zone: bool | None = None
     dsc_last_12m: bool | None = None
+    pending_fields: dict[str, dict[str, str]] | None = None
+    ticket_confirmed: bool | None = None
 
 
 def _case_has_whop_entitlement(db: Session, case: Case, product_kind: str) -> bool:
@@ -1745,12 +1760,13 @@ def download_municipal_resolution_kit(case_id: str, door: str = "", db: Session 
 
 @router.post("/municipal/scan-ticket")
 async def scan_municipal_ticket_photo(case_id: str, file: UploadFile = File(...), db: Session = Depends(get_db)):
-    """Scan a paper traffic ticket photo or PDF via Gemini Vision and extract citation details & statutory flags."""
+    """Scan a paper traffic ticket photo or PDF via Gemini Vision and extract all fields as PENDING Accept/Edit/Reject cards."""
     import base64
     import json
     import re
+    from datetime import date, timedelta
     import httpx as _httpx
-    from cf2 import ai_brain
+    from cf2 import ai_brain, clocks
     from cf2.cartridges import tx_municipal
 
     case = _case(db, case_id)
@@ -1777,16 +1793,21 @@ async def scan_municipal_ticket_photo(case_id: str, file: UploadFile = File(...)
         model = ai_brain.active_model()
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         prompt = (
-            "Read this Texas traffic citation / municipal ticket image or PDF carefully (even if rotated or a phone photo) "
-            "and return ONLY valid JSON with these exact keys (use empty string \"\" if not visible, never invent data):\n"
-            '{"citation_number": "", "court_name": "", "court_city": "", "court_address": "", "court_phone": "", '
-            '"violation_desc": "", "posted_speed": "", "alleged_speed": "", "fine_amount": "", '
-            '"citation_date": "YYYY-MM-DD or empty", "appearance_date": "YYYY-MM-DD or empty", '
+            "Read this Texas traffic citation / municipal ticket image or PDF carefully (even if rotated, crumpled, faded thermal paper, "
+            "or only showing the top or bottom half of the ticket) and return ONLY valid JSON with these exact keys "
+            '(use empty string "" if not visible, never invent data):\n'
+            '{"citation_number": "", "court_name": "", "court_city": "", "court_address": "", "court_phone": "", "court_website": "", '
+            '"violation_desc": "", "warnings_desc": "", "dl_state": "", "dl_class": "", '
+            '"posted_speed": "", "alleged_speed": "", "fine_amount": "", "officer_name": "", '
+            '"citation_date": "YYYY-MM-DD or empty", "appearance_date": "YYYY-MM-DD or empty", "appearance_window_days": 0, '
             '"subtrack": "moving|paperwork|cdl_high_speed", '
             '"has_cdl": false, "over_25_or_95": false, "work_zone_workers": false, "school_zone": false}.\n'
-            "Rules: set has_cdl=true if CDL/Commercial DL is checked YES; over_25_or_95=true if speeding is >=25 mph over posted limit or >=95 mph; "
-            "work_zone_workers=true if construction/work zone with workers present is checked YES; school_zone=true if school zone is checked YES; "
-            "subtrack='paperwork' for expired registration/inspection/DL or fail to display DL."
+            "Rules:\n"
+            "- Put actual CITATION offenses in violation_desc (e.g. 'CITATION: DWLI - 3101' or 'Speeding 52 in 40'), and put WARNING-only items in warnings_desc.\n"
+            "- If the ticket says 'WITHIN 30 DAYS FROM THE DATE OF THIS CITATION' (or similar N days), set appearance_window_days to that integer (e.g. 30).\n"
+            "- If court_name is not printed on the top half, check the agency header (e.g. 'Cedar Hill Police Department' -> court_city='Cedar Hill, TX').\n"
+            "- Set has_cdl=true if CDL is YES; over_25_or_95=true if >=25 mph over limit or >=95 mph; work_zone_workers=true if workers present is YES; school_zone=true if school zone is YES.\n"
+            "- Set subtrack='paperwork' for DWLI, expired registration/inspection/DL, or fail to display license plates/DL."
         )
         if pdf_text:
             prompt += f"\n\nExtracted PDF text for reference:\n{pdf_text}"
@@ -1824,24 +1845,65 @@ async def scan_municipal_ticket_photo(case_id: str, file: UploadFile = File(...)
 
     m6 = dict(case.m6_state or {})
     meta = {**tx_municipal.DEFAULT_MUNICIPAL_META, **dict(m6.get("municipal_meta") or {})}
+    pending_fields: dict[str, dict[str, str]] = {
+        k: dict(v) for k, v in (meta.get("pending_fields") or {}).items() if isinstance(v, dict)
+    }
+
+    FIELD_LABELS: dict[str, str] = {
+        "citation_number": "Citation #",
+        "court_name": "Municipal / JP Court",
+        "court_city": "City / Jurisdiction",
+        "court_address": "Court Address",
+        "court_phone": "Court Phone",
+        "court_website": "Court Website / E-Court",
+        "citation_date": "Offense / Issue Date",
+        "appearance_date": "Appearance Date / Deadline",
+        "violation_desc": "Citation Charge(s)",
+        "warnings_desc": "Warnings Only (No Plea Required)",
+        "dl_state": "Driver's License State",
+        "dl_class": "License Class",
+        "posted_speed": "Posted Speed Limit",
+        "alleged_speed": "Cited Speed",
+        "fine_amount": "Listed Fine",
+        "officer_name": "Issuing Officer",
+    }
+
     fields_found = 0
-    for k in (
-        "citation_number",
-        "court_name",
-        "court_city",
-        "court_address",
-        "court_phone",
-        "violation_desc",
-        "posted_speed",
-        "alleged_speed",
-        "fine_amount",
-        "citation_date",
-        "appearance_date",
-        "subtrack",
-    ):
-        if extracted.get(k):
-            meta[k] = str(extracted[k]).strip()
+    for k, label in FIELD_LABELS.items():
+        val = str(extracted.get(k) or "").strip()
+        if val:
+            # Never overwrite an already-accepted card when scanning a 2nd photo/half
+            if pending_fields.get(k, {}).get("status") != "accepted":
+                meta[k] = val
+                pending_fields[k] = {"label": label, "value": val, "status": "pending"}
             fields_found += 1
+
+    # Capture appearance window days & derive Appearance Date if missing from thermal fade
+    win_raw = extracted.get("appearance_window_days")
+    try:
+        win_days = int(win_raw or 0)
+    except (TypeError, ValueError):
+        win_days = 0
+    if win_days > 0:
+        meta["appearance_window_days"] = win_days
+    if not meta.get("appearance_date") and meta.get("citation_date") and (meta.get("appearance_window_days") or 0):
+        try:
+            cit_dt = date.fromisoformat(str(meta["citation_date"])[:10])
+            rolled, _, _ = clocks.roll_non_court_day(cit_dt + timedelta(days=int(meta["appearance_window_days"])))
+            derived_app = rolled.isoformat()
+            meta["appearance_date"] = derived_app
+            if pending_fields.get("appearance_date", {}).get("status") != "accepted":
+                pending_fields["appearance_date"] = {
+                    "label": f"Appearance Deadline ({int(meta['appearance_window_days'])}d rule)",
+                    "value": derived_app,
+                    "status": "pending",
+                }
+        except ValueError:
+            pass
+
+    if extracted.get("subtrack"):
+        meta["subtrack"] = str(extracted["subtrack"]).strip()
+
     for bk in ("has_cdl", "over_25_or_95", "work_zone_workers", "school_zone"):
         if bk in extracted and isinstance(extracted[bk], bool):
             meta[bk] = extracted[bk]
@@ -1864,6 +1926,10 @@ async def scan_municipal_ticket_photo(case_id: str, file: UploadFile = File(...)
     elif meta.get("subtrack") == "paperwork":
         meta["chosen_door"] = "compliance"
 
+    meta["pending_fields"] = pending_fields
+    if fields_found > 0:
+        meta["ticket_confirmed"] = False
+
     m6["municipal_meta"] = meta
     case.m6_state = m6
     if meta.get("citation_number"):
@@ -1876,14 +1942,14 @@ async def scan_municipal_ticket_photo(case_id: str, file: UploadFile = File(...)
 
     summary = tx_municipal.evaluate_municipal_summary(meta, case_m6_state=m6)
     fallback_msg = (
-        f"Ticket photo received ({scan_diag}) — tap your ticket type and Appearance Date below."
+        f"Ticket photo received ({scan_diag}) — try a closer photo or upload the bottom half."
         if scan_diag
-        else "Ticket photo received — OCR could not read text automatically. Tap your ticket type and Appearance Date below."
+        else "Ticket photo received — OCR could not read text cleanly. Try a closer photo or add the 2nd half."
     )
     return {
         "fields_found": fields_found,
         "notice": (
-            f"✓ Ticket scanned ({fields_found} fields extracted: {meta.get('citation_number') or 'Citation'} · {meta.get('court_name') or meta.get('court_city') or 'Court'} · Appearance {summary.get('appearance_date') or 'TBD'})."
+            f"✓ Extracted {fields_found} ticket item(s) as PENDING below — Accept, Edit, or Reject each one."
             if fields_found > 0
             else fallback_msg
         ),
