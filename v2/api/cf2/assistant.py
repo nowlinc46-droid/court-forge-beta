@@ -426,18 +426,39 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
     elif not is_bc and st_key == "S03" and case.role == "defendant":
         questions[1] = "How is my Texas Answer Deadline calculated from the date I was served?"
 
+    if is_municipal:
+        cit_no = str(mun_meta.get("citation_number") or "").strip()
+        cit_label = f"Citation #{cit_no}" if cit_no else "City Ticket"
+        if not mun_pending_map and not mun_meta.get("ticket_confirmed") and not cit_no:
+            mun_step = 1
+            progress_summary = f"🚦 {cit_label} · Step 1/4: Ticket Intake"
+        elif not mun_meta.get("ticket_confirmed"):
+            mun_step = 2
+            accepted_cnt = sum(1 for v in mun_pending_map.values() if isinstance(v, dict) and v.get("status") == "accepted")
+            progress_summary = f"🚦 {cit_label} · Step 2/4: {accepted_cnt} Accepted / {mun_pending_cnt} Pending"
+        elif not mun_meta.get("due_process_done"):
+            mun_step = 3
+            progress_summary = f"🚦 {cit_label} · Step 3/4: Law Library Due Process"
+        else:
+            mun_step = 4
+            progress_summary = f"🚦 {cit_label} · Step 4/4: Resolution Roadmap"
+    else:
+        mun_step = 0
+        progress_summary = f"{role_word} · {tier_display} · {accepted_facts} accepted facts · {len(exhibits)} exhibits"
+
     return {
         "station_id": st_key,
         "greeting": greeting,
         "primary_action": primary,
         "guided_questions": questions,
+        "municipal_step": mun_step,
         "counts": {
             "pending_cards": pending_parties + pending_facts,
             "accepted_facts": accepted_facts,
             "exhibits": len(exhibits),
             "unindexed_media": unindexed_media,
         },
-        "progress_summary": f"{role_word} · {tier_display} · {accepted_facts} accepted facts · {len(exhibits)} exhibits",
+        "progress_summary": progress_summary,
     }
 
 

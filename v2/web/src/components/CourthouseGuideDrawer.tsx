@@ -20,6 +20,7 @@ interface GuideStatus {
   greeting: string;
   primary_action: { label: string; station_id: string; hint: string };
   guided_questions: string[];
+  municipal_step?: number;
   counts: { pending_cards: number; accepted_facts: number; exhibits: number; unindexed_media: number };
   progress_summary: string;
 }
@@ -740,14 +741,18 @@ export function CourthouseGuideDrawer(props: {
                 {status?.greeting || persona.pageTip}
               </button>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 2 }}>
-                {!isMunicipal && pipeline ? (
+                {isMunicipal ? (
+                  <span style={{ fontSize: 10, fontWeight: 800, color: "#34d399" }}>
+                    🚦 Step {status?.municipal_step || 1}/4
+                  </span>
+                ) : !isMunicipal && pipeline ? (
                   <span style={{ fontSize: 10, fontWeight: 800, color: "#f2c14e" }}>
                     📍 {pipeline.stages.filter((s) => s.status === "done").length}/{pipeline.stages.length} Ready
                   </span>
                 ) : (
                   <span style={{ fontSize: 10, color: "#94a3b8" }}>Tap to talk</span>
                 )}
-                {status?.primary_action ? (
+                {!isMunicipal && status?.primary_action ? (
                   <button
                     type="button"
                     onClick={() => props.onJumpStation(status.primary_action.station_id)}
@@ -762,6 +767,22 @@ export function CourthouseGuideDrawer(props: {
                     }}
                   >
                     Walk Me There →
+                  </button>
+                ) : isMunicipal ? (
+                  <button
+                    type="button"
+                    onClick={() => props.onToggle(true)}
+                    style={{
+                      background: "none",
+                      border: "none",
+                      padding: 0,
+                      color: "#6ee7b7",
+                      fontSize: 10.5,
+                      fontWeight: 800,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Open Guide →
                   </button>
                 ) : null}
               </div>
@@ -841,19 +862,43 @@ export function CourthouseGuideDrawer(props: {
               alignItems: "center",
               justifyContent: "space-between",
               padding: "10px 14px",
-              background: "linear-gradient(90deg, #1f3350, #2c2117)",
+              background: isMunicipal
+                ? "linear-gradient(90deg, #14362a, #1f3350)"
+                : props.demoMode
+                  ? "linear-gradient(90deg, #162e4d, #1e293b)"
+                  : "linear-gradient(90deg, #1f3350, #2c2117)",
               borderBottom: `1px solid ${persona.accent}66`,
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ fontSize: 18 }}>{persona.icon}</span>
+              <span style={{ fontSize: 18 }}>{props.demoMode ? "🎬" : persona.icon}</span>
               <div>
-                <div style={{ fontSize: 12.5, fontWeight: 800, color: persona.accent }}>{persona.title}</div>
+                <div style={{ fontSize: 12.5, fontWeight: 800, color: props.demoMode ? "#38bdf8" : persona.accent }}>
+                  {props.demoMode ? "HANDS-FREE DEMO GUIDE" : persona.title}
+                </div>
                 <div style={{ fontSize: 10.5, color: "#cbd5e1" }}>{status?.progress_summary || "Step-by-step procedural companion"}</div>
               </div>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-              {!isMunicipal && pipeline ? (
+              {isMunicipal ? (
+                <button
+                  type="button"
+                  title="View 4-Step Ticket Flow"
+                  onClick={() => setShowMap((v) => !v)}
+                  style={{
+                    padding: "3px 8px",
+                    borderRadius: 999,
+                    fontSize: 10.5,
+                    fontWeight: 800,
+                    cursor: "pointer",
+                    background: showMap ? "rgba(52,211,153,0.25)" : "rgba(255,255,255,0.08)",
+                    border: "1px solid rgba(52,211,153,0.55)",
+                    color: "#6ee7b7",
+                  }}
+                >
+                  🚦 {status?.municipal_step || 1}/4 Steps {showMap ? "▴" : "▾"}
+                </button>
+              ) : !isMunicipal && pipeline ? (
                 <button
                   type="button"
                   title="Open 7-Stage Courthouse Map & Rooms"
@@ -892,6 +937,61 @@ export function CourthouseGuideDrawer(props: {
 
           {/* Body */}
           <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10, fontSize: 12.5 }}>
+            {/* Expandable Inline Ticket 4-Step Tracker (Strictly 1 Step at a Time) */}
+            {showMap && isMunicipal ? (
+              <div
+                style={{
+                  padding: "10px 11px",
+                  borderRadius: 10,
+                  background: "rgba(10, 15, 26, 0.88)",
+                  border: "1px solid rgba(52, 211, 153, 0.45)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 6,
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <span style={{ fontSize: 10.5, fontWeight: 800, color: "#6ee7b7", letterSpacing: 0.5 }}>
+                    FREE CITY TICKET · 1 STEP AT A TIME
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowMap(false)}
+                    style={{ background: "none", border: "none", color: "#94a3b8", fontSize: 10.5, cursor: "pointer" }}
+                  >
+                    Hide
+                  </button>
+                </div>
+                {[
+                  { n: 1, title: "1. Ticket Intake (Photo / PDF or Manual)" },
+                  { n: 2, title: "2. Review PENDING Cards (Accept / Edit / Reject)" },
+                  { n: 3, title: "3. Law Library Due Process Projection Screen" },
+                  { n: 4, title: "4. Free Resolution Roadmap & Optional $20 Kit" },
+                ].map((step) => {
+                  const cur = status?.municipal_step || 1;
+                  const done = step.n < cur;
+                  const active = step.n === cur;
+                  return (
+                    <div
+                      key={step.n}
+                      style={{
+                        padding: "5px 8px",
+                        borderRadius: 6,
+                        fontSize: 11,
+                        fontWeight: active ? 800 : 600,
+                        background: active ? "rgba(52,211,153,0.16)" : "transparent",
+                        border: active ? "1px solid rgba(52,211,153,0.5)" : "1px solid transparent",
+                        color: done ? "#86efac" : active ? "#fef3c7" : "#64748b",
+                      }}
+                    >
+                      {done ? "✓ " : active ? "● " : "○ "}
+                      {step.title}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
+
             {/* Expandable Inline Courthouse Navigator Map (Replaces Bottom 11-Pill Bar) */}
             {showMap && !isMunicipal && pipeline ? (
               <div
