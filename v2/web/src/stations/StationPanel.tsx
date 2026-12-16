@@ -46,7 +46,8 @@ export function StationPanel(props: {
   const [qaIndex, setQaIndex] = useState(0);
   const [clerkScreenOpen, setClerkScreenOpen] = useState(false);
 
-  const cutStationLesson = s?.id === "S02" || s?.id === "S06" || s?.id === "S08" || s?.id === "S09" || s?.id === "S10";
+  const cutStationLesson =
+    s?.id === "S02" || s?.id === "S06" || s?.id === "S08" || s?.id === "S09" || (s?.id === "S10" && status !== "locked");
   const hasClerkOrientationScreen = s?.id === "S08" || s?.id === "S09";
 
   const markHeard = async () => {
@@ -72,7 +73,7 @@ export function StationPanel(props: {
     setQaIndex(0);
     setClerkScreenOpen(false);
     if (!s || !caseData) return () => stopSpeaking();
-    if (s.id === "S02" || s.id === "S06" || s.id === "S08" || s.id === "S09" || s.id === "S10") {
+    if (s.id === "S02" || s.id === "S06" || s.id === "S08" || s.id === "S09" || (s.id === "S10" && status !== "locked")) {
       if (!caseData.edu_heard.includes(s.id)) void markHeard();
       return () => stopSpeaking();
     }

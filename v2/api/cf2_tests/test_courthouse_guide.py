@@ -350,18 +350,31 @@ def test_courthouse_guide_municipal_4_stage_and_civil_s10_forks(monkeypatch: pyt
         g_m4 = client.get(f"/api/v2/cases/{cid_m}/guide/status?station_id=S08").json()
         assert g_m4["primary_action"]["station_id"] == "S08"
 
-        # 2. Civil S10 fork after S08 receipt + S09 Return of Service
-        from datetime import date
-        from cf2.db import SessionLocal
-        from cf2.models import Fact, Filing, ServiceEvent
-
+        # 2. Civil S10 fork after S08 receipt + S09 Return of Service (via real API endpoints)
         cid_c = client.post("/api/v2/cases").json()["id"]
         client.put(f"/api/v2/cases/{cid_c}/stations/S01", json={"role": "plaintiff", "court_tier": "jp", "unlock_prep": True})
-        with SessionLocal() as db:
-            db.add(Fact(case_id=cid_c, kind="event", text="Moving contract breached", confirmed=True))
-            db.add(Filing(case_id=cid_c, station_id="S08", doc_type="petition", status="filed", receipt_key="r_1"))
-            db.add(ServiceEvent(case_id=cid_c, method="constable", served_on=date(2026, 11, 15), return_key="ret_1"))
-            db.commit()
+        r_ext = client.post(
+            f"/api/v2/cases/{cid_c}/stations/S02/story",
+            json={"text": "On December 1, 2026, QuickMove Van Lines LLC damaged Tamara Cole's piano in Austin Texas causing $4,340.00 in damages."},
+        )
+        assert r_ext.status_code == 200
+        s02 = client.get(f"/api/v2/cases/{cid_c}/stations/S02").json()
+        for f in s02.get("facts", []):
+            client.patch(f"/api/v2/cases/{cid_c}/facts/{f['id']}", json={"confirmed": True})
+        for p in s02.get("parties", []):
+            client.patch(f"/api/v2/cases/{cid_c}/parties/{p['id']}", json={"confirmed": True})
+        r_rec = client.post(
+            f"/api/v2/cases/{cid_c}/stations/S08/receipt",
+            files={"file": ("receipt.txt", b"Accepted eFileTexas Envelope 123 Cause No. 2026-CV-001", "text/plain")},
+        )
+        assert r_rec.status_code == 200
+        r_conf = client.post(f"/api/v2/cases/{cid_c}/stations/S08/confirm-filed", json={"cause_number": "2026-CV-001"})
+        assert r_conf.status_code == 200
+        r_ret = client.post(
+            f"/api/v2/cases/{cid_c}/stations/S09/return",
+            files={"file": ("return.txt", b"Served on 2026-12-05 by Constable Precinct 1", "text/plain")},
+        )
+        assert r_ret.status_code == 200
 
         g_c10 = client.get(f"/api/v2/cases/{cid_c}/guide/status?station_id=S09").json()
         assert g_c10["primary_action"]["station_id"] == "S10"

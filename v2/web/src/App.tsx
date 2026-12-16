@@ -36,6 +36,19 @@ export function App() {
   const [auth, setAuth] = useState<AuthMeData | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
+  const [intendedTrack, setIntendedTrack] = useState<"civil" | "municipal" | null>(() => {
+    try {
+      const qsTrack = new URLSearchParams(window.location.search).get("track")?.trim().toLowerCase();
+      if (qsTrack === "municipal" || qsTrack === "civil") {
+        sessionStorage.setItem("cf2.intendedTrack", qsTrack);
+        return qsTrack;
+      }
+      const stored = sessionStorage.getItem("cf2.intendedTrack");
+      return stored === "municipal" || stored === "civil" ? stored : null;
+    } catch {
+      return null;
+    }
+  });
   const [jurisdictions, setJurisdictions] = useState<{ code: string; short_label: string }[]>([]);
   const [binderModalOpen, setBinderModalOpen] = useState(false);
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
@@ -54,6 +67,16 @@ export function App() {
         const params = new URLSearchParams(window.location.search);
         const mtok = params.get("magic_token");
         const qsCase = params.get("case");
+        const qsTrack = params.get("track")?.trim().toLowerCase();
+        const qsMode = params.get("mode")?.trim().toLowerCase();
+        if (qsTrack === "municipal" || qsTrack === "civil") {
+          try {
+            sessionStorage.setItem("cf2.intendedTrack", qsTrack);
+          } catch {
+            // ignore
+          }
+          setIntendedTrack(qsTrack);
+        }
 
         if (mtok) {
           try {
@@ -72,6 +95,19 @@ export function App() {
         const jurs = await api.getJurisdictions().catch(() => null);
         if (jurs?.enabled) setJurisdictions(jurs.enabled);
 
+        if (qsMode === "demo") {
+          window.history.replaceState({}, "", window.location.pathname);
+          const demoCase = await api.getDemoCase().catch(() => null);
+          if (demoCase) {
+            setDemoMode(true);
+            setCase(demoCase);
+            send({ type: "SYNC", station: demoCase.current_station });
+            view("S01");
+            setHallView(true);
+            return;
+          }
+        }
+
         // If Beta Auth is required and user is not signed in, stop here and show Demo / Sign-In modal (zero guest DB writes)
         if (me?.auth_required && !me.authenticated) {
           return;
@@ -82,8 +118,39 @@ export function App() {
         if (!c) {
           c = await api.createCase();
         }
+        const activeIntent =
+          qsTrack === "municipal" || qsTrack === "civil"
+            ? qsTrack
+            : (() => {
+                try {
+                  const s = sessionStorage.getItem("cf2.intendedTrack");
+                  return s === "municipal" || s === "civil" ? s : null;
+                } catch {
+                  return null;
+                }
+              })();
+        if (activeIntent === "municipal") {
+          c = (await api.saveS01(c.id, { track: "municipal", role: "defendant", unlock_prep: true }).catch(() => null)) || c;
+          try {
+            sessionStorage.removeItem("cf2.intendedTrack");
+          } catch {
+            // ignore
+          }
+          setIntendedTrack(null);
+          setGuideOpen(true);
+        } else if (activeIntent === "civil") {
+          c = (await api.saveS01(c.id, { track: "civil" }).catch(() => null)) || c;
+          try {
+            sessionStorage.removeItem("cf2.intendedTrack");
+          } catch {
+            // ignore
+          }
+          setIntendedTrack(null);
+          setKioskOpen(true);
+          setGuideOpen(true);
+        }
         localStorage.setItem(CASE_KEY, c.id);
-        if (qsCase) window.history.replaceState({}, "", window.location.pathname);
+        if (qsCase || qsTrack) window.history.replaceState({}, "", window.location.pathname);
         setCase(c);
         send({ type: "SYNC", station: c.current_station });
         if (c.current_station !== CLOSED) view(c.current_station);
@@ -106,12 +173,8 @@ export function App() {
   // App always opens in the Grand Marble Hall; explicit room/stage clicks call setHallView(false).
 
   const startOver = async () => {
-    if (!confirmReset) {
-      setConfirmReset(true);
-      setTimeout(() => setConfirmReset(false), 5000);
-      return;
-    }
     setConfirmReset(false);
+    setSettingsMenuOpen(false);
     try {
       const c = await api.createCase();
       localStorage.setItem(CASE_KEY, c.id);
@@ -761,6 +824,7 @@ export function App() {
         <AuthGateModal
           auth={auth}
           forced={auth.auth_required && !auth.authenticated && !demoMode}
+          intendedTrack={intendedTrack}
           onClose={() => setAuthModalOpen(false)}
           onEnterDemo={async () => {
             const c = await api.getDemoCase().catch(() => null);
@@ -779,8 +843,28 @@ export function App() {
             if (me) setAuth(me);
             if (activeCaseId) {
               localStorage.setItem(CASE_KEY, activeCaseId);
-              const c = await api.getCase(activeCaseId).catch(() => null);
+              let c = await api.getCase(activeCaseId).catch(() => null);
               if (c) {
+                if (intendedTrack === "municipal") {
+                  c = (await api.saveS01(c.id, { track: "municipal", role: "defendant", unlock_prep: true }).catch(() => null)) || c;
+                  try {
+                    sessionStorage.removeItem("cf2.intendedTrack");
+                  } catch {
+                    // ignore
+                  }
+                  setIntendedTrack(null);
+                  setGuideOpen(true);
+                } else if (intendedTrack === "civil") {
+                  c = (await api.saveS01(c.id, { track: "civil" }).catch(() => null)) || c;
+                  try {
+                    sessionStorage.removeItem("cf2.intendedTrack");
+                  } catch {
+                    // ignore
+                  }
+                  setIntendedTrack(null);
+                  setKioskOpen(true);
+                  setGuideOpen(true);
+                }
                 setCase(c);
                 send({ type: "SYNC", station: c.current_station });
                 if (c.current_station !== CLOSED) view(c.current_station);

@@ -26,6 +26,7 @@ declare global {
 export function AuthGateModal(props: {
   auth: AuthMeData;
   forced?: boolean;
+  intendedTrack?: "civil" | "municipal" | null;
   onClose: () => void;
   onAuthenticated: (activeCaseId: string) => void;
   onEnterDemo?: () => void;
@@ -125,9 +126,14 @@ export function AuthGateModal(props: {
   }, []);
 
   const isMultiJur = enabledJurs.length > 1;
-  const headerBrand = isMultiJur
-    ? `⚖️ COURTFORGE · BETA (${enabledJurs.join(" · ")})`
-    : "⚖️ COURTFORGE TX · TEXAS BETA";
+  const headerBrand =
+    props.intendedTrack === "municipal"
+      ? "🚦 SIGN IN FOR FREE CITY TICKET"
+      : props.intendedTrack === "civil"
+        ? "⚖️ SIGN IN FOR TEXAS CIVIL COURTHOUSE"
+        : isMultiJur
+          ? `⚖️ COURTFORGE · BETA (${enabledJurs.join(" · ")})`
+          : "⚖️ COURTFORGE TX · TEXAS BETA";
 
   const submitPasswordAuth = async () => {
     setErr("");

@@ -293,7 +293,12 @@ def save_s01(case_id: str, body: S01In, db: Session = Depends(get_db)):
         trk = body.track.strip().lower()
         if trk not in enabled_track_codes():
             raise HTTPException(422, f"Court track '{trk}' is not enabled on this server.")
+        prev_track = (case.track or "civil").lower()
         case.track = trk
+        if prev_track == "municipal" and trk == "civil":
+            mun_cit = str(((case.m6_state or {}).get("municipal_meta") or {}).get("citation_number") or "").strip()
+            if mun_cit and (case.cause_number or "").strip() == mun_cit:
+                case.cause_number = ""
         if trk == "family":
             if not case.family_subtrack:
                 case.family_subtrack = "divorce"
