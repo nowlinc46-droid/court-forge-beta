@@ -44,7 +44,7 @@ export function MotionPreflightStudio(props: { caseId: string }) {
     <div className="s08-sbs-wrap">
       <div className="edu-head">
         <h4 className="step" style={{ margin: 0 }}>Side-by-Side Motion Pre-Flight Studio (Top 10 · 1-to-1)</h4>
-        <span className="rule">Saved to Case Record · § 81.101(c)</span>
+        <span className="rule">Saved to Case Record</span>
       </div>
       <p className="hint" style={{ margin: "2px 0 6px" }}>
         Pick a motion, download its blank fillable PDF to fill out yourself, then drop your finished PDF on the right to compare every critical Texas procedural point side-by-side before walking to the Clerk's Office.

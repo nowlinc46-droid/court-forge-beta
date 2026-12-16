@@ -166,8 +166,7 @@ export function App() {
   }, [caseData?.posture, send]);
 
   useEffect(() => {
-    const jur = ((caseData as { jurisdiction?: string } | null)?.jurisdiction || "TX").toUpperCase();
-    document.title = jur === "BC" ? "CourtForge BC · BC Supreme Court" : "CourtForge TX · Texas Courthouse";
+    document.title = "CourtForge TX · Texas Courthouse";
   }, [caseData]);
 
   // App always opens in the Grand Marble Hall; explicit room/stage clicks call setHallView(false).

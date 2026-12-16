@@ -451,7 +451,7 @@ export function StationPanel(props: {
               ) : null}
               <VoiceCapture
                 busy={guideBusy}
-                label="Or ask your own question by voice (TRCP 21c redacted · § 81.101(c))"
+                label="Or ask your own question by voice (TRCP 21c redacted)"
                 submitLabel="💬 Ask AI Guide"
                 onText={async (q) => {
                   if (!caseData) return;
@@ -472,7 +472,7 @@ export function StationPanel(props: {
                     {guideAnswer.provider === "gemini"
                       ? "Answered by Gemini · Procedural education only"
                       : guideAnswer.provider === "curated"
-                        ? "Texas procedural Q&A · Spoken aloud · Non-UPL (§ 81.101(c))"
+                        ? "Texas procedural Q&A · Spoken aloud"
                         : "Offline procedural guide"}
                   </small>
                 </div>

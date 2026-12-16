@@ -1421,7 +1421,7 @@ export function CourthouseGuideDrawer(props: {
             </div>
 
             <div style={{ fontSize: 10.5, color: "#94a3b8", lineHeight: 1.35 }}>
-              Procedural guide &amp; clerical organization only ({isBc ? "BC Legal Profession Act, s. 15" : "Tex. Gov't Code § 81.101(c)"}) — not legal advice.
+              Procedural guide &amp; clerical organization only — not legal advice.
             </div>
           </div>
         </aside>

@@ -991,7 +991,7 @@ export function MunicipalTicketWorkbench() {
       )}
 
       <div style={{ fontSize: 10.5, color: "#94a3b8" }}>
-        Clerical preparation &amp; plain-English Texas procedural resolution only (Tex. Gov&apos;t Code § 81.101(c)) — not legal advice.
+        Clerical preparation &amp; plain-English Texas procedural resolution only — not legal advice.
       </div>
       {projectionOpen ? (
         <Room2Orientation

@@ -54,7 +54,6 @@ export function AuthGateModal(props: {
   const [notice, setNotice] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  const [enabledJurs, setEnabledJurs] = useState<string[]>(["TX"]);
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
   const inviteCodeRef = useRef(inviteCode);
   inviteCodeRef.current = inviteCode;
@@ -115,25 +114,12 @@ export function AuthGateModal(props: {
     };
   }, [mode, googleClientId]);
 
-  useEffect(() => {
-    void api
-      .getJurisdictions()
-      .then((r) => {
-        const codes = (r.enabled || []).map((j) => j.code);
-        if (codes.length) setEnabledJurs(codes);
-      })
-      .catch(() => null);
-  }, []);
-
-  const isMultiJur = enabledJurs.length > 1;
   const headerBrand =
     props.intendedTrack === "municipal"
       ? "🚦 SIGN IN FOR FREE CITY TICKET"
       : props.intendedTrack === "civil"
         ? "⚖️ SIGN IN FOR TEXAS CIVIL COURTHOUSE"
-        : isMultiJur
-          ? `⚖️ COURTFORGE · BETA (${enabledJurs.join(" · ")})`
-          : "⚖️ COURTFORGE TX · TEXAS BETA";
+        : "⚖️ COURTFORGE TX · SIGN IN OR DEMO PREVIEW";
 
   const submitPasswordAuth = async () => {
     setErr("");

@@ -99,7 +99,7 @@ export function CasePipelineBar(props: {
         >
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <b style={{ fontSize: 12.5, color: "#f2c14e", letterSpacing: 0.6 }}>
-              ⚖️ PROCEDURAL MOTION TRIGGERS (NON-UPL · STAGE CHECK ONLY)
+              ⚖️ PROCEDURAL MOTION TRIGGERS (STAGE CHECK)
             </b>
             <button type="button" className="chip chip-mini" onClick={() => setShowTriggers(false)}>
               ✕ Close
@@ -330,9 +330,7 @@ export function CasePipelineBar(props: {
 
         <button
           type="button"
-          title={((caseData as { jurisdiction?: string })?.jurisdiction || "TX").toUpperCase() === "BC"
-            ? "Objective procedural trigger check for BCSC Applications (Non-UPL)"
-            : "Objective procedural trigger check for Texas motions (Non-UPL)"}
+          title="Objective procedural trigger check for Texas motions"
           onClick={() => setShowTriggers((v) => !v)}
           style={{
             display: "inline-flex",
