@@ -209,4 +209,80 @@ def test_civil_s12_confidential_mediation_worksheet_pdf_and_checklist(monkeypatc
             assert banned not in low
 
 
+def test_municipal_ticket_vision_scanner_json_mode_and_full_fields(monkeypatch: pytest.MonkeyPatch):
+    import json as _json
+    import httpx
+    import cf2.ai_brain as ai_brain
+
+    monkeypatch.setenv("CF2_AUTH_REQUIRED", "off")
+    monkeypatch.setenv("CF2_ENABLED_JURISDICTIONS", "TX")
+    monkeypatch.setattr(ai_brain, "api_key", lambda: "fake-gemini-key")
+
+    captured_gen_cfg: dict = {}
+
+    class _FakeResp:
+        status_code = 200
+
+        def json(self):
+            return {
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "text": _json.dumps(
+                                        {
+                                            "citation_number": "TX-884120",
+                                            "court_name": "Round Rock Municipal Court",
+                                            "court_city": "Round Rock, TX",
+                                            "court_address": "301 W Bagdad Ave",
+                                            "court_phone": "(512) 218-5480",
+                                            "violation_desc": "Speeding",
+                                            "posted_speed": "40",
+                                            "alleged_speed": "52",
+                                            "fine_amount": "$215.00",
+                                            "citation_date": "2026-12-01",
+                                            "appearance_date": "2026-12-22",
+                                            "subtrack": "moving",
+                                            "has_cdl": False,
+                                            "over_25_or_95": False,
+                                            "work_zone_workers": False,
+                                            "school_zone": False,
+                                        }
+                                    )
+                                }
+                            ]
+                        }
+                    }
+                ]
+            }
+
+    def _fake_post(url: str, **kwargs):
+        captured_gen_cfg.update((kwargs.get("json") or {}).get("generationConfig") or {})
+        return _FakeResp()
+
+    monkeypatch.setattr(httpx, "post", _fake_post)
+
+    with TestClient(app) as client:
+        cid = client.post("/api/v2/cases").json()["id"]
+        client.put(f"/api/v2/cases/{cid}/stations/S01", json={"track": "municipal", "role": "defendant"})
+        png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde"
+        res = client.post(
+            f"/api/v2/cases/{cid}/municipal/scan-ticket",
+            files={"file": ("ticket.png", png, "image/png")},
+        )
+        assert res.status_code == 200, res.text
+        data = res.json()
+        assert data["fields_found"] >= 10
+        assert captured_gen_cfg.get("responseMimeType") == "application/json"
+        assert int(captured_gen_cfg.get("maxOutputTokens") or 0) >= 2048
+        meta = data["summary"]["meta"]
+        assert meta["citation_number"] == "TX-884120"
+        assert meta["court_name"] == "Round Rock Municipal Court"
+        assert meta["alleged_speed"] == "52"
+        assert meta["posted_speed"] == "40"
+        assert meta["fine_amount"] == "$215.00"
+        assert data["summary"]["appearance_date"] == "2026-12-22"
+
+
 

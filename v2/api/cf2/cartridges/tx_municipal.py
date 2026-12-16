@@ -38,14 +38,21 @@ MUNICIPAL_SUBTRACKS: dict[str, dict[str, str]] = {
 DEFAULT_MUNICIPAL_META: dict[str, Any] = {
     "subtrack": "moving",
     "citation_number": "",
+    "court_name": "",
     "court_city": "",
+    "court_address": "",
+    "court_phone": "",
     "violation_desc": "",
+    "posted_speed": "",
+    "alleged_speed": "",
+    "fine_amount": "",
     "citation_date": "",
     "appearance_date": "",
     "chosen_door": "deferred",  # deferred | dsc | compliance | ability | contest
     "has_cdl": False,
     "over_25_or_95": False,
     "work_zone_workers": False,
+    "school_zone": False,
     "dsc_last_12m": False,
 }
 

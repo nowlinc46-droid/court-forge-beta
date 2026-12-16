@@ -127,6 +127,10 @@ export function MunicipalTicketWorkbench() {
           "STOP BEFORE PAYING ONLINE: Paying a Texas moving ticket online without requesting Deferred Disposition or Defensive Driving enters an automatic GUILTY conviction on your driving record."}
       </div>
 
+      {/* Immediate Top Status / Error Feedback (never buried at bottom) */}
+      {notice ? <p className="run-badge" style={{ margin: 0 }}>{notice}</p> : null}
+      {err ? <p className="error" style={{ margin: 0 }}>{err}</p> : null}
+
       {/* Stage 1: Single-Choice Ticket Upload (Zero Clutter First!) */}
       {!revealed ? (
         <div
@@ -189,22 +193,27 @@ export function MunicipalTicketWorkbench() {
         </div>
       ) : (
         <>
-          {/* Stage 2: Auto-Derived Ticket Summary + Compact Adjust Toggle */}
+          {/* Stage 2: Clean Scanned Ticket Summary Card + Inline Adjust Toggle */}
           <div
             style={{
-              padding: "11px 13px",
+              padding: "13px 15px",
               borderRadius: 10,
-              background: "rgba(15,23,42,0.78)",
-              border: "1px solid rgba(52,211,153,0.42)",
+              background: "rgba(15,23,42,0.84)",
+              border: "1.5px solid rgba(52,211,153,0.48)",
               display: "flex",
               flexDirection: "column",
-              gap: 9,
+              gap: 10,
             }}
           >
-            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-              <div style={{ fontSize: 12, color: "#d1fae5" }}>
-                <b>🎫 Ticket Analyzed:</b> {String(meta.citation_number || "Citation")} · {String(meta.court_city || "TX Municipal Court")}
-                {meta.violation_desc ? ` · ${String(meta.violation_desc)}` : ""}
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                <span style={{ fontSize: 10.5, fontWeight: 800, color: "#6ee7b7", letterSpacing: 0.6 }}>
+                  🎫 SCANNED TICKET RECORD
+                </span>
+                <b style={{ fontSize: 14, color: "#f8fafc" }}>
+                  {String(meta.court_name || meta.court_city || "Texas Municipal / JP Court")}
+                  {meta.citation_number ? ` · Citation #${String(meta.citation_number)}` : ""}
+                </b>
               </div>
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
                 {summary?.appearance_date ? (
@@ -212,7 +221,7 @@ export function MunicipalTicketWorkbench() {
                     style={{
                       fontSize: 11,
                       fontWeight: 800,
-                      padding: "3px 9px",
+                      padding: "4px 10px",
                       borderRadius: 999,
                       background: "rgba(56,189,248,0.18)",
                       border: "1px solid rgba(56,189,248,0.5)",
@@ -222,11 +231,70 @@ export function MunicipalTicketWorkbench() {
                     ⏰ Appearance: {summary.appearance_date}
                     {summary.days_to_appearance != null ? ` (${summary.days_to_appearance}d left)` : ""}
                   </span>
-                ) : null}
+                ) : (
+                  <span
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      padding: "4px 10px",
+                      borderRadius: 999,
+                      background: "rgba(245,158,11,0.16)",
+                      border: "1px solid rgba(245,158,11,0.45)",
+                      color: "#fcd34d",
+                    }}
+                  >
+                    ⏰ Tap Appearance Date below
+                  </span>
+                )}
                 <button type="button" className="chip chip-mini" onClick={() => setShowAdjust((v) => !v)}>
-                  {showAdjust ? "▾ Hide Details" : "✎ Adjust / Scan Another"}
+                  {showAdjust ? "▾ Hide Details" : "✎ Adjust / Re-Scan"}
                 </button>
               </div>
+            </div>
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))",
+                gap: 8,
+                padding: "9px 11px",
+                borderRadius: 8,
+                background: "rgba(30, 41, 59, 0.55)",
+                border: "1px solid rgba(148, 163, 184, 0.22)",
+                fontSize: 11.5,
+              }}
+            >
+              <div>
+                <div style={{ fontSize: 10, color: "#94a3b8", textTransform: "uppercase", fontWeight: 700 }}>Violation</div>
+                <div style={{ color: "#f1f5f9", fontWeight: 600 }}>
+                  {String(meta.violation_desc || (summary?.subtracks ?? []).find((s) => s.id === (meta.subtrack || "moving"))?.label || "Moving Violation")}
+                </div>
+              </div>
+              {meta.alleged_speed || meta.posted_speed ? (
+                <div>
+                  <div style={{ fontSize: 10, color: "#94a3b8", textTransform: "uppercase", fontWeight: 700 }}>Speed / Zone</div>
+                  <div style={{ color: "#f1f5f9", fontWeight: 600 }}>
+                    {meta.alleged_speed ? `${String(meta.alleged_speed)} mph` : "?"} in {meta.posted_speed ? `${String(meta.posted_speed)} mph` : "?"}
+                    {meta.school_zone ? " · School Zone" : ""}
+                  </div>
+                </div>
+              ) : null}
+              <div>
+                <div style={{ fontSize: 10, color: "#94a3b8", textTransform: "uppercase", fontWeight: 700 }}>Cited On</div>
+                <div style={{ color: "#f1f5f9", fontWeight: 600 }}>{String(meta.citation_date || "Tap Adjust to set")}</div>
+              </div>
+              {meta.fine_amount || meta.court_phone || meta.court_address ? (
+                <div>
+                  <div style={{ fontSize: 10, color: "#94a3b8", textTransform: "uppercase", fontWeight: 700 }}>
+                    {meta.fine_amount ? "Listed Fine" : "Court Contact"}
+                  </div>
+                  <div style={{ color: "#f1f5f9", fontWeight: 600 }}>
+                    {meta.fine_amount ? String(meta.fine_amount) : ""}
+                    {meta.fine_amount && meta.court_phone ? " · " : ""}
+                    {meta.court_phone ? String(meta.court_phone) : meta.court_address ? String(meta.court_address) : ""}
+                  </div>
+                </div>
+              ) : null}
             </div>
 
             {showAdjust ? (
@@ -643,8 +711,6 @@ export function MunicipalTicketWorkbench() {
         </>
       )}
 
-      {notice ? <p className="run-badge">{notice}</p> : null}
-      {err ? <p className="error">{err}</p> : null}
       <div style={{ fontSize: 10.5, color: "#94a3b8" }}>
         Clerical preparation &amp; plain-English Texas procedural roadmap only (Tex. Gov&apos;t Code § 81.101(c)) — not legal advice.
       </div>

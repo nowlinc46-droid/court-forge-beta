@@ -1762,18 +1762,34 @@ async def scan_municipal_ticket_photo(case_id: str, file: UploadFile = File(...)
         mime = "application/pdf"
 
     extracted: dict[str, Any] = {}
+    scan_diag = ""
+    pdf_text = ""
+    if mime == "application/pdf":
+        try:
+            doc = fitz.open(stream=raw, filetype="pdf")
+            pdf_text = "\n".join(page.get_text("text") for page in doc).strip()[:6000]
+            doc.close()
+        except Exception:
+            pdf_text = ""
+
     api_key = ai_brain.api_key()
     if api_key:
         model = ai_brain.active_model()
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         prompt = (
-            "Read this Texas traffic citation / municipal ticket image or PDF and return ONLY valid JSON with these keys: "
-            '{"citation_number": "", "court_city": "", "violation_desc": "", "citation_date": "YYYY-MM-DD or empty", '
-            '"appearance_date": "YYYY-MM-DD or empty", "subtrack": "moving|paperwork|cdl_high_speed", '
-            '"has_cdl": false, "over_25_or_95": false, "work_zone_workers": false}. '
-            "Set has_cdl=true if CDL/Commercial DL is mentioned; over_25_or_95=true if speeding is >=25 mph over limit or >=95 mph; "
-            "work_zone_workers=true if construction/work zone with workers present is YES; subtrack='paperwork' for expired registration/DL."
+            "Read this Texas traffic citation / municipal ticket image or PDF carefully (even if rotated or a phone photo) "
+            "and return ONLY valid JSON with these exact keys (use empty string \"\" if not visible, never invent data):\n"
+            '{"citation_number": "", "court_name": "", "court_city": "", "court_address": "", "court_phone": "", '
+            '"violation_desc": "", "posted_speed": "", "alleged_speed": "", "fine_amount": "", '
+            '"citation_date": "YYYY-MM-DD or empty", "appearance_date": "YYYY-MM-DD or empty", '
+            '"subtrack": "moving|paperwork|cdl_high_speed", '
+            '"has_cdl": false, "over_25_or_95": false, "work_zone_workers": false, "school_zone": false}.\n'
+            "Rules: set has_cdl=true if CDL/Commercial DL is checked YES; over_25_or_95=true if speeding is >=25 mph over posted limit or >=95 mph; "
+            "work_zone_workers=true if construction/work zone with workers present is checked YES; school_zone=true if school zone is checked YES; "
+            "subtrack='paperwork' for expired registration/inspection/DL or fail to display DL."
         )
+        if pdf_text:
+            prompt += f"\n\nExtracted PDF text for reference:\n{pdf_text}"
         payload = {
             "contents": [
                 {
@@ -1784,31 +1800,62 @@ async def scan_municipal_ticket_photo(case_id: str, file: UploadFile = File(...)
                     ],
                 }
             ],
-            "generationConfig": {"temperature": 0.0, "maxOutputTokens": 400},
+            "generationConfig": {
+                "temperature": 0.0,
+                "maxOutputTokens": 2048,
+                "responseMimeType": "application/json",
+            },
         }
         try:
-            r = _httpx.post(url, params={"key": api_key}, json=payload, timeout=25.0)
+            r = _httpx.post(url, params={"key": api_key}, json=payload, timeout=35.0)
             if r.status_code == 200:
                 parts = r.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
                 txt = "".join(p.get("text", "") for p in parts).strip()
                 m_json = re.search(r"\{.*\}", txt, re.S)
                 if m_json:
                     extracted = json.loads(m_json.group(0))
-        except Exception:
+                else:
+                    scan_diag = "Vision response contained no JSON object."
+            else:
+                scan_diag = f"Vision API returned HTTP {r.status_code}."
+        except Exception as exc:
+            scan_diag = f"Vision scan error: {type(exc).__name__}"
             extracted = {}
 
     m6 = dict(case.m6_state or {})
     meta = {**tx_municipal.DEFAULT_MUNICIPAL_META, **dict(m6.get("municipal_meta") or {})}
     fields_found = 0
-    for k in ("citation_number", "court_city", "violation_desc", "citation_date", "appearance_date", "subtrack"):
+    for k in (
+        "citation_number",
+        "court_name",
+        "court_city",
+        "court_address",
+        "court_phone",
+        "violation_desc",
+        "posted_speed",
+        "alleged_speed",
+        "fine_amount",
+        "citation_date",
+        "appearance_date",
+        "subtrack",
+    ):
         if extracted.get(k):
             meta[k] = str(extracted[k]).strip()
             fields_found += 1
-    for bk in ("has_cdl", "over_25_or_95", "work_zone_workers"):
+    for bk in ("has_cdl", "over_25_or_95", "work_zone_workers", "school_zone"):
         if bk in extracted and isinstance(extracted[bk], bool):
             meta[bk] = extracted[bk]
             if extracted[bk]:
                 fields_found += 1
+
+    # Deterministic speed-over-limit check when both speeds are parsed
+    try:
+        sp_post = int(re.sub(r"[^\d]", "", str(meta.get("posted_speed") or "")) or "0")
+        sp_all = int(re.sub(r"[^\d]", "", str(meta.get("alleged_speed") or "")) or "0")
+        if sp_post > 0 and sp_all > 0 and ((sp_all - sp_post) >= 25 or sp_all >= 95):
+            meta["over_25_or_95"] = True
+    except ValueError:
+        pass
 
     # Auto-pick the cleanest recommended door based on extracted flags
     if meta.get("has_cdl") or meta.get("work_zone_workers") or meta.get("over_25_or_95"):
@@ -1821,17 +1868,24 @@ async def scan_municipal_ticket_photo(case_id: str, file: UploadFile = File(...)
     case.m6_state = m6
     if meta.get("citation_number"):
         case.cause_number = str(meta["citation_number"])[:64]
+    if meta.get("court_name"):
+        case.court_name = str(meta["court_name"])[:120]
     if meta.get("court_city"):
         case.county = str(meta["court_city"])[:80]
     db.commit()
 
     summary = tx_municipal.evaluate_municipal_summary(meta, case_m6_state=m6)
+    fallback_msg = (
+        f"Ticket photo received ({scan_diag}) — tap your ticket type and Appearance Date below."
+        if scan_diag
+        else "Ticket photo received — OCR could not read text automatically. Tap your ticket type and Appearance Date below."
+    )
     return {
         "fields_found": fields_found,
         "notice": (
-            f"✓ Ticket scanned ({fields_found} fields extracted: {meta.get('citation_number') or 'Citation'} · {meta.get('court_city') or 'Court'} · Appearance {summary.get('appearance_date') or 'TBD'})."
+            f"✓ Ticket scanned ({fields_found} fields extracted: {meta.get('citation_number') or 'Citation'} · {meta.get('court_name') or meta.get('court_city') or 'Court'} · Appearance {summary.get('appearance_date') or 'TBD'})."
             if fields_found > 0
-            else "Ticket photo received — OCR could not read text automatically. Tap your ticket type and Appearance Date below."
+            else fallback_msg
         ),
         "summary": summary,
     }
