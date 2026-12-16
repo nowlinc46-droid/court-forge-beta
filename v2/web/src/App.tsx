@@ -130,6 +130,114 @@ export function App() {
   const canMove = (evt?: string) =>
     snap.can(evt ? { type: "BRANCH", event: evt } : { type: "NEXT" });
 
+  const isMunicipalTrack = (caseData?.track || "civil") === "municipal";
+
+  // Dedicated isolated Traffic Ticket shell: zero Civil Courthouse, zero Civil 7-stage pipeline, zero Civil Binder UI
+  if (isMunicipalTrack && caseData && !(auth && (authModalOpen || (auth.auth_required && !auth.authenticated && !demoMode)))) {
+    return (
+      <div
+        className="app"
+        style={{
+          minHeight: "100vh",
+          background: "linear-gradient(180deg, #0b1220 0%, #111b2e 100%)",
+          color: "#f4efe4",
+          display: "flex",
+          flexDirection: "column",
+        }}
+      >
+        <header
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: 10,
+            padding: "10px 18px",
+            background: "rgba(15, 23, 42, 0.94)",
+            borderBottom: "1px solid rgba(52, 211, 153, 0.4)",
+            position: "sticky",
+            top: 0,
+            zIndex: 40,
+          }}
+        >
+          <span style={{ fontSize: 13, fontWeight: 900, letterSpacing: 0.7, color: "#6ee7b7" }}>
+            🚦 COURTFORGE TX · FREE CITY TICKET RESOLUTION
+          </span>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            {!demoMode ? (
+              <button
+                type="button"
+                className="tool"
+                onClick={async () => {
+                  const updated = await api.saveS01(caseData.id, { track: "civil" }).catch(() => null);
+                  if (updated) {
+                    setCase(updated);
+                    bumpGate();
+                  }
+                  setHallView(true);
+                  setKioskOpen(true);
+                }}
+              >
+                ← Back to Kiosk (Switch Track)
+              </button>
+            ) : null}
+            {auth ? (
+              <button
+                type="button"
+                className="tool"
+                onClick={async () => {
+                  if (auth.authenticated) {
+                    await api.logout().catch(() => null);
+                    const me = await api.getAuthMe().catch(() => null);
+                    setAuth(me);
+                    setAuthModalOpen(true);
+                  } else {
+                    setAuthModalOpen(true);
+                  }
+                }}
+              >
+                {auth.authenticated ? `👤 ${auth.user?.email} · Sign out` : "🔑 Sign in"}
+              </button>
+            ) : null}
+            {!demoMode ? (
+              <button
+                type="button"
+                className={"tool" + (confirmDelete ? " tool-warn" : "")}
+                onClick={async () => {
+                  if (!confirmDelete) {
+                    setConfirmDelete(true);
+                    window.setTimeout(() => setConfirmDelete(false), 4000);
+                    return;
+                  }
+                  setConfirmDelete(false);
+                  await api.deleteCase(caseData.id).catch(() => null);
+                  localStorage.removeItem(CASE_KEY);
+                  const fresh = await api.createCase();
+                  localStorage.setItem(CASE_KEY, fresh.id);
+                  setCase(fresh);
+                  view("S01");
+                  setHallView(true);
+                }}
+              >
+                {confirmDelete ? "⚠ Tap again to wipe data" : "🗑️ Delete data"}
+              </button>
+            ) : null}
+          </div>
+        </header>
+        <main style={{ width: "min(920px, 95vw)", margin: "18px auto 96px", flex: 1 }}>
+          <MunicipalTicketWorkbench />
+        </main>
+        <CourthouseGuideDrawer
+          open={guideOpen}
+          onToggle={(o) => setGuideOpen(o)}
+          onJumpStation={() => setGuideOpen(false)}
+          compact={false}
+        />
+        <BetaDisclaimerGate />
+      </div>
+    );
+  }
+
   return (
     <div className="app">
       <div className="stage">
@@ -158,11 +266,23 @@ export function App() {
             setKioskOpen(true);
           }}
           onOpenGuide={() => setGuideOpen(true)}
-          onOpenTrafficWindow={() => {
+          onOpenTrafficWindow={async () => {
             setPanelOpen(false);
             setKioskOpen(false);
             setLockedWing(null);
-            setTrafficWindowOpen(true);
+            if (caseData && !demoMode) {
+              const updated = await api
+                .saveS01(caseData.id, { track: "municipal", role: "defendant", unlock_prep: true })
+                .catch(() => null);
+              if (updated) {
+                setCase(updated);
+                bumpGate();
+              } else {
+                setTrafficWindowOpen(true);
+              }
+            } else {
+              setTrafficWindowOpen(true);
+            }
             api.trackEvent("ticket_window_open", "hall_booth", ((caseData as { jurisdiction?: string } | null)?.jurisdiction || "TX"));
           }}
           onOpenLockedWing={(w) => {
@@ -187,18 +307,6 @@ export function App() {
         <div className="float-tools">
           <button type="button" className="tool" onClick={() => setHallView((v) => !v)}>
             {hallView ? "🚪 Enter room" : "🏛️ Step into Hall"}
-          </button>
-          <button
-            type="button"
-            className="tool"
-            onClick={() => {
-              setPanelOpen(false);
-              setKioskOpen(false);
-              setTrafficWindowOpen(true);
-              api.trackEvent("ticket_window_open", "top_bar", ((caseData as { jurisdiction?: string } | null)?.jurisdiction || "TX"));
-            }}
-          >
-            🚦 Free Ticket Window
           </button>
           <button
             type="button"

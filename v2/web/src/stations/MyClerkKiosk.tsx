@@ -701,6 +701,7 @@ export function MyClerkKiosk(props: {
                             });
                             setCase(updated);
                             bumpGate();
+                            props.onClose();
                           } catch (e) {
                             setErr(e instanceof ApiError ? e.message : "Could not switch to Free City Ticket track.");
                           } finally {
