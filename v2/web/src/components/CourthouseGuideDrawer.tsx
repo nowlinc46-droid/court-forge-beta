@@ -347,7 +347,7 @@ export function CourthouseGuideDrawer(props: {
   const { caseData, viewing, gateTick } = useUi();
   const [status, setStatus] = useState<GuideStatus | null>(null);
   const [question, setQuestion] = useState("");
-  const [answer, setAnswer] = useState("");
+  const [messages, setMessages] = useState<{ role: "user" | "model"; text: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [readAloud, setReadAloud] = useState(false);
@@ -364,9 +364,8 @@ export function CourthouseGuideDrawer(props: {
     api.getGuideStatus(id, activeStation).then(setStatus).catch(() => null);
   }, [id, activeStation, gateTick, caseData?.court_tier, caseData?.role, props.open]);
 
-  // Clear previous station's Q&A answer when traveling to a new station page
+  // Clear only error banner when traveling to a new station; keep conversation memory intact
   useEffect(() => {
-    setAnswer("");
     setErr("");
   }, [activeStation]);
 
@@ -375,14 +374,15 @@ export function CourthouseGuideDrawer(props: {
   const ask = async (q: string) => {
     const clean = q.trim();
     if (!clean) return;
+    const prior = messages.slice(-10);
     setBusy(true);
-    setAnswer("");
     setErr("");
+    setMessages((prev) => [...prev, { role: "user", text: clean }]);
+    setQuestion("");
     try {
-      const res = await api.askAssistant(id, activeStation, clean);
-      setAnswer(res.answer);
+      const res = await api.askAssistant(id, activeStation, clean, prior);
+      setMessages((prev) => [...prev, { role: "model", text: res.answer }]);
       if (readAloud) speak(res.answer);
-      setQuestion("");
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : "Could not reach your Courthouse Guide right now.");
     } finally {
@@ -639,7 +639,69 @@ export function CourthouseGuideDrawer(props: {
               </div>
             </div>
 
-            {/* 3 · Guide Answer Box */}
+            {/* 3 · Multi-Turn Guide Chat Thread */}
+            {messages.length > 0 ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <span style={{ fontSize: 10.5, fontWeight: 700, color: "#94a3b8", letterSpacing: 0.4 }}>
+                    CONVERSATION ({Math.ceil(messages.length / 2)})
+                  </span>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setMessages([])}
+                    style={{
+                      background: "none",
+                      border: "none",
+                      color: "#94a3b8",
+                      fontSize: 10.5,
+                      cursor: "pointer",
+                      textDecoration: "underline",
+                      padding: 0,
+                    }}
+                  >
+                    Clear chat
+                  </button>
+                </div>
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 6,
+                    maxHeight: 260,
+                    overflowY: "auto",
+                    paddingRight: 2,
+                  }}
+                >
+                  {messages.map((m, idx) => (
+                    <div
+                      key={idx}
+                      style={{
+                        padding: "8px 10px",
+                        borderRadius: 8,
+                        background:
+                          m.role === "user"
+                            ? "rgba(30, 58, 138, 0.28)"
+                            : "rgba(20, 83, 45, 0.25)",
+                        border:
+                          m.role === "user"
+                            ? "1px solid rgba(147, 197, 253, 0.35)"
+                            : "1px solid rgba(74, 222, 128, 0.4)",
+                        color: m.role === "user" ? "#dbeafe" : "#e2e8f0",
+                        fontSize: 12,
+                        lineHeight: 1.48,
+                        whiteSpace: "pre-wrap",
+                      }}
+                    >
+                      <div style={{ fontSize: 10, fontWeight: 800, color: m.role === "user" ? "#93c5fd" : "#86efac", marginBottom: 2 }}>
+                        {m.role === "user" ? "You" : `${persona.icon} ${persona.title}`}
+                      </div>
+                      {m.text}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
             {busy ? (
               <div
                 style={{
@@ -652,20 +714,6 @@ export function CourthouseGuideDrawer(props: {
                 }}
               >
                 {persona.icon} Looking up the {isBc ? "BC" : "Texas"} procedure &amp; CourtForge step for {activeStation}…
-              </div>
-            ) : answer ? (
-              <div
-                style={{
-                  padding: "9px 11px",
-                  borderRadius: 8,
-                  background: "rgba(20, 83, 45, 0.25)",
-                  border: "1px solid rgba(74, 222, 128, 0.4)",
-                  color: "#e2e8f0",
-                  lineHeight: 1.45,
-                  whiteSpace: "pre-wrap",
-                }}
-              >
-                {answer}
               </div>
             ) : null}
             {err ? <p className="error" style={{ margin: 0 }}>{err}</p> : null}

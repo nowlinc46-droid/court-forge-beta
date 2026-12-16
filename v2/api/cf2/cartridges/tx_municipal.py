@@ -272,6 +272,65 @@ def evaluate_municipal_summary(
     unlocked = is_municipal_kit_unlocked(case_m6_state, has_whop_entitlement=has_whop_entitlement)
     docs_map = dict((case_m6_state or {}).get("municipal_docs") or {})
 
+    dsc_env = (os.getenv("CF2_PARTNER_DSC_URL") or "").strip()
+    ins_env = (os.getenv("CF2_PARTNER_INSURANCE_URL") or "").strip()
+    partner_services: list[dict[str, Any]] = [
+        {
+            "id": "tdlr_dsc",
+            "door_ids": ["dsc", "deferred"],
+            "icon": "🚗",
+            "label": "TDLR-Approved Online Driving Safety Course (6-Hr)",
+            "hint": "Required for Art. 45A.351 DSC dismissal; drop your completion certificate back into Vault.",
+            "url": dsc_env or "https://www.tdlr.texas.gov/driver/safety/students/taking-a-course.html",
+            "badge": "PARTNER" if dsc_env else "OFFICIAL TDLR",
+            "is_affiliate": bool(dsc_env),
+        },
+        {
+            "id": "dps_type_3a",
+            "door_ids": ["dsc"],
+            "icon": "📄",
+            "label": "Official TX DPS Type 3A Certified Driving Record",
+            "hint": "Required alongside your DSC certificate (order online from Texas.gov DPS within 90 days).",
+            "url": (os.getenv("CF2_PARTNER_DPS_3A_URL") or "https://txapps.texas.gov/tolapp/txldrcdr/TXDPSLicenseeManager").strip(),
+            "badge": "OFFICIAL DPS",
+            "is_affiliate": False,
+        },
+        {
+            "id": "txdmv_registration",
+            "door_ids": ["compliance"],
+            "icon": "🪪",
+            "label": "TxDMV Online Vehicle Registration Renewal",
+            "hint": "Renew within 20 working days and drop your receipt for Compliance Dismissal.",
+            "url": (os.getenv("CF2_PARTNER_REG_URL") or "https://renew.txdmv.gov/Renew/RegistrationRenewalServlet").strip(),
+            "badge": "OFFICIAL TxDMV",
+            "is_affiliate": False,
+        },
+        {
+            "id": "texasbar_lris",
+            "door_ids": ["contest", "deferred", "dsc"],
+            "icon": "⚖️",
+            "label": "State Bar of Texas Lawyer Referral (CDL / 25+ Over / Warrants)",
+            "hint": "Neutral referral to a licensed Texas traffic attorney when statutory bars apply.",
+            "url": (os.getenv("CF2_PARTNER_LAWYER_URL") or "https://www.texasbar.com/AM/Template.cfm?Section=Lawyer_Referral_Service_LRIS_").strip(),
+            "badge": "STATE BAR TX",
+            "is_affiliate": False,
+        },
+    ]
+    if ins_env:
+        partner_services.insert(
+            2,
+            {
+                "id": "auto_insurance_discount",
+                "door_ids": ["dsc", "deferred", "compliance"],
+                "icon": "🛡️",
+                "label": "Compare TX Auto Insurance & 10% DSC Discount",
+                "hint": "Optional rate check after completing a Texas Driving Safety Course.",
+                "url": ins_env,
+                "badge": "PARTNER",
+                "is_affiliate": True,
+            },
+        )
+
     return {
         "track": "municipal",
         "tagline": "HOME OF THE FREE CITY TICKET RESOLUTION",
@@ -286,6 +345,7 @@ def evaluate_municipal_summary(
         "days_to_appearance": days_to_appearance,
         "doors": doors,
         "clocks": clocks_list,
+        "partner_services": partner_services,
         "kit_unlocked": unlocked,
         "kit_price_cents": price_cents,
         "kit_price_display": f"${price_cents / 100:.2f}",

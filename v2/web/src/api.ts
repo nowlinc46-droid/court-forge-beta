@@ -21,6 +21,16 @@ export interface MunicipalSummary {
   days_to_appearance: number | null;
   doors: MunicipalDoor[];
   clocks: { id: string; label: string; due_date: string; days_remaining: number | null; rule: string; tier: string }[];
+  partner_services?: {
+    id: string;
+    door_ids: string[];
+    icon: string;
+    label: string;
+    hint: string;
+    url: string;
+    badge: string;
+    is_affiliate?: boolean;
+  }[];
   kit_unlocked: boolean;
   kit_price_cents: number;
   kit_price_display: string;
@@ -952,8 +962,16 @@ export const api = {
     },
   ) => call<{ order_id: string; status: string; committed: { admissions: number; open_requests: number; objections: number; conflicts: number } }>(`/cases/${id}/m6/transcript/commit`, json("POST", body)),
   completeCase: (id: string) => call<{ id: string; current_station: string }>(`/cases/${id}/m6/complete`, { method: "POST" }),
-  askAssistant: (id: string, station_id: string, question: string) =>
-    call<{ answer: string; provider: string; model: string; pii_masked: number }>(`/cases/${id}/assistant`, json("POST", { station_id, question })),
+  askAssistant: (
+    id: string,
+    station_id: string,
+    question: string,
+    history: { role: "user" | "model"; text: string }[] = [],
+  ) =>
+    call<{ answer: string; provider: string; model: string; pii_masked: number }>(
+      `/cases/${id}/assistant`,
+      json("POST", { station_id, question, history }),
+    ),
   getGuideStatus: (id: string, station_id: string) =>
     call<{
       station_id: string;

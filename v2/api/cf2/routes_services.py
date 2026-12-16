@@ -716,6 +716,7 @@ _ALLOWED_TRAFFIC_EVENTS = {
     "ticket_window_open",
     "ticket_photo_scan",
     "ticket_kit_unlock_click",
+    "ticket_partner_click",
     "demo_mode_enter",
     "kiosk_open",
 }

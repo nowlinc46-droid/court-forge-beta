@@ -35,10 +35,12 @@ ASSISTANT_SYSTEM = (
     "'Cross-Compare All Docs' button to flag side-by-side record discrepancies as PENDING cards, and 1-click Audio/Video Transcript PDF; "
     "(d) eFile Workbench (S08): Court Tier selector (JP ≤$20k cap, County, District), 'Polish Numbered Statement of Facts', "
     "'Download Departure Packet (.zip)' (ordered PDFs + Printable Step Card), and 'Compile Case Binder (.pdf)' (Bates-stamped PDF). "
-    "RULES: (1) Never give legal advice or tell the user which claim, defense, or strategy to choose — "
-    "present neutral options so the user decides. (2) Never guess or compute statutory deadlines; tell the user "
-    "to use the station's deterministic deadline clock. (3) Never invent case citations. (4) Keep answers concise "
-    "(3-6 short sentences) and easy to hear read aloud."
+    "(e) Free City Ticket Resolution Workbench (municipal track): anti-trap warnings, appearance countdown, Deferred Disposition, Driving Safety Course (DSC), Compliance Dismissal, Ability-to-Pay, and helper portal handoffs. "
+    "RULES: (1) Never give legal advice, predict outcomes, or tell the user which claim, defense, or strategy to choose — "
+    "present neutral procedural options so the user decides. (2) Never guess or compute statutory deadlines; cite the exact "
+    "computed clocks in CASE CONTEXT or direct the user to the station's deterministic deadline clock. (3) Never invent case citations. "
+    "(4) Match the user's question depth: give a crisp 2-4 sentence answer for quick questions, or a clear numbered/bulleted "
+    "step-by-step procedural walkthrough when they ask how to prepare, organize, or navigate a stage."
 )
 
 
@@ -65,6 +67,7 @@ ASSISTANT_SYSTEM_BC = (
 class AskIn(BaseModel):
     station_id: str
     question: str
+    history: list[dict[str, str]] = []
 
 
 @router.post("/assistant")
@@ -78,12 +81,29 @@ def ask_station_assistant(case_id: str, body: AskIn, db: Session = Depends(get_d
 
     st = registry.get_station(body.station_id)
     ctx = ai_brain.build_case_context(db, case, station_id=body.station_id)
-    is_bc = (case.jurisdiction or "TX").upper() == "BC"
+    from cf2.cartridges import enabled_jurisdiction_codes
+    enabled_jurs = enabled_jurisdiction_codes()
+    raw_jur = (case.jurisdiction or "TX").upper()
+    is_bc = raw_jur == "BC" and "BC" in enabled_jurs
+
+    safe_history: list[dict[str, str]] = []
+    for turn in (body.history or [])[-10:]:
+        role = "model" if str(turn.get("role") or "") == "model" else "user"
+        txt, masked_h = ai_brain.mask_pii(str(turn.get("text") or "").strip()[:1500])
+        pii_masked += masked_h
+        if txt:
+            safe_history.append({"role": role, "text": txt})
 
     if ai_brain.api_key():
         prompt = f"CASE CONTEXT (REDACTED):\n{ctx}\n\nUSER QUESTION:\n{q_clean}"
         sys_prompt = ASSISTANT_SYSTEM_BC if is_bc else ASSISTANT_SYSTEM
-        answer, model = ai_brain.generate_text(sys_prompt, prompt, max_tokens=450, temperature=0.25)
+        answer, model = ai_brain.generate_text(
+            sys_prompt,
+            prompt,
+            max_tokens=2048,
+            temperature=0.35,
+            history=safe_history,
+        )
         if answer:
             return {"answer": answer, "provider": "gemini", "model": model, "pii_masked": pii_masked}
 

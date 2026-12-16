@@ -18,8 +18,8 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.services.efile_preflight import redact_sensitive_text
 from app.services.llm_extractor import resolve_gemini_api_key
-from cf2 import clocks, registry
-from cf2.models import Case, CaseClaim, Clock, Exhibit, Fact, Party
+from cf2 import clocks, deadlines, registry
+from cf2.models import Case, CaseClaim, CaseConflict, CaseStatement, Clock, Exhibit, Fact, Party
 
 
 def active_model() -> str:
@@ -41,6 +41,8 @@ def build_case_context(db: Session, case: Case, station_id: str | None = None, c
     claims = db.scalars(select(CaseClaim).where(CaseClaim.case_id == case.id)).all()
     exhibits = db.scalars(select(Exhibit).where(Exhibit.case_id == case.id).order_by(Exhibit.locker_no)).all()
     clocks_rows = db.scalars(select(Clock).where(Clock.case_id == case.id)).all()
+    statements = db.scalars(select(CaseStatement).where(CaseStatement.case_id == case.id)).all()
+    conflicts = db.scalars(select(CaseConflict).where(CaseConflict.case_id == case.id)).all()
 
     if claimed_total is None:
         money_facts = [f for f in facts if f.kind == "money" and f.money_role != "offer" and f.fact_type != "offer"]
@@ -74,23 +76,68 @@ def build_case_context(db: Session, case: Case, station_id: str | None = None, c
                 lbl = clocks.CLAIM_FAMILIES.get(c.family, {}).get("label", c.family)
                 lines.append(f"  - {lbl} ({c.decision}, accrual: {c.accrual_date or c.suggested_date or 'unknown'})")
     if exhibits:
+        ex_ocr_map = (case.m6_state or {}).get("exhibit_ocr") or {}
         lines.append("EVIDENCE BINDER:")
         for ex in exhibits[:25]:
-            lines.append(f"  - EX-{ex.locker_no:02d}: {ex.label or ex.filename} (claims={ex.linked_claim_ids or []}, note={ex.proof_note or ''})")
-    if clocks_rows:
-        lines.append("COMPUTED CLOCKS: " + "; ".join(f"{c.label}: {c.due_date}" for c in clocks_rows if c.due_date))
+            raw_ocr = getattr(ex, "ocr_text", "") or (ex_ocr_map.get(ex.id, "") if isinstance(ex_ocr_map, dict) else "")
+            ocr_snip = str(raw_ocr or "").strip().replace("\n", " ")[:400]
+            ocr_part = f" | ocr: {ocr_snip}" if ocr_snip else ""
+            lines.append(
+                f"  - EX-{ex.locker_no:02d}: {ex.label or ex.filename} "
+                f"(claims={ex.linked_claim_ids or []}, note={ex.proof_note or ''}{ocr_part})"
+            )
+    if statements:
+        lines.append("RECORD STATEMENTS:")
+        for st_row in statements[:20]:
+            status = "CONFIRMED" if getattr(st_row, "confirmed", False) else "PENDING"
+            q_txt = getattr(st_row, "quote", "") or getattr(st_row, "text", "") or ""
+            lines.append(f"  - [{status}] {getattr(st_row, 'speaker', '') or 'Unknown'}: {str(q_txt)[:300]}")
+    if conflicts:
+        lines.append("RECORD CONFLICTS:")
+        for cf_row in conflicts[:15]:
+            status = "CONFIRMED" if getattr(cf_row, "confirmed", False) else "PENDING"
+            topic = getattr(cf_row, "topic", "") or getattr(cf_row, "field", "") or "Conflict"
+            a_txt = getattr(cf_row, "side_a_text", "") or getattr(cf_row, "source_a", "") or ""
+            b_txt = getattr(cf_row, "side_b_text", "") or getattr(cf_row, "source_b", "") or ""
+            lines.append(f"  - [{status}] {topic}: {str(a_txt)[:160]} VS {str(b_txt)[:160]}")
+    if (case.track or "civil").lower() == "municipal":
+        mun = (case.m6_state or {}).get("municipal_meta") or {}
+        if isinstance(mun, dict) and mun:
+            lines.append(
+                "MUNICIPAL TRAFFIC TICKET: "
+                f"city={mun.get('court_city') or 'unset'}, citation={mun.get('citation_number') or 'unset'}, "
+                f"subtrack={mun.get('subtrack') or 'moving'}, chosen_door={mun.get('chosen_door') or 'deferred'}, "
+                f"appearance_date={mun.get('appearance_date') or 'unset'}"
+            )
+    live_deadlines = deadlines.compute_all_deadlines(db, case)
+    clock_strs: list[str] = []
+    seen_c: set[str] = set()
+    for d in live_deadlines:
+        entry = f"{d.get('label') or d.get('kind')}: {d.get('due_date')} ({d.get('rule_cite') or 'TRCP'})"
+        if entry not in seen_c:
+            seen_c.add(entry)
+            clock_strs.append(entry)
+    for c in clocks_rows:
+        if c.due_date:
+            entry = f"{c.label}: {c.due_date} ({c.rule_cite or 'TRCP'})"
+            if entry not in seen_c:
+                seen_c.add(entry)
+                clock_strs.append(entry)
+    if clock_strs:
+        lines.append("COMPUTED CLOCKS: " + "; ".join(clock_strs))
 
     safe, _ = mask_pii("\n".join(lines))
-    return safe[:9500]
+    return safe[:24000]
 
 
 def generate_text(
     system_prompt: str,
     user_prompt: str,
     *,
-    max_tokens: int = 500,
-    temperature: float = 0.25,
-    timeout: float = 25.0,
+    max_tokens: int = 1500,
+    temperature: float = 0.3,
+    timeout: float = 30.0,
+    history: list[dict[str, str]] | None = None,
 ) -> tuple[str, str]:
     """Call the unified Gemini model and return (text, model_name), or ('', '') on failure."""
     key = api_key()
@@ -98,10 +145,20 @@ def generate_text(
         return "", ""
     model = active_model()
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    contents: list[dict] = []
+    for turn in (history or [])[-10:]:
+        role = "model" if turn.get("role") == "model" else "user"
+        txt = (turn.get("text") or "").strip()
+        if txt:
+            contents.append({"role": role, "parts": [{"text": txt[:2000]}]})
+    contents.append({"role": "user", "parts": [{"text": user_prompt}]})
+    gen_cfg: dict = {"temperature": temperature, "maxOutputTokens": max_tokens}
+    if "2.5" in model:
+        gen_cfg["thinkingConfig"] = {"thinkingBudget": 512}
     payload = {
         "systemInstruction": {"parts": [{"text": system_prompt}]},
-        "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
-        "generationConfig": {"temperature": temperature, "maxOutputTokens": max_tokens},
+        "contents": contents,
+        "generationConfig": gen_cfg,
     }
     try:
         r = httpx.post(url, params={"key": key}, json=payload, timeout=timeout)

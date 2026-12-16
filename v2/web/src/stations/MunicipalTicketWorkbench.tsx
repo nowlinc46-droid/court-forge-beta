@@ -575,6 +575,71 @@ export function MunicipalTicketWorkbench() {
               </div>
             )}
           </div>
+
+          {/* Texas Ticket Helper Services & Portal Handoffs (Free & Partner Links) */}
+          {(summary?.partner_services?.length ?? 0) > 0 ? (
+            <div
+              style={{
+                padding: "12px 14px",
+                borderRadius: 10,
+                background: "rgba(15,23,42,0.72)",
+                border: "1px solid rgba(52,211,153,0.38)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 8,
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <span style={{ fontSize: 11.5, fontWeight: 800, color: "#6ee7b7", letterSpacing: 0.5 }}>
+                  🔗 TEXAS TICKET HELPER SERVICES (PORTAL HANDOFFS)
+                </span>
+                <span style={{ fontSize: 10.5, color: "#94a3b8" }}>Open portal → drop receipt/certificate back in Vault</span>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 8 }}>
+                {[...(summary?.partner_services ?? [])]
+                  .sort((a, b) => {
+                    const am = a.door_ids.includes(activeDoor) ? 0 : 1;
+                    const bm = b.door_ids.includes(activeDoor) ? 0 : 1;
+                    return am - bm;
+                  })
+                  .map((svc) => {
+                    const isMatch = svc.door_ids.includes(activeDoor);
+                    return (
+                      <a
+                        key={svc.id}
+                        href={svc.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => api.trackEvent("ticket_partner_click", svc.id, "TX")}
+                        style={{
+                          textDecoration: "none",
+                          padding: "9px 11px",
+                          borderRadius: 8,
+                          background: isMatch ? "rgba(20,83,45,0.28)" : "rgba(30,41,59,0.5)",
+                          border: isMatch ? "1px solid rgba(52,211,153,0.55)" : "1px solid rgba(148,163,184,0.25)",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 4,
+                        }}
+                      >
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                          <b style={{ fontSize: 12, color: "#f8fafc" }}>
+                            {svc.icon} {svc.label} ↗
+                          </b>
+                          <span style={{ fontSize: 9.5, fontWeight: 800, color: svc.is_affiliate ? "#f2c14e" : "#6ee7b7", whiteSpace: "nowrap" }}>
+                            {svc.badge}
+                          </span>
+                        </div>
+                        <span style={{ fontSize: 11, color: "#cbd5e1", lineHeight: 1.4 }}>{svc.hint}</span>
+                      </a>
+                    );
+                  })}
+              </div>
+              <div style={{ fontSize: 10, color: "#94a3b8" }}>
+                External Texas government portals &amp; optional partner links (clearly marked PARTNER; CourtForge may earn a referral fee at no extra cost to you).
+              </div>
+            </div>
+          ) : null}
         </>
       )}
 
