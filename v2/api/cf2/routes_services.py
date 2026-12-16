@@ -267,6 +267,10 @@ def get_binder_preview(case_id: str, db: Session = Depends(get_db)):
     unlocked = routes_billing.is_binder_unlocked(db, case.id)
     earned_info = routes_billing.check_pipeline_earned(db, case)
     cents = routes_billing.binder_price_cents()
+    checkout_url = ""
+    if paywall_mode == "whop":
+        from cf2.cartridges import tx_municipal
+        checkout_url = (os.getenv("CF2_WHOP_CIVIL_URL") or tx_municipal.WHOP_CIVIL_SUITE_URL).strip()
 
     p_names = [p.name for p in parties if p.side == "plaintiff" and p.name]
     d_names = [p.name for p in parties if p.side == "defendant" and p.name]
@@ -284,6 +288,7 @@ def get_binder_preview(case_id: str, db: Session = Depends(get_db)):
         "price_display": routes_billing.binder_price_display(),
         "paywall_mode": paywall_mode,
         "unlocked": unlocked,
+        "checkout_url": checkout_url,
         "pipeline_earned": earned_info["earned"],
         "pipeline_missing": earned_info["missing"],
         "download_url": f"/api/v2/cases/{case.id}/binder.pdf",

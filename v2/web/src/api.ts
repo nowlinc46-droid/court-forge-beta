@@ -1045,6 +1045,7 @@ export interface BinderPreviewData {
   price_display: string;
   paywall_mode: string;
   unlocked: boolean;
+  checkout_url?: string;
   pipeline_earned?: boolean;
   pipeline_missing?: string[];
   download_url: string;

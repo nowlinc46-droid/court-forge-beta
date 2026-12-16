@@ -93,6 +93,11 @@ def beta_unlock_binder(case_id: str, body: BetaUnlockIn, db: Session = Depends(g
         raise HTTPException(404, "Case not found")
 
     mode = (os.getenv("CF2_PAYWALL_MODE") or "beta_earned").strip().lower()
+    if mode in ("whop", "stripe") and not is_binder_unlocked(db, case.id):
+        raise HTTPException(
+            402,
+            f"Compiled Case Binder ({binder_price_display()}) requires checkout unlock in {mode} mode.",
+        )
     earned_info = check_pipeline_earned(db, case)
     if mode != "off" and not earned_info["earned"]:
         raise HTTPException(
@@ -181,6 +186,23 @@ def start_binder_checkout(case_id: str, db: Session = Depends(get_db)):
             "unlocked": True,
             "price_display": binder_price_display(),
             "download_url": f"/api/v2/cases/{case.id}/binder.pdf",
+        }
+
+    if mode == "whop":
+        if is_binder_unlocked(db, case.id):
+            return {
+                "status": "completed",
+                "unlocked": True,
+                "price_display": binder_price_display(),
+                "download_url": f"/api/v2/cases/{case.id}/binder.pdf",
+            }
+        from cf2.cartridges import tx_municipal
+        whop_url = (os.getenv("CF2_WHOP_CIVIL_URL") or tx_municipal.WHOP_CIVIL_SUITE_URL).strip()
+        return {
+            "status": "pending",
+            "unlocked": False,
+            "price_display": binder_price_display(),
+            "checkout_url": whop_url,
         }
 
     stripe_key = (os.getenv("STRIPE_SECRET_KEY") or "").strip()

@@ -165,7 +165,11 @@ def _case_out(db: Session, case: Case) -> dict:
         caption = f"{' & '.join(p_names)} v. {' & '.join(d_names)}" if p_names and d_names else ""
     return {
         "id": case.id,
-        "jurisdiction": (case.jurisdiction or "TX").upper(),
+        "jurisdiction": (
+            (case.jurisdiction or "TX").upper()
+            if (case.jurisdiction or "TX").upper() in enabled_jurisdiction_codes()
+            else (enabled_jurisdiction_codes()[0] if enabled_jurisdiction_codes() else "TX")
+        ),
         "track": track,
         "family_subtrack": case.family_subtrack or "",
         "family_meta": case.family_meta or {},

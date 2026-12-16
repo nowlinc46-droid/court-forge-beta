@@ -148,8 +148,36 @@ def compile_case_binder_pdf(db: Session, case: Case) -> tuple[bytes, str]:
     accepted_confs = [c for c in conflicts if c.confirmed] or conflicts
     ledger = deadlines.compute_money_ledger(db, case.id)
 
-    is_bc = (case.jurisdiction or "TX").upper() == "BC"
+    from cf2.cartridges import enabled_jurisdiction_codes
+
+    enabled_jurs = enabled_jurisdiction_codes()
+    raw_jur = (case.jurisdiction or "TX").upper()
+    eff_jur = raw_jur if raw_jur in enabled_jurs else (enabled_jurs[0] if enabled_jurs else "TX")
+    is_bc = eff_jur == "BC"
     is_family = (case.track or "civil").lower() == "family" and not is_bc
+
+    # Unified deadline source of truth: merge live computed deadlines (with overrides) + persisted Clock rows
+    live_deadlines = deadlines.compute_all_deadlines(db, case)
+    unified_clocks: list[tuple[str, str, str]] = []  # (label, due_iso, rule_cite)
+    seen_keys: set[tuple[str, str]] = set()
+    for d in live_deadlines:
+        lbl = str(d.get("label") or d.get("kind") or "Deadline")
+        due_iso = str(d.get("due_date") or "TBD")
+        cite = str(d.get("rule_cite") or ("BCSC Rules" if is_bc else "TRCP"))
+        status_tag = f" [{str(d.get('status')).upper()}]" if d.get("status") == "satisfied" else ""
+        key = (lbl.lower(), due_iso)
+        if key not in seen_keys:
+            seen_keys.add(key)
+            unified_clocks.append((lbl, f"Due {due_iso}{status_tag} · {cite}", due_iso))
+    for ck in clock_rows:
+        lbl = ck.label or ck.kind or "Deadline"
+        due_iso = ck.due_date.isoformat() if ck.due_date else "TBD"
+        cite = ck.rule_cite or ("BCSC Rules" if is_bc else "TRCP")
+        key = (lbl.lower(), due_iso)
+        if key not in seen_keys:
+            seen_keys.add(key)
+            unified_clocks.append((lbl, f"Due {due_iso} · {cite}", due_iso))
+    unified_clocks.sort(key=lambda item: (item[2] == "TBD", item[2], item[0]))
     caption = _caption_for(case, accepted_parties)
     tier_label = (
         {
@@ -295,17 +323,14 @@ def compile_case_binder_pdf(db: Session, case: Case) -> tuple[bytes, str]:
     # ---- SECTION 4: TEXAS DEADLINES & STATUTORY POSTURE ----
     p4 = _new_page(doc, page_bates, "CF-TB-0004")
     section_pages["clocks"] = len(doc) - 1
-    toc_entries.append((4, "Texas Deadlines & Statutory Posture", f"{len(clock_rows)} computed clocks · {len(accepted_claims)} accepted rule families.", "CF-TB-0004", section_pages["clocks"]))
+    toc_entries.append((4, "Texas Deadlines & Statutory Posture", f"{len(unified_clocks)} computed clocks · {len(accepted_claims)} accepted rule families.", "CF-TB-0004", section_pages["clocks"]))
     y = _section_header(p4, "Section 4: Texas Deadlines & Statutory Posture", "Deterministic Texas Rules of Civil Procedure & statutory calendar")
 
-    if clock_rows:
+    if unified_clocks:
         y = _draw_kv_table(
             p4,
             y,
-            [
-                (ck.label or ck.kind, f"Due {ck.due_date.isoformat() if ck.due_date else 'TBD'} · {ck.rule_cite or 'TRCP'}")
-                for ck in clock_rows[:12]
-            ],
+            [(lbl, detail) for lbl, detail, _due in unified_clocks],
         )
     else:
         p4.insert_text((MARGIN_X, y), "No active clocks computed yet. Accept a rule & date on the Room 2 Wall Calendar.", fontsize=9, fontname="helv", color=MUTED)

@@ -103,6 +103,8 @@ def _s02_out(db: Session, case: Case, run: dict | None = None) -> dict:
             (case.m6_state or {}).get("pending_jurisdiction")
             if isinstance((case.m6_state or {}).get("pending_jurisdiction"), dict)
             and (case.m6_state or {}).get("pending_jurisdiction", {}).get("code") != (case.jurisdiction or "TX").upper()
+            and str((case.m6_state or {}).get("pending_jurisdiction", {}).get("code") or "").upper()
+            in __import__("cf2.cartridges", fromlist=["enabled_jurisdiction_codes"]).enabled_jurisdiction_codes()
             else None
         ),
     }

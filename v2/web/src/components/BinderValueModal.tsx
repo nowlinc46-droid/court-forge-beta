@@ -132,6 +132,61 @@ export function BinderValueModal(props: {
                   ))}
                 </ul>
               </div>
+            ) : paywallMode === "whop" && !preview.unlocked ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "baseline",
+                    justifyContent: "space-between",
+                    padding: "10px 12px",
+                    borderRadius: 9,
+                    background: "rgba(212,168,67,0.14)",
+                    border: "1px solid rgba(212,168,67,0.55)",
+                  }}
+                >
+                  <div>
+                    <b style={{ color: "#f2c14e", fontSize: 16 }}>One-Time Artifact: {preview.price_display}</b>
+                  </div>
+                  <span style={{ fontSize: 11, color: "#cbd5e1" }}>Unlimited recompiles for this case</span>
+                </div>
+                <p className="hint" style={{ margin: 0, color: "#cbd5e1" }}>
+                  Preparing your case, deadlines, and vault is always free. To download the compiled Bates-stamped Case
+                  Binder PDF, complete your one-time {preview.price_display} checkout on Whop using the{" "}
+                  <b>same email</b> as your CourtForge account to auto-unlock.
+                </p>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="tap tap-go"
+                    style={{ flex: 1 }}
+                    disabled={busy || !preview.checkout_url}
+                    onClick={() => {
+                      if (preview.checkout_url) {
+                        window.open(preview.checkout_url, "_blank", "noopener,noreferrer");
+                      }
+                    }}
+                  >
+                    🔓 Unlock Compiled Binder on Whop ({preview.price_display})
+                  </button>
+                  <button
+                    type="button"
+                    className="chip chip-mini"
+                    disabled={busy}
+                    onClick={() => {
+                      setBusy(true);
+                      setErr("");
+                      api
+                        .getBinderPreview(props.caseId)
+                        .then(setPreview)
+                        .catch(() => setErr("Could not refresh unlock status."))
+                        .finally(() => setBusy(false));
+                    }}
+                  >
+                    ↻ Refresh Status
+                  </button>
+                </div>
+              </div>
             ) : preview.unlocked && paywallMode !== "off" ? (
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 <p className="run-badge" style={{ margin: 0 }}>
