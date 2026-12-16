@@ -79,6 +79,7 @@ def _m6_payload(db: Session, case: Case) -> dict:
             "post_door": st.get("post_door", ""),  # new_trial | appeal | enforcement
             "judgment_outcome": st.get("judgment_outcome", ""),  # plaintiff_won | defendant_won | agreed
             "judgment_amount": st.get("judgment_amount", None),
+            "mediation_checklist": list(st.get("mediation_checklist") or []),
         },
         "discovery_items": [
             {
@@ -119,6 +120,7 @@ class M6StateIn(BaseModel):
     post_door: str | None = None
     judgment_outcome: str | None = None
     judgment_amount: float | None = None
+    mediation_checklist: list[str] | None = None
 
 
 class DiscoveryItemIn(BaseModel):
@@ -145,6 +147,8 @@ def put_m6_state(case_id: str, body: M6StateIn, db: Session = Depends(get_db)):
         if body.rehearse_step not in steps:
             steps.append(body.rehearse_step)
         st["rehearsed_steps"] = sorted(steps)
+    if body.mediation_checklist is not None:
+        st["mediation_checklist"] = [str(x) for x in body.mediation_checklist if str(x).strip()]
     case.m6_state = st
     db.commit()
     return _m6_payload(db, case)

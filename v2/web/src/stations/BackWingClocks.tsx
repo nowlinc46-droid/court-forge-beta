@@ -367,6 +367,67 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
             </a>
           ) : null}
 
+          {!isBc ? (
+            <div
+              style={{
+                padding: 12,
+                borderRadius: 10,
+                background: "rgba(18, 28, 44, 0.9)",
+                border: "1px solid rgba(212, 168, 67, 0.36)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 8,
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <b style={{ fontSize: 12, color: "#f6df9d" }}>
+                  🤝 Civil Mediation &amp; TRCP 11 Settlement Readiness (CPRC Ch. 154 · TRE 408)
+                </b>
+                <span style={{ fontSize: 11, color: "#94a3b8" }}>
+                  {(st.mediation_checklist ?? []).length}/4 checked
+                </span>
+              </div>
+              <span style={{ fontSize: 11.5, color: "#cbd5e1", lineHeight: 1.45 }}>
+                Under <b>TRE 408</b> and <b>CPRC § 154.073</b>, confidential mediation offers cannot be used to prove liability at trial. Under <b>TRCP 11</b>, a civil settlement is enforceable only when in writing, signed, and filed with the court record (or made on the record in open court).
+              </span>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 6 }}>
+                {[
+                  { id: "authority_set", label: "Full settlement authority & walk-away range reviewed privately" },
+                  { id: "exhibits_tabbed", label: "Top 3–5 key exhibits & verified damages ledger tabbed" },
+                  { id: "rule11_terms", label: "Payment amount, due dates, release scope & dismissal deadline written" },
+                  { id: "rule11_signed", label: "TRCP 11 agreement signed by all parties & ready to file" },
+                ].map((item) => {
+                  const checked = (st.mediation_checklist ?? []).includes(item.id);
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      disabled={busy}
+                      className={checked ? "tap tap-on" : "tap"}
+                      style={{ textAlign: "left", fontSize: 11.5, padding: "7px 10px", lineHeight: 1.35 }}
+                      onClick={() => {
+                        const cur = st.mediation_checklist ?? [];
+                        const next = checked ? cur.filter((x) => x !== item.id) : [...cur, item.id];
+                        void run(() => api.putM6State(id, { mediation_checklist: next }));
+                      }}
+                    >
+                      {checked ? "✓ " : "☐ "}
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <a
+                className="tap tap-go doc-link"
+                href={`/api/v2/cases/${id}/mediation/worksheet.pdf`}
+                download
+                style={{ marginTop: 2 }}
+              >
+                ⬇ Download Confidential Mediation &amp; TRCP 11 Worksheet (.pdf)
+              </a>
+            </div>
+          ) : null}
+
           <div
             style={{
               padding: 10,

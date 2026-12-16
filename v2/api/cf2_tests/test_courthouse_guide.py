@@ -159,4 +159,54 @@ def test_courthouse_guide_voice_and_chat_nav_actions(monkeypatch: pytest.MonkeyP
         assert nav4["station_id"] == "S04"
         assert nav4["auto_navigate"] is False
 
+        # Mediation command -> navigates directly to Civil S12 Mediation & Settlement Round Table
+        r_med = client.post(
+            f"/api/v2/cases/{cid}/assistant",
+            json={"station_id": "S01", "question": "Walk me to mediation and Rule 11 settlement"},
+        )
+        nav5 = r_med.json()["nav_action"]
+        assert nav5 is not None
+        assert nav5["station_id"] == "S12"
+        assert nav5["auto_navigate"] is True
+
+
+def test_civil_s12_confidential_mediation_worksheet_pdf_and_checklist(monkeypatch: pytest.MonkeyPatch):
+    import fitz
+
+    monkeypatch.setenv("CF2_AUTH_REQUIRED", "off")
+    monkeypatch.setenv("CF2_ENABLED_JURISDICTIONS", "TX")
+
+    with TestClient(app) as client:
+        cid = client.post("/api/v2/cases").json()["id"]
+        client.put(
+            f"/api/v2/cases/{cid}/stations/S01",
+            json={"role": "plaintiff", "court_tier": "jp", "unlock_prep": True},
+        )
+
+        # Toggle 2 S12 mediation checklist items via M6 state
+        r_chk = client.put(
+            f"/api/v2/cases/{cid}/m6/state",
+            json={"mediation_status": "scheduled", "mediation_checklist": ["authority_set", "rule11_terms"]},
+        )
+        assert r_chk.status_code == 200
+        assert r_chk.json()["state"]["mediation_checklist"] == ["authority_set", "rule11_terms"]
+
+        # Download Confidential TRE 408 / TRCP 11 Mediation Worksheet PDF
+        r_pdf = client.get(f"/api/v2/cases/{cid}/mediation/worksheet.pdf")
+        assert r_pdf.status_code == 200
+        assert r_pdf.headers["content-type"].startswith("application/pdf")
+        assert r_pdf.content.startswith(b"%PDF-")
+
+        doc = fitz.open(stream=r_pdf.content, filetype="pdf")
+        full_text = "\n".join(page.get_text("text") for page in doc)
+        doc.close()
+
+        assert "CONFIDENTIAL MEDIATION WORKSHEET" in full_text
+        assert "TRE 408" in full_text
+        assert "TRCP 11" in full_text
+        low = full_text.lower()
+        for banned in ("strong claim", "guaranteed to win", "you should settle for", "probability of winning"):
+            assert banned not in low
+
+
 

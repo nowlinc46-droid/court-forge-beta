@@ -92,6 +92,7 @@ export function SideWingFurniture({
   z,
   side,
   tex,
+  onOpenStation,
   onOpenOrientation,
   onOpenKiosk,
 }: {
@@ -120,256 +121,204 @@ export function SideWingFurniture({
         <meshStandardMaterial map={tex?.carpet} color={roomId === "R2" ? BURGUNDY : "#21364e"} roughness={0.88} />
       </mesh>
 
-      {/* R1: CLERK'S OFFICE — Marble Teller Counter, Brass Stanchions, and Rear Wall (Left: Plaintiff Petition, Center: Blank Pegboard, Right: Defendant Answer) */}
+      {/* R1: PURE CLERK'S OFFICE — Detailed Wide 3-Bay Architectural Clerk's Teller Window (Zero Kiosk!) */}
       {roomId === "R1" ? (
         <group>
-          {/* Main Clerk Marble Teller Counter (Front & Center) */}
-          <mesh position={[cx + sign * 0.8, 0.56, z]} castShadow receiveShadow>
-            <boxGeometry args={[1.45, 1.12, 6.2]} />
+          {/* Wide 7.4m Walnut Teller Base & Polished Calacatta Marble Bullnose Counter */}
+          <mesh position={[cx + sign * 1.15, 0.56, z]} castShadow receiveShadow>
+            <boxGeometry args={[1.55, 1.12, 7.4]} />
             <meshStandardMaterial
               map={tex?.walnut}
               bumpMap={tex?.walnutBump}
               bumpScale={0.012}
               roughnessMap={tex?.walnutRoughness}
               color="#7a4c2a"
-              roughness={0.36}
-              envMapIntensity={1.2}
+              roughness={0.34}
+              envMapIntensity={1.25}
             />
           </mesh>
-          <mesh position={[cx + sign * 0.8, 1.16, z]} castShadow receiveShadow>
-            <boxGeometry args={[1.65, 0.1, 6.4]} />
+          {/* Brass Kickplate along Base of Wide Clerk Counter */}
+          <mesh position={[cx + sign * 0.36, 0.08, z]}>
+            <boxGeometry args={[0.04, 0.16, 7.44]} />
+            <meshStandardMaterial color={BRASS} metalness={0.88} roughness={0.2} />
+          </mesh>
+          <mesh position={[cx + sign * 1.15, 1.16, z]} castShadow receiveShadow>
+            <boxGeometry args={[1.82, 0.11, 7.65]} />
             <meshStandardMaterial
               map={tex?.marble}
               bumpMap={tex?.marbleBump}
               bumpScale={0.01}
               roughnessMap={tex?.marbleRoughness}
               color={MARBLE}
-              roughness={0.18}
+              roughness={0.16}
               metalness={0.06}
-              envMapIntensity={1.35}
+              envMapIntensity={1.4}
             />
           </mesh>
 
-          {/* Rear Wall Ensemble: Mission Plaque (Left) + Center "MY CLERK" Kiosk + Services Provided Plaque (Right) */}
-          <group position={[backX, 2.75, z]} rotation={[0, inwardRot, 0]}>
-            {/* LEFT WALL PLAQUE: Brass-Framed CourtForge Mission Statement */}
-            <group position={[-2.65, 0.15, 0.06]}>
+          {/* Tall Architectural Walnut & Brushed-Brass Wide 3-Bay Teller Window Superstructure */}
+          <group position={[cx + sign * 1.35, 1.22, z]} rotation={[0, inwardRot, 0]}>
+            {/* Upper Molded Cornice Beam Spanning Full 7.5m Window */}
+            <mesh position={[0, 1.98, 0]} castShadow>
+              <boxGeometry args={[7.55, 0.24, 0.38]} />
+              <meshStandardMaterial map={tex?.walnut} roughnessMap={tex?.walnutRoughness} color="#5e391f" roughness={0.35} />
+            </mesh>
+            <mesh position={[0, 1.88, 0.2]}>
+              <boxGeometry args={[7.62, 0.08, 0.06]} />
+              <meshStandardMaterial color={BRASS} metalness={0.9} roughness={0.18} />
+            </mesh>
+            {/* Overhead Brass Clerk's Office Header Banner */}
+            <Html position={[0, 2.28, 0.22]} center distanceFactor={9.5} zIndexRange={[10, 0]}>
+              <div
+                style={{
+                  padding: "5px 16px",
+                  borderRadius: 8,
+                  background: "linear-gradient(90deg, #1b140d, #2c2013, #1b140d)",
+                  border: "2px solid #d4a843",
+                  boxShadow: "0 8px 22px rgba(0,0,0,0.65)",
+                  color: "#fde68a",
+                  fontSize: 11,
+                  fontWeight: 900,
+                  letterSpacing: 1.4,
+                  whiteSpace: "nowrap",
+                  userSelect: "none",
+                }}
+              >
+                🏛️ COURT CLERK&apos;S OFFICE · eFILETEXAS, CITATIONS &amp; POST-SERVICE DOCKET
+              </div>
+            </Html>
+
+            {/* 4 Carved Walnut Pilasters Dividing the 3 Wide Teller Bays */}
+            {[-3.6, -1.2, 1.2, 3.6].map((px) => (
+              <group key={px} position={[px, 0.94, 0]}>
+                <mesh castShadow>
+                  <boxGeometry args={[0.26, 1.88, 0.3]} />
+                  <meshStandardMaterial map={tex?.walnut} roughnessMap={tex?.walnutRoughness} color="#6b4223" roughness={0.35} />
+                </mesh>
+                <mesh position={[0, 0.88, 0.16]}>
+                  <boxGeometry args={[0.3, 0.1, 0.05]} />
+                  <meshStandardMaterial color={BRASS} metalness={0.88} roughness={0.2} />
+                </mesh>
+              </group>
+            ))}
+
+            {/* 3 Clickable Wide Illuminated Clerk Service Windows: S08 (eFile/Scanner), S09 (Service), S10 (Answer/Default) */}
+            {(
+              [
+                {
+                  sid: "S08",
+                  bx: -2.4,
+                  badge: "WINDOW 1 · eFILE & 6-GATE SCANNER",
+                  sub: "Inspect PDF · Departure Packet · Drop Receipt",
+                  accent: "#f2c14e",
+                },
+                {
+                  sid: "S09",
+                  bx: 0,
+                  badge: "WINDOW 2 · CITATIONS & SERVICE",
+                  sub: "Registered Agent · Constable · Return (TRCP 107)",
+                  accent: "#38bdf8",
+                },
+                {
+                  sid: "S10",
+                  bx: 2.4,
+                  badge: "WINDOW 3 · ANSWER & DEFAULT DOCKET",
+                  sub: "Fork A: Answer Filed · Fork B: Default & SCRA",
+                  accent: "#34d399",
+                },
+              ] as const
+            ).map((bay) => (
+              <group
+                key={bay.sid}
+                position={[bay.bx, 0, 0]}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenStation?.(bay.sid);
+                }}
+                onPointerOver={(e) => {
+                  e.stopPropagation();
+                  document.body.style.cursor = "pointer";
+                }}
+                onPointerOut={() => (document.body.style.cursor = "auto")}
+              >
+                {/* Illuminated Teller Glass Backing */}
+                <mesh position={[0, 0.96, -0.04]}>
+                  <planeGeometry args={[2.12, 1.72]} />
+                  <meshStandardMaterial color="#13263a" emissive="#21466b" emissiveIntensity={0.62} roughness={0.16} />
+                </mesh>
+                {/* Warm Frosted Glass Partition Pane */}
+                <mesh position={[0, 1.05, 0.08]}>
+                  <planeGeometry args={[2.1, 1.48]} />
+                  <meshBasicMaterial color="#e0f2fe" transparent opacity={0.14} />
+                </mesh>
+                {/* Brass Deal-Tray Pass-Through Slot on Marble Counter */}
+                <mesh position={[0, 0.03, 0.14]}>
+                  <boxGeometry args={[0.92, 0.05, 0.34]} />
+                  <meshStandardMaterial color="#1e293b" metalness={0.5} roughness={0.35} />
+                </mesh>
+                <mesh position={[0, 0.28, 0.12]}>
+                  <boxGeometry args={[1.04, 0.05, 0.06]} />
+                  <meshStandardMaterial color={BRASS} metalness={0.88} roughness={0.2} />
+                </mesh>
+                {/* Classic Vertical Brass Teller Window Bars */}
+                {[-0.72, -0.36, 0, 0.36, 0.72].map((gx) => (
+                  <mesh key={gx} position={[gx, 1.05, 0.12]}>
+                    <cylinderGeometry args={[0.018, 0.018, 1.5, 10]} />
+                    <meshStandardMaterial color="#e8c46b" metalness={0.9} roughness={0.18} />
+                  </mesh>
+                ))}
+                {/* Clickable Brass Teller Bay Nameplate */}
+                <Html position={[0, 1.52, 0.18]} center distanceFactor={8.8} zIndexRange={[10, 0]}>
+                  <div
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenStation?.(bay.sid);
+                    }}
+                    style={{
+                      padding: "5px 10px",
+                      borderRadius: 7,
+                      background: "rgba(13, 20, 34, 0.95)",
+                      border: `1.5px solid ${bay.accent}`,
+                      boxShadow: "0 6px 18px rgba(0,0,0,0.65)",
+                      textAlign: "center",
+                      cursor: "pointer",
+                      whiteSpace: "nowrap",
+                      userSelect: "none",
+                    }}
+                  >
+                    <div style={{ fontSize: 9.8, fontWeight: 900, color: bay.accent, letterSpacing: 0.5 }}>{bay.badge}</div>
+                    <div style={{ fontSize: 8.2, fontWeight: 600, color: "#cbd5e1", marginTop: 1 }}>{bay.sub}</div>
+                  </div>
+                </Html>
+              </group>
+            ))}
+          </group>
+
+          {/* Rear Clerk Archival Wall Plaques (Mission Left + Official Texas Rules Right — Zero Kiosk!) */}
+          <group position={[backX, 2.95, z]} rotation={[0, inwardRot, 0]}>
+            <group position={[-2.35, 0.15, 0.06]}>
               <mesh castShadow>
-                <boxGeometry args={[2.15, 1.5, 0.08]} />
+                <boxGeometry args={[2.15, 1.35, 0.08]} />
                 <meshStandardMaterial color={BRASS} metalness={0.86} roughness={0.22} />
               </mesh>
               <mesh position={[0, 0, 0.03]}>
-                <boxGeometry args={[2.0, 1.35, 0.06]} />
+                <boxGeometry args={[2.0, 1.2, 0.06]} />
                 <meshStandardMaterial color={WALNUT} roughness={0.42} />
               </mesh>
-              <Html position={[0, 0, 0.08]} center transform distanceFactor={2.6} zIndexRange={[10, 0]}>
-                <div
-                  style={{
-                    width: 265,
-                    padding: "14px 15px",
-                    borderRadius: 6,
-                    background: "linear-gradient(160deg, #1b140d 0%, #2a1e12 100%)",
-                    border: "2px solid #d4a843",
-                    boxShadow: "inset 0 0 0 1px rgba(242,193,78,0.35), 0 6px 18px rgba(0,0,0,0.45)",
-                    color: "#f8efe0",
-                    fontFamily: "Georgia, 'Times New Roman', serif",
-                    textAlign: "center",
-                    userSelect: "none",
-                  }}
-                >
-                  <div
-                    style={{
-                      fontSize: 9.5,
-                      fontWeight: 800,
-                      letterSpacing: 2.2,
-                      color: "#e8c46b",
-                      textTransform: "uppercase",
-                      borderBottom: "1px solid rgba(212,168,67,0.45)",
-                      paddingBottom: 5,
-                      marginBottom: 8,
-                    }}
-                  >
-                    ⚖️ COURTFORGE MISSION
-                  </div>
-                  <div style={{ fontSize: 13.5, fontWeight: 900, lineHeight: 1.3, color: "#ffffff", letterSpacing: 0.2 }}>
-                    NO SELF-REPRESENTED PERSON WALKS INTO COURT UNPREPARED.
-                  </div>
-                  <div style={{ fontSize: 10.5, fontWeight: 700, lineHeight: 1.4, color: "#f3d999", marginTop: 8 }}>
-                    Clear Court Rules · Exact eFile Departure Packet · Trial-Ready Case Binder
-                  </div>
-                </div>
-              </Html>
             </group>
-
-            {/* CENTER (In Place of Cork Board): "MY CLERK" Touchscreen Kiosk */}
-            <group
-              position={[0, -0.35, 0.25]}
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpenKiosk?.();
-              }}
-              onPointerOver={(e) => {
-                e.stopPropagation();
-                document.body.style.cursor = "pointer";
-              }}
-              onPointerOut={() => (document.body.style.cursor = "auto")}
-            >
-              {/* Recessed Walnut & Brass Kiosk Surround */}
+            <group position={[2.35, 0.15, 0.06]}>
               <mesh castShadow>
-                <boxGeometry args={[2.55, 2.85, 0.42]} />
-                <meshStandardMaterial color={WALNUT} roughness={0.46} />
-              </mesh>
-              <mesh position={[0, 1.46, 0.04]}>
-                <boxGeometry args={[2.72, 0.14, 0.48]} />
-                <meshStandardMaterial color={BRASS} metalness={0.88} roughness={0.2} />
-              </mesh>
-              {/* Dark Bezel + Glowing Touchscreen */}
-              <mesh position={[0, 0.35, 0.22]}>
-                <boxGeometry args={[2.08, 1.42, 0.08]} />
-                <meshStandardMaterial color="#141a24" roughness={0.3} />
-              </mesh>
-              <mesh position={[0, 0.35, 0.27]}>
-                <planeGeometry args={[1.92, 1.26]} />
-                <meshStandardMaterial color="#0f172a" emissive="#1e3a5f" emissiveIntensity={0.45} roughness={0.2} />
-              </mesh>
-              {/* Live Welcome & Multi-Track Check-In Faceplate mounted flush on the Kiosk monitor */}
-              <Html position={[0, 0.35, 0.29]} center transform distanceFactor={2.6} zIndexRange={[10, 0]}>
-                <div
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onOpenKiosk?.();
-                  }}
-                  style={{
-                    width: 280,
-                    padding: "11px 12px",
-                    borderRadius: 8,
-                    background: "linear-gradient(165deg, #0d1626 0%, #15253d 100%)",
-                    border: "1.5px solid rgba(232,196,107,0.7)",
-                    color: "#f8fafc",
-                    fontFamily: "system-ui, -apple-system, sans-serif",
-                    cursor: "pointer",
-                    boxShadow: "0 6px 20px rgba(0,0,0,0.45)",
-                    userSelect: "none",
-                  }}
-                >
-                  <div style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: 1.2, color: "#e8c46b", textTransform: "uppercase" }}>
-                    🏛️ WELCOME TO COURTFORGE
-                  </div>
-                  <div style={{ fontSize: 12.5, fontWeight: 700, marginTop: 2, color: "#ffffff" }}>
-                    Courthouse Check-In Kiosk
-                  </div>
-                  <div style={{ fontSize: 9.5, color: "#cbd5e1", marginTop: 3, lineHeight: 1.35 }}>
-                    1. Tell your story or drop papers · 2. Confirm facts &amp; clocks · 3. Leave with your eFile Packet &amp; Trial Binder.
-                  </div>
-                  <div
-                    style={{
-                      marginTop: 8,
-                      padding: "6px 9px",
-                      borderRadius: 6,
-                      background: "linear-gradient(90deg, #d4a843, #f2c14e)",
-                      color: "#111827",
-                      fontSize: 11,
-                      fontWeight: 800,
-                      textAlign: "center",
-                    }}
-                  >
-                    ⚖️ Civil Court Track · Tap to Begin →
-                  </div>
-                  <div style={{ display: "flex", gap: 4, marginTop: 6, justifyContent: "space-between" }}>
-                    {["👨‍👩‍👧 Family", "🛡️ Criminal", "📜 Probate"].map((trk) => (
-                      <span
-                        key={trk}
-                        style={{
-                          flex: 1,
-                          textAlign: "center",
-                          fontSize: 8.5,
-                          padding: "3px 4px",
-                          borderRadius: 4,
-                          background: "rgba(255,255,255,0.06)",
-                          border: "1px solid rgba(148,163,184,0.28)",
-                          color: "#94a3b8",
-                        }}
-                      >
-                        {trk} · Soon
-                      </span>
-                    ))}
-                  </div>
-                  <div style={{ fontSize: 8, color: "#94a3b8", marginTop: 5, textAlign: "center" }}>
-                    Clerical prep &amp; rules education · Not legal advice
-                  </div>
-                </div>
-              </Html>
-              {/* Kiosk Shelf / Receipt Tray */}
-              <mesh position={[0, -0.58, 0.34]}>
-                <boxGeometry args={[1.85, 0.08, 0.38]} />
-                <meshStandardMaterial color={MARBLE} roughness={0.3} />
-              </mesh>
-              <Html position={[0, 1.72, 0.28]} center distanceFactor={11} zIndexRange={[10, 0]}>
-                <div
-                  className="wing-sign wing-door"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onOpenKiosk?.();
-                  }}
-                >
-                  🖥️ MY CLERK · KIOSK
-                </div>
-              </Html>
-            </group>
-
-            {/* RIGHT WALL PLAQUE: Brass-Framed Services Provided */}
-            <group position={[2.65, 0.15, 0.06]}>
-              <mesh castShadow>
-                <boxGeometry args={[2.15, 1.5, 0.08]} />
+                <boxGeometry args={[2.15, 1.35, 0.08]} />
                 <meshStandardMaterial color={BRASS} metalness={0.86} roughness={0.22} />
               </mesh>
               <mesh position={[0, 0, 0.03]}>
-                <boxGeometry args={[2.0, 1.35, 0.06]} />
+                <boxGeometry args={[2.0, 1.2, 0.06]} />
                 <meshStandardMaterial color={WALNUT} roughness={0.42} />
               </mesh>
-              <Html position={[0, 0, 0.08]} center transform distanceFactor={2.6} zIndexRange={[10, 0]}>
-                <div
-                  style={{
-                    width: 272,
-                    padding: "11px 14px",
-                    borderRadius: 6,
-                    background: "linear-gradient(160deg, #1b140d 0%, #2a1e12 100%)",
-                    border: "2px solid #d4a843",
-                    boxShadow: "inset 0 0 0 1px rgba(242,193,78,0.35), 0 6px 18px rgba(0,0,0,0.45)",
-                    color: "#ffffff",
-                    fontFamily: "system-ui, -apple-system, 'Segoe UI', sans-serif",
-                    textAlign: "left",
-                    userSelect: "none",
-                  }}
-                >
-                  <div
-                    style={{
-                      fontSize: 11.5,
-                      fontWeight: 900,
-                      letterSpacing: 1.8,
-                      color: "#f2c14e",
-                      textTransform: "uppercase",
-                      textAlign: "center",
-                      borderBottom: "1.5px solid rgba(212,168,67,0.55)",
-                      paddingBottom: 5,
-                      marginBottom: 8,
-                    }}
-                  >
-                    🏛️ SERVICES PROVIDED
-                  </div>
-                  <div style={{ fontSize: 12.2, fontWeight: 800, lineHeight: 1.58, letterSpacing: 0.25, color: "#ffffff" }}>
-                    <div>• GUIDED INTAKE &amp; VISION OCR</div>
-                    <div>• STATUTORY CLOCKS &amp; ALERTS</div>
-                    <div>• FILING PACKET &amp; BATES BINDER</div>
-                    <div>• MAIL, SERVICE &amp; NOTARY TOOLS</div>
-                    <div>• RULES &amp; ENFORCEMENT PACK</div>
-                  </div>
-                </div>
-              </Html>
             </group>
           </group>
 
-          {/* Brass Queue Stanchions & Burgundy Velvet Rope */}
+          {/* Brass Queue Stanchions & Burgundy Velvet Rope in Front of Wide Clerk Window */}
           {[-2.8, 0, 2.8].map((dz) => (
             <group key={dz} position={[cx - sign * 2.2, 0, z + dz]}>
               <mesh position={[0, 0.05, 0]}>
@@ -478,11 +427,22 @@ export function SideWingFurniture({
             <boxGeometry args={[0.14, 1.05, 0.7]} />
             <meshStandardMaterial color={LEATHER} roughness={0.55} />
           </mesh>
-          {/* Green Banker's Lamp on Executive Desk */}
+          {/* Green Banker's Lamp + Civil Prep Intake Plaque on Executive Desk */}
           <mesh position={[cx + sign * 0.05, 1.08, z + 4.15]}>
             <cylinderGeometry args={[0.14, 0.2, 0.28, 14]} />
             <meshStandardMaterial color={GREEN_FELT} emissive="#2a7a52" emissiveIntensity={0.5} />
           </mesh>
+          <Html position={[cx + sign * 0.2, 1.48, z + 2.8]} center distanceFactor={10} zIndexRange={[10, 0]}>
+            <div
+              className="wing-sign wing-door"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenKiosk?.();
+              }}
+            >
+              ⚖️ CIVIL PREP DESK · ROLE, STORY &amp; PENDING CARDS
+            </div>
+          </Html>
         </group>
       ) : null}
     </group>

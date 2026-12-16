@@ -531,6 +531,7 @@ export interface BackWingData {
     post_door: string;
     judgment_outcome?: string;
     judgment_amount?: number | null;
+    mediation_checklist?: string[];
   };
   discovery_items?: { id: string; direction: string; kind: string; served_on: string | null; due_on: string | null }[];
   exhibits?: { id: string; code: string; label: string; affidavit: boolean; claims?: string[]; proof_note?: string }[];
@@ -804,6 +805,7 @@ export const api = {
       post_door: string;
       judgment_outcome: string;
       judgment_amount: number;
+      mediation_checklist: string[];
     }>,
   ) => call<BackWingData>(`/cases/${id}/m6/state`, json("PUT", body)),
   addDiscovery: (id: string, body: { direction: "sent" | "received"; kind: "production" | "interrogatories" | "admissions"; served_on?: string }) =>

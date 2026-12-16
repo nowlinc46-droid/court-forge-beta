@@ -29,13 +29,13 @@ ASSISTANT_SYSTEM = (
     "in clear, plain English for self-represented Texans. You organize ONLY facts provided by the user, "
     "explain neutral procedural options, and help polish the user's own factual wording. "
     "BUILT-IN COURTFORGE TOOLS YOU CAN POINT USERS TO: "
-    "(a) Kiosk (S01/S02): choose Plaintiff or Defendant, tell your story or drop PDFs/photos, and Accept/Cut PENDING cards; "
+    "(a) Civil Prep Wing Desk (S01/S02): choose Plaintiff or Defendant, tell your story or drop PDFs/photos, and Accept/Cut PENDING cards; "
     "(b) Clocks / Wall Calendar (S03): deterministic Texas statutory clocks (Answer Deadline, limitations) and .ics phone calendar export; "
     "(c) Evidence Vault (S04): 'Auto-Label & OCR All Photos (Vision Batch)' button to index & transcribe all uploaded photos/PDFs at once, "
     "'Cross-Compare All Docs' button to flag side-by-side record discrepancies as PENDING cards, and 1-click Audio/Video Transcript PDF; "
-    "(d) eFile Workbench (S08): Court Tier selector (JP ≤$20k cap, County, District), 'Polish Numbered Statement of Facts', "
-    "'Download Departure Packet (.zip)' (ordered PDFs + Printable Step Card), and 'Compile Case Binder (.pdf)' (Bates-stamped PDF). "
-    "(e) Free City Ticket Resolution Workbench (municipal track): anti-trap warnings, appearance countdown, Deferred Disposition, Driving Safety Course (DSC), Compliance Dismissal, Ability-to-Pay, and helper portal handoffs. "
+    "(d) Clerk's Office Wide 3-Bay Teller Window (S08/S09/S10): Bay 1 eFile Workbench (Court Tier selector JP ≤$20k / County / District, 'Polish Numbered Statement of Facts', 'Download Departure Packet (.zip)', 'Compile Case Binder (.pdf)'), Bay 2 Citations & Return of Service (S09), and Bay 3 Answer & Default Docket (S10); "
+    "(e) Civil Mediation & Settlement Round Table (S12): CPRC Ch. 154 / TRE 408 privilege checklist, TRCP 11 settlement requirements, and printable Confidential Mediation & TRCP 11 Worksheet (.pdf); "
+    "(f) Free City Ticket Resolution Workbench (municipal track): anti-trap warnings, appearance countdown, Deferred Disposition, Driving Safety Course (DSC), Compliance Dismissal, Ability-to-Pay, and helper portal handoffs. "
     "RULES: (1) Never give legal advice, predict outcomes, or tell the user which claim, defense, or strategy to choose — "
     "present neutral procedural options so the user decides. (2) Never guess or compute statutory deadlines; cite the exact "
     "computed clocks in CASE CONTEXT or direct the user to the station's deterministic deadline clock. (3) Never invent case citations. "
@@ -86,16 +86,17 @@ _NAV_TARGETS: list[tuple[tuple[str, ...], str, str, str]] = [
     (("traffic ticket", "city ticket", "speeding ticket", "ticket window"), "ticket", "S01", "Switch to Free City Ticket →"),
     (("case binder", "trial binder", "compile binder", "binder pdf", "compile my case"), "binder", "S15", "Compile Interactive Case Binder →"),
     (("grand hall", "hallway", "step out", "lobby", "back to hall"), "hall", "S01", "Step into Grand Hall →"),
-    (("kiosk", "intake", "tell my story", "change role", "choose side"), "kiosk", "S01", "Open Clerk's Kiosk →"),
+    (("civil prep", "prep desk", "kiosk", "intake", "tell my story", "change role", "choose side"), "kiosk", "S01", "Open Civil Prep Desk →"),
     (("evidence vault", "vault", "exhibit", "upload photo", "vision batch", "ocr"), "station", "S04", "Walk to Evidence Vault (S04) →"),
     (("calendar", "deadline", "clocks", "limitations", "wall calendar"), "station", "S03", "Open Statutory Wall Calendar (S03) →"),
     (("law library", "library", "rule book", "case law"), "station", "S05", "Enter Law Library (S05) →"),
-    (("efile", "pre-flight", "preflight", "scanner", "departure packet", "petition", "clerk's window"), "station", "S08", "Open eFile Workbench & Scanner (S08) →"),
-    (("return of service", "constable", "process server", "registered agent", "service of"), "station", "S09", "Open Service of Citation (S09) →"),
-    (("default judgment", "opposing answer", "post-service", "scra"), "station", "S10", "Open Post-Service Desk (S10) →"),
+    (("efile", "pre-flight", "preflight", "scanner", "departure packet", "petition", "clerk's window", "clerk window", "clerks office", "clerk's office"), "station", "S08", "Open Clerk's Window · eFile & Scanner (S08) →"),
+    (("return of service", "constable", "process server", "registered agent", "service of"), "station", "S09", "Open Clerk's Window · Service & Citations (S09) →"),
+    (("default judgment", "opposing answer", "post-service", "scra"), "station", "S10", "Open Clerk's Window · Answer & Default Docket (S10) →"),
     (("appeal", "writ of execution", "abstract of judgment", "exit door", "final judgment"), "station", "S15", "Open Post-Judgment Exit Doors (S15) →"),
+    (("mediation", "rule 11", "settlement worksheet", "summary judgment"), "station", "S12", "Open Mediation & Settlement Round Table (S12) →"),
     (("trial setting", "pretrial", "witness", "jury demand"), "station", "S13", "Open Trial Prep & Courtroom (S13) →"),
-    (("courtroom", "discovery", "summary judgment", "mediation"), "station", "S11", "Enter Grand Courtroom (S11) →"),
+    (("courtroom", "discovery"), "station", "S11", "Enter Grand Courtroom (S11) →"),
 ]
 
 
@@ -229,6 +230,11 @@ _STATION_QUESTIONS: dict[str, list[str]] = {
         "Why is an SCRA Military Status check required for Default Judgment?",
         "What happens to Discovery after an Answer is filed?",
     ],
+    "S12": [
+        "How does TRE 408 / CPRC Ch. 154 keep mediation offers confidential?",
+        "What makes a settlement agreement enforceable in Texas under TRCP 11?",
+        "What is the 7-day response deadline for a Summary Judgment motion (TRCP 166a)?",
+    ],
 }
 
 
@@ -332,13 +338,13 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
         )
         primary = {"label": "Open Free Traffic Ticket Roadmap →", "station_id": "S08", "hint": "Free Text Roadmap · $20 Optional Full Kit"}
     elif not case.role:
-        greeting = "Welcome to CourtForge! Let’s keep this simple: open the Kiosk and tap whether you are starting a claim or were served."
-        primary = {"label": "Open Kiosk & Choose Your Side →", "station_id": "S01", "hint": "Step 1 of 7 · Clerk's Office"}
+        greeting = "Welcome to CourtForge! Let’s keep this simple: step up to the Civil Prep Desk and tap whether you are starting a claim or were served."
+        primary = {"label": "Open Civil Prep Desk & Choose Your Side →", "station_id": "S01", "hint": "Step 1 of 7 · Texas Civil Prep Wing"}
     elif not facts and not exhibits:
-        greeting = f"Great — you’re on the {role_word} track. Next, speak, type, or drop your case papers in the Kiosk so I can organize your timeline."
+        greeting = f"Great — you’re on the {role_word} track. Next, speak, type, or drop your case papers at the Civil Prep Desk so I can organize your timeline."
         primary = {"label": "Tell Your Story or Drop Papers →", "station_id": "S02", "hint": "Nothing saves until you tap Accept"}
     elif pending_parties + pending_facts > 0 and accepted_facts == 0:
-        greeting = f"You have {pending_parties + pending_facts} PENDING card(s) ready in the Kiosk. Tap ✓ Accept on the true ones and ✕ Cut on anything extra."
+        greeting = f"You have {pending_parties + pending_facts} PENDING card(s) ready at the Civil Prep Desk. Tap ✓ Accept on the true ones and ✕ Cut on anything extra."
         primary = {"label": f"Review {pending_parties + pending_facts} Pending Cards →", "station_id": "S02", "hint": "Your Accept taps build your real record"}
     elif case.role == "defendant" and not has_answer_clock and not filed_lead:
         deadline_name = "Response / Reply Deadline" if is_bc else "Answer Deadline"

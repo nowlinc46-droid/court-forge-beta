@@ -16,15 +16,15 @@ interface Placement {
   hallZ: number;
 }
 
-/** 3 Iconic Courthouse Homes off the Grand Hall: R1 Clerk's Office (Petition/Answer Choice Wall + Counter), R2 Combined Workspace & Library, R3 Grand Courtroom. */
+/** 3 Iconic Courthouse Homes off the Grand Hall: R1 Pure Clerk's Office (Wide 3-Bay Teller Window: S08, S09, S10), R2 Texas Civil Prep & Library Wing (S01-S07), R3 Grand Courtroom & Mediation (S11-S15). */
 const PLACEMENTS: Record<string, Placement> = {
-  // ROOM 1 (Left Front · z = -10): Clerk's Office — Track Choice on Rear Wall (S01: Plaintiff Original Petition vs. Defendant Original Answer) + Marble Teller Counter (S08, S09, S10)
-  S01: { pos: [-14.2, 0, -10.0], rotY: Math.PI / 2, side: "left", hallZ: -3.5 },
+  // ROOM 1 (Left Front · z = -10): Clerk's Office — Wide 3-Bay Clerk's Teller Window (S08 eFile & Scanner, S09 Citations & Service, S10 Answer & Default)
   S08: { pos: [-11.4, 0, -7.8], rotY: Math.PI / 2, side: "left", hallZ: -3.5 },
   S09: { pos: [-11.4, 0, -10.0], rotY: Math.PI / 2, side: "left", hallZ: -3.5 },
   S10: { pos: [-11.4, 0, -12.2], rotY: Math.PI / 2, side: "left", hallZ: -3.5 },
 
-  // ROOM 2 (Right Front · z = -10): Combined User Workspace & Law Library — Executive Desk PC (S02) + Case Binder (S04) + Back-Wall Clock & Calendar (S03) + Rule Bookshelves (S05) + 42-PDF/Pre-Flight Table & Cabinets (S06) + Fee Scale (S07)
+  // ROOM 2 (Right Front · z = -10): Texas Civil Prep & Law Library Wing — Civil Prep Desk (S01-S02) + Case Binder (S04) + Wall Clock & Calendar (S03) + Rule Bookshelves (S05) + 42-PDF/Drafting Table (S06) + Fee Scale (S07)
+  S01: { pos: [14.2, 0, -10.0], rotY: -Math.PI / 2, side: "right", hallZ: -3.5 },
   S02: { pos: [10.8, 0, -7.2], rotY: -Math.PI / 2, side: "right", hallZ: -3.5 },
   S03: { pos: [15.82, 0, -7.2], rotY: -Math.PI / 2, side: "right", hallZ: -3.5 },
   S04: { pos: [10.8, 0, -5.85], rotY: -Math.PI / 2, side: "right", hallZ: -3.5 },
@@ -405,7 +405,7 @@ function GrandHallArchitecture({
         </mesh>
       ))}
       <Html position={[0, 4.9, 6.8]} center distanceFactor={13} zIndexRange={[6, 0]}>
-        <div className="wing-sign">GRAND TEXAS COURTHOUSE · ENTER ROOM 1 CLERK&apos;S OFFICE TO BEGIN</div>
+        <div className="wing-sign">GRAND TEXAS COURTHOUSE · CIVIL WING · CLERK&apos;S WINDOW · TRAFFIC WINDOW</div>
       </Html>
 
       {/* 2 Side Rooms: R1 Clerk's Office (Left) & R2 Combined Workspace & Library (Right) */}
@@ -559,7 +559,7 @@ export function Courthouse({
   onOpenKiosk?: () => void;
   onOpenGuide?: () => void;
   onOpenTrafficWindow?: () => void;
-  onOpenLockedWing?: (wingId: "family" | "criminal" | "probate" | "mediation") => void;
+  onOpenLockedWing?: (wingId: "family" | "criminal" | "probate") => void;
   onLaunchTrack?: (role: "plaintiff" | "defendant") => void;
 }) {
   const { caseData, view, viewing } = useUi();
@@ -704,13 +704,72 @@ export function Courthouse({
         </Html>
       </group>
 
-      {/* SYMMETRICAL BRASS HARD-GATE ADVERTISING WING DOORS (Split Left & Right along Mid-Hall Walls) */}
+      {/* OPEN TEXAS CIVIL COURT WING PORTAL (Right Mid-Hall — Replaces Former Mediation Gate) */}
+      <group
+        position={[4.88, 0, -24.4]}
+        rotation={[0, -Math.PI / 2, 0]}
+        onClick={(e) => {
+          e.stopPropagation();
+          enterRoomId("R2");
+          onOpenKiosk?.();
+        }}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          document.body.style.cursor = "pointer";
+        }}
+        onPointerOut={() => (document.body.style.cursor = "auto")}
+      >
+        {/* Open Walnut & Brass Architectural Portal */}
+        {[-1.25, 1.25].map((px) => (
+          <mesh key={px} position={[px, 1.7, 0.08]} castShadow>
+            <boxGeometry args={[0.26, 3.4, 0.24]} />
+            <meshStandardMaterial map={tex.walnut} roughnessMap={tex.walnutRoughness} color="#6b4223" roughness={0.35} />
+          </mesh>
+        ))}
+        <mesh position={[0, 3.45, 0.14]}>
+          <boxGeometry args={[2.95, 0.22, 0.32]} />
+          <meshStandardMaterial color="#d4a843" metalness={0.88} roughness={0.2} />
+        </mesh>
+        {/* Warm Inviting Interior Glow (Open Wing — Zero Bars or Stanchion Blockade) */}
+        <mesh position={[0, 1.65, 0.03]}>
+          <planeGeometry args={[2.24, 3.24]} />
+          <meshStandardMaterial color="#1a2e47" emissive="#2c5282" emissiveIntensity={0.68} roughness={0.25} />
+        </mesh>
+        <Html position={[0, 3.85, 0.24]} center distanceFactor={10.8} zIndexRange={[10, 0]}>
+          <div
+            onClick={(e) => {
+              e.stopPropagation();
+              enterRoomId("R2");
+              onOpenKiosk?.();
+            }}
+            style={{
+              padding: "6px 13px",
+              borderRadius: 9,
+              background: "linear-gradient(135deg, rgba(15, 29, 52, 0.96), rgba(20, 83, 45, 0.94))",
+              border: "2px solid #34d399",
+              boxShadow: "0 10px 26px rgba(0,0,0,0.7)",
+              textAlign: "center",
+              cursor: "pointer",
+              whiteSpace: "nowrap",
+              userSelect: "none",
+            }}
+          >
+            <div style={{ fontSize: 11.5, fontWeight: 900, color: "#6ee7b7", letterSpacing: 0.7 }}>
+              ⚖️ TEXAS CIVIL COURT WING · OPEN
+            </div>
+            <div style={{ fontSize: 8.8, fontWeight: 700, color: "#fde68a", marginTop: 1 }}>
+              Intake · TRCP Clocks · Evidence Vault · Mediation · Tap to Enter →
+            </div>
+          </div>
+        </Html>
+      </group>
+
+      {/* LOCKED FUTURE SUBJECT-MATTER WINGS (Family, Probate, Criminal) */}
       {(
         [
           { id: "family" as const, x: -4.88, z: -20.2, rotY: Math.PI / 2, title: "🔒 FAMILY & CUSTODY WING", sub: "Divorce · SAPCR · Minor Shield · Opening Next" },
           { id: "probate" as const, x: -4.88, z: -24.4, rotY: Math.PI / 2, title: "🔒 PROBATE & ESTATES WING", sub: "Small Estate · Muniment · Coming Soon" },
           { id: "criminal" as const, x: 4.88, z: -20.2, rotY: -Math.PI / 2, title: "🔒 CRIMINAL & CODE WING", sub: "Misdemeanors · Code Cure · Coming Soon" },
-          { id: "mediation" as const, x: 4.88, z: -24.4, rotY: -Math.PI / 2, title: "🔒 MEDIATION & TRIAL COACH", sub: "Mediation Pack · Cue Card · Opening Next" },
         ]
       ).map((wing) => (
         <group
@@ -789,7 +848,7 @@ export function Courthouse({
       ))}
 
       {MAP.stations
-        .filter((s) => !["S05", "S06", "S07", "S08", "S09", "S10"].includes(s.id))
+        .filter((s) => !["S01", "S05", "S06", "S07", "S08", "S09", "S10"].includes(s.id))
         .map((s) => (
           <StationObject
             key={s.id}

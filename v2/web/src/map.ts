@@ -59,24 +59,24 @@ export interface CourthouseRoom {
   stationIds: string[];
 }
 
-/** The 3 iconic Courthouse Homes arranged off the Grand Marble Hall (Clerk Intake, Combined Workspace & Library, Courtroom). */
+/** The 3 iconic Courthouse Homes off the Grand Marble Hall: R1 Pure Clerk's Window (S08-S10), R2 Texas Civil Prep Wing (S01-S07), R3 Courtroom & Mediation (S11-S15). */
 export const COURTHOUSE_ROOMS: CourthouseRoom[] = [
   {
     id: "R1",
-    name: "Clerk's Office",
-    subtitle: "My Clerk Kiosk · Petition & Answer Wall · Service · Default",
-    stationIds: ["S09", "S10"],
+    name: "Clerk's Office & eFile",
+    subtitle: "Wide 3-Bay Clerk's Window · 6-Gate Scanner & eFileTexas · Citations · Answer/Default",
+    stationIds: ["S08", "S09", "S10"],
   },
   {
     id: "R2",
-    name: "Workspace & Library",
-    subtitle: "eFile Workbench · Wall Calendar · Evidence Binder",
-    stationIds: ["S02", "S03", "S04"],
+    name: "Texas Civil Prep Wing",
+    subtitle: "Civil Intake & PENDING Cards · Wall Calendar Clocks · Evidence Vault · Law Library",
+    stationIds: ["S01", "S02", "S03", "S04", "S05", "S06", "S07"],
   },
   {
     id: "R3",
-    name: "The Courtroom",
-    subtitle: "Discovery · Mediation/MSJ · Trial · Appeals",
+    name: "Courtroom & Mediation",
+    subtitle: "Discovery · Civil Mediation & TRCP 11 / MSJ · Trial Prep · Exit Doors & Case Binder",
     stationIds: ["S11", "S12", "S13", "S14", "S15"],
   },
 ];

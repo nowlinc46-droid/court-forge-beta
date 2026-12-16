@@ -254,6 +254,98 @@ def get_exit_door_calculators(case_id: str, db: Session = Depends(get_db)):
     }
 
 
+@router.get("/mediation/worksheet.pdf")
+def download_mediation_worksheet_pdf(case_id: str, db: Session = Depends(get_db)):
+    """Generate a printable Confidential Civil Mediation Position & TRCP 11 Worksheet PDF (CPRC Ch. 154 / TRE 408)."""
+    import fitz
+    from fastapi.responses import Response
+
+    case = _case(db, case_id)
+    parties = list(db.scalars(select(Party).where(Party.case_id == case.id, Party.confirmed.is_(True))).all())
+    facts = list(db.scalars(select(Fact).where(Fact.case_id == case.id, Fact.confirmed.is_(True))).all())
+    exhibits = list(db.scalars(select(Exhibit).where(Exhibit.case_id == case.id)).all())
+    ledger = deadlines.compute_money_ledger(db, case.id)
+
+    p_names = [p.name for p in parties if p.side == "plaintiff" and p.name]
+    d_names = [p.name for p in parties if p.side == "defendant" and p.name]
+    caption = f"{' & '.join(p_names)} v. {' & '.join(d_names)}" if p_names and d_names else "Texas Civil Case"
+    claimed = float(ledger.get("claimed_total") or 0.0)
+    offers = float(ledger.get("offer_total_excluded") or 0.0)
+
+    doc = fitz.open()
+    page = doc.new_page(width=612, height=792)
+    y = 48
+
+    # Confidential TRE 408 Banner
+    page.draw_rect(fitz.Rect(46, y - 14, 566, y + 24), color=(0.12, 0.23, 0.37), fill=(0.12, 0.23, 0.37))
+    page.insert_text((56, y + 3), "CONFIDENTIAL MEDIATION WORKSHEET — TRE 408 SETTLEMENT PRIVILEGE", fontsize=10.5, fontname="hebo", color=(0.95, 0.76, 0.31))
+    page.insert_text((56, y + 17), "DO NOT FILE THIS PRIVATE WORKSHEET WITH THE CLERK · Tex. Civ. Prac. & Rem. Code Ch. 154", fontsize=8, fontname="helv", color=(0.9, 0.94, 0.98))
+    y += 42
+
+    page.insert_text((48, y), f"Case: {caption}", fontsize=11, fontname="hebo")
+    y += 16
+    page.insert_text((48, y), f"County / Tier: {case.county or 'Texas'} · {(case.court_tier or 'Civil').upper()}   |   Cause No.: {case.cause_number or 'Pending'}", fontsize=9.5, fontname="helv")
+    y += 16
+    page.insert_text((48, y), f"Confirmed Claimed Ledger: ${claimed:,.2f}   |   Prior Settlement Offers (Excluded under TRE 408): ${offers:,.2f}", fontsize=9.5, fontname="hebo")
+    y += 24
+
+    # Section 1: Key Confirmed Facts & Exhibits for Caucus
+    page.insert_text((48, y), "1. CONFIRMED FACTS & EXHIBITS FOR MEDIATOR CAUCUS", fontsize=10, fontname="hebo", color=(0.12, 0.23, 0.37))
+    y += 15
+    if facts:
+        for idx, f in enumerate(facts[:6], start=1):
+            dt = f.occurred_on.isoformat() if f.occurred_on else "Undated"
+            snippet = (f.text or "").replace("\n", " ")[:78]
+            page.insert_text((54, y), f"{idx}. [{dt}] {snippet}", fontsize=8.8, fontname="helv")
+            y += 13
+    else:
+        page.insert_text((54, y), "• No confirmed timeline facts yet — accept facts on your Civil Prep Desk first.", fontsize=8.8, fontname="helv")
+        y += 14
+    page.insert_text((54, y + 2), f"Exhibits in Vault ready to show mediator: {len(exhibits)} item(s)", fontsize=8.8, fontname="hebo")
+    y += 24
+
+    # Section 2: User-Authored Private Negotiation Anchors (Blank Worksheet Lines)
+    page.insert_text((48, y), "2. YOUR PRIVATE NEGOTIATION NUMBERS (FILL IN BY HAND — KEEP CONFIDENTIAL)", fontsize=10, fontname="hebo", color=(0.12, 0.23, 0.37))
+    y += 18
+    for row_lbl in (
+        "Opening Offer / Demand:  $______________________   Target Resolution:  $______________________",
+        "Walk-Away Anchor (BATNA if no deal at mediation):  $______________________",
+        "Non-Money Terms (payment deadline, mutual release, credit deletion, item return):",
+        "__________________________________________________________________________________________",
+    ):
+        page.insert_text((54, y), row_lbl, fontsize=9, fontname="helv")
+        y += 20
+
+    y += 6
+    # Section 3: TRCP 11 Enforceable Settlement Checklist
+    page.insert_text((48, y), "3. TEXAS RULE 11 (TRCP 11) ENFORCEABLE SETTLEMENT CHECKLIST", fontsize=10, fontname="hebo", color=(0.12, 0.23, 0.37))
+    y += 16
+    for chk in (
+        "[  ] Written down in full before leaving mediation (oral side-deals are not enforceable under TRCP 11).",
+        "[  ] Exact dollar amount, payment due date(s), and payment method stated clearly.",
+        "[  ] States whether dismissal/nonsuit (TRCP 162) is WITH prejudice AFTER cleared payment.",
+        "[  ] Signed & dated by ALL parties (or their attorneys of record).",
+        "[  ] Signed Rule 11 Agreement filed with the Court Clerk (or read into the open court record).",
+    ):
+        page.insert_text((54, y), chk, fontsize=8.8, fontname="helv")
+        y += 15
+
+    page.insert_text(
+        (48, 756),
+        "Clerical self-help worksheet only (Tex. Gov't Code § 81.101(c)) — not legal advice or a substitute for an attorney.",
+        fontsize=7.8,
+        fontname="helv",
+        color=(0.42, 0.46, 0.52),
+    )
+    pdf_bytes = doc.tobytes()
+    doc.close()
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="CourtForge_TX_Mediation_Worksheet_{case.id[:8]}.pdf"'},
+    )
+
+
 @router.get("/binder/preview")
 def get_binder_preview(case_id: str, db: Session = Depends(get_db)):
     """Transparent price-shown-first preview for the Interactive Case Binder artifact."""

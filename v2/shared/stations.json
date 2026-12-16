@@ -15,7 +15,7 @@
     {
       "id": "S01", "n": 1, "wing": "W1",
       "stage": "Role, Court Tier & Posture",
-      "element": "Courthouse Lobby: Plaintiff & Defendant Entry Doors + Court-Seal Floor",
+      "element": "Texas Civil Prep Wing Portal + Standing Courthouse Guide",
       "rules": ["Tex. Gov't Code \u00a7 27.031", "TRCP 500.3", "TRCP Parts I\u2013III"],
       "inputs": ["PickList", "Toggle"],
       "edu": {
@@ -32,7 +32,7 @@
     {
       "id": "S02", "n": 2, "wing": "W1",
       "stage": "Case Facts & Story Intake",
-      "element": "Brass Microphone Podium + Tap-to-Confirm Wall",
+      "element": "Civil Prep Wing Desk + Tap-to-Confirm Pending Record Wall",
       "rules": ["TRCP 21c"],
       "inputs": ["VoiceCapture", "DropZone", "TapConfirm"],
       "edu": {
@@ -118,7 +118,7 @@
     {
       "id": "S08", "n": 8, "wing": "W5",
       "stage": "E-Filing & Cause Number",
-      "element": "Clerk Window 1 \u2014 E-Filing Counter",
+      "element": "Wide Clerk Teller Window Bay 1 \u2014 E-Filing & 6-Gate Scanner",
       "rules": ["TRCP 21(f)"],
       "inputs": ["TapConfirm", "DropZone"],
       "edu": {
@@ -131,7 +131,7 @@
     {
       "id": "S09", "n": 9, "wing": "W5",
       "stage": "Citation & Service of Process",
-      "element": "Clerk Window 2 \u2014 Constable & Service Dispatch",
+      "element": "Wide Clerk Teller Window Bay 2 \u2014 Citations & Return of Service",
       "rules": ["TRCP 99", "TRCP 103", "TRCP 106", "TRCP 107", "TRCP 501.2", "TRCP 501.3"],
       "inputs": ["PickList", "DropZone", "DateTap"],
       "edu": {
@@ -144,7 +144,7 @@
     {
       "id": "S10", "n": 10, "wing": "W5",
       "stage": "Default Judgment or Motion to Set Aside",
-      "element": "Clerk Window 3 \u2014 Default & Set-Aside Desk",
+      "element": "Wide Clerk Teller Window Bay 3 \u2014 Answer & Default Docket",
       "rules": ["TRCP 239", "TRCP 239a", "TRCP 243", "TRCP 503.1", "TRCP 505.3", "TRCP 329b"],
       "inputs": ["TapConfirm", "PickList"],
       "edu": {
@@ -170,8 +170,8 @@
     {
       "id": "S12", "n": 12, "wing": "W6",
       "stage": "Dispositive Motions & Mediation",
-      "element": "Mediation Round Table + Summary Judgment Stand",
-      "rules": ["TRCP 166a", "TRCP 503.2", "TRCP 162", "Tex. Civ. Prac. & Rem. Code ch. 154"],
+      "element": "Civil Mediation Round Table (TRE 408 / TRCP 11) + Summary Judgment Stand",
+      "rules": ["TRCP 166a", "TRCP 503.2", "TRCP 162", "TRCP 11", "Tex. R. Evid. 408", "Tex. Civ. Prac. & Rem. Code ch. 154"],
       "inputs": ["PickList", "DropZone", "DateTap"],
       "edu": {
         "what": "Many cases end here, by settlement or by a summary judgment motion, without a full trial.",

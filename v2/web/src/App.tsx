@@ -29,7 +29,7 @@ export function App() {
   const [kioskOpen, setKioskOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [trafficWindowOpen, setTrafficWindowOpen] = useState(false);
-  const [lockedWing, setLockedWing] = useState<"family" | "criminal" | "probate" | "mediation" | null>(null);
+  const [lockedWing, setLockedWing] = useState<"family" | "criminal" | "probate" | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [auth, setAuth] = useState<AuthMeData | null>(null);
@@ -871,9 +871,7 @@ export function App() {
                   ? "🔒 FAMILY & CUSTODY WING · OPENING NEXT"
                   : lockedWing === "criminal"
                     ? "🔒 CRIMINAL & CODE ENFORCEMENT WING · COMING SOON"
-                    : lockedWing === "probate"
-                      ? "🔒 PROBATE & ESTATES WING · COMING SOON"
-                      : "🔒 MEDIATION & TRIAL COACH WING · OPENING NEXT"}
+                    : "🔒 PROBATE & ESTATES WING · COMING SOON"}
               </span>
               <button type="button" className="chip chip-mini" onClick={() => setLockedWing(null)}>
                 ✕ Close
@@ -885,9 +883,7 @@ export function App() {
                   ? "Built on the same verified CourtForge spine: Texas Divorce & SAPCR Custody petitions, automatic TRCP 21c minor-initials redaction, 60-day waiting clocks, County Standing Orders, and a zero-typing § 154.125 Child Support Estimator."
                   : lockedWing === "criminal"
                     ? "Dedicated guidance for Class B/A misdemeanors and city code enforcement compliance (dated Before/After yard clean-up cure sheets, re-inspection requests, and abatement schedules)."
-                    : lockedWing === "probate"
-                      ? "Guided clerical preparation for Small Estate Affidavits, Muniment of Title, and Texas probate checklists — keeping every statutory notice and heirship document organized."
-                      : "Your post-filing settlement & courtroom wing: 1-click Mediation Prep Pack (Confidential Position Summary + BATNA Sheet), 2-Page Court Day Cue Card, and Bench-Question Rehearsal Coach."}
+                    : "Guided clerical preparation for Small Estate Affidavits, Muniment of Title, and Texas probate checklists — keeping every statutory notice and heirship document organized."}
               </p>
               <div style={{ fontSize: 11.5, color: "#fde68a", background: "rgba(242,193,78,0.12)", padding: "8px 10px", borderRadius: 8, border: "1px solid rgba(242,193,78,0.35)" }}>
                 This wing is behind a hard gate while <b>Civil Court (TX &amp; BC)</b> and the <b>Main Hall Free City Ticket Window</b> are live in beta.
@@ -924,6 +920,14 @@ export function App() {
       {!authModalOpen && caseData ? (
         <CourthouseGuideDrawer
           open={guideOpen}
+          demoMode={demoMode}
+          onExitDemoToSignIn={() => {
+            setDemoMode(false);
+            setPanelOpen(false);
+            setKioskOpen(false);
+            setHallView(true);
+            setAuthModalOpen(true);
+          }}
           compact={trafficWindowOpen || panelOpen || kioskOpen || Boolean(lockedWing)}
           onToggle={setGuideOpen}
           onOpenBinder={() => setBinderModalOpen(true)}

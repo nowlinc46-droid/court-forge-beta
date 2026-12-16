@@ -47,7 +47,7 @@ function getStationPersona(stationId: string, isBc: boolean, isMunicipal: boolea
   const s = (stationId || "S01").toUpperCase();
   if (s === "S01" || s === "S02") {
     return {
-      title: "CLERK'S KIOSK GUIDE",
+      title: "CIVIL PREP WING GUIDE",
       icon: "🧭",
       accent: "#f2c14e",
       prop: "folio",
@@ -134,25 +134,33 @@ function CourthouseGuideAvatar({
   prop?: GuidePropKind;
   accent?: string;
 }) {
-  const height = Math.round(size * 1.28);
+  const height = Math.round(size * 1.88);
   return (
     <svg
       width={size}
       height={height}
-      viewBox="0 0 120 154"
+      viewBox="0 0 120 228"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
       style={{
         display: "block",
-        filter: "drop-shadow(0 10px 18px rgba(0, 0, 0, 0.55))",
+        filter: "drop-shadow(0 12px 20px rgba(0, 0, 0, 0.6))",
         overflow: "visible",
       }}
     >
       <defs>
-        <linearGradient id="cfBlazer" x1="30" y1="62" x2="90" y2="140" gradientUnits="userSpaceOnUse">
+        <linearGradient id="cfBlazer" x1="30" y1="62" x2="90" y2="146" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#264a78" />
           <stop offset="100%" stopColor="#13253e" />
+        </linearGradient>
+        <linearGradient id="cfSlacks" x1="36" y1="138" x2="84" y2="212" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#182f4d" />
+          <stop offset="100%" stopColor="#0d1b2e" />
+        </linearGradient>
+        <linearGradient id="cfShoe" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#523018" />
+          <stop offset="100%" stopColor="#261408" />
         </linearGradient>
         <linearGradient id="cfBrass" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor="#fde68a" />
@@ -169,26 +177,58 @@ function CourthouseGuideAvatar({
         </radialGradient>
       </defs>
 
-      {/* Station-accented welcome ring beneath the Guide */}
+      {/* Station-accented welcome floor ring beneath the Full-Body Guide's shoes */}
       <ellipse
         cx="60"
-        cy="144"
-        rx="44"
+        cy="218"
+        rx="42"
         ry="7.5"
         stroke={accent}
-        strokeWidth="2.6"
+        strokeWidth="2.5"
         fill="rgba(242, 193, 78, 0.14)"
         className="cf-guide-aura"
       />
 
       <g className={talking ? "cf-guide-talk" : "cf-guide-breathe"}>
-        {/* Navy Courthouse Blazer Torso */}
+        {/* Full-Length Tailored Navy Courthouse Trousers / Legs */}
         <path
-          d="M27 140 C27 104, 33 78, 46 72 L74 72 C87 78, 93 104, 93 140 Z"
+          d="M36 136 L58 136 L56 207 L40 207 Z"
+          fill="url(#cfSlacks)"
+          stroke="#27476e"
+          strokeWidth="1.2"
+        />
+        <path
+          d="M62 136 L84 136 L80 207 L64 207 Z"
+          fill="url(#cfSlacks)"
+          stroke="#27476e"
+          strokeWidth="1.2"
+        />
+        {/* Tailored Center Trouser Creases */}
+        <line x1="48" y1="145" x2="47.5" y2="204" stroke="rgba(147, 197, 253, 0.22)" strokeWidth="1" />
+        <line x1="72" y1="145" x2="72.5" y2="204" stroke="rgba(147, 197, 253, 0.22)" strokeWidth="1" />
+
+        {/* Polished Leather Courthouse Dress Shoes */}
+        <path
+          d="M35 213 C35 207, 41 205, 55 206 L56 215 C50 217, 38 217, 35 213 Z"
+          fill="url(#cfShoe)"
+          stroke="#784825"
+          strokeWidth="1"
+        />
+        <path
+          d="M64 206 C78 205, 85 207, 85 213 C82 217, 70 217, 64 215 Z"
+          fill="url(#cfShoe)"
+          stroke="#784825"
+          strokeWidth="1"
+        />
+
+        {/* Navy Courthouse Blazer Torso with Tailored Hem & Brass Belt Buckle */}
+        <path
+          d="M29 142 C28 106, 33 78, 46 72 L74 72 C87 78, 92 106, 91 142 L63 142 L60 135 L57 142 Z"
           fill="url(#cfBlazer)"
           stroke="#3b6496"
           strokeWidth="1.5"
         />
+        <rect x="55.5" y="133" width="9" height="5.5" rx="1.2" fill="url(#cfBrass)" />
 
         {/* Crisp White Shirt & Collar */}
         <path d="M49 72 L60 98 L71 72 Z" fill="#f8fafc" />
@@ -338,8 +378,8 @@ const GUIDE_KEYFRAMES = `
   0% { opacity: 0.65; transform: translateY(10px) scale(0.95); }
   100% { opacity: 1; transform: translateY(0px) scale(1); }
 }
-.cf-guide-breathe { animation: cfGuideBreathe 3.4s ease-in-out infinite; transform-origin: 60px 140px; }
-.cf-guide-talk { animation: cfGuideTalk 0.9s ease-in-out infinite; transform-origin: 60px 140px; }
+.cf-guide-breathe { animation: cfGuideBreathe 3.4s ease-in-out infinite; transform-origin: 60px 212px; }
+.cf-guide-talk { animation: cfGuideTalk 0.9s ease-in-out infinite; transform-origin: 60px 212px; }
 .cf-guide-eyes { animation: cfGuideEyes 5.2s ease-in-out infinite; transform-origin: 60px 44px; }
 .cf-guide-aura { animation: cfGuideAura 3.4s ease-in-out infinite; }
 .cf-guide-travel { animation: cfGuideTravel 0.28s ease-out; }
@@ -350,9 +390,56 @@ const GUIDE_KEYFRAMES = `
  * Travels with the user across EVERY 3D room and open station modal, dynamically
  * tailoring its hand prop, accent ring, title, page tip, and guided questions.
  */
+interface DemoTourBeat {
+  title: string;
+  narration: string;
+  action: GuideNavAction;
+}
+
+const DEMO_TOUR_BEATS: DemoTourBeat[] = [
+  {
+    title: "1/6 · Grand Texas Courthouse Hall",
+    narration:
+      "Welcome! Sit back — zero clicking or typing required. I'm taking you on a hands-free tour of Tamara Ellis's $4,340 Texas moving-damage case.",
+    action: { kind: "hall", station_id: "S01", label: "Grand Hall", auto_navigate: true },
+  },
+  {
+    title: "2/6 · Texas Civil Prep Wing (Intake & TRCP 21c)",
+    narration:
+      "In the Civil Prep Wing, Tamara spoke her story. TRCP 21c redacted private numbers, and our 5-type ledger separated $4,340.00 in damages from an $800 TRE 408 settlement offer.",
+    action: { kind: "kiosk", station_id: "S01", label: "Civil Prep Desk", auto_navigate: true },
+  },
+  {
+    title: "3/6 · Statutory Wall Calendar (TRCP 4 Clocks)",
+    narration:
+      "Next, deterministic Texas clocks computed her 2-year DTPA limitations deadline and 60-day pre-suit notice with automatic TRCP 4 weekend and state-holiday rollovers.",
+    action: { kind: "station", station_id: "S03", label: "Wall Calendar", auto_navigate: true },
+  },
+  {
+    title: "4/6 · Evidence Vault (TRE 901 / 902(10))",
+    narration:
+      "In the Evidence Vault, photos and moving contracts sit in numbered lockers linked 1-to-1 to confirmed facts and stamped for Business Records authentication.",
+    action: { kind: "station", station_id: "S04", label: "Evidence Vault", auto_navigate: true },
+  },
+  {
+    title: "5/6 · Wide 3-Bay Clerk's Window & 6-Gate Scanner",
+    narration:
+      "At the Wide Clerk's Window, our 6-Gate PyMuPDF Pre-Flight Scanner checks her Petition PDF line-by-line before eFileTexas filing, Citation Service, and Answer/Default tracking.",
+    action: { kind: "station", station_id: "S08", label: "Clerk's Window", auto_navigate: true },
+  },
+  {
+    title: "6/6 · Grand Courtroom, Civil Mediation & Case Binder",
+    narration:
+      "Finally, in the Courtroom Wing, Civil Mediation (CPRC Ch. 154 & Rule 11), Trial Prep, Exit Doors, and the 9-page hyperlinked Bates Case Binder complete the record!",
+    action: { kind: "station", station_id: "S12", label: "Courtroom & Mediation", auto_navigate: true },
+  },
+];
+
 export function CourthouseGuideDrawer(props: {
   open: boolean;
   compact?: boolean;
+  demoMode?: boolean;
+  onExitDemoToSignIn?: () => void;
   onToggle: (next: boolean) => void;
   onJumpStation: (stationId: string) => void;
   onNavigateAction?: (action: GuideNavAction) => void;
@@ -365,6 +452,8 @@ export function CourthouseGuideDrawer(props: {
   const [pipeline, setPipeline] = useState<PipelineData | null>(null);
   const [showMap, setShowMap] = useState(false);
   const [showIdeas, setShowIdeas] = useState(false);
+  const [demoAuto, setDemoAuto] = useState(false);
+  const [demoBeatIdx, setDemoBeatIdx] = useState(0);
   const [question, setQuestion] = useState("");
   const [messages, setMessages] = useState<{ role: "user" | "model"; text: string; tier?: string; nav?: GuideNavAction | null }[]>([]);
   const [modelTier, setModelTier] = useState<"flash" | "pro">("flash");
@@ -393,6 +482,33 @@ export function CourthouseGuideDrawer(props: {
   useEffect(() => {
     setErr("");
   }, [activeStation]);
+
+  // 100% Zero-Input Demo Autopilot Tour: starts automatically the moment demoMode activates
+  const navRef = useRef(props.onNavigateAction);
+  navRef.current = props.onNavigateAction;
+
+  useEffect(() => {
+    if (props.demoMode) {
+      setDemoBeatIdx(0);
+      setDemoAuto(true);
+      setMinimized(false);
+    } else {
+      setDemoAuto(false);
+    }
+  }, [props.demoMode]);
+
+  useEffect(() => {
+    if (!props.demoMode || !demoAuto) return;
+    const beat = DEMO_TOUR_BEATS[demoBeatIdx];
+    if (!beat) return;
+    navRef.current?.(beat.action);
+    if (readAloud) speak(beat.narration);
+    if (demoBeatIdx >= DEMO_TOUR_BEATS.length - 1) return;
+    const timer = window.setTimeout(() => {
+      setDemoBeatIdx((i) => Math.min(DEMO_TOUR_BEATS.length - 1, i + 1));
+    }, 6800);
+    return () => window.clearTimeout(timer);
+  }, [props.demoMode, demoAuto, demoBeatIdx, readAloud]);
 
   if (!caseData) return null;
 
@@ -480,8 +596,78 @@ export function CourthouseGuideDrawer(props: {
             pointerEvents: "none",
           }}
         >
-          {/* Compact station-tailored speech bubble beside the character (auto-tucks when modal compact mode is active) */}
-          {!minimized && !props.compact ? (
+          {/* Compact station-tailored speech bubble beside the character (always stays visible during 0-input Demo Autopilot!) */}
+          {props.demoMode && demoAuto ? (
+            <div
+              style={{
+                pointerEvents: "auto",
+                marginBottom: 28,
+                width: "min(335px, 74vw)",
+                borderRadius: "16px 16px 4px 16px",
+                background: "linear-gradient(135deg, rgba(13, 21, 36, 0.98), rgba(26, 48, 79, 0.98))",
+                border: "2px solid #f2c14e",
+                boxShadow: "0 18px 44px rgba(0,0,0,0.8)",
+                padding: "11px 13px",
+                color: "#f8fafc",
+                display: "flex",
+                flexDirection: "column",
+                gap: 7,
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                <span style={{ fontSize: 10.5, fontWeight: 900, color: "#f2c14e", letterSpacing: 0.6 }}>
+                  🎬 HANDS-FREE GUIDE TOUR · {DEMO_TOUR_BEATS[demoBeatIdx]?.title}
+                </span>
+                <button
+                  type="button"
+                  className="chip chip-mini"
+                  onClick={() => {
+                    stopSpeaking();
+                    setDemoAuto(false);
+                  }}
+                >
+                  ⏸ Explore
+                </button>
+              </div>
+              <div style={{ fontSize: 12, lineHeight: 1.44, color: "#f1f5f9" }}>
+                {DEMO_TOUR_BEATS[demoBeatIdx]?.narration}
+              </div>
+              {/* Progress bar across the 6 demo beats */}
+              <div style={{ height: 4, borderRadius: 99, background: "rgba(255,255,255,0.14)", overflow: "hidden" }}>
+                <div
+                  style={{
+                    width: `${Math.round(((demoBeatIdx + 1) / DEMO_TOUR_BEATS.length) * 100)}%`,
+                    height: "100%",
+                    background: "linear-gradient(90deg, #f2c14e, #34d399)",
+                    transition: "width 0.4s ease",
+                  }}
+                />
+              </div>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                <button
+                  type="button"
+                  className="chip chip-mini"
+                  onClick={() => setReadAloud((v) => { const n = !v; if (!n) stopSpeaking(); return n; })}
+                >
+                  {readAloud ? "🔊 Voice On" : "🔇 Voice Off"}
+                </button>
+                {props.onExitDemoToSignIn ? (
+                  <button
+                    type="button"
+                    className="tap tap-go"
+                    style={{ padding: "5px 10px", fontSize: 11.5 }}
+                    onClick={() => {
+                      stopSpeaking();
+                      setDemoAuto(false);
+                      props.onExitDemoToSignIn?.();
+                    }}
+                  >
+                    ✨ Start My Free Case →
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ) : !minimized && !props.compact ? (
             <div
               style={{
                 pointerEvents: "auto",
@@ -603,7 +789,12 @@ export function CourthouseGuideDrawer(props: {
               transition: "transform 0.18s ease",
             }}
           >
-            <CourthouseGuideAvatar size={minimized ? 68 : 92} talking={false} prop={persona.prop} accent={persona.accent} />
+            <CourthouseGuideAvatar
+              size={minimized ? 58 : 78}
+              talking={Boolean(props.demoMode && demoAuto)}
+              prop={persona.prop}
+              accent={persona.accent}
+            />
           </button>
         </div>
       </>
@@ -1150,7 +1341,7 @@ export function CourthouseGuideDrawer(props: {
             flexShrink: 0,
           }}
         >
-          <CourthouseGuideAvatar size={86} talking={busy || readAloud || listening} prop={persona.prop} accent={persona.accent} />
+          <CourthouseGuideAvatar size={76} talking={busy || readAloud || listening} prop={persona.prop} accent={persona.accent} />
         </button>
       </div>
     </>

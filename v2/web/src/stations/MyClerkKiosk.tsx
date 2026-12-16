@@ -481,7 +481,7 @@ export function MyClerkKiosk(props: {
           }}
         >
           <span style={{ fontSize: 12.5, letterSpacing: 1.2, color: "#e8c46b", fontWeight: 700 }}>
-            🖥️ MY CLERK · SELF-SERVICE KIOSK
+            ⚖️ TEXAS CIVIL WING · INTAKE &amp; PENDING RECORD DESK
           </span>
           <button
             type="button"
