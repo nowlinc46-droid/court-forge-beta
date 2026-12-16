@@ -136,9 +136,12 @@ export function App() {
   if (isMunicipalTrack && caseData && !(auth && (authModalOpen || (auth.auth_required && !auth.authenticated && !demoMode)))) {
     return (
       <div
-        className="app"
+        className="app ticket-shell"
         style={{
-          minHeight: "100vh",
+          height: "100vh",
+          overflowY: "auto",
+          overflowX: "hidden",
+          WebkitOverflowScrolling: "touch",
           background: "linear-gradient(180deg, #0b1220 0%, #111b2e 100%)",
           color: "#f4efe4",
           display: "flex",
@@ -175,10 +178,10 @@ export function App() {
                     bumpGate();
                   }
                   setHallView(true);
-                  setKioskOpen(true);
+                  setKioskOpen(false);
                 }}
               >
-                ← Back to Kiosk (Switch Track)
+                ← Texas Courthouse (Switch Track)
               </button>
             ) : null}
             {auth ? (
@@ -224,7 +227,7 @@ export function App() {
             ) : null}
           </div>
         </header>
-        <main style={{ width: "min(920px, 95vw)", margin: "18px auto 96px", flex: 1 }}>
+        <main style={{ width: "min(920px, 95vw)", margin: "18px auto 136px", flex: "0 0 auto" }}>
           <MunicipalTicketWorkbench />
         </main>
         <CourthouseGuideDrawer

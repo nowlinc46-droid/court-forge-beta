@@ -310,9 +310,9 @@ html, body, #root { margin: 0; height: 100%; background: var(--bg); }
 .sub-tab { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 7px; border: 1px solid #d7cbb4; background: #faf6ed; color: #3a3020; font-size: 0.76rem; font-weight: 600; cursor: pointer; }
 .sub-tab-on { background: #1e2a3a; color: #f6e7c1; border-color: #1e2a3a; }
 
-/* Crisp text contrast for light chips/cards rendered inside ALL dark modals (Desk PC, Core Matrix Screen, Orientation) */
-[role="dialog"] .chip { color: #161c27 !important; background: #ece6d8; border-color: #c7bca6; font-weight: 600; }
-[role="dialog"] .chip-on { color: #141a24 !important; background: #f2d58a; border-color: #d4a843; font-weight: 700; }
-[role="dialog"] .nb-tab { color: #161c27; }
-[role="dialog"] .locker { color: #f4efe4; background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.14); }
-[role="dialog"] .hint { color: #c8d3e3; }
+/* Crisp text contrast for light chips/cards rendered inside ALL dark modals & dark shells (Desk PC, Core Matrix Screen, Orientation, Free Ticket Shell) */
+[role="dialog"] .chip, .ticket-shell .chip { color: #161c27 !important; background: #ece6d8; border-color: #c7bca6; font-weight: 600; }
+[role="dialog"] .chip-on, .ticket-shell .chip-on { color: #141a24 !important; background: #f2d58a; border-color: #d4a843; font-weight: 700; }
+[role="dialog"] .nb-tab, .ticket-shell .nb-tab { color: #161c27; }
+[role="dialog"] .locker, .ticket-shell .locker { color: #f4efe4; background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.14); }
+[role="dialog"] .hint, .ticket-shell .hint { color: #c8d3e3; }
