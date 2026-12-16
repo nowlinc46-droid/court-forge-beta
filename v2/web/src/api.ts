@@ -567,6 +567,13 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
 
+export interface GuideNavAction {
+  kind: "station" | "kiosk" | "binder" | "hall" | "ticket";
+  station_id: string;
+  label: string;
+  auto_navigate: boolean;
+}
+
 export const api = {
   createCase: () => call<CaseData>("/cases", { method: "POST" }),
   getCase: (id: string) => call<CaseData>(`/cases/${id}`),
@@ -969,7 +976,7 @@ export const api = {
     history: { role: "user" | "model"; text: string }[] = [],
     model_tier: "flash" | "pro" = "flash",
   ) =>
-    call<{ answer: string; provider: string; model: string; model_tier?: string; pii_masked: number }>(
+    call<{ answer: string; provider: string; model: string; model_tier?: string; pii_masked: number; nav_action?: GuideNavAction | null }>(
       `/cases/${id}/assistant`,
       json("POST", { station_id, question, history, model_tier }),
     ),

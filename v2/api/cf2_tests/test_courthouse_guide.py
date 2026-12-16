@@ -111,3 +111,52 @@ def test_courthouse_guide_pro_model_tier_and_flash_fallback(monkeypatch: pytest.
         assert any("gemini-2.5-pro" in u for u in called_urls)
         assert any("flash" in u for u in called_urls)
 
+
+def test_courthouse_guide_voice_and_chat_nav_actions(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("CF2_AUTH_REQUIRED", "off")
+    monkeypatch.setenv("CF2_ENABLED_JURISDICTIONS", "TX")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+    with TestClient(app) as client:
+        cid = client.post("/api/v2/cases").json()["id"]
+
+        # Explicit navigation command -> auto_navigate=True
+        r_vault = client.post(
+            f"/api/v2/cases/{cid}/assistant",
+            json={"station_id": "S01", "question": "Take me to my Evidence Vault"},
+        )
+        assert r_vault.status_code == 200
+        nav1 = r_vault.json()["nav_action"]
+        assert nav1 is not None
+        assert nav1["kind"] == "station"
+        assert nav1["station_id"] == "S04"
+        assert nav1["auto_navigate"] is True
+
+        # Calendar command -> S03
+        r_cal = client.post(
+            f"/api/v2/cases/{cid}/assistant",
+            json={"station_id": "S01", "question": "Open my deadlines calendar"},
+        )
+        nav2 = r_cal.json()["nav_action"]
+        assert nav2["station_id"] == "S03"
+        assert nav2["auto_navigate"] is True
+
+        # Binder command -> kind='binder'
+        r_bin = client.post(
+            f"/api/v2/cases/{cid}/assistant",
+            json={"station_id": "S08", "question": "Compile my case binder"},
+        )
+        nav3 = r_bin.json()["nav_action"]
+        assert nav3["kind"] == "binder"
+        assert nav3["auto_navigate"] is True
+
+        # Informational question about Vault -> auto_navigate=False (offers 1-tap button without hijacking screen)
+        r_info = client.post(
+            f"/api/v2/cases/{cid}/assistant",
+            json={"station_id": "S01", "question": "How does the Evidence Vault work under TRE 901?"},
+        )
+        nav4 = r_info.json()["nav_action"]
+        assert nav4["station_id"] == "S04"
+        assert nav4["auto_navigate"] is False
+
+

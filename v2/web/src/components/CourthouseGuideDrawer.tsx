@@ -1,6 +1,7 @@
 ﻿import { useEffect, useRef, useState } from "react";
-import { api, ApiError } from "../api";
+import { api, ApiError, type GuideNavAction, type PipelineData, type PipelineStage } from "../api";
 import { speak, stopSpeaking } from "../edu/speak";
+import { COURTHOUSE_ROOMS } from "../map";
 import { useUi } from "../store";
 
 interface SpeechRecInstance {
@@ -354,11 +355,18 @@ export function CourthouseGuideDrawer(props: {
   compact?: boolean;
   onToggle: (next: boolean) => void;
   onJumpStation: (stationId: string) => void;
+  onNavigateAction?: (action: GuideNavAction) => void;
+  onSelectStage?: (stage: PipelineStage) => void;
+  onSelectRoom?: (roomId: string) => void;
+  onOpenBinder?: () => void;
 }) {
   const { caseData, viewing, gateTick } = useUi();
   const [status, setStatus] = useState<GuideStatus | null>(null);
+  const [pipeline, setPipeline] = useState<PipelineData | null>(null);
+  const [showMap, setShowMap] = useState(false);
+  const [showIdeas, setShowIdeas] = useState(false);
   const [question, setQuestion] = useState("");
-  const [messages, setMessages] = useState<{ role: "user" | "model"; text: string; tier?: string }[]>([]);
+  const [messages, setMessages] = useState<{ role: "user" | "model"; text: string; tier?: string; nav?: GuideNavAction | null }[]>([]);
   const [modelTier, setModelTier] = useState<"flash" | "pro">("flash");
   const [listening, setListening] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -376,7 +384,10 @@ export function CourthouseGuideDrawer(props: {
   useEffect(() => {
     if (!id) return;
     api.getGuideStatus(id, activeStation).then(setStatus).catch(() => null);
-  }, [id, activeStation, gateTick, caseData?.court_tier, caseData?.role, props.open]);
+    if (!isMunicipal) {
+      api.getPipeline(id).then(setPipeline).catch(() => null);
+    }
+  }, [id, activeStation, gateTick, caseData?.court_tier, caseData?.role, caseData?.posture, caseData?.cause_number, isMunicipal, props.open]);
 
   // Clear only error banner when traveling to a new station; keep conversation memory intact
   useEffect(() => {
@@ -431,8 +442,18 @@ export function CourthouseGuideDrawer(props: {
     setQuestion("");
     try {
       const res = await api.askAssistant(id, activeStation, clean, prior, chosenTier);
-      setMessages((prev) => [...prev, { role: "model", text: res.answer, tier: res.model_tier || chosenTier }]);
+      setMessages((prev) => [
+        ...prev,
+        { role: "model", text: res.answer, tier: res.model_tier || chosenTier, nav: res.nav_action || null },
+      ]);
       if (readAloud) speak(res.answer);
+      if (res.nav_action?.auto_navigate) {
+        if (props.onNavigateAction) {
+          props.onNavigateAction(res.nav_action);
+        } else {
+          props.onJumpStation(res.nav_action.station_id);
+        }
+      }
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : "Could not reach your Courthouse Guide right now.");
     } finally {
@@ -530,8 +551,34 @@ export function CourthouseGuideDrawer(props: {
                   textAlign: "left",
                 }}
               >
-                {viewing ? persona.pageTip : status?.primary_action.label || persona.pageTip}
+                {status?.greeting || persona.pageTip}
               </button>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 2 }}>
+                {!isMunicipal && pipeline ? (
+                  <span style={{ fontSize: 10, fontWeight: 800, color: "#f2c14e" }}>
+                    📍 {pipeline.stages.filter((s) => s.status === "done").length}/{pipeline.stages.length} Ready
+                  </span>
+                ) : (
+                  <span style={{ fontSize: 10, color: "#94a3b8" }}>Tap to talk</span>
+                )}
+                {status?.primary_action ? (
+                  <button
+                    type="button"
+                    onClick={() => props.onJumpStation(status.primary_action.station_id)}
+                    style={{
+                      background: "none",
+                      border: "none",
+                      padding: 0,
+                      color: "#86efac",
+                      fontSize: 10.5,
+                      fontWeight: 800,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Walk Me There →
+                  </button>
+                ) : null}
+              </div>
             </div>
           ) : null}
 
@@ -614,7 +661,26 @@ export function CourthouseGuideDrawer(props: {
                 <div style={{ fontSize: 10.5, color: "#cbd5e1" }}>{status?.progress_summary || "Step-by-step procedural companion"}</div>
               </div>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+              {!isMunicipal && pipeline ? (
+                <button
+                  type="button"
+                  title="Open 7-Stage Courthouse Map & Rooms"
+                  onClick={() => setShowMap((v) => !v)}
+                  style={{
+                    padding: "3px 8px",
+                    borderRadius: 999,
+                    fontSize: 10.5,
+                    fontWeight: 800,
+                    cursor: "pointer",
+                    background: showMap ? "rgba(242,193,78,0.25)" : "rgba(255,255,255,0.08)",
+                    border: "1px solid rgba(242,193,78,0.55)",
+                    color: "#fde68a",
+                  }}
+                >
+                  📍 {pipeline.stages.filter((s) => s.status === "done").length}/{pipeline.stages.length} Map {showMap ? "▴" : "▾"}
+                </button>
+              ) : null}
               <button
                 type="button"
                 className={readAloud ? "chip chip-mini chip-on" : "chip chip-mini"}
@@ -625,7 +691,7 @@ export function CourthouseGuideDrawer(props: {
                   if (!next) stopSpeaking();
                 }}
               >
-                {readAloud ? "🔊 On" : "🔇"}
+                {readAloud ? "🔊" : "🔇"}
               </button>
               <button type="button" className="chip chip-mini" onClick={() => props.onToggle(false)}>
                 ✕
@@ -634,7 +700,133 @@ export function CourthouseGuideDrawer(props: {
           </div>
 
           {/* Body */}
-          <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 11, fontSize: 12.5 }}>
+          <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10, fontSize: 12.5 }}>
+            {/* Expandable Inline Courthouse Navigator Map (Replaces Bottom 11-Pill Bar) */}
+            {showMap && !isMunicipal && pipeline ? (
+              <div
+                style={{
+                  padding: "10px 11px",
+                  borderRadius: 10,
+                  background: "rgba(10, 15, 26, 0.88)",
+                  border: "1px solid rgba(242, 193, 78, 0.45)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 8,
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <span style={{ fontSize: 10.5, fontWeight: 800, color: "#f2c14e", letterSpacing: 0.5 }}>
+                    COURTHOUSE NAVIGATOR · TAP ANY DESTINATION
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowMap(false)}
+                    style={{ background: "none", border: "none", color: "#94a3b8", fontSize: 10.5, cursor: "pointer" }}
+                  >
+                    Hide
+                  </button>
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                  {pipeline.stages.map((st) => {
+                    const icon = st.status === "done" ? "✓" : st.status === "current" ? "●" : "○";
+                    const col = st.status === "done" ? "#4ade80" : st.status === "current" ? "#f2c14e" : "#94a3b8";
+                    return (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => {
+                          setShowMap(false);
+                          if (props.onSelectStage) {
+                            props.onSelectStage(st);
+                          } else {
+                            props.onJumpStation(st.target === "kiosk" ? "S01" : st.target);
+                          }
+                          props.onToggle(false);
+                        }}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          padding: "5px 8px",
+                          borderRadius: 7,
+                          background: st.status === "current" ? "rgba(242,193,78,0.12)" : "rgba(255,255,255,0.03)",
+                          border: "1px solid rgba(148,163,184,0.18)",
+                          color: "#f8fafc",
+                          fontSize: 11.5,
+                          cursor: "pointer",
+                          textAlign: "left",
+                        }}
+                      >
+                        <span>
+                          <b style={{ color: col, marginRight: 6 }}>{icon}</b>
+                          {st.num}. {st.label}
+                        </span>
+                        <span style={{ fontSize: 10, color: "#94a3b8" }}>Go →</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, paddingTop: 4, borderTop: "1px solid rgba(148,163,184,0.16)" }}>
+                  {COURTHOUSE_ROOMS.map((rm, idx) => (
+                    <button
+                      key={rm.id}
+                      type="button"
+                      onClick={() => {
+                        setShowMap(false);
+                        props.onSelectRoom?.(rm.id);
+                        props.onToggle(false);
+                      }}
+                      style={{
+                        background: "none",
+                        border: "none",
+                        color: "#93c5fd",
+                        fontSize: 11,
+                        fontWeight: 700,
+                        cursor: "pointer",
+                        padding: 0,
+                        textDecoration: "underline",
+                      }}
+                    >
+                      Room {idx + 1}: {rm.name}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMap(false);
+                      props.onJumpStation("S05");
+                      props.onToggle(false);
+                    }}
+                    style={{ background: "none", border: "none", color: "#c4b5fd", fontSize: 11, fontWeight: 700, cursor: "pointer", padding: 0, textDecoration: "underline" }}
+                  >
+                    Law Library
+                  </button>
+                  {props.onOpenBinder ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMap(false);
+                        props.onOpenBinder?.();
+                        props.onToggle(false);
+                      }}
+                      style={{ background: "none", border: "none", color: "#fde68a", fontSize: 11, fontWeight: 700, cursor: "pointer", padding: 0, textDecoration: "underline" }}
+                    >
+                      Case Binder (.pdf)
+                    </button>
+                  ) : null}
+                </div>
+                {pipeline.motion_triggers.some((m) => m.status === "triggered") ? (
+                  <div style={{ fontSize: 10.5, color: "#86efac", paddingTop: 2 }}>
+                    ⚖️ Active stage triggers:{" "}
+                    {pipeline.motion_triggers
+                      .filter((m) => m.status === "triggered")
+                      .map((m) => m.title)
+                      .join(" · ")}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
             {/* 1 · ONE Clear Next Step */}
             <div
               style={{
@@ -668,26 +860,54 @@ export function CourthouseGuideDrawer(props: {
               ) : null}
             </div>
 
-            {/* 2 · Guided Questions for This Screen */}
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <div style={{ fontSize: 11, fontWeight: 800, color: "#93c5fd", letterSpacing: 0.5 }}>
-                GUIDED QUESTIONS FOR THIS SCREEN ({activeStation})
-              </div>
+            {/* 2 · De-Pilled Question Ideas (Collapsed by Default) */}
+            {messages.length === 0 ? (
               <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-                {(status?.guided_questions || []).map((q) => (
-                  <button
-                    key={q}
-                    type="button"
-                    disabled={busy}
-                    className="chip chip-mini"
-                    style={{ textAlign: "left", justifyContent: "flex-start", padding: "6px 10px" }}
-                    onClick={() => void ask(q)}
-                  >
-                    💬 {q}
-                  </button>
-                ))}
+                <button
+                  type="button"
+                  onClick={() => setShowIdeas((v) => !v)}
+                  style={{
+                    background: "none",
+                    border: "none",
+                    padding: 0,
+                    color: "#93c5fd",
+                    fontSize: 11,
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    textAlign: "left",
+                  }}
+                >
+                  {showIdeas ? "▾ Hide example questions" : "▸ Need a prompt? Show 3 example questions"}
+                </button>
+                {showIdeas ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                    {(status?.guided_questions || []).map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setShowIdeas(false);
+                          void ask(q);
+                        }}
+                        style={{
+                          background: "rgba(255,255,255,0.04)",
+                          border: "1px solid rgba(148,163,184,0.22)",
+                          borderRadius: 7,
+                          padding: "6px 9px",
+                          color: "#e2e8f0",
+                          fontSize: 11.5,
+                          textAlign: "left",
+                          cursor: "pointer",
+                        }}
+                      >
+                        {q}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
               </div>
-            </div>
+            ) : null}
 
             {/* 3 · Multi-Turn Guide Chat Thread */}
             {messages.length > 0 ? (
@@ -747,6 +967,34 @@ export function CourthouseGuideDrawer(props: {
                         {m.role === "user" ? "You" : `${persona.icon} ${persona.title}`}
                       </div>
                       {m.text}
+                      {m.role === "model" && m.nav ? (
+                        <div style={{ marginTop: 6 }}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!m.nav) return;
+                              if (props.onNavigateAction) {
+                                props.onNavigateAction(m.nav);
+                              } else {
+                                props.onJumpStation(m.nav.station_id);
+                              }
+                              props.onToggle(false);
+                            }}
+                            style={{
+                              background: "rgba(52, 211, 153, 0.18)",
+                              border: "1px solid rgba(52, 211, 153, 0.55)",
+                              borderRadius: 7,
+                              padding: "4px 9px",
+                              color: "#a7f3d0",
+                              fontSize: 11,
+                              fontWeight: 800,
+                              cursor: "pointer",
+                            }}
+                          >
+                            ▶ {m.nav.label}
+                          </button>
+                        </div>
+                      ) : null}
                     </div>
                   ))}
                 </div>

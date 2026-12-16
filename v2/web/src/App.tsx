@@ -7,7 +7,6 @@ import { AuthGateModal } from "./components/AuthGateModal";
 import { BetaDisclaimerGate } from "./components/BetaDisclaimerGate";
 import { BinderValueModal } from "./components/BinderValueModal";
 import { CourthouseGuideDrawer } from "./components/CourthouseGuideDrawer";
-import { CasePipelineBar } from "./stations/CasePipelineBar";
 import { EFileWorkbench } from "./stations/EFileWorkbench";
 import { MunicipalTicketWorkbench } from "./stations/MunicipalTicketWorkbench";
 import { MyClerkKiosk } from "./stations/MyClerkKiosk";
@@ -38,6 +37,7 @@ export function App() {
   const [demoMode, setDemoMode] = useState(false);
   const [jurisdictions, setJurisdictions] = useState<{ code: string; short_label: string }[]>([]);
   const [binderModalOpen, setBinderModalOpen] = useState(false);
+  const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   const [loadError, setLoadError] = useState("");
 
   const orientKey = caseData ? `cf2.r2orient.${caseData.id}` : "";
@@ -304,155 +304,177 @@ export function App() {
             }
           }}
         />
-        <div className="float-tools">
-          <button type="button" className="tool" onClick={() => setHallView((v) => !v)}>
-            {hallView ? "🚪 Enter room" : "🏛️ Step into Hall"}
-          </button>
-          <button
-            type="button"
-            className="tool"
-            onClick={() => {
-              if (viewing === "S02" && !orientDone) {
-                setPanelOpen(false);
-                setFocusScreen(true);
-                setOrientationOpen(true);
-                return;
-              }
-              setPanelOpen((v) => !v);
-            }}
-          >
-            {panelOpen ? "✕ Hide card" : "📋 Open station card"}
-          </button>
-          {!demoMode && caseData && jurisdictions.length > 1 ? (
-            <select
-              aria-label="Jurisdiction Cartridge"
-              className="tool"
-              value={(caseData as { jurisdiction?: string }).jurisdiction || "TX"}
-              onChange={async (e) => {
-                const jur = e.target.value;
-                const updated = await api
-                  .saveS01(caseData.id, { jurisdiction: jur, court_tier: jur === "BC" ? "supreme" : "jp" })
-                  .catch(() => null);
-                if (updated) {
-                  setCase(updated);
-                  bumpGate();
-                }
-              }}
-            >
-              {jurisdictions.map((j) => (
-                <option key={j.code} value={j.code}>
-                  {j.short_label}
-                </option>
-              ))}
-            </select>
-          ) : null}
-          {!demoMode ? (
-            <button type="button" className={"tool" + (confirmReset ? " tool-warn" : "")} onClick={() => void startOver()}>
-              {confirmReset ? "⚠ Tap again to start new case" : "↺ New case"}
+        {/* Contextual Top-Left Crumb: completely hidden in the Grand Hall; shows only a quiet ← Grand Hall link inside a room */}
+        {!hallView ? (
+          <div className="float-tools">
+            <button type="button" className="tool" onClick={() => { setPanelOpen(false); setHallView(true); }}>
+              ← Grand Hall
             </button>
-          ) : null}
-          {auth ? (
-            <button
-              type="button"
-              className="tool"
-              onClick={async () => {
-                if (auth.authenticated) {
-                  await api.logout().catch(() => null);
-                  const me = await api.getAuthMe().catch(() => null);
-                  setAuth(me);
-                  setAuthModalOpen(true);
-                } else {
-                  setAuthModalOpen(true);
-                }
-              }}
-            >
-              {auth.authenticated ? `👤 ${auth.user?.email} · Sign out` : demoMode ? "🎬 Demo (Read-Only) · 🔑 Sign in" : "🔑 Sign in"}
-            </button>
-          ) : null}
-          {caseData && !demoMode ? (
-            <button
-              type="button"
-              className={"tool" + (confirmDelete ? " tool-warn" : "")}
-              onClick={async () => {
-                if (!confirmDelete) {
-                  setConfirmDelete(true);
-                  window.setTimeout(() => setConfirmDelete(false), 4000);
-                  return;
-                }
-                setConfirmDelete(false);
-                await api.deleteCase(caseData.id).catch(() => null);
-                localStorage.removeItem(CASE_KEY);
-                const fresh = await api.createCase();
-                localStorage.setItem(CASE_KEY, fresh.id);
-                setCase(fresh);
-                view("S01");
-                setPanelOpen(false);
-                setKioskOpen(false);
-              }}
-            >
-              {confirmDelete ? "⚠ Tap again to wipe case & vault" : "🗑️ Delete data"}
-            </button>
-          ) : null}
-        </div>
-        {!authModalOpen && caseData && (caseData.role || caseData.caption) ? (
-          <div className="nameplate" aria-label="Active case nameplate">
-            {caseData.caption ? (
-              <b>{caseData.caption}</b>
-            ) : (
-              <b>{((caseData as { jurisdiction?: string }).jurisdiction || "TX") === "BC" ? "New BC Case · Supreme Court of BC" : "New Texas Case"}</b>
-            )}
-            {caseData.role ? (
-              <span className="hud-pill">{caseData.role === "plaintiff" ? "⚖️ Plaintiff" : "🛡️ Defendant"}</span>
+            {!panelOpen ? (
+              <button
+                type="button"
+                className="tool"
+                onClick={() => {
+                  if (viewing === "S02" && !orientDone) {
+                    setPanelOpen(false);
+                    setFocusScreen(true);
+                    setOrientationOpen(true);
+                    return;
+                  }
+                  setPanelOpen(true);
+                }}
+              >
+                Open Desk
+              </button>
             ) : null}
-            {caseData.court_tier ? (
-              <span className="hud-pill">
-                {caseData.court_tier === "jp"
-                  ? "Justice Court"
-                  : caseData.court_tier === "county"
-                    ? "County Court"
-                    : caseData.court_tier === "supreme"
-                      ? "BC Supreme Court"
-                      : caseData.court_tier === "small_claims"
-                        ? "BC Small Claims"
-                        : caseData.court_tier === "crt"
-                          ? "BC CRT"
-                          : "District Court"}
-              </span>
-            ) : null}
-            {caseData.posture ? <span className="hud-pill hud-pill-muted">{caseData.posture.replace("_", " ")}</span> : null}
           </div>
         ) : null}
 
-        <CasePipelineBar
-          onSelectRoom={(roomId) => {
-            const room = COURTHOUSE_ROOMS.find((r) => r.id === roomId);
-            if (!room) return;
-            const list = stationsInRoom(room.id);
-            const target = list.find((s) => statusOf(caseData, s.id) === "current") ?? list[0];
-            if (!target) return;
-            view(target.id);
-            setHallView(false);
-            setPanelOpen(false);
-          }}
-          onSelectStage={(st) => {
-            setHallView(false);
-            if (st.target === "kiosk") {
-              setPanelOpen(false);
-              view("S01");
-              setKioskOpen(true);
-              return;
-            }
-            setKioskOpen(false);
-            view(st.target);
-            if (st.target === "S02" && !orientDone) {
-              setPanelOpen(false);
-              setFocusScreen(true);
-              setOrientationOpen(true);
-            } else {
-              setPanelOpen(true);
-            }
-          }}
-        />
+        {/* Quiet Top-Right ⚙️ Account & Case Menu (replaces 5 permanent floating pills) */}
+        <div style={{ position: "fixed", top: 12, right: 14, zIndex: 45 }}>
+          <button
+            type="button"
+            aria-label="Account and case settings"
+            title="Account & Case Menu"
+            className="tool"
+            onClick={() => setSettingsMenuOpen((v) => !v)}
+            style={{ padding: "6px 10px", fontSize: 13 }}
+          >
+            ⚙️
+          </button>
+          {settingsMenuOpen ? (
+            <div
+              style={{
+                position: "absolute",
+                top: 38,
+                right: 0,
+                minWidth: 230,
+                padding: 10,
+                borderRadius: 12,
+                background: "rgba(15, 22, 36, 0.98)",
+                border: "1px solid rgba(212, 168, 67, 0.45)",
+                boxShadow: "0 18px 45px rgba(0,0,0,0.75)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 7,
+              }}
+            >
+              {auth?.authenticated && auth.user?.email ? (
+                <div style={{ fontSize: 11, color: "#94a3b8", padding: "2px 4px", borderBottom: "1px solid rgba(148,163,184,0.18)" }}>
+                  Signed in: <b style={{ color: "#e2e8f0" }}>{auth.user.email}</b>
+                </div>
+              ) : null}
+              {!demoMode && caseData && jurisdictions.length > 1 ? (
+                <select
+                  aria-label="Jurisdiction Cartridge"
+                  className="tool"
+                  value={(caseData as { jurisdiction?: string }).jurisdiction || "TX"}
+                  onChange={async (e) => {
+                    const jur = e.target.value;
+                    const updated = await api
+                      .saveS01(caseData.id, { jurisdiction: jur, court_tier: jur === "BC" ? "supreme" : "jp" })
+                      .catch(() => null);
+                    if (updated) {
+                      setCase(updated);
+                      bumpGate();
+                    }
+                    setSettingsMenuOpen(false);
+                  }}
+                >
+                  {jurisdictions.map((j) => (
+                    <option key={j.code} value={j.code}>
+                      {j.short_label}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+              {!demoMode ? (
+                <button
+                  type="button"
+                  className={"tool" + (confirmReset ? " tool-warn" : "")}
+                  style={{ textAlign: "left" }}
+                  onClick={() => void startOver()}
+                >
+                  {confirmReset ? "⚠ Tap again to start new case" : "↺ Start new case"}
+                </button>
+              ) : null}
+              {auth ? (
+                <button
+                  type="button"
+                  className="tool"
+                  style={{ textAlign: "left" }}
+                  onClick={async () => {
+                    setSettingsMenuOpen(false);
+                    if (auth.authenticated) {
+                      await api.logout().catch(() => null);
+                      const me = await api.getAuthMe().catch(() => null);
+                      setAuth(me);
+                      setAuthModalOpen(true);
+                    } else {
+                      setAuthModalOpen(true);
+                    }
+                  }}
+                >
+                  {auth.authenticated ? "🚪 Sign out" : demoMode ? "🔑 Exit Demo & Sign in" : "🔑 Sign in"}
+                </button>
+              ) : null}
+              {caseData && !demoMode ? (
+                <button
+                  type="button"
+                  className={"tool" + (confirmDelete ? " tool-warn" : "")}
+                  style={{ textAlign: "left" }}
+                  onClick={async () => {
+                    if (!confirmDelete) {
+                      setConfirmDelete(true);
+                      window.setTimeout(() => setConfirmDelete(false), 4000);
+                      return;
+                    }
+                    setConfirmDelete(false);
+                    setSettingsMenuOpen(false);
+                    await api.deleteCase(caseData.id).catch(() => null);
+                    localStorage.removeItem(CASE_KEY);
+                    const fresh = await api.createCase();
+                    localStorage.setItem(CASE_KEY, fresh.id);
+                    setCase(fresh);
+                    view("S01");
+                    setPanelOpen(false);
+                    setKioskOpen(false);
+                  }}
+                >
+                  {confirmDelete ? "⚠ Tap again to wipe case & vault" : "🗑️ Delete my data"}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+
+        {/* Clean Single-Line Architectural Nameplate (Zero Pill Bubbles) */}
+        {!authModalOpen && caseData && (caseData.role || caseData.caption) ? (
+          <div className="nameplate" aria-label="Active case nameplate">
+            <b>
+              {caseData.caption ||
+                (((caseData as { jurisdiction?: string }).jurisdiction || "TX") === "BC"
+                  ? "New BC Case"
+                  : "Texas Civil Case")}
+            </b>
+            {caseData.role || caseData.court_tier ? (
+              <span style={{ fontSize: 11.5, color: "#cbd5e1", marginLeft: 6 }}>
+                {[
+                  caseData.role ? (caseData.role === "plaintiff" ? "Plaintiff" : "Defendant") : "",
+                  caseData.court_tier === "jp"
+                    ? "Justice Court"
+                    : caseData.court_tier === "county"
+                      ? "County Court"
+                      : caseData.court_tier === "district"
+                        ? "District Court"
+                        : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
         {loadError ? <div className="load-error">{loadError}</div> : null}
       </div>
       {panelOpen && !orientationOpen && matrixOverlay === "closed" && viewing !== "S01" && viewing !== "S06" ? (
@@ -904,6 +926,72 @@ export function App() {
           open={guideOpen}
           compact={trafficWindowOpen || panelOpen || kioskOpen || Boolean(lockedWing)}
           onToggle={setGuideOpen}
+          onOpenBinder={() => setBinderModalOpen(true)}
+          onSelectRoom={(roomId) => {
+            const room = COURTHOUSE_ROOMS.find((r) => r.id === roomId);
+            if (!room) return;
+            const list = stationsInRoom(room.id);
+            const target = list.find((s) => statusOf(caseData, s.id) === "current") ?? list[0];
+            if (!target) return;
+            view(target.id);
+            setHallView(false);
+            setPanelOpen(false);
+          }}
+          onSelectStage={(st) => {
+            setHallView(false);
+            if (st.target === "kiosk") {
+              setPanelOpen(false);
+              view("S01");
+              setKioskOpen(true);
+              return;
+            }
+            setKioskOpen(false);
+            view(st.target);
+            if (st.target === "S02" && !orientDone) {
+              setPanelOpen(false);
+              setFocusScreen(true);
+              setOrientationOpen(true);
+            } else {
+              setPanelOpen(true);
+            }
+          }}
+          onNavigateAction={async (act) => {
+            if (act.kind === "hall") {
+              setPanelOpen(false);
+              setKioskOpen(false);
+              setHallView(true);
+              return;
+            }
+            if (act.kind === "binder") {
+              setBinderModalOpen(true);
+              return;
+            }
+            if (act.kind === "ticket") {
+              if (!demoMode) {
+                const updated = await api
+                  .saveS01(caseData.id, { track: "municipal", role: "defendant", unlock_prep: true })
+                  .catch(() => null);
+                if (updated) {
+                  setCase(updated);
+                  bumpGate();
+                  return;
+                }
+              }
+              setTrafficWindowOpen(true);
+              return;
+            }
+            if (act.kind === "kiosk" || act.station_id === "S01" || act.station_id === "S02") {
+              setHallView(false);
+              setPanelOpen(false);
+              view("S01");
+              setKioskOpen(true);
+              return;
+            }
+            setHallView(false);
+            setKioskOpen(false);
+            view(act.station_id);
+            setPanelOpen(true);
+          }}
           onJumpStation={(sid) => {
             setHallView(false);
             if (sid === "S01" || sid === "S02") {

@@ -64,6 +64,55 @@ ASSISTANT_SYSTEM_BC = (
 )
 
 
+_NAV_VERBS = (
+    "take me",
+    "walk me",
+    "go to",
+    "open ",
+    "open my",
+    "show me",
+    "jump to",
+    "bring up",
+    "switch to",
+    "compile ",
+    "compile my",
+    "step into",
+    "back to hall",
+    "back to the hall",
+    "enter ",
+)
+
+_NAV_TARGETS: list[tuple[tuple[str, ...], str, str, str]] = [
+    (("traffic ticket", "city ticket", "speeding ticket", "ticket window"), "ticket", "S01", "Switch to Free City Ticket →"),
+    (("case binder", "trial binder", "compile binder", "binder pdf", "compile my case"), "binder", "S15", "Compile Interactive Case Binder →"),
+    (("grand hall", "hallway", "step out", "lobby", "back to hall"), "hall", "S01", "Step into Grand Hall →"),
+    (("kiosk", "intake", "tell my story", "change role", "choose side"), "kiosk", "S01", "Open Clerk's Kiosk →"),
+    (("evidence vault", "vault", "exhibit", "upload photo", "vision batch", "ocr"), "station", "S04", "Walk to Evidence Vault (S04) →"),
+    (("calendar", "deadline", "clocks", "limitations", "wall calendar"), "station", "S03", "Open Statutory Wall Calendar (S03) →"),
+    (("law library", "library", "rule book", "case law"), "station", "S05", "Enter Law Library (S05) →"),
+    (("efile", "pre-flight", "preflight", "scanner", "departure packet", "petition", "clerk's window"), "station", "S08", "Open eFile Workbench & Scanner (S08) →"),
+    (("return of service", "constable", "process server", "registered agent", "service of"), "station", "S09", "Open Service of Citation (S09) →"),
+    (("default judgment", "opposing answer", "post-service", "scra"), "station", "S10", "Open Post-Service Desk (S10) →"),
+    (("appeal", "writ of execution", "abstract of judgment", "exit door", "final judgment"), "station", "S15", "Open Post-Judgment Exit Doors (S15) →"),
+    (("trial setting", "pretrial", "witness", "jury demand"), "station", "S13", "Open Trial Prep & Courtroom (S13) →"),
+    (("courtroom", "discovery", "summary judgment", "mediation"), "station", "S11", "Enter Grand Courtroom (S11) →"),
+]
+
+
+def _resolve_nav_action(question: str) -> dict | None:
+    low = f" {(question or '').strip().lower()} "
+    auto_nav = any(v in low for v in _NAV_VERBS)
+    for keywords, kind, sid, label in _NAV_TARGETS:
+        if any(kw in low for kw in keywords):
+            return {
+                "kind": kind,
+                "station_id": sid,
+                "label": label,
+                "auto_navigate": auto_nav,
+            }
+    return None
+
+
 class AskIn(BaseModel):
     station_id: str
     question: str
@@ -80,6 +129,7 @@ def ask_station_assistant(case_id: str, body: AskIn, db: Session = Depends(get_d
     if len(q_clean) < 3:
         raise HTTPException(422, "Ask a short question (or tap a quick question).")
 
+    nav_action = _resolve_nav_action(q_clean)
     st = registry.get_station(body.station_id)
     ctx = ai_brain.build_case_context(db, case, station_id=body.station_id)
     from cf2.cartridges import enabled_jurisdiction_codes
@@ -116,6 +166,7 @@ def ask_station_assistant(case_id: str, body: AskIn, db: Session = Depends(get_d
                 "model": model,
                 "model_tier": "pro" if "pro" in model else "flash",
                 "pii_masked": pii_masked,
+                "nav_action": nav_action,
             }
 
     # Offline fallback grounded strictly in the station's procedural education
@@ -126,7 +177,15 @@ def ask_station_assistant(case_id: str, body: AskIn, db: Session = Depends(get_d
         f"Offline guide for {(st or {}).get('stage', body.station_id)} ({rules}): "
         f"{edu.get('what', '')} {edu.get('why', '')} {edu.get('options', '')}"
     ).strip()
-    return {"answer": fallback, "provider": "offline", "model": "local-guide", "pii_masked": pii_masked}
+    if nav_action and nav_action["auto_navigate"]:
+        fallback = f"Walking you there now — {nav_action['label'].replace(' →', '')}. {fallback}"
+    return {
+        "answer": fallback,
+        "provider": "offline",
+        "model": "local-guide",
+        "pii_masked": pii_masked,
+        "nav_action": nav_action,
+    }
 
 
 _STATION_QUESTIONS: dict[str, list[str]] = {
