@@ -86,10 +86,10 @@ _NAV_TARGETS: list[tuple[tuple[str, ...], str, str, str]] = [
     (("traffic ticket", "city ticket", "speeding ticket", "ticket window"), "ticket", "S01", "Switch to Free City Ticket →"),
     (("case binder", "trial binder", "compile binder", "binder pdf", "compile my case"), "binder", "S15", "Compile Interactive Case Binder →"),
     (("grand hall", "hallway", "step out", "lobby", "back to hall"), "hall", "S01", "Step into Grand Hall →"),
-    (("civil prep", "prep desk", "kiosk", "intake", "tell my story", "change role", "choose side"), "kiosk", "S01", "Open Civil Prep Desk →"),
+    (("civil intake", "civil prep", "prep desk", "kiosk", "intake", "tell my story", "change role", "choose side"), "kiosk", "S01", "Open Texas Civil Intake →"),
     (("evidence vault", "vault", "exhibit", "upload photo", "vision batch", "ocr"), "station", "S04", "Walk to Evidence Vault (S04) →"),
     (("calendar", "deadline", "clocks", "limitations", "wall calendar"), "station", "S03", "Open Statutory Wall Calendar (S03) →"),
-    (("law library", "library", "rule book", "case law"), "station", "S05", "Enter Law Library (S05) →"),
+    (("law library", "library", "rule book", "case law", "due process", "projection screen"), "station", "S05", "Enter Law Library & Due Process Screen (S05) →"),
     (("efile", "pre-flight", "preflight", "scanner", "departure packet", "petition", "clerk's window", "clerk window", "clerks office", "clerk's office"), "station", "S08", "Open Clerk's Window · eFile & Scanner (S08) →"),
     (("return of service", "constable", "process server", "registered agent", "service of"), "station", "S09", "Open Clerk's Window · Service & Citations (S09) →"),
     (("default judgment", "opposing answer", "post-service", "scra"), "station", "S10", "Open Clerk's Window · Answer & Default Docket (S10) →"),
@@ -330,21 +330,47 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
     else:
         tier_display = tier_raw.upper() if tier_raw else "TIER TBD"
 
+    m6 = dict(case.m6_state or {})
+    mun_meta = dict(m6.get("municipal_meta") or {})
+    mun_pending_map = dict(mun_meta.get("pending_fields") or {})
+    mun_pending_cnt = sum(1 for v in mun_pending_map.values() if isinstance(v, dict) and v.get("status") == "pending")
+    has_s10_action = any(f.station_id == "S10" and f.status == "filed" for f in filings) or bool((case.default_packet or {}).get("scra_checked"))
+    has_s15_judgment = any(f.station_id == "S15" and f.doc_type == "final_judgment" for f in filings)
+
     # Determine ONE calm, crystal-clear next step
     if is_municipal:
-        greeting = (
-            "Welcome to Free City Ticket Resolution! STOP before paying online blindly — open the Free Ticket Window "
-            "for your free plain-English Deferred Disposition / Driving Safety Course / Compliance Dismissal roadmap."
-        )
-        primary = {"label": "Open Free Traffic Ticket Roadmap →", "station_id": "S08", "hint": "Free Text Roadmap · $20 Optional Full Kit"}
+        if not mun_pending_map and not mun_meta.get("ticket_confirmed") and not mun_meta.get("citation_number"):
+            greeting = (
+                "Welcome to Free City Ticket Intake! Drop a photo or PDF of your ticket (top & bottom halves if long) "
+                "so I can pull every field into a PENDING card before your Due Process briefing."
+            )
+            primary = {"label": "Upload Ticket Photo or PDF →", "station_id": "S01", "hint": "Free Ticket Intake · Step 1 of 4"}
+        elif not mun_meta.get("ticket_confirmed"):
+            greeting = (
+                f"Review your {mun_pending_cnt or len(mun_pending_map)} extracted ticket card(s) below — tap ✓ Accept, ✎ Edit, or ✕ Reject "
+                "before we enter the Law Library Due Process Projection Screen."
+            )
+            primary = {"label": "Review Ticket PENDING Cards →", "station_id": "S02", "hint": "Verify Ticket · Step 2 of 4"}
+        elif not mun_meta.get("due_process_done"):
+            greeting = (
+                "Your ticket record is confirmed! Step into the Law Library Due Process Projection Screen to review your "
+                "4 Texas constitutional & statutory rights (Notice, Trial, Art. 39.14 Discovery & Ability-to-Pay)."
+            )
+            primary = {"label": "Open Due Process Projection Screen →", "station_id": "S05", "hint": "Law Library Briefing · Step 3 of 4"}
+        else:
+            greeting = (
+                "You've completed your Texas Due Process briefing! Tap any free resolution door (Deferred Disposition, "
+                "Driving Safety Course, Compliance, Ability-to-Pay, or Contest) for your exact step-by-step roadmap."
+            )
+            primary = {"label": "Open Free Traffic Ticket Roadmap →", "station_id": "S08", "hint": "Free Text Roadmap · $20 Optional Full Kit"}
     elif not case.role:
-        greeting = "Welcome to CourtForge! Let’s keep this simple: step up to the Civil Prep Desk and tap whether you are starting a claim or were served."
-        primary = {"label": "Open Civil Prep Desk & Choose Your Side →", "station_id": "S01", "hint": "Step 1 of 7 · Texas Civil Prep Wing"}
+        greeting = "Welcome to CourtForge! Let’s keep this simple: open Texas Civil Intake and tap whether you are starting a claim (Plaintiff) or were served (Defendant)."
+        primary = {"label": "Open Texas Civil Intake & Choose Your Side →", "station_id": "S01", "hint": "Step 1 of 7 · Civil Intake"}
     elif not facts and not exhibits:
-        greeting = f"Great — you’re on the {role_word} track. Next, speak, type, or drop your case papers at the Civil Prep Desk so I can organize your timeline."
+        greeting = f"Great — you’re on the {role_word} track. Next, speak, type, or drop your case papers in Texas Civil Intake so I can organize your timeline."
         primary = {"label": "Tell Your Story or Drop Papers →", "station_id": "S02", "hint": "Nothing saves until you tap Accept"}
     elif pending_parties + pending_facts > 0 and accepted_facts == 0:
-        greeting = f"You have {pending_parties + pending_facts} PENDING card(s) ready at the Civil Prep Desk. Tap ✓ Accept on the true ones and ✕ Cut on anything extra."
+        greeting = f"You have {pending_parties + pending_facts} PENDING card(s) ready in Civil Intake. Tap ✓ Accept on the true ones and ✕ Cut on anything extra."
         primary = {"label": f"Review {pending_parties + pending_facts} Pending Cards →", "station_id": "S02", "hint": "Your Accept taps build your real record"}
     elif case.role == "defendant" and not has_answer_clock and not filed_lead:
         deadline_name = "Response / Reply Deadline" if is_bc else "Answer Deadline"
@@ -370,9 +396,15 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
         svc_doc = "Affidavit of Personal Service" if is_bc else "signed Return of Service"
         greeting = f"Your claim is on file! Next, serve the opposing party and drop your {svc_doc} so your Response clock starts."
         primary = {"label": "Open Service of Process (S09) →", "station_id": "S09", "hint": "Arms the opposing party's Response Clock"}
+    elif not has_s10_action and case.role != "defendant":
+        greeting = "Service is on file! Next, check Clerk Window Bay 3 (S10) to log either the opposing Answer (unlocks Discovery) or a Default Judgment packet if the deadline passed."
+        primary = {"label": "Open Answer & Default Fork (S10) →", "station_id": "S10", "hint": "Fork A: Answer Filed · Fork B: Default"}
+    elif has_s15_judgment:
+        greeting = "A signed Final Judgment is on file! Open Post-Judgment Exit Doors (S15) for Appeal deadlines, New Trial, or Enforcement."
+        primary = {"label": "Open Post-Judgment Exit Doors (S15) →", "station_id": "S15", "hint": "Door A: Settlement · B: Appeal · C: Enforcement"}
     else:
-        greeting = "Your case is moving forward smoothly. Check your Wall Calendar clocks or compile your updated Trial-Ready Case Binder (.pdf) anytime."
-        primary = {"label": "Open Courtroom & Back-Wing Clocks →", "station_id": "S11", "hint": "Disclosure, Motions, Pretrial & Binder"}
+        greeting = "Your case is moving forward cleanly. Review Discovery, Civil Mediation (S12), or compile your updated Trial-Ready Case Binder (.pdf) anytime."
+        primary = {"label": "Open Courtroom & Civil Mediation (S11–S12) →", "station_id": "S11", "hint": "Discovery, Mediation, Trial Prep & Binder"}
 
     q_map = _STATION_QUESTIONS_BC if is_bc else _STATION_QUESTIONS
     questions = list(

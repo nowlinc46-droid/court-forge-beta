@@ -41,17 +41,17 @@ function getStationPersona(stationId: string, isBc: boolean, isMunicipal: boolea
       icon: "🚦",
       accent: "#34d399",
       prop: "clock",
-      pageTip: "Free Deferred Disposition & DSC roadmap — STOP before paying online blindly!",
+      pageTip: "Ticket Intake -> Accept/Edit/Reject PENDING cards -> Law Library Due Process -> Free Roadmap.",
     };
   }
   const s = (stationId || "S01").toUpperCase();
   if (s === "S01" || s === "S02") {
     return {
-      title: "CIVIL PREP WING GUIDE",
+      title: "TEXAS CIVIL INTAKE GUIDE",
       icon: "🧭",
       accent: "#f2c14e",
       prop: "folio",
-      pageTip: "Choose your side, drop papers, and tap ✓ Accept / ✕ Cut on PENDING cards.",
+      pageTip: "Choose Plaintiff or Defendant, drop papers, and tap ✓ Accept / ✕ Cut on PENDING cards.",
     };
   }
   if (s === "S03") {
@@ -404,10 +404,10 @@ const DEMO_TOUR_BEATS: DemoTourBeat[] = [
     action: { kind: "hall", station_id: "S01", label: "Grand Hall", auto_navigate: true },
   },
   {
-    title: "2/6 · Texas Civil Prep Wing (Intake & TRCP 21c)",
+    title: "2/6 · Texas Civil Intake & Law Library (TRCP 21c)",
     narration:
-      "In the Civil Prep Wing, Tamara spoke her story. TRCP 21c redacted private numbers, and our 5-type ledger separated $4,340.00 in damages from an $800 TRE 408 settlement offer.",
-    action: { kind: "kiosk", station_id: "S01", label: "Civil Prep Desk", auto_navigate: true },
+      "At Civil Intake, Tamara chose Plaintiff and spoke her story. TRCP 21c redacted private numbers, PENDING cards captured $4,340 in damages, and the Law Library Projection Screen walked through Due Process.",
+    action: { kind: "kiosk", station_id: "S01", label: "Texas Civil Intake", auto_navigate: true },
   },
   {
     title: "3/6 · Statutory Wall Calendar (TRCP 4 Clocks)",

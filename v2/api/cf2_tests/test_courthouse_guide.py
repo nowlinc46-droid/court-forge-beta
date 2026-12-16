@@ -311,12 +311,68 @@ def test_dev_email_bypasses_one_case_per_user_limit(monkeypatch: pytest.MonkeyPa
 
     with TestClient(app) as beta_client:
         # 2. Regular beta user stays capped at 1 case (402 on 2nd create)
-        beta_client.post(
+        r_b = beta_client.post(
             "/api/v2/auth/register",
             json={"email": "regular.beta@example.com", "password": "BetaPassword123!"},
         )
+        if r_b.status_code == 409:
+            assert beta_client.post(
+                "/api/v2/auth/login",
+                json={"email": "regular.beta@example.com", "password": "BetaPassword123!"},
+            ).status_code == 200
         r_extra = beta_client.post("/api/v2/cases")
         assert r_extra.status_code == 402
+
+
+def test_courthouse_guide_municipal_4_stage_and_civil_s10_forks(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("CF2_AUTH_REQUIRED", "off")
+    monkeypatch.setenv("CF2_ENABLED_JURISDICTIONS", "TX")
+
+    with TestClient(app) as client:
+        # 1. Municipal 4-stage fork progression
+        cid_m = client.post("/api/v2/cases").json()["id"]
+        client.put(f"/api/v2/cases/{cid_m}/stations/S01", json={"track": "municipal", "role": "defendant"})
+        g_m1 = client.get(f"/api/v2/cases/{cid_m}/guide/status?station_id=S01").json()
+        assert g_m1["primary_action"]["station_id"] == "S01"
+
+        client.put(
+            f"/api/v2/cases/{cid_m}/municipal/meta",
+            json={"pending_fields": {"citation_number": {"label": "Citation #", "value": "2058785", "status": "pending"}}, "ticket_confirmed": False},
+        )
+        g_m2 = client.get(f"/api/v2/cases/{cid_m}/guide/status?station_id=S02").json()
+        assert g_m2["primary_action"]["station_id"] == "S02"
+
+        client.put(f"/api/v2/cases/{cid_m}/municipal/meta", json={"ticket_confirmed": True, "due_process_done": False})
+        g_m3 = client.get(f"/api/v2/cases/{cid_m}/guide/status?station_id=S05").json()
+        assert g_m3["primary_action"]["station_id"] == "S05"
+
+        client.put(f"/api/v2/cases/{cid_m}/municipal/meta", json={"due_process_done": True})
+        g_m4 = client.get(f"/api/v2/cases/{cid_m}/guide/status?station_id=S08").json()
+        assert g_m4["primary_action"]["station_id"] == "S08"
+
+        # 2. Civil S10 fork after S08 receipt + S09 Return of Service
+        from datetime import date
+        from cf2.db import SessionLocal
+        from cf2.models import Fact, Filing, ServiceEvent
+
+        cid_c = client.post("/api/v2/cases").json()["id"]
+        client.put(f"/api/v2/cases/{cid_c}/stations/S01", json={"role": "plaintiff", "court_tier": "jp", "unlock_prep": True})
+        with SessionLocal() as db:
+            db.add(Fact(case_id=cid_c, kind="event", text="Moving contract breached", confirmed=True))
+            db.add(Filing(case_id=cid_c, station_id="S08", doc_type="petition", status="filed", receipt_key="r_1"))
+            db.add(ServiceEvent(case_id=cid_c, method="constable", served_on=date(2026, 11, 15), return_key="ret_1"))
+            db.commit()
+
+        g_c10 = client.get(f"/api/v2/cases/{cid_c}/guide/status?station_id=S09").json()
+        assert g_c10["primary_action"]["station_id"] == "S10"
+
+        # Voice navigation for Law Library Due Process Screen
+        nav_dp = client.post(
+            f"/api/v2/cases/{cid_c}/assistant",
+            json={"station_id": "S01", "question": "Open the due process projection screen"},
+        ).json()["nav_action"]
+        assert nav_dp["station_id"] == "S05"
+        assert nav_dp["auto_navigate"] is True
 
 
 
