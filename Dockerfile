@@ -24,6 +24,7 @@ RUN pip install --no-cache-dir fastapi uvicorn[standard] sqlalchemy psycopg[bina
 
 COPY v2/api/ /app/v2/api/
 COPY v2/shared/ /app/v2/shared/
+COPY landing/ /app/landing/
 COPY --from=web-build /app/v2/web/dist /app/v2/web/dist
 
 RUN mkdir -p /data/vault

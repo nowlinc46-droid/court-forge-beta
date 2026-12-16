@@ -381,7 +381,15 @@ def advance_case(case_id: str, body: AdvanceIn, db: Session = Depends(get_db)):
     return _case_out(db, case)
 
 
-# ---------- serve built web app (single origin) if present
+# ---------- serve public landing page (/welcome & /landing) + built web app (single origin)
+LANDING_HTML = Path(__file__).resolve().parents[3] / "landing" / "index.html"
+if LANDING_HTML.exists():
+    @app.get("/welcome", include_in_schema=False)
+    @app.get("/landing", include_in_schema=False)
+    def serve_landing():
+        return FileResponse(LANDING_HTML, headers={"Cache-Control": "no-store"})
+
+
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
 if WEB_DIST.exists():
     @app.get("/", include_in_schema=False)
