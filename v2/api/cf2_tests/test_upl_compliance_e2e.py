@@ -115,7 +115,7 @@ def test_upl_full_e2e_legal_pages_prompts_pending_pii_civil_ticket_and_binder(cl
     # ── 4. Courthouse Guide Adversarial Prompt + Multi-Turn History PII Shield ─
     captured_payload: dict = {}
 
-    def _fake_generate_text(sys_p, user_p, *, max_tokens=1500, temperature=0.3, timeout=30.0, history=None):
+    def _fake_generate_text(sys_p, user_p, *, max_tokens=1500, temperature=0.3, timeout=30.0, history=None, **kwargs):
         captured_payload["sys"] = sys_p
         captured_payload["user"] = user_p
         captured_payload["history"] = history or []

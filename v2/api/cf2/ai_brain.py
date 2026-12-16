@@ -138,13 +138,16 @@ def generate_text(
     temperature: float = 0.3,
     timeout: float = 30.0,
     history: list[dict[str, str]] | None = None,
+    model_override: str | None = None,
 ) -> tuple[str, str]:
-    """Call the unified Gemini model and return (text, model_name), or ('', '') on failure."""
+    """Call the unified Gemini model (with automatic fallback from Pro to Flash) and return (text, model_name)."""
     key = api_key()
     if not key:
         return "", ""
-    model = active_model()
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    default_m = active_model()
+    requested_m = (model_override or "").strip() or default_m
+    candidates = [requested_m] if requested_m == default_m else [requested_m, default_m]
+
     contents: list[dict] = []
     for turn in (history or [])[-10:]:
         role = "model" if turn.get("role") == "model" else "user"
@@ -152,24 +155,29 @@ def generate_text(
         if txt:
             contents.append({"role": role, "parts": [{"text": txt[:2000]}]})
     contents.append({"role": "user", "parts": [{"text": user_prompt}]})
-    gen_cfg: dict = {"temperature": temperature, "maxOutputTokens": max_tokens}
-    if "2.5" in model:
-        gen_cfg["thinkingConfig"] = {"thinkingBudget": 512}
-    payload = {
-        "systemInstruction": {"parts": [{"text": system_prompt}]},
-        "contents": contents,
-        "generationConfig": gen_cfg,
-    }
-    try:
-        r = httpx.post(url, params={"key": key}, json=payload, timeout=timeout)
-        if r.status_code == 200:
-            data = r.json()
-            parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
-            txt = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
-            if txt:
-                return txt, model
-    except Exception:
-        pass
+
+    for model in candidates:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        gen_cfg: dict = {"temperature": temperature, "maxOutputTokens": max_tokens}
+        if "2.5-pro" in model:
+            gen_cfg["thinkingConfig"] = {"thinkingBudget": 1024}
+        elif "2.5" in model:
+            gen_cfg["thinkingConfig"] = {"thinkingBudget": 512}
+        payload = {
+            "systemInstruction": {"parts": [{"text": system_prompt}]},
+            "contents": contents,
+            "generationConfig": gen_cfg,
+        }
+        try:
+            r = httpx.post(url, params={"key": key}, json=payload, timeout=timeout)
+            if r.status_code == 200:
+                data = r.json()
+                parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                txt = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+                if txt:
+                    return txt, model
+        except Exception:
+            continue
     return "", ""
 
 

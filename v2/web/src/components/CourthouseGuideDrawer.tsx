@@ -1,7 +1,18 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api";
 import { speak, stopSpeaking } from "../edu/speak";
 import { useUi } from "../store";
+
+interface SpeechRecInstance {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
 
 interface GuideStatus {
   station_id: string;
@@ -347,11 +358,14 @@ export function CourthouseGuideDrawer(props: {
   const { caseData, viewing, gateTick } = useUi();
   const [status, setStatus] = useState<GuideStatus | null>(null);
   const [question, setQuestion] = useState("");
-  const [messages, setMessages] = useState<{ role: "user" | "model"; text: string }[]>([]);
+  const [messages, setMessages] = useState<{ role: "user" | "model"; text: string; tier?: string }[]>([]);
+  const [modelTier, setModelTier] = useState<"flash" | "pro">("flash");
+  const [listening, setListening] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [readAloud, setReadAloud] = useState(false);
   const [minimized, setMinimized] = useState(false);
+  const recRef = useRef<SpeechRecInstance | null>(null);
 
   const id = caseData?.id ?? "";
   const activeStation = viewing || "S01";
@@ -371,17 +385,53 @@ export function CourthouseGuideDrawer(props: {
 
   if (!caseData) return null;
 
+  const toggleVoiceMic = () => {
+    if (listening && recRef.current) {
+      recRef.current.stop();
+      setListening(false);
+      return;
+    }
+    const w = window as unknown as {
+      SpeechRecognition?: new () => SpeechRecInstance;
+      webkitSpeechRecognition?: new () => SpeechRecInstance;
+    };
+    const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!Ctor) {
+      setErr("Voice dictation is not supported in this browser — type your question below.");
+      return;
+    }
+    try {
+      const rec = new Ctor();
+      rec.continuous = false;
+      rec.interimResults = false;
+      rec.lang = "en-US";
+      rec.onresult = (ev) => {
+        const transcript = ev.results?.[0]?.[0]?.transcript || "";
+        if (transcript) setQuestion((prev) => (prev ? `${prev} ${transcript}` : transcript));
+      };
+      rec.onerror = () => setListening(false);
+      rec.onend = () => setListening(false);
+      recRef.current = rec;
+      setErr("");
+      setListening(true);
+      rec.start();
+    } catch {
+      setListening(false);
+    }
+  };
+
   const ask = async (q: string) => {
     const clean = q.trim();
-    if (!clean) return;
-    const prior = messages.slice(-10);
+    if (!clean || busy) return;
+    const prior = messages.slice(-10).map(({ role, text }) => ({ role, text }));
+    const chosenTier = modelTier;
     setBusy(true);
     setErr("");
     setMessages((prev) => [...prev, { role: "user", text: clean }]);
     setQuestion("");
     try {
-      const res = await api.askAssistant(id, activeStation, clean, prior);
-      setMessages((prev) => [...prev, { role: "model", text: res.answer }]);
+      const res = await api.askAssistant(id, activeStation, clean, prior, chosenTier);
+      setMessages((prev) => [...prev, { role: "model", text: res.answer, tier: res.model_tier || chosenTier }]);
       if (readAloud) speak(res.answer);
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : "Could not reach your Courthouse Guide right now.");
@@ -718,35 +768,117 @@ export function CourthouseGuideDrawer(props: {
             ) : null}
             {err ? <p className="error" style={{ margin: 0 }}>{err}</p> : null}
 
-            {/* 4 · Ask Your Own Question */}
-            <div style={{ display: "flex", gap: 6 }}>
-              <input
-                type="text"
+            {/* 4 · Rounded Prompt Composer + Bottom Flash/Pro Model Pill & Voice Mic */}
+            <div
+              style={{
+                borderRadius: 12,
+                background: "rgba(15, 23, 42, 0.92)",
+                border: `1px solid ${listening ? "#34d399" : "rgba(148, 163, 184, 0.35)"}`,
+                padding: "7px 9px 6px",
+                display: "flex",
+                flexDirection: "column",
+                gap: 6,
+              }}
+            >
+              <textarea
+                rows={2}
                 value={question}
                 disabled={busy}
-                placeholder={`Ask your ${persona.title.toLowerCase()}…`}
+                placeholder={
+                  listening
+                    ? "Listening… speak your question now"
+                    : `Ask your ${persona.title.toLowerCase()}… (Enter to send)`
+                }
                 onChange={(e) => setQuestion(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") void ask(question);
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    void ask(question);
+                  }
                 }}
                 style={{
-                  flex: 1,
-                  padding: "7px 10px",
-                  borderRadius: 8,
-                  border: "1px solid rgba(148,163,184,0.35)",
-                  background: "rgba(15,23,42,0.85)",
+                  width: "100%",
+                  resize: "none",
+                  border: "none",
+                  outline: "none",
+                  background: "transparent",
                   color: "#f8fafc",
                   fontSize: 12,
+                  lineHeight: 1.4,
+                  fontFamily: "inherit",
                 }}
               />
-              <button
-                type="button"
-                className="chip chip-mini chip-on"
-                disabled={busy || question.trim().length < 3}
-                onClick={() => void ask(question)}
-              >
-                {busy ? "…" : "Ask"}
-              </button>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    title="Switch between Fast Guide (Gemini Flash) and Deep Rule Walkthrough (Gemini Pro)"
+                    onClick={() => setModelTier((t) => (t === "flash" ? "pro" : "flash"))}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 4,
+                      padding: "2.5px 8px",
+                      borderRadius: 999,
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      cursor: "pointer",
+                      background: modelTier === "pro" ? "rgba(167, 139, 250, 0.2)" : "rgba(56, 189, 248, 0.14)",
+                      border:
+                        modelTier === "pro"
+                          ? "1px solid rgba(167, 139, 250, 0.55)"
+                          : "1px solid rgba(56, 189, 248, 0.4)",
+                      color: modelTier === "pro" ? "#ddd6fe" : "#bae6fd",
+                    }}
+                  >
+                    {modelTier === "pro" ? "🧠 Pro · Deep" : "⚡ Flash · Fast"} ▾
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    aria-label="Dictate question by voice"
+                    title={listening ? "Stop voice dictation" : "Speak your question"}
+                    onClick={toggleVoiceMic}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      padding: "2.5px 7px",
+                      borderRadius: 999,
+                      fontSize: 11,
+                      cursor: "pointer",
+                      background: listening ? "rgba(52, 211, 153, 0.25)" : "rgba(255, 255, 255, 0.06)",
+                      border: listening ? "1px solid #34d399" : "1px solid rgba(148, 163, 184, 0.28)",
+                      color: listening ? "#6ee7b7" : "#cbd5e1",
+                    }}
+                  >
+                    {listening ? "🎙️ On" : "🎙️"}
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Send message to Courthouse Guide"
+                  disabled={busy || question.trim().length < 2}
+                  onClick={() => void ask(question)}
+                  style={{
+                    width: 26,
+                    height: 26,
+                    borderRadius: "50%",
+                    border: "none",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: 13.5,
+                    fontWeight: 900,
+                    cursor: busy || question.trim().length < 2 ? "not-allowed" : "pointer",
+                    background: busy || question.trim().length < 2 ? "rgba(148, 163, 184, 0.2)" : persona.accent,
+                    color: busy || question.trim().length < 2 ? "#64748b" : "#0f172a",
+                  }}
+                >
+                  {busy ? "…" : "↑"}
+                </button>
+              </div>
             </div>
 
             <div style={{ fontSize: 10.5, color: "#94a3b8", lineHeight: 1.35 }}>
@@ -770,7 +902,7 @@ export function CourthouseGuideDrawer(props: {
             flexShrink: 0,
           }}
         >
-          <CourthouseGuideAvatar size={86} talking={busy || readAloud} prop={persona.prop} accent={persona.accent} />
+          <CourthouseGuideAvatar size={86} talking={busy || readAloud || listening} prop={persona.prop} accent={persona.accent} />
         </button>
       </div>
     </>

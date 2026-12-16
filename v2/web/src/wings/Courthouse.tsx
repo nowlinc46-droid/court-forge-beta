@@ -169,14 +169,31 @@ function HomeRoom({
       <mesh position={[cx, 0, cfg.z]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[roomW, roomD]} />
         {cfg.woodFloor ? (
-          <meshStandardMaterial map={tex.walnut} bumpMap={tex.walnutBump} bumpScale={0.015} roughness={0.38} metalness={0.05} />
+          <meshStandardMaterial
+            map={tex.walnut}
+            bumpMap={tex.walnutBump}
+            bumpScale={0.015}
+            roughnessMap={tex.walnutRoughness}
+            roughness={0.32}
+            metalness={0.05}
+            envMapIntensity={1.25}
+          />
         ) : (
-          <meshStandardMaterial map={tex.marble} bumpMap={tex.marbleBump} bumpScale={0.014} color={cfg.wallColor} roughness={0.24} metalness={0.06} />
+          <meshStandardMaterial
+            map={tex.marble}
+            bumpMap={tex.marbleBump}
+            bumpScale={0.014}
+            roughnessMap={tex.marbleRoughness}
+            color={cfg.wallColor}
+            roughness={0.18}
+            metalness={0.06}
+            envMapIntensity={1.35}
+          />
         )}
       </mesh>
       <mesh position={[cx, 5.4, cfg.z]} rotation={[Math.PI / 2, 0, 0]}>
         <planeGeometry args={[roomW, roomD]} />
-        <meshStandardMaterial color="#e8e1d3" roughness={0.9} />
+        <meshStandardMaterial map={tex.coffered} color="#ebe3d4" roughness={0.82} />
       </mesh>
       <mesh position={[sign * 16.1, 2.7, cfg.z]} receiveShadow>
         <boxGeometry args={[0.3, 5.4, roomD]} />
@@ -212,6 +229,7 @@ function HomeRoom({
         cx={cx}
         z={cfg.z}
         side={cfg.side}
+        tex={tex}
         onOpenStation={onOpenStation}
         onOpenOrientation={onOpenOrientation}
         onOpenKiosk={onOpenKiosk}
@@ -288,7 +306,15 @@ function GrandHallArchitecture({
       {/* Grand Marble Corridor & Entry Lobby Floor (z = +16 down to -34) */}
       <mesh position={[0, 0, -9]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[10.2, 50]} />
-        <meshStandardMaterial map={tex.marble} bumpMap={tex.marbleBump} bumpScale={0.016} roughness={0.22} metalness={0.08} />
+        <meshStandardMaterial
+          map={tex.marble}
+          bumpMap={tex.marbleBump}
+          bumpScale={0.016}
+          roughnessMap={tex.marbleRoughness}
+          roughness={0.16}
+          metalness={0.08}
+          envMapIntensity={1.4}
+        />
       </mesh>
       {/* Deep-Navy & Gold Courthouse Runner Carpet */}
       <mesh position={[0, 0.012, -14]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
@@ -299,36 +325,40 @@ function GrandHallArchitecture({
       {/* Coffered Hall & Lobby Ceiling + Skylight Panels */}
       <mesh position={[0, 6.2, -9]} rotation={[Math.PI / 2, 0, 0]}>
         <planeGeometry args={[10.4, 50]} />
-        <meshStandardMaterial color="#e5ddce" roughness={0.88} />
+        <meshStandardMaterial map={tex.coffered} color="#ebe3d4" roughness={0.82} />
       </mesh>
       {[-28, -18, -8, 2, 11].map((z) => (
         <group key={z}>
           <mesh position={[0, 5.95, z]}>
             <boxGeometry args={[10.2, 0.45, 0.48]} />
-            <meshStandardMaterial color="#4a2e19" roughness={0.55} />
+            <meshStandardMaterial map={tex.walnut} roughnessMap={tex.walnutRoughness} color="#5e391f" roughness={0.4} envMapIntensity={1.2} />
           </mesh>
           <mesh position={[0, 6.14, z - 5]} rotation={[Math.PI / 2, 0, 0]}>
             <planeGeometry args={[4.4, 5.2]} />
-            <meshStandardMaterial color="#fff9eb" emissive="#fff2d4" emissiveIntensity={0.75} />
+            <meshStandardMaterial color="#fff9eb" emissive="#fff0c8" emissiveIntensity={0.9} />
           </mesh>
         </group>
       ))}
 
-      {/* Classical Marble Columns & Brass Wall Sconces */}
+      {/* Classical Veined Marble Columns with Pedestal Bases, Molded Capitals & Warm Brass Sconces */}
       {[-32, -17.5, -3.5, 9.5].map((z) =>
         [-4.85, 4.85].map((x) => (
           <group key={`${z}-${x}`} position={[x, 0, z]}>
-            <mesh position={[0, 3.0, 0]} castShadow>
-              <cylinderGeometry args={[0.26, 0.3, 6.0, 18]} />
-              <meshStandardMaterial color="#f2ece0" roughness={0.35} />
+            <mesh position={[0, 0.22, 0]} castShadow receiveShadow>
+              <boxGeometry args={[0.76, 0.44, 0.76]} />
+              <meshStandardMaterial map={tex.marble} roughnessMap={tex.marbleRoughness} color="#e8dfd0" roughness={0.25} envMapIntensity={1.25} />
             </mesh>
-            <mesh position={[0, 5.95, 0]}>
-              <boxGeometry args={[0.72, 0.22, 0.72]} />
-              <meshStandardMaterial color="#d4a843" metalness={0.82} roughness={0.22} />
+            <mesh position={[0, 3.05, 0]} castShadow receiveShadow>
+              <cylinderGeometry args={[0.26, 0.31, 5.5, 24]} />
+              <meshStandardMaterial map={tex.marble} roughnessMap={tex.marbleRoughness} color="#f5efe4" roughness={0.22} metalness={0.05} envMapIntensity={1.35} />
+            </mesh>
+            <mesh position={[0, 5.92, 0]}>
+              <boxGeometry args={[0.74, 0.26, 0.74]} />
+              <meshStandardMaterial color="#d4a843" metalness={0.86} roughness={0.2} envMapIntensity={1.4} />
             </mesh>
             <mesh position={[x < 0 ? 0.34 : -0.34, 3.3, 0]}>
-              <sphereGeometry args={[0.14, 12, 12]} />
-              <meshStandardMaterial color="#ffe8b0" emissive="#ffcb66" emissiveIntensity={1.2} />
+              <sphereGeometry args={[0.14, 16, 16]} />
+              <meshStandardMaterial color="#ffe8b0" emissive="#ffcb66" emissiveIntensity={1.35} />
             </mesh>
           </group>
         )),
@@ -424,15 +454,23 @@ function GrandHallArchitecture({
 
         <mesh position={[0, 0, -41]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
           <planeGeometry args={[14, 14]} />
-          <meshStandardMaterial map={tex.walnut} bumpMap={tex.walnutBump} bumpScale={0.016} roughness={0.36} metalness={0.05} />
+          <meshStandardMaterial
+            map={tex.walnut}
+            bumpMap={tex.walnutBump}
+            bumpScale={0.016}
+            roughnessMap={tex.walnutRoughness}
+            roughness={0.3}
+            metalness={0.05}
+            envMapIntensity={1.28}
+          />
         </mesh>
         <mesh position={[0, 6.2, -41]} rotation={[Math.PI / 2, 0, 0]}>
           <planeGeometry args={[14, 14]} />
-          <meshStandardMaterial color="#dfd6c5" roughness={0.9} />
+          <meshStandardMaterial map={tex.coffered} color="#e6ddcc" roughness={0.82} />
         </mesh>
         <mesh position={[0, 3.1, -48]}>
           <boxGeometry args={[14, 6.2, 0.3]} />
-          <meshStandardMaterial color="#4e301a" roughness={0.55} />
+          <meshStandardMaterial map={tex.walnut} roughnessMap={tex.walnutRoughness} color="#6b4223" roughness={0.38} envMapIntensity={1.15} />
         </mesh>
         {[-7, 7].map((x) => (
           <mesh key={x} position={[x, 3.1, -41]}>
@@ -441,7 +479,7 @@ function GrandHallArchitecture({
           </mesh>
         ))}
         <pointLight position={[0, 5.0, -41]} intensity={14} distance={20} decay={2} color="#ffefc8" />
-        <GrandCourtroomInterior />
+        <GrandCourtroomInterior tex={tex} />
       </group>
     </group>
   );
@@ -553,13 +591,17 @@ export function Courthouse({
       <color attach="background" args={["#151922"]} />
       <fog attach="fog" args={["#151922", 38, 76]} />
 
-      {/* Offline procedural HDR studio reflection rig for realistic brass, marble & walnut highlights */}
-      <Environment resolution={256} frames={1}>
-        <Lightformer intensity={2.2} color="#fff2d6" position={[0, 8, 4]} scale={[18, 10, 1]} rotation={[Math.PI / 2, 0, 0]} />
-        <Lightformer intensity={1.4} color="#ffe4b5" position={[-12, 4, -10]} scale={[8, 6, 1]} rotation={[0, Math.PI / 2, 0]} />
-        <Lightformer intensity={1.4} color="#ffe4b5" position={[12, 4, -10]} scale={[8, 6, 1]} rotation={[0, -Math.PI / 2, 0]} />
-        <Lightformer intensity={0.9} color="#93c5fd" position={[0, 6, -34]} scale={[14, 6, 1]} />
+      {/* High-resolution procedural HDR studio reflection rig for realistic brass, marble & walnut speculars */}
+      <Environment resolution={512} frames={1}>
+        <Lightformer intensity={2.45} color="#fff3da" position={[0, 8, 4]} scale={[18, 12, 1]} rotation={[Math.PI / 2, 0, 0]} />
+        <Lightformer intensity={2.1} color="#ffeec4" position={[0, 8, -20]} scale={[14, 16, 1]} rotation={[Math.PI / 2, 0, 0]} />
+        <Lightformer intensity={1.5} color="#ffe4b5" position={[-12, 4, -10]} scale={[8, 6, 1]} rotation={[0, Math.PI / 2, 0]} />
+        <Lightformer intensity={1.5} color="#ffe4b5" position={[12, 4, -10]} scale={[8, 6, 1]} rotation={[0, -Math.PI / 2, 0]} />
+        <Lightformer intensity={1.1} color="#bfd8ff" position={[0, 6, -36]} scale={[14, 6, 1]} />
       </Environment>
+
+      {/* Soft grounded ambient occlusion contact shadows across the Grand Hall & Chambers */}
+      <ContactShadows position={[0, 0.006, -15]} opacity={0.42} scale={60} blur={2.2} far={5.5} resolution={512} frames={1} color="#1a120b" />
 
       <ambientLight intensity={0.34} color="#fff5e4" />
       <hemisphereLight args={["#fff4dc", "#2d241b", 0.68]} />

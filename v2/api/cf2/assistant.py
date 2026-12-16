@@ -68,6 +68,7 @@ class AskIn(BaseModel):
     station_id: str
     question: str
     history: list[dict[str, str]] = []
+    model_tier: str = "flash"
 
 
 @router.post("/assistant")
@@ -94,6 +95,9 @@ def ask_station_assistant(case_id: str, body: AskIn, db: Session = Depends(get_d
         if txt:
             safe_history.append({"role": role, "text": txt})
 
+    tier_norm = (body.model_tier or "flash").strip().lower()
+    model_override = "gemini-2.5-pro" if tier_norm == "pro" else None
+
     if ai_brain.api_key():
         prompt = f"CASE CONTEXT (REDACTED):\n{ctx}\n\nUSER QUESTION:\n{q_clean}"
         sys_prompt = ASSISTANT_SYSTEM_BC if is_bc else ASSISTANT_SYSTEM
@@ -103,9 +107,16 @@ def ask_station_assistant(case_id: str, body: AskIn, db: Session = Depends(get_d
             max_tokens=2048,
             temperature=0.35,
             history=safe_history,
+            model_override=model_override,
         )
         if answer:
-            return {"answer": answer, "provider": "gemini", "model": model, "pii_masked": pii_masked}
+            return {
+                "answer": answer,
+                "provider": "gemini",
+                "model": model,
+                "model_tier": "pro" if "pro" in model else "flash",
+                "pii_masked": pii_masked,
+            }
 
     # Offline fallback grounded strictly in the station's procedural education
     edu = (st or {}).get("edu") or {}

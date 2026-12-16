@@ -7,6 +7,7 @@
  */
 
 import { Html } from "@react-three/drei";
+import type { HallTextures } from "./textures";
 
 const WALNUT = "#4a2c17";
 const DARK_OAK = "#362011";
@@ -43,34 +44,43 @@ export function BrassChandelier({ position }: { position: [number, number, numbe
 export function ArchedWindow({
   position,
   rotY = 0,
+  sunbeam = false,
 }: {
   position: [number, number, number];
   rotY?: number;
+  sunbeam?: boolean;
 }) {
   return (
     <group position={position} rotation={[0, rotY, 0]}>
       <mesh>
         <boxGeometry args={[1.68, 2.7, 0.12]} />
-        <meshStandardMaterial color={DARK_OAK} roughness={0.5} />
+        <meshStandardMaterial color={DARK_OAK} roughness={0.45} />
       </mesh>
       <mesh position={[0, 0, 0.05]}>
         <planeGeometry args={[1.44, 2.46]} />
-        <meshStandardMaterial color="#eef5ff" emissive="#dbe9ff" emissiveIntensity={0.65} roughness={0.15} />
+        <meshStandardMaterial color="#f6f9ff" emissive="#ffe9b8" emissiveIntensity={0.82} roughness={0.12} />
       </mesh>
       <mesh position={[0, 0, 0.07]}>
         <boxGeometry args={[0.07, 2.48, 0.04]} />
-        <meshStandardMaterial color={DARK_OAK} roughness={0.5} />
+        <meshStandardMaterial color={DARK_OAK} roughness={0.45} />
       </mesh>
       {[-0.6, 0.2, 0.85].map((my) => (
         <mesh key={my} position={[0, my, 0.07]}>
           <boxGeometry args={[1.48, 0.06, 0.04]} />
-          <meshStandardMaterial color={DARK_OAK} roughness={0.5} />
+          <meshStandardMaterial color={DARK_OAK} roughness={0.45} />
         </mesh>
       ))}
       <mesh position={[0, -1.38, 0.1]}>
         <boxGeometry args={[1.82, 0.1, 0.22]} />
-        <meshStandardMaterial color={MARBLE} roughness={0.35} />
+        <meshStandardMaterial color={MARBLE} roughness={0.28} metalness={0.05} />
       </mesh>
+      {/* Warm volumetric sunbeam streaming inward onto the courtroom floor */}
+      {sunbeam ? (
+        <mesh position={[0, -0.95, 2.45]} rotation={[-0.48, 0, 0]}>
+          <coneGeometry args={[1.65, 5.4, 18, 1, true]} />
+          <meshBasicMaterial color="#fff0c4" transparent opacity={0.065} depthWrite={false} side={2} />
+        </mesh>
+      ) : null}
     </group>
   );
 }
@@ -81,6 +91,7 @@ export function SideWingFurniture({
   cx,
   z,
   side,
+  tex,
   onOpenOrientation,
   onOpenKiosk,
 }: {
@@ -88,6 +99,7 @@ export function SideWingFurniture({
   cx: number;
   z: number;
   side: "left" | "right";
+  tex?: HallTextures;
   onOpenStation?: (stationId: string) => void;
   onOpenOrientation?: () => void;
   onOpenKiosk?: () => void;
@@ -102,23 +114,40 @@ export function SideWingFurniture({
     <group>
       <BrassChandelier position={[cx, 4.85, z]} />
 
-      {/* Room Area Rug */}
+      {/* Woven Courthouse Wool Area Rug with Double Gold Border */}
       <mesh position={[cx - sign * 0.4, 0.015, z]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[6.8, 9.4]} />
-        <meshStandardMaterial color={roomId === "R2" ? BURGUNDY : "#21364e"} roughness={0.92} />
+        <meshStandardMaterial map={tex?.carpet} color={roomId === "R2" ? BURGUNDY : "#21364e"} roughness={0.88} />
       </mesh>
 
       {/* R1: CLERK'S OFFICE — Marble Teller Counter, Brass Stanchions, and Rear Wall (Left: Plaintiff Petition, Center: Blank Pegboard, Right: Defendant Answer) */}
       {roomId === "R1" ? (
         <group>
           {/* Main Clerk Marble Teller Counter (Front & Center) */}
-          <mesh position={[cx + sign * 0.8, 0.56, z]} castShadow>
+          <mesh position={[cx + sign * 0.8, 0.56, z]} castShadow receiveShadow>
             <boxGeometry args={[1.45, 1.12, 6.2]} />
-            <meshStandardMaterial color={WALNUT} roughness={0.5} />
+            <meshStandardMaterial
+              map={tex?.walnut}
+              bumpMap={tex?.walnutBump}
+              bumpScale={0.012}
+              roughnessMap={tex?.walnutRoughness}
+              color="#7a4c2a"
+              roughness={0.36}
+              envMapIntensity={1.2}
+            />
           </mesh>
-          <mesh position={[cx + sign * 0.8, 1.16, z]} castShadow>
+          <mesh position={[cx + sign * 0.8, 1.16, z]} castShadow receiveShadow>
             <boxGeometry args={[1.65, 0.1, 6.4]} />
-            <meshStandardMaterial color={MARBLE} roughness={0.32} />
+            <meshStandardMaterial
+              map={tex?.marble}
+              bumpMap={tex?.marbleBump}
+              bumpScale={0.01}
+              roughnessMap={tex?.marbleRoughness}
+              color={MARBLE}
+              roughness={0.18}
+              metalness={0.06}
+              envMapIntensity={1.35}
+            />
           </mesh>
 
           {/* Rear Wall Ensemble: Mission Plaque (Left) + Center "MY CLERK" Kiosk + Services Provided Plaque (Right) */}
@@ -418,13 +447,27 @@ export function SideWingFurniture({
           </group>
 
           {/* Executive User Desk (Left Side of Combined Chambers — holds S02 PC Monitor & S04 Evidence Binder, NO SAFE) */}
-          <mesh position={[cx + sign * 0.2, 0.42, z + 2.8]} castShadow>
+          <mesh position={[cx + sign * 0.2, 0.42, z + 2.8]} castShadow receiveShadow>
             <boxGeometry args={[1.65, 0.84, 3.4]} />
-            <meshStandardMaterial color={WALNUT} roughness={0.48} />
+            <meshStandardMaterial
+              map={tex?.walnut}
+              bumpMap={tex?.walnutBump}
+              bumpScale={0.012}
+              roughnessMap={tex?.walnutRoughness}
+              color="#7a4c2a"
+              roughness={0.35}
+              envMapIntensity={1.2}
+            />
           </mesh>
-          <mesh position={[cx + sign * 0.2, 0.86, z + 2.8]}>
+          <mesh position={[cx + sign * 0.2, 0.86, z + 2.8]} receiveShadow>
             <boxGeometry args={[1.8, 0.07, 3.56]} />
-            <meshStandardMaterial color={DARK_OAK} roughness={0.42} />
+            <meshStandardMaterial
+              map={tex?.walnut}
+              roughnessMap={tex?.walnutRoughness}
+              color="#59351c"
+              roughness={0.26}
+              envMapIntensity={1.3}
+            />
           </mesh>
           {/* Executive Leather Desk Chair */}
           <mesh position={[cx + sign * 1.7, 0.55, z + 2.8]} castShadow>
@@ -447,20 +490,38 @@ export function SideWingFurniture({
 }
 
 /** Full Grand Texas Courtroom Interior (Room 4: z = -34 to -48, matching v1 buildCourtroomStaticShell). */
-export function GrandCourtroomInterior() {
+export function GrandCourtroomInterior({ tex }: { tex?: HallTextures }) {
   return (
     <group>
       <BrassChandelier position={[-2.6, 5.5, -39.5]} />
       <BrassChandelier position={[2.6, 5.5, -39.5]} />
 
+      {/* Courtroom Center Woven Wool Well Rug */}
+      <mesh position={[0, 0.014, -40.8]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[8.6, 6.2]} />
+        <meshStandardMaterial map={tex?.carpet} color="#1d324d" roughness={0.88} />
+      </mesh>
+
       {/* Elevated Mahogany Judge's Bench & 2-Step Dais */}
       <mesh position={[0, 0.18, -45.6]} receiveShadow>
         <boxGeometry args={[6.8, 0.36, 3.2]} />
-        <meshStandardMaterial color={DARK_OAK} roughness={0.5} />
+        <meshStandardMaterial map={tex?.walnut} roughnessMap={tex?.walnutRoughness} color="#58341b" roughness={0.38} envMapIntensity={1.15} />
       </mesh>
-      <mesh position={[0, 0.92, -44.4]} castShadow>
+      <mesh position={[0, 0.92, -44.4]} castShadow receiveShadow>
         <boxGeometry args={[5.4, 1.25, 0.95]} />
-        <meshStandardMaterial color={WALNUT} roughness={0.42} />
+        <meshStandardMaterial
+          map={tex?.walnut}
+          bumpMap={tex?.walnutBump}
+          bumpScale={0.012}
+          roughnessMap={tex?.walnutRoughness}
+          color="#784a28"
+          roughness={0.32}
+          envMapIntensity={1.28}
+        />
+      </mesh>
+      <mesh position={[0, 1.56, -44.4]} receiveShadow>
+        <boxGeometry args={[5.62, 0.08, 1.08]} />
+        <meshStandardMaterial map={tex?.marble} roughnessMap={tex?.marbleRoughness} color={MARBLE} roughness={0.2} envMapIntensity={1.35} />
       </mesh>
       <mesh position={[0, 0.98, -43.9]} rotation={[Math.PI / 2, 0, 0]}>
         <cylinderGeometry args={[0.38, 0.38, 0.05, 5]} />
@@ -522,26 +583,26 @@ export function GrandCourtroomInterior() {
         </mesh>
       </group>
 
-      {/* Tall Daylight Windows along Right Courtroom Wall */}
-      <ArchedWindow position={[6.82, 3.0, -38.8]} rotY={-Math.PI / 2} />
-      <ArchedWindow position={[6.82, 3.0, -43.2]} rotY={-Math.PI / 2} />
+      {/* Tall Daylight Windows along Right Courtroom Wall with Warm Sunbeams */}
+      <ArchedWindow position={[6.82, 3.0, -38.8]} rotY={-Math.PI / 2} sunbeam />
+      <ArchedWindow position={[6.82, 3.0, -43.2]} rotY={-Math.PI / 2} sunbeam />
 
       {/* Oak Bar Rail & Spectator Gallery Pews */}
       {[-4.2, 4.2].map((bx) => (
-        <mesh key={bx} position={[bx, 0.55, -37.2]} castShadow>
+        <mesh key={bx} position={[bx, 0.55, -37.2]} castShadow receiveShadow>
           <boxGeometry args={[4.2, 1.05, 0.14]} />
-          <meshStandardMaterial color={WALNUT} roughness={0.48} />
+          <meshStandardMaterial map={tex?.walnut} roughnessMap={tex?.walnutRoughness} color="#784a28" roughness={0.35} envMapIntensity={1.2} />
         </mesh>
       ))}
       {[-4.0, 4.0].map((px) => (
         <group key={`pew-${px}`} position={[px, 0, -35.6]}>
-          <mesh position={[0, 0.45, 0]} castShadow>
+          <mesh position={[0, 0.45, 0]} castShadow receiveShadow>
             <boxGeometry args={[4.0, 0.12, 0.65]} />
-            <meshStandardMaterial color={OAK} roughness={0.5} />
+            <meshStandardMaterial map={tex?.walnut} roughnessMap={tex?.walnutRoughness} color="#8c5c34" roughness={0.38} />
           </mesh>
-          <mesh position={[0, 0.85, 0.28]} castShadow>
+          <mesh position={[0, 0.85, 0.28]} castShadow receiveShadow>
             <boxGeometry args={[4.0, 0.72, 0.1]} />
-            <meshStandardMaterial color={WALNUT} roughness={0.5} />
+            <meshStandardMaterial map={tex?.walnut} roughnessMap={tex?.walnutRoughness} color="#704323" roughness={0.36} />
           </mesh>
         </group>
       ))}

@@ -967,10 +967,11 @@ export const api = {
     station_id: string,
     question: string,
     history: { role: "user" | "model"; text: string }[] = [],
+    model_tier: "flash" | "pro" = "flash",
   ) =>
-    call<{ answer: string; provider: string; model: string; pii_masked: number }>(
+    call<{ answer: string; provider: string; model: string; model_tier?: string; pii_masked: number }>(
       `/cases/${id}/assistant`,
-      json("POST", { station_id, question, history }),
+      json("POST", { station_id, question, history, model_tier }),
     ),
   getGuideStatus: (id: string, station_id: string) =>
     call<{

@@ -71,3 +71,43 @@ def test_courthouse_guide_status_and_guided_questions(monkeypatch: pytest.Monkey
         assert "Court Services Online (CSO)" in d_bc["greeting"]
         assert "eFileTexas" not in d_bc["greeting"]
         assert any("CSO" in q for q in d_bc["guided_questions"])
+
+
+def test_courthouse_guide_pro_model_tier_and_flash_fallback(monkeypatch: pytest.MonkeyPatch):
+    import cf2.ai_brain as ai_brain
+
+    monkeypatch.setenv("CF2_AUTH_REQUIRED", "off")
+    monkeypatch.setenv("CF2_ENABLED_JURISDICTIONS", "TX")
+    monkeypatch.setattr(ai_brain, "api_key", lambda: "fake-gemini-key")
+
+    called_urls: list[str] = []
+
+    class _FakeResp:
+        def __init__(self, status_code: int, text_out: str = ""):
+            self.status_code = status_code
+            self._text_out = text_out
+
+        def json(self):
+            return {"candidates": [{"content": {"parts": [{"text": self._text_out}]}}]}
+
+    def _fake_post(url: str, **kwargs):
+        called_urls.append(url)
+        if "gemini-2.5-pro" in url:
+            return _FakeResp(429, "")  # Simulate Pro quota exhausted -> auto-fallback to Flash
+        return _FakeResp(200, "Neutral Texas procedural steps under TRCP.")
+
+    monkeypatch.setattr(ai_brain.httpx, "post", _fake_post)
+
+    with TestClient(app) as client:
+        cid = client.post("/api/v2/cases").json()["id"]
+        res = client.post(
+            f"/api/v2/cases/{cid}/assistant",
+            json={"station_id": "S01", "question": "Walk me through my first steps.", "model_tier": "pro"},
+        )
+        assert res.status_code == 200, res.text
+        data = res.json()
+        assert data["provider"] == "gemini"
+        assert "flash" in data["model"]
+        assert any("gemini-2.5-pro" in u for u in called_urls)
+        assert any("flash" in u for u in called_urls)
+

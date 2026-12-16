@@ -20,7 +20,7 @@ function makeTex(
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(rx, ry);
-  tex.anisotropy = 8;
+  tex.anisotropy = 16;
   tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   return tex;
 }
@@ -28,15 +28,19 @@ function makeTex(
 export interface HallTextures {
   marble: THREE.CanvasTexture;
   marbleBump: THREE.CanvasTexture;
+  marbleRoughness: THREE.CanvasTexture;
   walnut: THREE.CanvasTexture;
   walnutBump: THREE.CanvasTexture;
+  walnutRoughness: THREE.CanvasTexture;
   limestone: THREE.CanvasTexture;
   runner: THREE.CanvasTexture;
+  coffered: THREE.CanvasTexture;
+  carpet: THREE.CanvasTexture;
 }
 
 export function createHallTextures(): HallTextures {
   const marble = makeTex(
-    512,
+    1024,
     (ctx, s) => {
       // Warm Calacatta marble base gradient
       const g = ctx.createLinearGradient(0, 0, s, s);
@@ -112,8 +116,37 @@ export function createHallTextures(): HallTextures {
     false,
   );
 
-  const walnut = makeTex(
+  const marbleRoughness = makeTex(
     512,
+    (ctx, s) => {
+      // Glossy honed marble tiles (#242424 = roughness ~0.14) with matte grout & soft vein variation
+      ctx.fillStyle = "#262626";
+      ctx.fillRect(0, 0, s, s);
+      for (let i = 0; i < 16; i++) {
+        ctx.strokeStyle = "rgba(95, 95, 95, 0.35)";
+        ctx.lineWidth = 1.5 + (i % 3);
+        ctx.beginPath();
+        ctx.moveTo((i * 67) % s, 0);
+        ctx.bezierCurveTo((i * 91 + 40) % s, s * 0.35, (i * 131 + 20) % s, s * 0.65, (i * 53 + 80) % s, s);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = "#a8a8a8";
+      ctx.lineWidth = 4;
+      ctx.strokeRect(1, 1, s - 2, s - 2);
+      ctx.beginPath();
+      ctx.moveTo(s / 2, 0);
+      ctx.lineTo(s / 2, s);
+      ctx.moveTo(0, s / 2);
+      ctx.lineTo(s, s / 2);
+      ctx.stroke();
+    },
+    10,
+    30,
+    false,
+  );
+
+  const walnut = makeTex(
+    1024,
     (ctx, s) => {
       const g = ctx.createLinearGradient(0, 0, s, 0);
       g.addColorStop(0, "#5c391f");
@@ -159,6 +192,31 @@ export function createHallTextures(): HallTextures {
       }
       ctx.strokeStyle = "#404040";
       ctx.lineWidth = 3;
+      for (let p = 0; p < 4; p++) {
+        const py = (p * s) / 4;
+        ctx.beginPath();
+        ctx.moveTo(0, py);
+        ctx.lineTo(s, py);
+        ctx.stroke();
+      }
+    },
+    4,
+    4,
+    false,
+  );
+
+  const walnutRoughness = makeTex(
+    512,
+    (ctx, s) => {
+      // Satin hand-rubbed walnut finish (#4d4d4d ~0.30 roughness) with darker glossy pores & matte seams
+      ctx.fillStyle = "#4d4d4d";
+      ctx.fillRect(0, 0, s, s);
+      for (let y = 0; y < s; y += 3) {
+        ctx.fillStyle = y % 6 === 0 ? "#383838" : "#5e5e5e";
+        ctx.fillRect(0, y, s, 1.5);
+      }
+      ctx.strokeStyle = "#969696";
+      ctx.lineWidth = 4;
       for (let p = 0; p < 4; p++) {
         const py = (p * s) / 4;
         ctx.beginPath();
@@ -226,7 +284,64 @@ export function createHallTextures(): HallTextures {
     18,
   );
 
-  return { marble, marbleBump, walnut, walnutBump, limestone, runner };
+  const coffered = makeTex(
+    512,
+    (ctx, s) => {
+      // Architectural recessed plaster ceiling coffers with warm bevel shadows & subtle gold inner trim
+      ctx.fillStyle = "#e6ded0";
+      ctx.fillRect(0, 0, s, s);
+      const pad = 26;
+      ctx.fillStyle = "#d9cfbe";
+      ctx.fillRect(pad, pad, s - pad * 2, s - pad * 2);
+      ctx.strokeStyle = "#b3a48e";
+      ctx.lineWidth = 8;
+      ctx.strokeRect(pad, pad, s - pad * 2, s - pad * 2);
+      ctx.fillStyle = "#eee7da";
+      ctx.fillRect(pad + 18, pad + 18, s - (pad + 18) * 2, s - (pad + 18) * 2);
+      ctx.strokeStyle = "rgba(196, 158, 78, 0.45)";
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(pad + 22, pad + 22, s - (pad + 22) * 2, s - (pad + 22) * 2);
+    },
+    4,
+    12,
+  );
+
+  const carpet = makeTex(
+    512,
+    (ctx, s) => {
+      // Woven courthouse wool rug texture with double burnished-gold border frame
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, s, s);
+      ctx.fillStyle = "rgba(0, 0, 0, 0.08)";
+      for (let y = 0; y < s; y += 4) {
+        ctx.fillRect(0, y, s, 1.5);
+      }
+      for (let x = 0; x < s; x += 4) {
+        ctx.fillRect(x, 0, 1.5, s);
+      }
+      ctx.strokeStyle = "rgba(217, 175, 74, 0.65)";
+      ctx.lineWidth = 14;
+      ctx.strokeRect(22, 22, s - 44, s - 44);
+      ctx.strokeStyle = "rgba(217, 175, 74, 0.38)";
+      ctx.lineWidth = 4;
+      ctx.strokeRect(42, 42, s - 84, s - 84);
+    },
+    1,
+    1,
+  );
+
+  return {
+    marble,
+    marbleBump,
+    marbleRoughness,
+    walnut,
+    walnutBump,
+    walnutRoughness,
+    limestone,
+    runner,
+    coffered,
+    carpet,
+  };
 }
 
 /** High-resolution crisp 512x512 readable 2-page Texas filing card texture for Clerk's Office rear wall. */
