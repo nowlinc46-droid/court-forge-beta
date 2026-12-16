@@ -20,7 +20,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PORT=8080
 
 WORKDIR /app
-RUN pip install --no-cache-dir fastapi uvicorn[standard] sqlalchemy psycopg[binary] boto3 pydantic pydantic-settings python-dotenv httpx pymupdf python-multipart python-docx
+RUN pip install --no-cache-dir fastapi uvicorn[standard] sqlalchemy psycopg[binary] boto3 pydantic pydantic-settings python-dotenv httpx pymupdf python-multipart python-docx edge-tts
 
 COPY v2/api/ /app/v2/api/
 COPY v2/shared/ /app/v2/shared/

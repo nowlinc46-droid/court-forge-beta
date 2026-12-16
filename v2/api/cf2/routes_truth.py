@@ -62,7 +62,7 @@ class DeadlineOverrideIn(BaseModel):
 
 
 @router.get("/tts")
-def synthesize_tts(
+async def synthesize_tts(
     text: str = Query(..., min_length=1, max_length=1500),
     voice: str = Query("en-US-AndrewNeural", max_length=64),
 ):
@@ -79,17 +79,14 @@ def synthesize_tts(
     try:
         import edge_tts
 
-        async def _gen() -> None:
-            comm = edge_tts.Communicate(clean, voice=voice, rate="-4%")
-            await comm.save(str(mp3_path))
-
-        asyncio.run(_gen())
+        comm = edge_tts.Communicate(clean, voice=voice, rate="-4%")
+        await comm.save(str(mp3_path))
         if mp3_path.exists() and mp3_path.stat().st_size > 200:
             return Response(content=mp3_path.read_bytes(), media_type="audio/mpeg", headers={"Cache-Control": "public, max-age=86400"})
     except Exception:
         pass
 
-    # 2. Offline fallback: Windows SAPI WAV
+    # 2. Offline fallback: Windows SAPI WAV (only on Windows hosts with powershell)
     wav_path = cache_dir / f"{key}.wav"
     if not wav_path.exists() or wav_path.stat().st_size < 100:
         safe_txt = clean.replace("'", "''")
@@ -102,12 +99,15 @@ def synthesize_tts(
             f"$s.Speak('{safe_txt}'); "
             "$s.Dispose();"
         )
-        res = subprocess.run(
-            ["powershell", "-NoProfile", "-Command", ps],
-            capture_output=True,
-            timeout=20,
-            check=False,
-        )
+        try:
+            res = subprocess.run(
+                ["powershell", "-NoProfile", "-Command", ps],
+                capture_output=True,
+                timeout=20,
+                check=False,
+            )
+        except OSError:
+            raise HTTPException(503, "TTS unavailable")
         if res.returncode != 0 or not wav_path.exists():
             raise HTTPException(503, "TTS unavailable")
     return Response(content=wav_path.read_bytes(), media_type="audio/wav", headers={"Cache-Control": "public, max-age=86400"})

@@ -15,8 +15,11 @@ function fallbackSpeech(text: string, seq: number, onEnd?: () => void): void {
   const synth = window.speechSynthesis;
   synth.cancel();
   const u = new SpeechSynthesisUtterance(text);
-  u.rate = 0.9;
+  u.rate = 0.94;
   u.lang = "en-US";
+  const voices = synth.getVoices?.() || [];
+  const preferred = voices.find((v) => /en[-_]US/i.test(v.lang) && /natural|google|aria|guy|andrew|david|zira/i.test(v.name)) || voices.find((v) => /en/i.test(v.lang));
+  if (preferred) u.voice = preferred;
   activeUtterance = u;
   let doneCalled = false;
   const finish = () => {
