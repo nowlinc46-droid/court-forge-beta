@@ -501,21 +501,39 @@ export function MunicipalTicketWorkbench() {
                           </button>
                         </div>
                       ) : (
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                          <span style={{ fontSize: 12, color: existingVal ? "#f8fafc" : "#64748b" }}>
+                        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                          <span style={{ fontSize: 12.5, fontWeight: existingVal ? 700 : 400, color: existingVal ? "#f8fafc" : "#94a3b8" }}>
                             {existingVal || field.placeholder}
                           </span>
-                          <button
-                            type="button"
-                            className="chip chip-mini"
-                            disabled={busy}
-                            onClick={() => {
-                              setEditingKey(field.key);
-                              setEditDraft(existingVal);
-                            }}
-                          >
-                            ✎ Enter
-                          </button>
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                            <button
+                              type="button"
+                              className="chip chip-mini"
+                              disabled={busy}
+                              onClick={() => void handlePendingDecision(field.key, "accepted", existingVal)}
+                            >
+                              ✓ Accept
+                            </button>
+                            <button
+                              type="button"
+                              className="chip chip-mini"
+                              disabled={busy}
+                              onClick={() => {
+                                setEditingKey(field.key);
+                                setEditDraft(existingVal);
+                              }}
+                            >
+                              ✎ Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="chip chip-mini"
+                              disabled={busy}
+                              onClick={() => void handlePendingDecision(field.key, "rejected")}
+                            >
+                              ✕ Reject
+                            </button>
+                          </div>
                         </div>
                       )}
                     </div>
