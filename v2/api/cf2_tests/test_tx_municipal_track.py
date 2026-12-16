@@ -50,6 +50,8 @@ def test_tx_municipal_free_roadmap_and_20_dollar_kit_gate(monkeypatch: pytest.Mo
                 "has_cdl": True,
                 "over_25_or_95": True,
                 "chosen_door": "contest",
+                "ticket_confirmed": True,
+                "due_process_done": True,
             },
         )
         assert s_cdl.status_code == 200

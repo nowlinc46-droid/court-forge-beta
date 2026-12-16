@@ -360,9 +360,9 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
         else:
             greeting = (
                 "You've completed your Texas Due Process briefing! Tap any free resolution door (Deferred Disposition, "
-                "Driving Safety Course, Compliance, Ability-to-Pay, or Contest) for your exact step-by-step roadmap."
+                "Driving Safety Course, Compliance, Ability-to-Pay, or Contest) for your exact step-by-step resolution."
             )
-            primary = {"label": "Open Free Traffic Ticket Roadmap →", "station_id": "S08", "hint": "Free Text Roadmap · $20 Optional Full Kit"}
+            primary = {"label": "Open Free Traffic Ticket Resolution →", "station_id": "S08", "hint": "Free Text Resolution · $20 Optional Full Kit"}
     elif not case.role:
         greeting = "Welcome to CourtForge! Let’s keep this simple: open Texas Civil Intake and tap whether you are starting a claim (Plaintiff) or were served (Defendant)."
         primary = {"label": "Open Texas Civil Intake & Choose Your Side →", "station_id": "S01", "hint": "Step 1 of 7 · Civil Intake"}
@@ -441,7 +441,7 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
             progress_summary = f"🚦 {cit_label} · Step 3/4: Law Library Due Process"
         else:
             mun_step = 4
-            progress_summary = f"🚦 {cit_label} · Step 4/4: Resolution Roadmap"
+            progress_summary = f"🚦 {cit_label} · Step 4/4: Ticket Resolution"
     else:
         mun_step = 0
         progress_summary = f"{role_word} · {tier_display} · {accepted_facts} accepted facts · {len(exhibits)} exhibits"

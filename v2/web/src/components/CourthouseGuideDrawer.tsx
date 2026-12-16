@@ -42,7 +42,7 @@ function getStationPersona(stationId: string, isBc: boolean, isMunicipal: boolea
       icon: "🚦",
       accent: "#34d399",
       prop: "clock",
-      pageTip: "Ticket Intake -> Accept/Edit/Reject PENDING cards -> Law Library Due Process -> Free Roadmap.",
+      pageTip: "Ticket Intake -> Accept/Edit/Reject PENDING cards -> Law Library Due Process -> Free Resolution.",
     };
   }
   const s = (stationId || "S01").toUpperCase();
@@ -966,7 +966,7 @@ export function CourthouseGuideDrawer(props: {
                   { n: 1, title: "1. Ticket Intake (Photo / PDF or Manual)" },
                   { n: 2, title: "2. Review PENDING Cards (Accept / Edit / Reject)" },
                   { n: 3, title: "3. Law Library Due Process Projection Screen" },
-                  { n: 4, title: "4. Free Resolution Roadmap & Optional $20 Kit" },
+                  { n: 4, title: "4. Free Ticket Resolution & Optional $20 Kit" },
                 ].map((step) => {
                   const cur = status?.municipal_step || 1;
                   const done = step.n < cur;

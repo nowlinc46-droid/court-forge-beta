@@ -127,7 +127,7 @@ export function MunicipalTicketWorkbench() {
       setProjectionOpen(true);
     } else if (stageKey === "roadmap") {
       speak(
-        "You have completed your Texas Due Process briefing. Tap any resolution door below to see your free step-by-step roadmap.",
+        "You have completed your Texas Due Process briefing. Tap any resolution door below to see your free step-by-step resolution.",
       );
     }
     return () => stopSpeaking();
@@ -191,12 +191,12 @@ export function MunicipalTicketWorkbench() {
             🚦 HOME OF THE FREE CITY TICKET RESOLUTION
           </div>
           <div style={{ fontSize: 12, color: "#e2e8f0", marginTop: 2 }}>
-            Free plain-English roadmap for Deferred Disposition, Driving Safety Course &amp; Compliance Dismissal — optional{" "}
+            Free plain-English resolution guide for Deferred Disposition, Driving Safety Course &amp; Compliance Dismissal — optional{" "}
             <b>{summary?.kit_price_display || "$20.00"}</b> one-time kit for pre-filled printable motions &amp; full tracking.
           </div>
         </div>
         <span className="chip chip-mini chip-on" style={{ cursor: "default" }}>
-          FREE ROADMAP · $0
+          FREE RESOLUTION · $0
         </span>
       </div>
 
@@ -241,7 +241,7 @@ export function MunicipalTicketWorkbench() {
           </div>
           <div style={{ fontSize: 12.5, color: "#cbd5e1", maxWidth: 520, lineHeight: 1.5 }}>
             Our scanner automatically reads your citation number, court, violation, appearance deadline, and statutory
-            eligibility — then reveals your <b>free plain-English resolution roadmap</b> in seconds.
+            eligibility — then reveals your <b>free plain-English ticket resolution</b> in seconds.
           </div>
           <div style={{ width: "100%", maxWidth: 520 }}>
             <DropZone
@@ -681,7 +681,7 @@ export function MunicipalTicketWorkbench() {
             }}
           >
             <div style={{ fontSize: 11.5, fontWeight: 800, color: "#38bdf8", letterSpacing: 0.5 }}>
-              YOUR FREE PLAIN-ENGLISH RESOLUTION ROADMAP (TAP ANY DOOR)
+              YOUR FREE PLAIN-ENGLISH TICKET RESOLUTION (TAP ANY DOOR)
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
               {doors.map((d) => {
@@ -736,7 +736,7 @@ export function MunicipalTicketWorkbench() {
 
                 <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 2 }}>
                   <div style={{ fontSize: 11, fontWeight: 800, color: "#93c5fd", letterSpacing: 0.4 }}>
-                    IMMEDIATE TEXT-ONLY ROADMAP (FREE):
+                    IMMEDIATE TEXT-ONLY RESOLUTION (FREE):
                   </div>
                   {selectedDoor.free_roadmap_steps.map((step) => (
                     <div key={step} style={{ fontSize: 12.2, color: "#f8fafc", lineHeight: 1.48 }}>
@@ -991,7 +991,7 @@ export function MunicipalTicketWorkbench() {
       )}
 
       <div style={{ fontSize: 10.5, color: "#94a3b8" }}>
-        Clerical preparation &amp; plain-English Texas procedural roadmap only (Tex. Gov&apos;t Code § 81.101(c)) — not legal advice.
+        Clerical preparation &amp; plain-English Texas procedural resolution only (Tex. Gov&apos;t Code § 81.101(c)) — not legal advice.
       </div>
       {projectionOpen ? (
         <Room2Orientation

@@ -1712,7 +1712,7 @@ def download_municipal_resolution_kit(case_id: str, door: str = "", db: Session 
     if not summary["kit_unlocked"]:
         raise HTTPException(
             402,
-            f"Your text-only roadmap is 100% FREE. Unlock the one-time {summary['kit_price_display']} Full Resolution Kit "
+            f"Your text-only ticket resolution is 100% FREE. Unlock the one-time {summary['kit_price_display']} Full Resolution Kit "
             "for pre-filled printable motions, affidavits, and completion tracking.",
         )
 
@@ -1737,8 +1737,8 @@ def download_municipal_resolution_kit(case_id: str, door: str = "", db: Session 
         fitz.Rect(m, 108, 612 - m, 520),
         f"PLEA / ACTION REQUIRED: {door_obj['plea']}\n"
         f"APPEARANCE DATE: {summary.get('appearance_date') or 'Check printed ticket'}\n\n"
-        f"STEP-BY-STEP ROADMAP:\n\n{steps_txt}\n\n"
-        "Non-UPL Notice (Tex. Gov't Code § 81.101(c)): Clerical preparation & neutral procedural roadmap only — not legal advice.",
+        f"STEP-BY-STEP TICKET RESOLUTION:\n\n{steps_txt}\n\n"
+        "Non-UPL Notice (Tex. Gov't Code § 81.101(c)): Clerical preparation & neutral procedural resolution only — not legal advice.",
         fontsize=9.6,
         fontname="helv",
         color=(0.12, 0.14, 0.18),
