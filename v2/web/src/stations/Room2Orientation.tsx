@@ -17,6 +17,7 @@ const fmtMoney = (n: number) =>
  */
 export function Room2Orientation(props: {
   mode: "slideshow" | "matrix";
+  variant?: "civil" | "due_process";
   matrixStatus?: "loading" | "ready";
   matrixData?: S02Data | null;
   onComplete: () => void;
@@ -26,6 +27,7 @@ export function Room2Orientation(props: {
   alreadyDone?: boolean;
 }) {
   const { caseData } = useUi();
+  const isDueProcess = props.variant === "due_process" || (!props.variant && caseData?.track === "municipal");
   const [slide, setSlide] = useState(0);
   const [paused, setPaused] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -40,7 +42,11 @@ export function Room2Orientation(props: {
   }, []);
 
   const isDef = caseData?.role === "defendant";
-  const trackLabel = isDef ? "DEFENDANT · ORIGINAL ANSWER" : "PLAINTIFF · ORIGINAL PETITION";
+  const trackLabel = isDueProcess
+    ? "TEXAS DUE PROCESS · MUNICIPAL & CIVIL"
+    : isDef
+      ? "DEFENDANT · ORIGINAL ANSWER"
+      : "PLAINTIFF · ORIGINAL PETITION";
 
   const finishSlideshow = () => {
     if (doneRef.current) return;
@@ -50,14 +56,21 @@ export function Room2Orientation(props: {
     setTimeout(() => props.onComplete(), 520);
   };
 
-  const slideScripts = [
-    isDef
-      ? "Welcome to the Law Library and Workspace. You chose the Defendant track. Here is the five-step Texas workflow from your story to filing at the Clerk's Office."
-      : "Welcome to the Law Library and Workspace. You chose the Plaintiff track. Here is the five-step Texas workflow from your story to filing at the Clerk's Office.",
-    "Next, at the Desk Computer, simply speak your story in your own words or drop the papers you have. Minimal typing — just tell who is involved, what happened, when, and how much.",
-    "CourtForge: pro se first — organize your case and pre-flight your filing. Our mission is simple: give everyday Texans both complete case organization and eFileTexas pre-flight verification as equal partners, at an unbeatable price.",
-    "Required Texas notice under Texas Government Code section 81 point 101: CourtForge is self-help legal software and is not a substitute for the advice of an attorney. Built-in guardrails keep you in control — blank fillable forms, privacy redaction checks, and side-by-side eFile pre-flight — so you produce a clean, self-established, file-ready output.",
-  ];
+  const slideScripts = isDueProcess
+    ? [
+        "Law Library Due Process Briefing, Slide One: Notice and Opportunity to Be Heard. Under the Fourteenth Amendment and Texas Constitution Article One, Section Nineteen, you cannot be convicted, fined, or jailed without formal notice of the exact charge and a real chance to respond by your Appearance Date.",
+        "Slide Two: Presumption of Innocence, Plea, and Trial. Under Texas Constitution Article One, Sections Ten and Fifteen, and Code of Criminal Procedure Article 45A point 151, every citation carries the presumption of innocence, the right to plead Not Guilty, and the right to a trial by judge or jury where the city prosecutor must prove the charge beyond a reasonable doubt.",
+        "Slide Three: Right to Evidence and Discovery. Under the Michael Morton Act, Texas Code of Criminal Procedure Article 39 point 14, if you contest a citation you have the statutory right to inspect and receive copies of the officer's notes, dash-cam or body-cam video, and radar calibration logs.",
+        "Slide Four: Right to an Ability-to-Pay Review versus Dismissal. Under Code of Criminal Procedure Articles 45A point 251 through 258 and Article 1 point 053, a judge must evaluate your present ability to pay and can order payment plans, community service, or an indigency waiver. Remember: Ability-to-Pay resolves payment only — to keep a ticket off your driving record, request Deferred Disposition, Driving Safety Course, or Contest.",
+      ]
+    : [
+        isDef
+          ? "Welcome to the Law Library and Workspace. You chose the Defendant track. Here is the five-step Texas workflow from your story to filing at the Clerk's Office."
+          : "Welcome to the Law Library and Workspace. You chose the Plaintiff track. Here is the five-step Texas workflow from your story to filing at the Clerk's Office.",
+        "Next, at the Desk Computer, simply speak your story in your own words or drop the papers you have. Minimal typing — just tell who is involved, what happened, when, and how much.",
+        "CourtForge: pro se first — organize your case and pre-flight your filing. Our mission is simple: give everyday Texans both complete case organization and eFileTexas pre-flight verification as equal partners, at an unbeatable price.",
+        "Required Texas notice under Texas Government Code section 81 point 101: CourtForge is self-help legal software and is not a substitute for the advice of an attorney. Built-in guardrails keep you in control — blank fillable forms, privacy redaction checks, and side-by-side eFile pre-flight — so you produce a clean, self-established, file-ready output.",
+      ];
 
   // Auto-narrate each slide & advance smoothly to the next slide (or straight into Desk PC after slide 4)
   useEffect(() => {
@@ -171,7 +184,9 @@ export function Room2Orientation(props: {
           <span style={{ fontSize: 12, letterSpacing: 1.2, color: "#e8c46b", fontWeight: 700 }}>
             {props.mode === "matrix"
               ? `CORE MATRIX OUTPUT · ${trackLabel}`
-              : `ROOM 2 SLIDESHOW · ${trackLabel} · SLIDE ${slide + 1} / 4`}
+              : isDueProcess
+                ? `LAW LIBRARY PROJECTION SCREEN · TEXAS DUE PROCESS · SLIDE ${slide + 1} / 4`
+                : `LAW LIBRARY SLIDESHOW · ${trackLabel} · SLIDE ${slide + 1} / 4`}
           </span>
           <div style={{ display: "flex", gap: 8 }}>
             {props.mode === "slideshow" ? (
@@ -203,7 +218,114 @@ export function Room2Orientation(props: {
         </div>
 
         {/* ==================== ACT 1: AUTO-PLAYING 4-SLIDE VISUAL SLIDESHOW ==================== */}
-        {props.mode === "slideshow" ? (
+        {props.mode === "slideshow" && isDueProcess ? (
+          <div
+            style={{
+              flex: 1,
+              minHeight: 360,
+              padding: "42px min(7vw, 72px) 28px",
+              background: "radial-gradient(circle at top right, rgba(42,74,120,0.42), rgba(11,15,24,0.99))",
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "space-between",
+              gap: 24,
+            }}
+          >
+            {slide === 0 ? (
+              <div style={{ maxWidth: 720, margin: "0 auto", width: "100%" }}>
+                <div style={{ fontSize: 12, color: "#d4a843", fontWeight: 800, letterSpacing: 1, marginBottom: 10 }}>
+                  1 · RIGHT TO NOTICE &amp; OPPORTUNITY TO BE HEARD (U.S. CONST. AMEND. XIV · TEX. CONST. ART. I, § 19)
+                </div>
+                <div style={{ background: "rgba(31,58,95,0.48)", border: "1.5px solid rgba(212,168,67,0.55)", borderRadius: 14, padding: "26px 28px" }}>
+                  <div style={{ fontSize: 22, fontWeight: 800, color: "#fff8e8", marginBottom: 10 }}>
+                    You Have the Constitutional Right to Formal Notice &amp; a Real Hearing
+                  </div>
+                  <p style={{ fontSize: 15, color: "#e2e8f0", lineHeight: 1.55, margin: "0 0 12px" }}>
+                    The city cannot lawfully fine you, enter a conviction on your record, or jail you without clear written notice of the charge and an opportunity to respond on or before your Appearance Date.
+                  </p>
+                  <div style={{ padding: "10px 14px", borderRadius: 8, background: "rgba(180,58,58,0.22)", border: "1px solid rgba(251,113,133,0.5)", color: "#fecdd3", fontSize: 13.5 }}>
+                    <b>Why It Matters:</b> Paying online as a regular plea waives your hearing and enters an immediate conviction. Ignoring the Appearance Date risks an FTA warrant and OmniBase license hold.
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            {slide === 1 ? (
+              <div style={{ maxWidth: 720, margin: "0 auto", width: "100%" }}>
+                <div style={{ fontSize: 12, color: "#d4a843", fontWeight: 800, letterSpacing: 1, marginBottom: 10 }}>
+                  2 · PRESUMPTION OF INNOCENCE, PLEA &amp; TRIAL (TEX. CONST. ART. I, §§ 10, 15 · CCP ART. 45A.151)
+                </div>
+                <div style={{ background: "rgba(31,58,95,0.48)", border: "1.5px solid rgba(212,168,67,0.55)", borderRadius: 14, padding: "26px 28px" }}>
+                  <div style={{ fontSize: 22, fontWeight: 800, color: "#fff8e8", marginBottom: 10 }}>
+                    Every Citation Carries the Right to Plead Not Guilty &amp; Demand a Jury Trial
+                  </div>
+                  <p style={{ fontSize: 15, color: "#e2e8f0", lineHeight: 1.55, margin: "0 0 12px" }}>
+                    You are presumed innocent unless and until the city prosecutor proves every element of the offense beyond a reasonable doubt. You may choose a Bench Trial (Judge) or a Trial by Jury.
+                  </p>
+                  <div style={{ padding: "10px 14px", borderRadius: 8, background: "rgba(52,211,153,0.14)", border: "1px solid rgba(52,211,153,0.45)", color: "#d1fae5", fontSize: 13.5 }}>
+                    <b>Procedural Control:</b> You decide whether to plead <b>Not Guilty</b> (trial), or use statutory dismissal tools like <b>Deferred Disposition</b> or <b>Driving Safety Course</b>.
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            {slide === 2 ? (
+              <div style={{ maxWidth: 720, margin: "0 auto", width: "100%" }}>
+                <div style={{ fontSize: 12, color: "#d4a843", fontWeight: 800, letterSpacing: 1, marginBottom: 10 }}>
+                  3 · RIGHT TO EVIDENCE &amp; DISCOVERY (MICHAEL MORTON ACT · CCP ART. 39.14)
+                </div>
+                <div style={{ background: "rgba(31,58,95,0.48)", border: "1.5px solid rgba(212,168,67,0.55)", borderRadius: 14, padding: "26px 28px" }}>
+                  <div style={{ fontSize: 22, fontWeight: 800, color: "#fff8e8", marginBottom: 10 }}>
+                    Right to Inspect the Officer&apos;s Evidence Before Trial
+                  </div>
+                  <p style={{ fontSize: 15, color: "#e2e8f0", lineHeight: 1.55, margin: "0 0 12px" }}>
+                    Under the Michael Morton Act, once you contest a citation you have the statutory right to request and inspect the officer&apos;s notes, dash-cam / body-cam video, radar/lidar calibration logs, and any exculpatory evidence.
+                  </p>
+                  <div style={{ padding: "10px 14px", borderRadius: 8, background: "rgba(56,189,248,0.15)", border: "1px solid rgba(56,189,248,0.45)", color: "#e0f2fe", fontSize: 13.5 }}>
+                    <b>Zero Surprise Rule:</b> You do not have to go into a municipal courtroom blind—discovery puts the State&apos;s proof in front of you before trial.
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            {slide === 3 ? (
+              <div style={{ maxWidth: 720, margin: "0 auto", width: "100%" }}>
+                <div style={{ fontSize: 12, color: "#d4a843", fontWeight: 800, letterSpacing: 1, marginBottom: 10 }}>
+                  4 · ABILITY-TO-PAY PROTECTION VS. CONVICTION (CCP ARTS. 45A.251–45A.258 &amp; ART. 1.053)
+                </div>
+                <div style={{ background: "rgba(31,58,95,0.48)", border: "1.5px solid rgba(212,168,67,0.55)", borderRadius: 14, padding: "26px 28px" }}>
+                  <div style={{ fontSize: 22, fontWeight: 800, color: "#fff8e8", marginBottom: 10 }}>
+                    Cannot Be Penalized for Inability to Pay — Know the Difference
+                  </div>
+                  <p style={{ fontSize: 15, color: "#e2e8f0", lineHeight: 1.55, margin: "0 0 12px" }}>
+                    A Texas judge <b>must</b> evaluate your present ability to pay before issuing a warrant and can grant an installment plan, community service credit (at least $100 per 8 hours), or a partial/full indigency waiver.
+                  </p>
+                  <div style={{ padding: "10px 14px", borderRadius: 8, background: "rgba(242,193,78,0.14)", border: "1px solid rgba(242,193,78,0.5)", color: "#fef3c7", fontSize: 13.5 }}>
+                    <b>Crucial Distinction:</b> Ability-to-Pay resolves <i>how</i> you pay a fine/cost — it does <b>not</b> dismiss a charge off your record unless paired with Deferred Disposition, DSC, or Not Guilty.
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+              <div style={{ display: "flex", gap: 8 }}>
+                {[0, 1, 2, 3].map((i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    className={slide === i ? "chip chip-mini chip-on" : "chip chip-mini"}
+                    onClick={() => setSlide(i)}
+                  >
+                    Due Process {i + 1}
+                  </button>
+                ))}
+              </div>
+              <button type="button" className="tap tap-go" style={{ width: "auto", marginTop: 0 }} onClick={finishSlideshow}>
+                ✓ I Understand My Due Process Rights — Continue →
+              </button>
+            </div>
+          </div>
+        ) : props.mode === "slideshow" ? (
           <div
             style={{
               flex: 1,

@@ -1535,6 +1535,7 @@ class MunicipalMetaIn(BaseModel):
     dsc_last_12m: bool | None = None
     pending_fields: dict[str, dict[str, str]] | None = None
     ticket_confirmed: bool | None = None
+    due_process_done: bool | None = None
 
 
 def _case_has_whop_entitlement(db: Session, case: Case, product_kind: str) -> bool:

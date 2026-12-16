@@ -481,7 +481,7 @@ export function MyClerkKiosk(props: {
           }}
         >
           <span style={{ fontSize: 12.5, letterSpacing: 1.2, color: "#e8c46b", fontWeight: 700 }}>
-            ⚖️ TEXAS CIVIL WING · INTAKE &amp; PENDING RECORD DESK
+            ⚖️ TEXAS CIVIL INTAKE · ROLE, STORY &amp; PENDING CARDS
           </span>
           <button
             type="button"

@@ -62,6 +62,7 @@ DEFAULT_MUNICIPAL_META: dict[str, Any] = {
     "dsc_last_12m": False,
     "pending_fields": {},
     "ticket_confirmed": False,
+    "due_process_done": False,
 }
 
 

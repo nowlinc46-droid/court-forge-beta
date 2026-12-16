@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiError, type MunicipalSummary } from "../api";
+import { canSpeak, speak, stopSpeaking } from "../edu/speak";
 import { DropZone } from "../input/cards";
 import { useUi } from "../store";
+import { Room2Orientation } from "./Room2Orientation";
 
 /**
  * Home of the Free City Ticket Resolution — Traffic Workbench (v1).
@@ -16,11 +18,13 @@ export function MunicipalTicketWorkbench() {
   const [summary, setSummary] = useState<MunicipalSummary | null>(null);
   const [activeDoor, setActiveDoor] = useState("deferred");
   const [revealed, setRevealed] = useState(false);
+  const [projectionOpen, setProjectionOpen] = useState(false);
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [notice, setNotice] = useState("");
+  const lastSpokenStageRef = useRef<string>("");
 
   const id = caseData?.id ?? "";
 
@@ -105,6 +109,29 @@ export function MunicipalTicketWorkbench() {
   const pendingCount = pendingEntries.filter(([, row]) => row.status === "pending").length;
   const acceptedCount = pendingEntries.filter(([, row]) => row.status === "accepted").length;
   const ticketConfirmed = Boolean(meta.ticket_confirmed);
+  const dueProcessDone = Boolean(meta.due_process_done);
+  const stageKey = !revealed ? "upload" : !ticketConfirmed ? "pending" : !dueProcessDone ? "due_process" : "roadmap";
+
+  useEffect(() => {
+    if (!canSpeak() || !summary || lastSpokenStageRef.current === stageKey) return;
+    lastSpokenStageRef.current = stageKey;
+    if (stageKey === "upload") {
+      speak(
+        "Welcome to Free City Ticket Intake. Upload a photo or PDF of your ticket — both halves if it is a long citation — and we will extract every detail as a PENDING card.",
+      );
+    } else if (stageKey === "pending") {
+      speak(
+        "Review each extracted ticket card below. Tap Accept, Edit, or Reject before we enter the Law Library for your Texas Due Process briefing.",
+      );
+    } else if (stageKey === "due_process") {
+      setProjectionOpen(true);
+    } else if (stageKey === "roadmap") {
+      speak(
+        "You have completed your Texas Due Process briefing. Tap any resolution door below to see your free step-by-step roadmap.",
+      );
+    }
+    return () => stopSpeaking();
+  }, [stageKey, summary]);
 
   const handlePendingDecision = async (key: string, action: "accepted" | "rejected", newValue?: string) => {
     const coreDef = CORE_TICKET_FIELDS.find((f) => f.key === key);
@@ -584,6 +611,9 @@ export function MunicipalTicketWorkbench() {
                     {summary.days_to_appearance != null ? ` (${summary.days_to_appearance}d left)` : ""}
                   </span>
                 ) : null}
+                <button type="button" className="chip chip-mini" onClick={() => setProjectionOpen(true)}>
+                  🎬 Law Library Due Process
+                </button>
                 <button type="button" className="chip chip-mini" onClick={() => void updateMeta({ ticket_confirmed: false })}>
                   ✎ Review / Re-Scan Ticket
                 </button>
@@ -963,6 +993,20 @@ export function MunicipalTicketWorkbench() {
       <div style={{ fontSize: 10.5, color: "#94a3b8" }}>
         Clerical preparation &amp; plain-English Texas procedural roadmap only (Tex. Gov&apos;t Code § 81.101(c)) — not legal advice.
       </div>
+      {projectionOpen ? (
+        <Room2Orientation
+          mode="slideshow"
+          variant="due_process"
+          alreadyDone={dueProcessDone}
+          onComplete={() => {
+            setProjectionOpen(false);
+            if (!dueProcessDone) {
+              void updateMeta({ due_process_done: true });
+            }
+          }}
+          onDismiss={() => setProjectionOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }

@@ -59,7 +59,7 @@ export interface CourthouseRoom {
   stationIds: string[];
 }
 
-/** The 3 iconic Courthouse Homes off the Grand Marble Hall: R1 Pure Clerk's Window (S08-S10), R2 Texas Civil Prep Wing (S01-S07), R3 Courtroom & Mediation (S11-S15). */
+/** The 3 iconic Courthouse Homes off the Grand Marble Hall: R1 Pure Clerk's Window (S08-S10), R2 Shared Law Library (S03-S07, open to Civil & Traffic), R3 Courtroom & Mediation (S11-S15). Intake (S01-S02) lives at each Wing Entrance (Option A). */
 export const COURTHOUSE_ROOMS: CourthouseRoom[] = [
   {
     id: "R1",
@@ -69,9 +69,9 @@ export const COURTHOUSE_ROOMS: CourthouseRoom[] = [
   },
   {
     id: "R2",
-    name: "Texas Civil Prep Wing",
-    subtitle: "Civil Intake & PENDING Cards · Wall Calendar Clocks · Evidence Vault · Law Library",
-    stationIds: ["S01", "S02", "S03", "S04", "S05", "S06", "S07"],
+    name: "Law Library",
+    subtitle: "Due Process Projection Screen · Governing Rules · Forms & Evidence (Civil & Traffic)",
+    stationIds: ["S03", "S04", "S05", "S06", "S07"],
   },
   {
     id: "R3",

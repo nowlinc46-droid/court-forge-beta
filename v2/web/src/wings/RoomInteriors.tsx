@@ -94,7 +94,6 @@ export function SideWingFurniture({
   tex,
   onOpenStation,
   onOpenOrientation,
-  onOpenKiosk,
 }: {
   roomId: "R1" | "R2";
   cx: number;
@@ -390,7 +389,7 @@ export function SideWingFurniture({
                   onOpenOrientation?.();
                 }}
               >
-                🎬 ORIENTATION &amp; VIDEO SCREEN
+                🎬 LAW LIBRARY · DUE PROCESS PROJECTION SCREEN
               </div>
             </Html>
           </group>
@@ -427,7 +426,7 @@ export function SideWingFurniture({
             <boxGeometry args={[0.14, 1.05, 0.7]} />
             <meshStandardMaterial color={LEATHER} roughness={0.55} />
           </mesh>
-          {/* Green Banker's Lamp + Civil Prep Intake Plaque on Executive Desk */}
+          {/* Green Banker's Lamp + Law Library Desk Plaque on Executive Desk (Intake lives at Wing Entrance, NOT Law Library) */}
           <mesh position={[cx + sign * 0.05, 1.08, z + 4.15]}>
             <cylinderGeometry args={[0.14, 0.2, 0.28, 14]} />
             <meshStandardMaterial color={GREEN_FELT} emissive="#2a7a52" emissiveIntensity={0.5} />
@@ -437,10 +436,10 @@ export function SideWingFurniture({
               className="wing-sign wing-door"
               onClick={(e) => {
                 e.stopPropagation();
-                onOpenKiosk?.();
+                onOpenStation?.("S05");
               }}
             >
-              ⚖️ CIVIL PREP DESK · ROLE, STORY &amp; PENDING CARDS
+              📚 LAW LIBRARY DESK · RULES, FORMS &amp; STATUTES
             </div>
           </Html>
         </group>

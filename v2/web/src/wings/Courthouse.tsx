@@ -755,10 +755,10 @@ export function Courthouse({
             }}
           >
             <div style={{ fontSize: 11.5, fontWeight: 900, color: "#6ee7b7", letterSpacing: 0.7 }}>
-              ⚖️ TEXAS CIVIL COURT WING · OPEN
+              ⚖️ TEXAS CIVIL INTAKE · OPEN
             </div>
             <div style={{ fontSize: 8.8, fontWeight: 700, color: "#fde68a", marginTop: 1 }}>
-              Intake · TRCP Clocks · Evidence Vault · Mediation · Tap to Enter →
+              CHOOSE SIDE, TELL STORY &amp; REVIEW PENDING CARDS →
             </div>
           </div>
         </Html>

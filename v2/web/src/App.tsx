@@ -2,6 +2,7 @@ import { useMachine } from "@xstate/react";
 import { useEffect, useState } from "react";
 import { api, type AuthMeData } from "./api";
 import { caseMachine } from "./machine/caseMachine";
+import { canSpeak, speak } from "./edu/speak";
 import { CLOSED, COURTHOUSE_ROOMS, stationsInRoom } from "./map";
 import { AuthGateModal } from "./components/AuthGateModal";
 import { BetaDisclaimerGate } from "./components/BetaDisclaimerGate";
@@ -257,7 +258,14 @@ export function App() {
             }
             setPanelOpen(true);
           }}
-          onEnterRoom={() => setHallView(false)}
+          onEnterRoom={() => {
+            setHallView(false);
+            if (canSpeak()) {
+              speak(
+                "Entering courthouse chamber. Tap the Law Library Projection Screen for Due Process and Procedural briefings, or select any station.",
+              );
+            }
+          }}
           onOpenOrientation={() => {
             setPanelOpen(false);
             setKioskOpen(false);
@@ -267,6 +275,11 @@ export function App() {
           onOpenKiosk={() => {
             setPanelOpen(false);
             setKioskOpen(true);
+            if (canSpeak()) {
+              speak(
+                "Welcome to Texas Civil Intake. Choose Plaintiff or Defendant, then tell your story or drop papers. Nothing saves until you tap Accept.",
+              );
+            }
           }}
           onOpenGuide={() => setGuideOpen(true)}
           onOpenTrafficWindow={async () => {
