@@ -285,4 +285,38 @@ def test_municipal_ticket_vision_scanner_json_mode_and_full_fields(monkeypatch: 
         assert data["summary"]["appearance_date"] == "2026-12-22"
 
 
+def test_dev_email_bypasses_one_case_per_user_limit(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("CF2_AUTH_REQUIRED", "on")
+    monkeypatch.setenv("CF2_MAX_CASES_PER_USER", "1")
+    monkeypatch.setenv("CF2_DEV_EMAILS", "nowlinc46@gmail.com")
+    monkeypatch.setenv("CF2_BETA_INVITE_CODE", "")
+
+    with TestClient(app) as client:
+        # 1. Dev user can create multiple work cases cleanly
+        r_reg = client.post(
+            "/api/v2/auth/register",
+            json={"email": "nowlinc46@gmail.com", "password": "DevPassword123!"},
+        )
+        assert r_reg.status_code in (200, 409)
+        if r_reg.status_code == 409:
+            assert client.post(
+                "/api/v2/auth/login",
+                json={"email": "nowlinc46@gmail.com", "password": "DevPassword123!"},
+            ).status_code == 200
+        c1 = client.post("/api/v2/cases")
+        c2 = client.post("/api/v2/cases")
+        assert c1.status_code == 201
+        assert c2.status_code == 201
+        assert c1.json()["id"] != c2.json()["id"]
+
+    with TestClient(app) as beta_client:
+        # 2. Regular beta user stays capped at 1 case (402 on 2nd create)
+        beta_client.post(
+            "/api/v2/auth/register",
+            json={"email": "regular.beta@example.com", "password": "BetaPassword123!"},
+        )
+        r_extra = beta_client.post("/api/v2/cases")
+        assert r_extra.status_code == 402
+
+
 

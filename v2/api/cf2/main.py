@@ -37,7 +37,7 @@ from cf2.models import (
     ServiceOrder,
     StationGate,
 )
-from cf2.routes_auth import auth_required, get_current_user, router as auth_router
+from cf2.routes_auth import auth_required, get_current_user, is_dev_user, router as auth_router
 from cf2.cartridges import enabled_jurisdiction_codes, enabled_track_codes, get_cartridge, list_enabled_cartridges
 from cf2.demo_seed import DEMO_CASE_ID, ensure_demo_case
 from cf2.routes_billing import router as billing_router
@@ -207,7 +207,7 @@ def create_case(request: Request, db: Session = Depends(get_db)):
     user = get_current_user(request, db)
     if auth_required() and not user:
         raise HTTPException(401, "Sign in with your Magic Link to create a case.")
-    if user:
+    if user and not is_dev_user(user):
         max_cases = int((os.getenv("CF2_MAX_CASES_PER_USER") or "1").strip() or "1")
         existing = list(db.scalars(select(Case).where(Case.user_id == user.id)).all())
         if max_cases > 0 and len(existing) >= max_cases:

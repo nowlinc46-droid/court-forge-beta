@@ -88,6 +88,19 @@ def _google_client_id() -> str:
     return (os.getenv("GOOGLE_CLIENT_ID") or "").strip()
 
 
+def dev_emails() -> set[str]:
+    raw = os.getenv("CF2_DEV_EMAILS")
+    if raw is None:
+        raw = "nowlinc46@gmail.com"
+    return {e.strip().lower() for e in raw.split(",") if e.strip()}
+
+
+def is_dev_user(user: User | None) -> bool:
+    if not user or not user.email:
+        return False
+    return user.email.strip().lower() in dev_emails()
+
+
 def _hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
     dk = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=16384, r=8, p=1, dklen=32)
