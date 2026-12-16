@@ -81,14 +81,38 @@ export function MunicipalTicketWorkbench() {
   const doors = summary?.doors ?? [];
   const selectedDoor = doors.find((d) => d.id === activeDoor) || doors[0];
   const meta = summary?.meta ?? {};
+  const CORE_TICKET_FIELDS: { key: string; label: string; placeholder: string }[] = [
+    { key: "citation_number", label: "Citation #", placeholder: "e.g. 2058785" },
+    { key: "court_name", label: "Municipal / JP Court", placeholder: "e.g. Cedar Hill Municipal Court" },
+    { key: "court_city", label: "City / Jurisdiction", placeholder: "e.g. Cedar Hill, TX" },
+    { key: "court_address", label: "Court Address", placeholder: "e.g. 285 Uptown Blvd #100, Cedar Hill, TX 75104" },
+    { key: "court_phone", label: "Court Phone", placeholder: "e.g. 469-272-2930" },
+    { key: "court_website", label: "Court Website / E-Court", placeholder: "e.g. www.cedarhilltx.com" },
+    { key: "citation_date", label: "Offense / Issue Date", placeholder: "YYYY-MM-DD (e.g. 2026-11-11)" },
+    { key: "appearance_date", label: "Appearance Date / Deadline", placeholder: "YYYY-MM-DD (e.g. 2026-12-11)" },
+    { key: "violation_desc", label: "Citation Charge(s)", placeholder: "e.g. DWLI - 3101 or Speeding 52 in 40" },
+    { key: "warnings_desc", label: "Warnings Only (No Plea Required)", placeholder: "e.g. Failure to display plates" },
+    { key: "dl_state", label: "Driver's License State", placeholder: "e.g. TX or KS" },
+    { key: "dl_class", label: "License Class", placeholder: "e.g. C" },
+    { key: "posted_speed", label: "Posted Speed Limit", placeholder: "e.g. 40" },
+    { key: "alleged_speed", label: "Cited Speed", placeholder: "e.g. 52" },
+    { key: "fine_amount", label: "Listed Fine", placeholder: "e.g. $215.00" },
+    { key: "officer_name", label: "Issuing Officer", placeholder: "e.g. C WALDEN 243" },
+  ];
   const pendingFields = (meta.pending_fields as Record<string, { label: string; value: string; status: string }> | undefined) ?? {};
   const pendingEntries = Object.entries(pendingFields).filter(([, row]) => row && typeof row === "object");
+  const missingCoreFields = CORE_TICKET_FIELDS.filter((f) => !pendingFields[f.key]);
   const pendingCount = pendingEntries.filter(([, row]) => row.status === "pending").length;
+  const acceptedCount = pendingEntries.filter(([, row]) => row.status === "accepted").length;
   const ticketConfirmed = Boolean(meta.ticket_confirmed);
 
   const handlePendingDecision = async (key: string, action: "accepted" | "rejected", newValue?: string) => {
-    const cur = pendingFields[key];
-    if (!cur) return;
+    const coreDef = CORE_TICKET_FIELDS.find((f) => f.key === key);
+    const cur = pendingFields[key] ?? {
+      label: coreDef?.label || key,
+      value: String(meta[key] || ""),
+      status: "pending",
+    };
     const val = action === "rejected" ? "" : (newValue !== undefined ? newValue.trim() : cur.value);
     const nextPending = {
       ...pendingFields,
@@ -217,6 +241,14 @@ export function MunicipalTicketWorkbench() {
               }}
             />
           </div>
+          <button
+            type="button"
+            className="chip chip-mini"
+            disabled={busy}
+            onClick={() => setRevealed(true)}
+          >
+            ✎ Enter ticket details manually →
+          </button>
         </div>
       ) : !ticketConfirmed ? (
         /* Stage 2: PENDING Accept / Edit / Reject Ticket Cards ONLY (zero date pills, zero type pills, zero premature roadmap) */
@@ -244,7 +276,7 @@ export function MunicipalTicketWorkbench() {
               <button type="button" className="tap tap-go" style={{ width: "auto", marginTop: 0 }} disabled={busy} onClick={() => void handleAcceptAllPending()}>
                 ✓ Accept All &amp; Continue →
               </button>
-            ) : pendingEntries.length > 0 ? (
+            ) : acceptedCount > 0 || Boolean(meta.citation_number || meta.court_name || meta.violation_desc) ? (
               <button
                 type="button"
                 className="tap tap-go"
@@ -279,11 +311,7 @@ export function MunicipalTicketWorkbench() {
             }}
           />
 
-          {pendingEntries.length === 0 ? (
-            <div style={{ fontSize: 12, color: "#fde68a", padding: "10px 12px", borderRadius: 8, background: "rgba(30,41,59,0.65)" }}>
-              No ticket fields extracted yet — drop a clearer photo or the bottom half of your citation above.
-            </div>
-          ) : (
+          {pendingEntries.length > 0 ? (
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(265px, 1fr))", gap: 9 }}>
               {pendingEntries.map(([key, row]) => {
                 const isEditing = editingKey === key;
@@ -406,7 +434,96 @@ export function MunicipalTicketWorkbench() {
                 );
               })}
             </div>
-          )}
+          ) : null}
+
+          {missingCoreFields.length > 0 ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: pendingEntries.length > 0 ? 4 : 0 }}>
+              <div style={{ fontSize: 11, fontWeight: 800, color: "#94a3b8", letterSpacing: 0.4 }}>
+                {pendingEntries.length === 0
+                  ? "UNREADABLE OR NOT YET SCANNED — ENTER BASIC TICKET FIELDS MANUALLY:"
+                  : "UNREADABLE / MISSING FIELDS — TAP TO ENTER MANUALLY:"}
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(245px, 1fr))", gap: 8 }}>
+                {missingCoreFields.map((field) => {
+                  const isEditing = editingKey === field.key;
+                  const existingVal = String(meta[field.key] || "");
+                  return (
+                    <div
+                      key={field.key}
+                      style={{
+                        padding: "9px 11px",
+                        borderRadius: 8,
+                        background: "rgba(30, 41, 59, 0.45)",
+                        border: "1px dashed rgba(148, 163, 184, 0.35)",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 6,
+                      }}
+                    >
+                      <span style={{ fontSize: 10.5, fontWeight: 800, color: "#94a3b8", textTransform: "uppercase" }}>
+                        {field.label}
+                      </span>
+                      {isEditing ? (
+                        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                          <input
+                            type="text"
+                            data-optional-edit="true"
+                            placeholder={field.placeholder}
+                            value={editDraft}
+                            onChange={(e) => setEditDraft(e.target.value)}
+                            style={{
+                              flex: 1,
+                              padding: "6px 8px",
+                              borderRadius: 6,
+                              border: "1px solid #f2c14e",
+                              background: "#0f172a",
+                              color: "#f8fafc",
+                              fontSize: 12.5,
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className="chip chip-mini chip-on"
+                            disabled={busy || !editDraft.trim()}
+                            onClick={() => void handlePendingDecision(field.key, "accepted", editDraft)}
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            className="chip chip-mini"
+                            onClick={() => {
+                              setEditingKey(null);
+                              setEditDraft("");
+                            }}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                          <span style={{ fontSize: 12, color: existingVal ? "#f8fafc" : "#64748b" }}>
+                            {existingVal || field.placeholder}
+                          </span>
+                          <button
+                            type="button"
+                            className="chip chip-mini"
+                            disabled={busy}
+                            onClick={() => {
+                              setEditingKey(field.key);
+                              setEditDraft(existingVal);
+                            }}
+                          >
+                            ✎ Enter
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
         </div>
       ) : (
         <>
