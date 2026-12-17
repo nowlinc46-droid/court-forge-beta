@@ -1274,6 +1274,7 @@ export function App() {
       {!authModalOpen && caseData ? (
         <CourthouseGuideDrawer
           open={guideOpen}
+          inHall={hallView}
           demoMode={demoMode}
           demoTourSignal={demoTourSignal}
           onRequestDemoTour={() => void startGuidedDemoTour()}

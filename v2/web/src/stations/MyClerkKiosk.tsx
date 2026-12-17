@@ -528,11 +528,17 @@ export function MyClerkKiosk(props: {
               <div style={{ fontSize: 11.5, color: "#cbd5e1" }}>
                 {caseData.track === "criminal"
                   ? "Choose your Texas criminal or record-clearing path below before speaking, typing, or dropping papers."
-                  : caseData.role === "defendant"
-                    ? "🛡️ Defendant track active — Answer Deadline & Default Warning armed."
-                    : caseData.role === "plaintiff"
-                      ? "⚔️ Plaintiff track active — Limitations & Damages Ledger armed."
-                      : "Tap one button below before speaking, typing, or dropping papers."}
+                  : caseData.track === "family"
+                    ? caseData.role === "defendant"
+                      ? "🛡️ Respondent track active — Family Answer & 30-Day Financial Disclosures (TRCP 194.2(c)) armed."
+                      : caseData.role === "plaintiff"
+                        ? "👨‍👩‍👧 Petitioner track active — 60-Day Wait (§ 6.702), TRCP 21c Minor Privacy & Support Summary armed."
+                        : "Tap Petitioner or Respondent below before speaking, typing, or dropping papers."
+                    : caseData.role === "defendant"
+                      ? "🛡️ Defendant track active — Answer Deadline & Default Warning armed."
+                      : caseData.role === "plaintiff"
+                        ? "⚔️ Plaintiff track active — Limitations & Damages Ledger armed."
+                        : "Tap one button below before speaking, typing, or dropping papers."}
               </div>
             </div>
             {jurisdictions.length > 1 ? (

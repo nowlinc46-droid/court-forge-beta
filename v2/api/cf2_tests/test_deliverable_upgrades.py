@@ -187,3 +187,41 @@ def test_deliverable_c_ticket_warrant_motion_and_ics_reminders(monkeypatch: pyte
         # 2026-06-15 + 90 days = 2026-09-13; + 180 days = 2026-12-12
         assert "DTSTART;VALUE=DATE:20260913" in ics_txt
         assert "DTSTART;VALUE=DATE:20261212" in ics_txt
+
+
+def test_family_s03_has_zero_civil_dtpa_or_debt_bleed_and_civil_plaintiff_party_card(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("CF2_AUTH_REQUIRED", "off")
+    monkeypatch.setenv("CF2_PAYWALL_MODE", "off")
+    monkeypatch.setenv("CF2_ENABLED_TRACKS", "civil,municipal,family")
+
+    with TestClient(app) as client:
+        # 1. Family S03 must return ZERO civil debt_contract or DTPA notice options
+        fam_id = client.post("/api/v2/cases").json()["id"]
+        client.put(
+            f"/api/v2/cases/{fam_id}/stations/S01",
+            json={"track": "family", "family_subtrack": "divorce", "role": "plaintiff", "county": "Travis", "unlock_prep": True},
+        )
+        s03 = client.get(f"/api/v2/cases/{fam_id}/stations/S03")
+        assert s03.status_code == 200
+        d03 = s03.json()
+        assert d03["claim_options"] == []
+        assert d03["notice_options"] == []
+        assert d03["claim_families"] == []
+        assert d03["all_notices"] == []
+
+        # 2. Civil Plaintiff first-person story WITHOUT name must still produce BOTH Plaintiff & Defendant party cards
+        civ_id = client.post("/api/v2/cases").json()["id"]
+        client.put(
+            f"/api/v2/cases/{civ_id}/stations/S01",
+            json={"track": "civil", "role": "plaintiff", "county": "Travis", "court_tier": "county", "unlock_prep": True},
+        )
+        s02 = client.post(
+            f"/api/v2/cases/{civ_id}/stations/S02/story",
+            json={"text": "On 2026-01-10 I paid Apex Roofing LLC $12,000 for a roof replacement and they abandoned the job."},
+        )
+        assert s02.status_code == 200, s02.text
+        parties = s02.json().get("parties") or []
+        sides = {p["side"] for p in parties}
+        assert "plaintiff" in sides, f"Expected plaintiff party card, got: {parties}"
+        assert "defendant" in sides, f"Expected defendant party card, got: {parties}"
+

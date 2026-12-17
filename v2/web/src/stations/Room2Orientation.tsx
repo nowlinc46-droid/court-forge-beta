@@ -1072,13 +1072,15 @@ export function Room2Orientation(props: {
                     </div>
                   </div>
 
-                  {/* Matrix Panel 2: Facts & Damages Ledger */}
+                  {/* Matrix Panel 2: Facts & Damages Ledger / Family Support Summary */}
                   <div style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(212,168,67,0.4)", borderRadius: 10, padding: 14 }}>
                     <div style={{ fontSize: 11, color: "#d4a843", fontWeight: 700, marginBottom: 6 }}>
-                      TYPED FACTS &amp; DAMAGES LEDGER
+                      {isFamily ? "TYPED FACTS & FAMILY SUMMARY" : "TYPED FACTS & DAMAGES LEDGER"}
                     </div>
                     <div style={{ fontSize: 14, fontWeight: 600 }}>
-                      {matrix.facts_count} Core Facts · {fmtMoney(matrix.claimed_total)} Claimed
+                      {isFamily
+                        ? `${matrix.facts_count} Core Family Facts Confirmed`
+                        : `${matrix.facts_count} Core Facts · ${fmtMoney(matrix.claimed_total)} Claimed`}
                     </div>
                     <div style={{ fontSize: 12, color: "#c9d4e3", marginTop: 4 }}>
                       {matrix.offers_isolated > 0

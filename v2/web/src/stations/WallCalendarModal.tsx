@@ -1070,6 +1070,7 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
               </div>
             </div>
 
+            {(caseData.track || "civil") !== "family" && (caseData.track || "civil") !== "criminal" ? (
             <div
               style={{
                 padding: "10px 12px",
@@ -1155,6 +1156,7 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
                 </div>
               ) : null}
             </div>
+            ) : null}
           </div>
 
           {svcNotice ? <p className="run-badge" style={{ margin: 0 }}>{svcNotice}</p> : null}

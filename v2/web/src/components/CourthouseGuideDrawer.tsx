@@ -35,7 +35,16 @@ interface StationGuidePersona {
   pageTip: string;
 }
 
-function getStationPersona(stationId: string, isBc: boolean, track: string): StationGuidePersona {
+function getStationPersona(stationId: string, isBc: boolean, track: string, inHall = false): StationGuidePersona {
+  if (inHall) {
+    return {
+      title: isBc ? "BC COURTHOUSE GUIDE" : "TEXAS COURTHOUSE GUIDE",
+      icon: "🧭",
+      accent: "#f2c14e",
+      prop: "folio",
+      pageTip: "Walk through any wing door (Civil, Family, Free City Ticket) or ask me which Texas court track fits your case.",
+    };
+  }
   const trk = (track || "civil").toLowerCase();
   if (trk === "municipal") {
     return {
@@ -458,6 +467,7 @@ const DEMO_TOUR_BEATS: DemoTourBeat[] = [
 export function CourthouseGuideDrawer(props: {
   open: boolean;
   compact?: boolean;
+  inHall?: boolean;
   demoMode?: boolean;
   demoTourSignal?: number;
   onRequestDemoTour?: () => void;
@@ -491,7 +501,7 @@ export function CourthouseGuideDrawer(props: {
   const isBc = (caseData?.jurisdiction || "TX").toUpperCase() === "BC";
   const activeTrack = (caseData?.track || "civil").toLowerCase();
   const isMunicipal = activeTrack === "municipal";
-  const persona = getStationPersona(activeStation, isBc, activeTrack);
+  const persona = getStationPersona(activeStation, isBc, activeTrack, Boolean(props.inHall));
 
   useEffect(() => {
     if (!id) return;

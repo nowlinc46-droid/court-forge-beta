@@ -288,20 +288,46 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
     people_added = 0
     exclude_names: set[str] = set()
     user_name = str(d.get("user_name") or "").strip()
+    _SELF_NON_NAMES = {
+        "suing", "filing", "seeking", "requesting", "writing", "calling", "trying", "asking",
+        "looking", "hoping", "needing", "wanting", "having", "being", "getting", "going",
+        "here", "ready", "unable", "able", "sorry", "unsure", "not", "the", "a", "an",
+    }
     if not user_name:
-        m_self = re.search(
-            r"\b(?:my\s+company|my\s+business|my\s+name\s+is|i\s+am)\s+([A-Z][A-Za-z0-9&'.,-]+(?:\s+[A-Z][A-Za-z0-9&'.,-]+){0,5})",
-            clean_raw or text,
-            flags=re.I,
-        )
-        if m_self:
-            cand_self = re.sub(r"\s+(?:was|is|am|and|in|at|on)$", "", m_self.group(1).strip(" .,;:"), flags=re.I).strip(" .,;:")
-            if len(cand_self) >= 3 and cand_self.lower() not in _PARTY_STOPWORDS:
-                user_name = cand_self
+        self_patterns = [
+            r"\b(?:my\s+company(?:\s+is)?|my\s+business(?:\s+is)?|my\s+name\s+is)\s+([A-Z][A-Za-z0-9&'.,-]+(?:\s+[A-Z][A-Za-z0-9&'.,-]+){0,5})",
+            r"\bI,\s+([A-Z][a-z]+(?:\s+[A-Z][a-z.'-]+){1,3}),",
+            r"\bI\s+am\s+([A-Z][a-z]+(?:\s+[A-Z][a-z.'-]+){1,3})\b",
+        ]
+        if role == "plaintiff":
+            self_patterns.append(r"\b(?:Plaintiff|Petitioner)\s+([A-Z][A-Za-z0-9&'.,-]+(?:\s+[A-Z][A-Za-z0-9&'.,-]+){0,4})")
+        for pat in self_patterns:
+            m_self = re.search(pat, clean_raw or text)
+            if m_self:
+                cand_self = re.sub(r"\s+(?:was|is|am|and|in|at|on|who|hereby)$", "", m_self.group(1).strip(" .,;:"), flags=re.I).strip(" .,;:")
+                first_tok = cand_self.split()[0].lower() if cand_self else ""
+                if len(cand_self) >= 3 and first_tok not in _SELF_NON_NAMES and cand_self.lower() not in _PARTY_STOPWORDS:
+                    user_name = cand_self
+                    break
     if user_name:
         _upsert_party(db, case, role, user_name, True, source)
         exclude_names.add(user_name.lower())
         people_added += 1
+    else:
+        # Always surface a PENDING self-party card if none exists yet on the user's side so Plaintiff/Petitioner
+        # is never missing from the Party cards when they narrate in first person ("I paid...").
+        existing_self = db.scalar(
+            select(Party).where(Party.case_id == case.id, Party.side == role)
+        )
+        if not existing_self:
+            is_fam = (case.track or "civil").lower() == "family"
+            side_lbl = (
+                ("Respondent" if role == "defendant" else "Petitioner")
+                if is_fam
+                else ("Defendant" if role == "defendant" else "Plaintiff")
+            )
+            _upsert_party(db, case, role, f"{side_lbl} (Tap ✎ Edit to add your legal name)", True, source)
+            people_added += 1
     llm_other = str(d.get("other_party_name") or "").strip()
     if llm_other:
         # Support comma / " and " separated co-defendants if the LLM combined them

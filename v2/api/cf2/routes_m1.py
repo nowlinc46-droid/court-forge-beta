@@ -744,8 +744,10 @@ def compute_clocks(db: Session, case: Case) -> list[dict]:
 
 
 def _s03_out(case: Case, clock_list: list[dict]) -> dict:
+    track = (case.track or "civil").lower()
+    is_non_civil = track in ("family", "criminal", "municipal")
     state = _get_s03_state(case)
-    fams = _claim_families_for(case)
+    fams = {} if is_non_civil else _claim_families_for(case)
     is_bc = (case.jurisdiction or "TX").upper() == "BC"
     today = clocks.today_tx()
     claim_options = []
@@ -810,45 +812,46 @@ def _s03_out(case: Case, clock_list: list[dict]) -> dict:
                 })
 
     notice_options = []
-    for nid, item in (state.get("notices") or {}).items():
-        if nid not in clocks.PRE_SUIT_NOTICES:
-            continue
-        spec = clocks.PRE_SUIT_NOTICES[nid]
-        notice_options.append({
-            "id": nid,
-            "label": spec["label"],
-            "wait_days": spec["wait_days"],
-            "mode": spec["mode"],
-            "cite": spec["cite"],
-            "date_prompt": spec["date_prompt"],
-            "reason": item.get("reason", ""),
-            "suggested_date": item.get("suggested_date"),
-            "decision": item.get("decision", "undecided"),
-            "status": item.get("status", ""),
-            "trigger_date": item.get("trigger_date"),
-            "source": item.get("source", "llm"),
-        })
+    if not is_non_civil:
+        for nid, item in (state.get("notices") or {}).items():
+            if nid not in clocks.PRE_SUIT_NOTICES:
+                continue
+            spec = clocks.PRE_SUIT_NOTICES[nid]
+            notice_options.append({
+                "id": nid,
+                "label": spec["label"],
+                "wait_days": spec["wait_days"],
+                "mode": spec["mode"],
+                "cite": spec["cite"],
+                "date_prompt": spec["date_prompt"],
+                "reason": item.get("reason", ""),
+                "suggested_date": item.get("suggested_date"),
+                "decision": item.get("decision", "undecided"),
+                "status": item.get("status", ""),
+                "trigger_date": item.get("trigger_date"),
+                "source": item.get("source", "llm"),
+            })
 
     from cf2.cartridges.bc import BC_DOMAIN_BUCKETS
     return {
         "served_on": case.served_on.isoformat() if case.served_on else None,
         "served_on_suggested": case.served_on_suggested.isoformat() if case.served_on_suggested else None,
         "incident_on": case.incident_on.isoformat() if case.incident_on else None,
-        "claim_family": case.claim_family,
-        "dtpa_notice": case.dtpa_notice,
-        "dtpa_notice_on": case.dtpa_notice_on.isoformat() if case.dtpa_notice_on else None,
+        "claim_family": "" if is_non_civil else case.claim_family,
+        "dtpa_notice": "" if is_non_civil else case.dtpa_notice,
+        "dtpa_notice_on": None if is_non_civil else (case.dtpa_notice_on.isoformat() if case.dtpa_notice_on else None),
         "claim_families": [
             {"id": k, "domain": v.get("domain", ""), "label": v["label"], "years": v["years"], "cite": v["cite"]}
             for k, v in fams.items()
         ],
-        "domain_buckets": list(BC_DOMAIN_BUCKETS.values()) if is_bc else list(clocks.DOMAIN_BUCKETS.values()),
-        "triaged_domains": list(state.get("triaged_domains") or []),
-        "alternative_flags": alternative_flags,
-        "all_notices": [] if is_bc else [
+        "domain_buckets": [] if is_non_civil else (list(BC_DOMAIN_BUCKETS.values()) if is_bc else list(clocks.DOMAIN_BUCKETS.values())),
+        "triaged_domains": [] if is_non_civil else list(state.get("triaged_domains") or []),
+        "alternative_flags": [] if is_non_civil else alternative_flags,
+        "all_notices": [] if (is_bc or is_non_civil) else [
             {"id": k, "label": v["label"], "wait_days": v["wait_days"], "mode": v["mode"], "cite": v["cite"], "date_prompt": v["date_prompt"], "basis": v["basis"]}
             for k, v in clocks.PRE_SUIT_NOTICES.items()
         ],
-        "claim_options": claim_options,
+        "claim_options": [] if is_non_civil else claim_options,
         "notice_options": notice_options,
         "analyzer_provider": state.get("provider", "none"),
         "today": clocks.today_tx().isoformat(),
@@ -859,7 +862,8 @@ def _s03_out(case: Case, clock_list: list[dict]) -> dict:
 @router.get("/stations/S03")
 def get_s03(case_id: str, db: Session = Depends(get_db)):
     case = _case(db, case_id)
-    _merge_analyzed_options(case, db, force=False)
+    if (case.track or "civil").lower() == "civil":
+        _merge_analyzed_options(case, db, force=False)
     out = _s03_out(case, compute_clocks(db, case))
     db.commit()
     return out
@@ -868,7 +872,8 @@ def get_s03(case_id: str, db: Session = Depends(get_db)):
 @router.post("/stations/S03/analyze")
 def analyze_s03(case_id: str, db: Session = Depends(get_db)):
     case = _case(db, case_id, "S03")
-    _merge_analyzed_options(case, db, force=True)
+    if (case.track or "civil").lower() == "civil":
+        _merge_analyzed_options(case, db, force=True)
     out = _s03_out(case, compute_clocks(db, case))
     db.commit()
     return out

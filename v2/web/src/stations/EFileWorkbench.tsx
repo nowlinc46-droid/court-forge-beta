@@ -23,6 +23,17 @@ const FILING_CODES_DEFENDANT = [
   "Original Answer with Counterclaim",
 ];
 
+const FILING_CODES_FAMILY_PLAINTIFF = [
+  "Original Petition for Divorce",
+  "Original Petition in SAPCR (Custody / Support)",
+  "Application for TRO / Temporary Orders",
+];
+
+const FILING_CODES_FAMILY_DEFENDANT = [
+  "Respondent's Original Answer — Family",
+  "Original Answer & Counterpetition — Family",
+];
+
 const FILING_CODES_BC_PLAINTIFF = [
   "Notice of Civil Claim (Form 1 — Rule 3-1)",
   "List of Documents (Form 22 — Rule 7-1)",
@@ -98,17 +109,31 @@ export function EFileWorkbench(props: {
   }, [id, gateTick]);
 
   useEffect(() => {
+    const trk = (caseData?.track || "civil").toLowerCase();
     if (!filingCode) {
-      setFilingCode(
-        isDef
-          ? FILING_CODES_DEFENDANT[0]
-          : isJp
-            ? FILING_CODES_PLAINTIFF[1]
-            : FILING_CODES_PLAINTIFF[0],
-      );
+      if (trk === "family") {
+        const sub = (caseData?.family_subtrack || "divorce").toLowerCase();
+        setFilingCode(
+          isDef
+            ? FILING_CODES_FAMILY_DEFENDANT[0]
+            : sub === "sapcr"
+              ? FILING_CODES_FAMILY_PLAINTIFF[1]
+              : sub === "tro_po"
+                ? FILING_CODES_FAMILY_PLAINTIFF[2]
+                : FILING_CODES_FAMILY_PLAINTIFF[0],
+        );
+      } else {
+        setFilingCode(
+          isDef
+            ? FILING_CODES_DEFENDANT[0]
+            : isJp
+              ? FILING_CODES_PLAINTIFF[1]
+              : FILING_CODES_PLAINTIFF[0],
+        );
+      }
     }
     if (isDef) setServiceMethod("eservice");
-  }, [isDef, isJp, filingCode]);
+  }, [isDef, isJp, filingCode, caseData?.track, caseData?.family_subtrack]);
 
   if (!caseData) return null;
   if ((caseData.track || "civil") === "municipal") {
@@ -291,7 +316,9 @@ export function EFileWorkbench(props: {
   const canProceedToService = (docReady || alreadyFiled) && caseData.unlocked.includes("S09");
   const codeOptions = isBc
     ? (isDef ? FILING_CODES_BC_DEFENDANT : FILING_CODES_BC_PLAINTIFF)
-    : (isDef ? FILING_CODES_DEFENDANT : isJp ? FILING_CODES_PLAINTIFF : [FILING_CODES_PLAINTIFF[0]]);
+    : isFamilyTrack
+      ? (isDef ? FILING_CODES_FAMILY_DEFENDANT : FILING_CODES_FAMILY_PLAINTIFF)
+      : (isDef ? FILING_CODES_DEFENDANT : isJp ? FILING_CODES_PLAINTIFF : [FILING_CODES_PLAINTIFF[0]]);
 
   const ledgerAmt = ledgerTotal ?? 0;
   const isFamily = (caseData.track || "civil") === "family";
@@ -808,7 +835,9 @@ export function EFileWorkbench(props: {
               hint={
                 isBc
                   ? "Recomputes: 8.5×11 OCR PDF · Rule 22-3 Redaction · Official Prescribed BCSC Form (halts on Drafting Worksheets) · Caption · Signature · Ledger Total"
-                  : "Recomputes: 8.5×11 OCR PDF · TRCP 21c Redaction · Caption · TRCP 57 Signature · Ledger Total · Filing Code"
+                  : isFamilyTrack
+                    ? "Recomputes: 8.5×11 OCR PDF · TRCP 21c Minor Initials · Family Caption · TRCP 57 Signature · Filing Code"
+                    : "Recomputes: 8.5×11 OCR PDF · TRCP 21c Redaction · Caption · TRCP 57 Signature · Ledger Total · Filing Code"
               }
               accept=".pdf"
               onFile={(f) => void runLiveScanner(f)}
