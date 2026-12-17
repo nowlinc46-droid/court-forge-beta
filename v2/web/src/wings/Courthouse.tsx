@@ -267,7 +267,7 @@ function HomeRoom({
           <meshStandardMaterial color={lanternColor} emissive={lanternColor} emissiveIntensity={st === "current" ? 1.4 : 0.65} />
         </mesh>
         {!inLobby ? (
-          <Html position={[-sign * 0.35, 4.18, 0]} center distanceFactor={13} zIndexRange={[8, 0]}>
+          <Html position={[-sign * 0.35, 4.24, 0]} center distanceFactor={16.5} zIndexRange={[8, 0]}>
             <div className="wing-sign wing-door" onClick={() => onEnterRoomId(cfg.id)}>
               ROOM {idx + 1} · {room.name.toUpperCase()}
             </div>
@@ -445,7 +445,7 @@ function GrandHallArchitecture({
           />
         </mesh>
         {!inLobby ? (
-          <Html position={[0, 5.0, -33.6]} center distanceFactor={14} zIndexRange={[8, 0]}>
+          <Html position={[0, 5.1, -33.6]} center distanceFactor={18} zIndexRange={[8, 0]}>
             <div className="wing-sign wing-door" onClick={() => onEnterRoomId("R3")}>
               ROOM 3 · THE COURTROOM
             </div>
@@ -686,18 +686,18 @@ export function Courthouse({
           </mesh>
         ))}
         {/* Walk-Up Window Brass Sign */}
-        <Html position={[0, 3.45, 0.34]} center distanceFactor={10.5} zIndexRange={[10, 0]}>
+        <Html position={[0, 3.6, 0.34]} center distanceFactor={14.5} zIndexRange={[10, 0]}>
           <div
             onClick={(e) => {
               e.stopPropagation();
               onOpenTrafficWindow?.();
             }}
             style={{
-              padding: "7px 14px",
-              borderRadius: 10,
-              background: "linear-gradient(135deg, rgba(11,22,36,0.96), rgba(20,83,45,0.94))",
-              border: "2px solid #f2c14e",
-              boxShadow: "0 10px 28px rgba(0,0,0,0.7)",
+              padding: "9px 18px",
+              borderRadius: 11,
+              background: "linear-gradient(135deg, rgba(11,22,36,0.97), rgba(20,83,45,0.96))",
+              border: "2.5px solid #f2c14e",
+              boxShadow: "0 12px 32px rgba(0,0,0,0.75), 0 0 18px rgba(242,193,78,0.28)",
               color: "#ffffff",
               textAlign: "center",
               cursor: "pointer",
@@ -705,11 +705,11 @@ export function Courthouse({
               userSelect: "none",
             }}
           >
-            <div style={{ fontSize: 12.5, fontWeight: 900, color: "#6ee7b7", letterSpacing: 0.8 }}>
-              🚦 WALK-UP WINDOW · FREE CITY TICKET
+            <div style={{ fontSize: 17, fontWeight: 900, color: "#6ee7b7", letterSpacing: 0.9, textShadow: "0 2px 6px rgba(0,0,0,0.85)" }}>
+              🚦 FREE CITY TICKETS
             </div>
-            <div style={{ fontSize: 9.5, fontWeight: 700, color: "#fde68a", letterSpacing: 0.4, marginTop: 1 }}>
-              HOME OF THE FREE CITY TICKET RESOLUTION · TAP HERE →
+            <div style={{ fontSize: 11.5, fontWeight: 800, color: "#fde68a", letterSpacing: 0.45, marginTop: 2 }}>
+              $0 ROADMAP · $20 PACKET · TAP HERE →
             </div>
           </div>
         </Html>
@@ -746,7 +746,7 @@ export function Courthouse({
           <planeGeometry args={[2.24, 3.24]} />
           <meshStandardMaterial color="#1a2e47" emissive="#2c5282" emissiveIntensity={0.68} roughness={0.25} />
         </mesh>
-        <Html position={[0, 3.85, 0.24]} center distanceFactor={10.8} zIndexRange={[10, 0]}>
+        <Html position={[0, 3.98, 0.24]} center distanceFactor={14.5} zIndexRange={[10, 0]}>
           <div
             onClick={(e) => {
               e.stopPropagation();
@@ -754,22 +754,22 @@ export function Courthouse({
               onOpenKiosk?.();
             }}
             style={{
-              padding: "6px 13px",
-              borderRadius: 9,
-              background: "linear-gradient(135deg, rgba(15, 29, 52, 0.96), rgba(20, 83, 45, 0.94))",
-              border: "2px solid #34d399",
-              boxShadow: "0 10px 26px rgba(0,0,0,0.7)",
+              padding: "9px 18px",
+              borderRadius: 11,
+              background: "linear-gradient(135deg, rgba(15, 29, 52, 0.97), rgba(20, 83, 45, 0.96))",
+              border: "2.5px solid #34d399",
+              boxShadow: "0 12px 30px rgba(0,0,0,0.75), 0 0 18px rgba(52,211,153,0.3)",
               textAlign: "center",
               cursor: "pointer",
               whiteSpace: "nowrap",
               userSelect: "none",
             }}
           >
-            <div style={{ fontSize: 11.5, fontWeight: 900, color: "#6ee7b7", letterSpacing: 0.7 }}>
-              ⚖️ TEXAS CIVIL INTAKE · OPEN
+            <div style={{ fontSize: 17, fontWeight: 900, color: "#6ee7b7", letterSpacing: 0.85, textShadow: "0 2px 6px rgba(0,0,0,0.85)" }}>
+              ⚖️ TEXAS CIVIL COURT
             </div>
-            <div style={{ fontSize: 8.8, fontWeight: 700, color: "#fde68a", marginTop: 1 }}>
-              CHOOSE SIDE, TELL STORY &amp; REVIEW PENDING CARDS →
+            <div style={{ fontSize: 11.5, fontWeight: 800, color: "#fde68a", marginTop: 2 }}>
+              JP · COUNTY · DISTRICT · BUSINESS →
             </div>
           </div>
         </Html>
@@ -783,16 +783,16 @@ export function Courthouse({
       x: -4.88,
       z: -20.2,
       rotY: Math.PI / 2,
-      title: familyEnabled ? "👨‍👩‍👧 FAMILY & CUSTODY WING" : "🔒 FAMILY & CUSTODY WING",
-      sub: familyEnabled ? "Divorce · SAPCR · TRO · Minor Shield · LIVE" : "Divorce · SAPCR · Minor Shield · Opening Next",
+      title: familyEnabled ? "👨‍👩‍👧 FAMILY & CUSTODY" : "🔒 FAMILY & CUSTODY",
+      sub: familyEnabled ? "Divorce · SAPCR · TRO · LIVE →" : "Divorce · SAPCR · Opening Next",
     },
           {
             id: "criminal" as const,
             x: 4.88,
             z: -20.2,
             rotY: -Math.PI / 2,
-            title: criminalEnabled ? "⚖️ CRIMINAL & RECORD-CLEARING" : "🔒 CRIMINAL & CODE WING",
-            sub: criminalEnabled ? "Expunction Ch. 55A · Nondisclosure · Defense Prep · LIVE" : "Expunction · Nondisclosure · Defense Prep · Coming Soon",
+            title: criminalEnabled ? "⚖️ CRIMINAL & SEALING" : "🔒 CRIMINAL WING",
+            sub: criminalEnabled ? "Expunction · Nondisclosure · LIVE →" : "Expunction · Defense Prep · Soon",
           },
           ...(evictionEnabled
             ? [
@@ -801,8 +801,8 @@ export function Courthouse({
                   x: -4.88,
                   z: -24.4,
                   rotY: Math.PI / 2,
-                  title: "🏠 HOUSING & EVICTIONS WING",
-                  sub: "Landlord TRCP 510 · Tenant Defense · 5-Day Appeal · LIVE",
+                  title: "🏠 HOUSING & EVICTIONS",
+                  sub: "Landlord · Tenant · 5-Day Appeal · LIVE →",
                 },
               ]
             : []),
@@ -865,26 +865,26 @@ export function Courthouse({
             </>
           ) : null}
           {/* Wing Sign Plaque (Green when LIVE, Gold when Coming Soon) */}
-          <Html position={[0, 3.78, 0.22]} center distanceFactor={11} zIndexRange={[10, 0]}>
+          <Html position={[0, 3.92, 0.24]} center distanceFactor={14.5} zIndexRange={[10, 0]}>
             <div
               onClick={(e) => {
                 e.stopPropagation();
                 onOpenLockedWing?.(wing.id);
               }}
               style={{
-                padding: "5px 10px",
-                borderRadius: 8,
-                background: isLiveWing ? "rgba(6, 78, 59, 0.95)" : "rgba(18, 24, 38, 0.94)",
-                border: isLiveWing ? "1.5px solid #34d399" : "1.5px solid #d4a843",
-                boxShadow: isLiveWing ? "0 8px 22px rgba(16, 185, 129, 0.45)" : "0 8px 20px rgba(0,0,0,0.6)",
+                padding: "9px 17px",
+                borderRadius: 11,
+                background: isLiveWing ? "rgba(6, 78, 59, 0.97)" : "rgba(18, 24, 38, 0.96)",
+                border: isLiveWing ? "2.5px solid #34d399" : "2px solid #d4a843",
+                boxShadow: isLiveWing ? "0 10px 28px rgba(16, 185, 129, 0.5)" : "0 10px 24px rgba(0,0,0,0.68)",
                 textAlign: "center",
                 cursor: "pointer",
                 whiteSpace: "nowrap",
                 userSelect: "none",
               }}
             >
-              <div style={{ fontSize: 10.5, fontWeight: 900, color: isLiveWing ? "#6ee7b7" : "#f2c14e", letterSpacing: 0.6 }}>{wing.title}</div>
-              <div style={{ fontSize: 8.5, fontWeight: 700, color: isLiveWing ? "#d1fae5" : "#cbd5e1", marginTop: 1 }}>{wing.sub}</div>
+              <div style={{ fontSize: 16.5, fontWeight: 900, color: isLiveWing ? "#6ee7b7" : "#f2c14e", letterSpacing: 0.75, textShadow: "0 2px 6px rgba(0,0,0,0.85)" }}>{wing.title}</div>
+              <div style={{ fontSize: 11, fontWeight: 800, color: isLiveWing ? "#d1fae5" : "#cbd5e1", marginTop: 2 }}>{wing.sub}</div>
             </div>
           </Html>
         </group>
