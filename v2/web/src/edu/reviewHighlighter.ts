@@ -173,11 +173,19 @@ export function initReviewHighlighter(): void {
       box-sizing: border-box;
     }
     #cf-rev-hl-bar {
-      position: fixed; left: 14px; top: 12px; z-index: 9999;
+      position: fixed; left: 12px; bottom: 12px; z-index: 9999;
       display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
       background: rgba(13, 20, 32, 0.95); border: 1px solid rgba(212, 168, 79, 0.55);
       border-radius: 999px; padding: 5px 9px; backdrop-filter: blur(10px);
       box-shadow: 0 8px 26px rgba(0,0,0,0.55); user-select: none;
+      max-width: calc(100vw - 24px);
+    }
+    @media (max-width: 720px) {
+      #cf-rev-hl-bar {
+        left: 8px; bottom: 8px; padding: 3px 6px; gap: 3px;
+        max-width: calc(100vw - 88px);
+      }
+      .cf-rev-btn { font-size: 10px; padding: 3px 6px; }
     }
     .cf-rev-btn {
       background: rgba(255,255,255,0.06); border: 1px solid rgba(148,163,184,0.28);

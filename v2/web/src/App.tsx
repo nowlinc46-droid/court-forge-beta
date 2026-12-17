@@ -786,27 +786,7 @@ export function App() {
         <BinderValueModal caseId={caseData.id} onClose={() => setBinderModalOpen(false)} />
       ) : null}
       {demoMode ? (
-        <div
-          role="status"
-          style={{
-            position: "fixed",
-            top: 8,
-            left: "50%",
-            transform: "translateX(-50%)",
-            zIndex: 95,
-            background: "rgba(20, 26, 36, 0.94)",
-            border: "1.5px solid #d4a843",
-            borderRadius: 999,
-            padding: "6px 14px",
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-            fontSize: 12.5,
-            color: "#f4efe4",
-            boxShadow: "0 8px 28px rgba(0,0,0,0.55)",
-            maxWidth: "94vw",
-          }}
-        >
+        <div role="status" className="demo-banner">
           <span>
             🎬 <b>LIVE DEMO (Read-Only)</b> · Walk any room or station freely
           </span>

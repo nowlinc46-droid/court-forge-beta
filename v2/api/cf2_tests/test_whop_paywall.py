@@ -18,11 +18,13 @@ def test_whop_paywall_blocks_unpaid_and_webhook_auto_unlocks(monkeypatch: pytest
     monkeypatch.setenv("CF2_PAYWALL_MODE", "whop")
     monkeypatch.setenv("CF2_ENABLED_TRACKS", "civil,family,municipal")
     monkeypatch.setenv("CF2_WHOP_WEBHOOK_SECRET", "whop_test_secret_123")
+    import uuid
+    test_email = f"driver.whop.{uuid.uuid4().hex[:8]}@example.com"
 
     with TestClient(app) as client:
         cid = client.post("/api/v2/cases").json()["id"]
         with SessionLocal() as db:
-            u = User(email="driver.whop@example.com", invite_code_used="TXBETA26")
+            u = User(email=test_email, invite_code_used="TXBETA26")
             db.add(u)
             db.flush()
             c = db.get(Case, cid)
@@ -48,7 +50,7 @@ def test_whop_paywall_blocks_unpaid_and_webhook_auto_unlocks(monkeypatch: pytest
             "action": "payment.succeeded",
             "data": {
                 "id": "pay_whop_001",
-                "email": "driver.whop@example.com",
+                "email": test_email,
                 "product_name": "Traffic Ticket Full Resolution Kit",
                 "final_amount": 20.00,
             },

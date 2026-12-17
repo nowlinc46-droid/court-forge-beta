@@ -155,10 +155,11 @@ def test_holland_bc_cartridge_forms_scanner_gate_and_real_transcript(client, mon
 
     # 4. Run Station 11 Transcript Processor on the REAL 91-page Holland v. Stapley transcript (or synthetic fallback if sandboxed)
     try:
-        has_real_holland = REAL_HOLLAND_PDF.exists()
+        pdf_bytes = REAL_HOLLAND_PDF.read_bytes()
+        has_real_holland = True
     except OSError:
+        pdf_bytes = _fallback_transcript_pdf()
         has_real_holland = False
-    pdf_bytes = REAL_HOLLAND_PDF.read_bytes() if has_real_holland else _fallback_transcript_pdf()
     pr = client.post(
         f"/api/v2/cases/{cid}/m6/transcript/parse",
         files={"file": ("Examination_Paul_Stapley.pdf", pdf_bytes, "application/pdf")},
