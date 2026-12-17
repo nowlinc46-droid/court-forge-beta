@@ -912,6 +912,52 @@ def _build_user_accepted_prefill(
         pf["opt_2"] = True
         pf["opt_3"] = True
         pf["opt_4"] = True
+    elif doc_id.startswith("tx_mun_"):
+        mmeta = dict((case.m6_state or {}).get("municipal_meta") or {})
+        cite_no = str(mmeta.get("citation_number") or case.cause_number or "").strip()
+        court_lbl = str(mmeta.get("court_name") or mmeta.get("court_city") or case.county or "Texas Municipal / JP Court").strip()
+        viol = str(mmeta.get("violation_desc") or "Class C Traffic Citation").strip()
+        app_dt = str(mmeta.get("appearance_date") or "See Printed Ticket").strip()
+        fine_amt = str(mmeta.get("fine_amount") or "").strip()
+        if court_lbl:
+            pf["court_name"] = court_lbl
+        if cite_no:
+            pf["cause_number"] = cite_no
+        if doc_id == "tx_mun_01_deferred_disposition":
+            pf["section_1"] = f"Citation #: {cite_no or 'See Ticket'} | Court: {court_lbl} | Offense: {viol} | Appearance Date: {app_dt}"
+            pf["section_2"] = (
+                f"Defendant enters a Plea of No Contest, waives jury trial, and affirms eligibility under CCP Art. 45A.301 "
+                f"(Non-CDL: {'Yes' if not mmeta.get('has_cdl') else 'No'}; Active Work Zone w/ Workers: {'Yes' if mmeta.get('work_zone_workers') else 'No'})."
+            )
+            pf["section_3"] = "Defendant requests 90–180 day Deferred Disposition and dismissal off driving record upon completion (CCP Art. 45A.305)."
+            pf["opt_1"] = True
+            pf["opt_2"] = not bool(mmeta.get("has_cdl"))
+            pf["opt_3"] = True
+        elif doc_id == "tx_mun_02_dsc_request_affidavit":
+            pf["section_1"] = f"Citation #: {cite_no or 'See Ticket'} | Court: {court_lbl} | Offense: {viol} | Appearance Date: {app_dt}"
+            pf["section_2"] = "I swear/affirm I have not taken a Driving Safety Course for ticket dismissal within the past 12 months, hold a valid Texas Driver's License (non-CDL), and carry valid liability insurance (CCP Art. 45A.352)."
+            pf["section_3"] = "I commit to completing a TDLR-approved 6-hour Driving Safety Course and submitting my completion certificate + Texas DPS Type 3A driving record within 90 days (CCP Arts. 45A.355–45A.356)."
+            pf["opt_1"] = True
+            pf["opt_2"] = True
+            pf["opt_3"] = True
+            pf["opt_4"] = not bool(mmeta.get("has_cdl"))
+        elif doc_id == "tx_mun_03_compliance_dismissal":
+            pf["section_1"] = f"Citation #: {cite_no or 'See Ticket'} | Court: {court_lbl} | Cited Defect: {viol}"
+            pf["section_2"] = f"Defect remedied within 20 working days of citation ({mmeta.get('citation_date') or 'See Ticket'}). Dated renewal/compliance proof attached; statutory $10–$20 admin fee tendered."
+            pf["opt_1"] = True
+            pf["opt_2"] = True
+            pf["opt_3"] = True
+        elif doc_id == "tx_mun_04_ability_to_pay":
+            pf["section_1"] = f"Citation #: {cite_no or 'See Ticket'} | Court: {court_lbl} | Assessed Fine/Costs: {('$' + fine_amt) if fine_amt else 'See Court Notice'}"
+            pf["section_2"] = "Pursuant to CCP Arts. 45A.251, 45A.254, 45A.257 & Art. 1.053, Defendant requests an Ability-to-Pay hearing for a manageable monthly payment plan, community service credit, or partial/full indigency waiver."
+            pf["opt_1"] = True
+            pf["opt_2"] = True
+        elif doc_id == "tx_mun_05_not_guilty_morton":
+            pf["section_1"] = f"Citation #: {cite_no or 'See Ticket'} | Court: {court_lbl} | Offense: {viol} | Appearance Date: {app_dt}"
+            pf["section_2"] = "Pursuant to CCP Art. 39.14 (Michael Morton Act), Defendant requests inspection/production of offense report, officer notes, dashcam & bodycam video, and radar/lidar calibration logs."
+            pf["opt_1"] = True
+            pf["opt_2"] = True
+            pf["opt_3"] = True
     return pf
 
 

@@ -3,7 +3,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { COURTHOUSE_ROOMS, MAP, stationsInRoom, type CourthouseRoom, type Station } from "../map";
-import { STATUS_COLOR, statusOf, useUi, type StationStatus } from "../store";
+import { statusOf, useUi } from "../store";
 import { GrandCourtroomInterior, SideWingFurniture } from "./RoomInteriors";
 import { StationMesh } from "./StationMeshes";
 import { createHallTextures, type HallTextures } from "./textures";
@@ -14,6 +14,111 @@ interface Placement {
   scale?: number;
   side: "left" | "right" | "end";
   hallZ: number;
+}
+
+const STATUS_COLOR_FALLBACK = "#d4a843";
+
+/** Flat architectural walnut-and-brass docket nameplate mounted flush on the wall beside a courthouse door (zero glow, zero HTML pills). */
+function DocketWallPlaque({
+  position,
+  rotation = [0, 0, 0],
+  kicker,
+  title,
+  sub,
+  hovered = false,
+  width = 1.05,
+  height = 0.54,
+}: {
+  position: [number, number, number];
+  rotation?: [number, number, number];
+  kicker: string;
+  title: string;
+  sub: string;
+  hovered?: boolean;
+  width?: number;
+  height?: number;
+}) {
+  const faceTex = useMemo(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 256;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      // Brushed dark walnut / bronze engraved background
+      const grad = ctx.createLinearGradient(0, 0, 512, 256);
+      grad.addColorStop(0, "#1c1712");
+      grad.addColorStop(1, "#2a2219");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 256);
+
+      // Double engraved brass border
+      ctx.strokeStyle = "#d4a843";
+      ctx.lineWidth = 10;
+      ctx.strokeRect(12, 12, 488, 232);
+      ctx.strokeStyle = "rgba(212,168,67,0.45)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(24, 24, 464, 208);
+
+      // Corner brass rivets
+      ctx.fillStyle = "#e5c168";
+      for (const [rx, ry] of [[34, 34], [478, 34], [34, 222], [478, 222]]) {
+        ctx.beginPath();
+        ctx.arc(rx, ry, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      // Kicker (e.g. "HOUSING WING" / "ROOM 1")
+      ctx.fillStyle = "#d4a843";
+      ctx.font = "700 24px Georgia, serif";
+      ctx.fillText(kicker.toUpperCase(), 256, 68);
+
+      // Horizontal hairline divider
+      ctx.strokeStyle = "rgba(212,168,67,0.5)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(96, 94);
+      ctx.lineTo(416, 94);
+      ctx.stroke();
+
+      // Main engraved room/wing title
+      ctx.fillStyle = "#f8eed6";
+      ctx.font = "700 36px Georgia, serif";
+      ctx.fillText(title.toUpperCase(), 256, 142);
+
+      // Subtitle
+      ctx.fillStyle = "#cfc3a8";
+      ctx.font = "600 20px system-ui, -apple-system, sans-serif";
+      ctx.fillText(sub, 256, 196);
+    }
+    const t = new THREE.CanvasTexture(canvas);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    return t;
+  }, [kicker, title, sub]);
+
+  useEffect(() => () => faceTex.dispose(), [faceTex]);
+
+  return (
+    <group position={position} rotation={rotation}>
+      {/* Walnut & Brass Backing Frame */}
+      <mesh castShadow>
+        <boxGeometry args={[width + 0.06, height + 0.06, 0.036]} />
+        <meshStandardMaterial
+          color={hovered ? "#c89b3c" : "#3a2515"}
+          metalness={hovered ? 0.65 : 0.15}
+          roughness={hovered ? 0.28 : 0.55}
+        />
+      </mesh>
+      {/* Flat Engraved Nameplate Face */}
+      <mesh position={[0, 0, 0.02]}>
+        <planeGeometry args={[width, height]} />
+        <meshStandardMaterial map={faceTex} roughness={0.42} metalness={0.18} />
+      </mesh>
+    </group>
+  );
 }
 
 /** 3 Iconic Courthouse Homes off the Grand Hall: R1 Pure Clerk's Office (Wide 3-Bay Teller Window: S08, S09, S10), R2 Texas Civil Prep & Library Wing (S01-S07), R3 Grand Courtroom & Mediation (S11-S15). */
@@ -44,15 +149,6 @@ const SIDE_ROOMS: { id: "R1" | "R2"; side: "left" | "right"; z: number; woodFloo
   { id: "R1", side: "left", z: -10, wallColor: "#ece3d3", trimColor: "#5a3d24" },
   { id: "R2", side: "right", z: -10, woodFloor: true, wallColor: "#dfd3be", trimColor: "#462a16" },
 ];
-
-function roomStatus(caseData: ReturnType<typeof useUi.getState>["caseData"], roomId: CourthouseRoom["id"]): StationStatus {
-  const list = stationsInRoom(roomId);
-  const statuses = list.map((s) => statusOf(caseData, s.id));
-  if (statuses.includes("current")) return "current";
-  if (statuses.every((st) => st === "done")) return "done";
-  if (statuses.includes("review") || statuses.includes("done")) return "review";
-  return "locked";
-}
 
 function StationObject({ s, onOpen }: { s: Station; onOpen: () => void }) {
   const { caseData, viewing, view, clockBadge, clockTone, vaultBadge, draftBadge, feeBadge, clerkBadge, serviceBadge, appealBadge } = useUi();
@@ -135,7 +231,7 @@ function StationObject({ s, onOpen }: { s: Station; onOpen: () => void }) {
 function HomeRoom({
   cfg,
   tex,
-  inLobby,
+  inLobby: _inLobby,
   onEnterRoomId,
   onOpenStation,
   onOpenOrientation,
@@ -153,11 +249,9 @@ function HomeRoom({
   onOpenGuide?: () => void;
   onLaunchTrack?: (role: "plaintiff" | "defendant") => void;
 }) {
-  const caseData = useUi((s) => s.caseData);
+  const [hovered, setHovered] = useState(false);
   const room = COURTHOUSE_ROOMS.find((x) => x.id === cfg.id)!;
   const idx = COURTHOUSE_ROOMS.indexOf(room);
-  const st = roomStatus(caseData, cfg.id);
-  const lanternColor = STATUS_COLOR[st];
   const sign = cfg.side === "left" ? -1 : 1;
   const cx = sign * 10.6;
   const roomW = 11.2;
@@ -245,8 +339,15 @@ function HomeRoom({
           e.stopPropagation();
           onEnterRoomId(cfg.id);
         }}
-        onPointerOver={() => (document.body.style.cursor = "pointer")}
-        onPointerOut={() => (document.body.style.cursor = "auto")}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          setHovered(true);
+          document.body.style.cursor = "pointer";
+        }}
+        onPointerOut={() => {
+          setHovered(false);
+          document.body.style.cursor = "auto";
+        }}
       >
         {[-2.35, 2.35].map((dz) => (
           <mesh key={dz} position={[0, 2.0, dz]} castShadow>
@@ -258,21 +359,20 @@ function HomeRoom({
           <boxGeometry args={[0.46, 0.42, 5.2]} />
           <meshStandardMaterial color="#4a2e19" roughness={0.48} />
         </mesh>
+        {/* Classic Brass Lintel Trim (No Glow) */}
         <mesh position={[-sign * 0.24, 4.18, 0]}>
           <boxGeometry args={[0.04, 0.14, 4.9]} />
-          <meshStandardMaterial color="#d4a843" metalness={0.85} roughness={0.22} />
+          <meshStandardMaterial color={STATUS_COLOR_FALLBACK} metalness={0.82} roughness={0.28} />
         </mesh>
-        <mesh position={[-sign * 0.32, 4.68, 0]}>
-          <sphereGeometry args={[0.16, 16, 16]} />
-          <meshStandardMaterial color={lanternColor} emissive={lanternColor} emissiveIntensity={st === "current" ? 1.4 : 0.65} />
-        </mesh>
-        {!inLobby ? (
-          <Html position={[-sign * 0.35, 4.24, 0]} center distanceFactor={16.5} zIndexRange={[8, 0]}>
-            <div className="wing-sign wing-door" onClick={() => onEnterRoomId(cfg.id)}>
-              ROOM {idx + 1} · {room.name.toUpperCase()}
-            </div>
-          </Html>
-        ) : null}
+        {/* Flat Docket Wall Plaque Beside Door at Eye Level */}
+        <DocketWallPlaque
+          position={[-sign * 0.24, 1.65, 3.15]}
+          rotation={[0, sign > 0 ? -Math.PI / 2 : Math.PI / 2, 0]}
+          kicker={`ROOM ${idx + 1}`}
+          title={room.name}
+          sub={cfg.id === "R1" ? "eFile · Citations · Service" : "Intake · Vault · Law Library"}
+          hovered={hovered}
+        />
       </group>
     </group>
   );
@@ -281,7 +381,7 @@ function HomeRoom({
 /** Grand Texas Courthouse Hallway + Entry Lobby + 4 Iconic Homes. */
 function GrandHallArchitecture({
   tex,
-  inLobby,
+  inLobby: _inLobby,
   onEnterRoomId,
   onOpenStation,
   onOpenOrientation,
@@ -298,8 +398,7 @@ function GrandHallArchitecture({
   onOpenGuide?: () => void;
   onLaunchTrack?: (role: "plaintiff" | "defendant") => void;
 }) {
-  const caseData = useUi((s) => s.caseData);
-  const r3Status = roomStatus(caseData, "R3");
+  const [r3Hovered, setR3Hovered] = useState(false);
 
   return (
     <group>
@@ -414,7 +513,7 @@ function GrandHallArchitecture({
           key={cfg.id}
           cfg={cfg}
           tex={tex}
-          inLobby={inLobby}
+          inLobby={_inLobby}
           onEnterRoomId={onEnterRoomId}
           onOpenStation={onOpenStation}
           onOpenOrientation={onOpenOrientation}
@@ -425,7 +524,21 @@ function GrandHallArchitecture({
       ))}
 
       {/* Far-End Focal Point: ROOM 3 — THE GRAND COURTROOM (z = -34 to -48) */}
-      <group>
+      <group
+        onClick={(e) => {
+          e.stopPropagation();
+          onEnterRoomId("R3");
+        }}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          setR3Hovered(true);
+          document.body.style.cursor = "pointer";
+        }}
+        onPointerOut={() => {
+          setR3Hovered(false);
+          document.body.style.cursor = "auto";
+        }}
+      >
         {[-3.4, 3.4].map((x) => (
           <mesh key={x} position={[x, 2.4, -34]} castShadow>
             <boxGeometry args={[0.6, 4.8, 0.5]} />
@@ -436,21 +549,15 @@ function GrandHallArchitecture({
           <boxGeometry args={[7.6, 0.65, 0.6]} />
           <meshStandardMaterial color="#3f2412" roughness={0.48} />
         </mesh>
-        <mesh position={[0, 5.55, -33.7]}>
-          <sphereGeometry args={[0.2, 16, 16]} />
-          <meshStandardMaterial
-            color={STATUS_COLOR[r3Status]}
-            emissive={STATUS_COLOR[r3Status]}
-            emissiveIntensity={r3Status === "current" ? 1.5 : 0.7}
-          />
-        </mesh>
-        {!inLobby ? (
-          <Html position={[0, 5.1, -33.6]} center distanceFactor={18} zIndexRange={[8, 0]}>
-            <div className="wing-sign wing-door" onClick={() => onEnterRoomId("R3")}>
-              ROOM 3 · THE COURTROOM
-            </div>
-          </Html>
-        ) : null}
+        {/* Flat Docket Wall Plaque Beside Courtroom Entrance at Eye Level */}
+        <DocketWallPlaque
+          position={[-4.25, 1.68, -33.68]}
+          rotation={[0, 0, 0]}
+          kicker="ROOM 3"
+          title="THE COURTROOM"
+          sub="Discovery · Trial · Appeals"
+          hovered={r3Hovered}
+        />
 
         <mesh position={[0, 0, -41]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
           <planeGeometry args={[14, 14]} />
@@ -569,6 +676,7 @@ export function Courthouse({
   onLaunchTrack?: (role: "plaintiff" | "defendant") => void;
 }) {
   const { caseData, view, viewing } = useUi();
+  const [hoveredDoor, setHoveredDoor] = useState<string | null>(null);
   const inLobby = viewing === "S01" && !hallView;
   const tex = useMemo(() => createHallTextures(), []);
 
@@ -646,9 +754,13 @@ export function Courthouse({
         }}
         onPointerOver={(e) => {
           e.stopPropagation();
+          setHoveredDoor("ticket");
           document.body.style.cursor = "pointer";
         }}
-        onPointerOut={() => (document.body.style.cursor = "auto")}
+        onPointerOut={() => {
+          setHoveredDoor((cur) => (cur === "ticket" ? null : cur));
+          document.body.style.cursor = "auto";
+        }}
       >
         {/* Walnut Walk-Up Booth Base */}
         <mesh position={[0, 0.56, 0.18]} castShadow>
@@ -685,34 +797,15 @@ export function Courthouse({
             <meshStandardMaterial color="#e8c46b" metalness={0.88} roughness={0.2} />
           </mesh>
         ))}
-        {/* Walk-Up Window Brass Sign */}
-        <Html position={[0, 3.6, 0.34]} center distanceFactor={14.5} zIndexRange={[10, 0]}>
-          <div
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpenTrafficWindow?.();
-            }}
-            style={{
-              padding: "9px 18px",
-              borderRadius: 11,
-              background: "linear-gradient(135deg, rgba(11,22,36,0.97), rgba(20,83,45,0.96))",
-              border: "2.5px solid #f2c14e",
-              boxShadow: "0 12px 32px rgba(0,0,0,0.75), 0 0 18px rgba(242,193,78,0.28)",
-              color: "#ffffff",
-              textAlign: "center",
-              cursor: "pointer",
-              whiteSpace: "nowrap",
-              userSelect: "none",
-            }}
-          >
-            <div style={{ fontSize: 17, fontWeight: 900, color: "#6ee7b7", letterSpacing: 0.9, textShadow: "0 2px 6px rgba(0,0,0,0.85)" }}>
-              🚦 FREE CITY TICKETS
-            </div>
-            <div style={{ fontSize: 11.5, fontWeight: 800, color: "#fde68a", letterSpacing: 0.45, marginTop: 2 }}>
-              $0 ROADMAP · $20 PACKET · TAP HERE →
-            </div>
-          </div>
-        </Html>
+        {/* Flat Docket Wall Plaque Beside Walk-Up Ticket Window at Eye Level */}
+        <DocketWallPlaque
+          position={[2.05, 1.65, 0.14]}
+          rotation={[0, 0, 0]}
+          kicker="WALK-UP WINDOW"
+          title="CITY TICKETS"
+          sub="CCP Ch. 45A · $0 Roadmap"
+          hovered={hoveredDoor === "ticket"}
+        />
       </group>
 
       {/* OPEN TEXAS CIVIL COURT WING PORTAL (Right Mid-Hall — Replaces Former Mediation Gate) */}
@@ -726,9 +819,13 @@ export function Courthouse({
         }}
         onPointerOver={(e) => {
           e.stopPropagation();
+          setHoveredDoor("civil");
           document.body.style.cursor = "pointer";
         }}
-        onPointerOut={() => (document.body.style.cursor = "auto")}
+        onPointerOut={() => {
+          setHoveredDoor((cur) => (cur === "civil" ? null : cur));
+          document.body.style.cursor = "auto";
+        }}
       >
         {/* Open Walnut & Brass Architectural Portal */}
         {[-1.25, 1.25].map((px) => (
@@ -741,38 +838,20 @@ export function Courthouse({
           <boxGeometry args={[2.95, 0.22, 0.32]} />
           <meshStandardMaterial color="#d4a843" metalness={0.88} roughness={0.2} />
         </mesh>
-        {/* Warm Inviting Interior Glow (Open Wing — Zero Bars or Stanchion Blockade) */}
+        {/* Subtle Recessed Interior Backdrop (No Neon Glow) */}
         <mesh position={[0, 1.65, 0.03]}>
           <planeGeometry args={[2.24, 3.24]} />
-          <meshStandardMaterial color="#1a2e47" emissive="#2c5282" emissiveIntensity={0.68} roughness={0.25} />
+          <meshStandardMaterial color="#1a2636" roughness={0.6} />
         </mesh>
-        <Html position={[0, 3.98, 0.24]} center distanceFactor={14.5} zIndexRange={[10, 0]}>
-          <div
-            onClick={(e) => {
-              e.stopPropagation();
-              enterRoomId("R2");
-              onOpenKiosk?.();
-            }}
-            style={{
-              padding: "9px 18px",
-              borderRadius: 11,
-              background: "linear-gradient(135deg, rgba(15, 29, 52, 0.97), rgba(20, 83, 45, 0.96))",
-              border: "2.5px solid #34d399",
-              boxShadow: "0 12px 30px rgba(0,0,0,0.75), 0 0 18px rgba(52,211,153,0.3)",
-              textAlign: "center",
-              cursor: "pointer",
-              whiteSpace: "nowrap",
-              userSelect: "none",
-            }}
-          >
-            <div style={{ fontSize: 17, fontWeight: 900, color: "#6ee7b7", letterSpacing: 0.85, textShadow: "0 2px 6px rgba(0,0,0,0.85)" }}>
-              ⚖️ TEXAS CIVIL COURT
-            </div>
-            <div style={{ fontSize: 11.5, fontWeight: 800, color: "#fde68a", marginTop: 2 }}>
-              JP · COUNTY · DISTRICT · BUSINESS →
-            </div>
-          </div>
-        </Html>
+        {/* Flat Docket Wall Plaque Beside Civil Door at Eye Level */}
+        <DocketWallPlaque
+          position={[-1.92, 1.65, 0.08]}
+          rotation={[0, 0, 0]}
+          kicker="CIVIL WING"
+          title="CIVIL COURT"
+          sub="JP · County · District · Ch. 25A"
+          hovered={hoveredDoor === "civil"}
+        />
       </group>
 
       {/* LOCKED FUTURE SUBJECT-MATTER WINGS (Family, Probate, Criminal) */}
@@ -823,9 +902,13 @@ export function Courthouse({
           }}
           onPointerOver={(e) => {
             e.stopPropagation();
+            setHoveredDoor(wing.id);
             document.body.style.cursor = "pointer";
           }}
-          onPointerOut={() => (document.body.style.cursor = "auto")}
+          onPointerOut={() => {
+            setHoveredDoor((cur) => (cur === wing.id ? null : cur));
+            document.body.style.cursor = "auto";
+          }}
         >
           {/* Recessed Walnut Double-Door Frame */}
           <mesh position={[0, 1.65, 0.06]}>
@@ -864,29 +947,23 @@ export function Courthouse({
               </mesh>
             </>
           ) : null}
-          {/* Wing Sign Plaque (Green when LIVE, Gold when Coming Soon) */}
-          <Html position={[0, 3.92, 0.24]} center distanceFactor={14.5} zIndexRange={[10, 0]}>
-            <div
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpenLockedWing?.(wing.id);
-              }}
-              style={{
-                padding: "9px 17px",
-                borderRadius: 11,
-                background: isLiveWing ? "rgba(6, 78, 59, 0.97)" : "rgba(18, 24, 38, 0.96)",
-                border: isLiveWing ? "2.5px solid #34d399" : "2px solid #d4a843",
-                boxShadow: isLiveWing ? "0 10px 28px rgba(16, 185, 129, 0.5)" : "0 10px 24px rgba(0,0,0,0.68)",
-                textAlign: "center",
-                cursor: "pointer",
-                whiteSpace: "nowrap",
-                userSelect: "none",
-              }}
-            >
-              <div style={{ fontSize: 16.5, fontWeight: 900, color: isLiveWing ? "#6ee7b7" : "#f2c14e", letterSpacing: 0.75, textShadow: "0 2px 6px rgba(0,0,0,0.85)" }}>{wing.title}</div>
-              <div style={{ fontSize: 11, fontWeight: 800, color: isLiveWing ? "#d1fae5" : "#cbd5e1", marginTop: 2 }}>{wing.sub}</div>
-            </div>
-          </Html>
+          {/* Flat Docket Wall Plaque Beside Wing Door at Eye Level (Zero Glow, Zero HTML Pill) */}
+          <DocketWallPlaque
+            position={[wing.x < 0 ? 1.88 : -1.88, 1.65, 0.08]}
+            rotation={[0, 0, 0]}
+            kicker={wing.id === "family" ? "FAMILY WING" : wing.id === "eviction" ? "HOUSING WING" : "CRIMINAL WING"}
+            title={wing.id === "family" ? "FAMILY COURT" : wing.id === "eviction" ? "EVICTIONS" : "CRIMINAL"}
+            sub={
+              wing.id === "family"
+                ? "Divorce · SAPCR · TRO"
+                : wing.id === "eviction"
+                  ? "TRCP 510 · Landlord & Tenant"
+                  : isLiveWing
+                    ? "Expunction · Nondisclosure"
+                    : "Coming Soon"
+            }
+            hovered={hoveredDoor === wing.id}
+          />
         </group>
         );
       })}
@@ -904,7 +981,16 @@ export function Courthouse({
           />
         ))}
 
-      <OrbitControls makeDefault maxPolarAngle={Math.PI / 1.98} minPolarAngle={0.25} minDistance={2.5} maxDistance={22} />
+      <OrbitControls
+        makeDefault
+        enablePan={false}
+        minPolarAngle={Math.PI / 2 - 0.14}
+        maxPolarAngle={Math.PI / 2 + 0.08}
+        minDistance={3.2}
+        maxDistance={12}
+        rotateSpeed={0.55}
+        zoomSpeed={0.6}
+      />
       <CameraRig hallView={hallView} panelOpen={panelOpen} focusScreen={focusScreen} />
     </Canvas>
   );
