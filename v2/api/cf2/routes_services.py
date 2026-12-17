@@ -811,6 +811,7 @@ def flag_ai_output(case_id: str, body: AiFlagIn, db: Session = Depends(get_db)):
 
 _ALLOWED_TRAFFIC_EVENTS = {
     "wing_gate_click",
+    "family_wing_open",
     "ticket_window_open",
     "ticket_photo_scan",
     "ticket_kit_unlock_click",

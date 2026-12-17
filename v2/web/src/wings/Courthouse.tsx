@@ -548,6 +548,7 @@ export function Courthouse({
   onOpenGuide,
   onOpenTrafficWindow,
   onOpenLockedWing,
+  familyEnabled = false,
   onLaunchTrack,
 }: {
   overview: boolean;
@@ -560,6 +561,7 @@ export function Courthouse({
   onOpenGuide?: () => void;
   onOpenTrafficWindow?: () => void;
   onOpenLockedWing?: (wingId: "family" | "criminal" | "probate") => void;
+  familyEnabled?: boolean;
   onLaunchTrack?: (role: "plaintiff" | "defendant") => void;
 }) {
   const { caseData, view, viewing } = useUi();
@@ -767,7 +769,14 @@ export function Courthouse({
       {/* LOCKED FUTURE SUBJECT-MATTER WINGS (Family, Probate, Criminal) */}
       {(
         [
-          { id: "family" as const, x: -4.88, z: -20.2, rotY: Math.PI / 2, title: "🔒 FAMILY & CUSTODY WING", sub: "Divorce · SAPCR · Minor Shield · Opening Next" },
+          {
+      id: "family" as const,
+      x: -4.88,
+      z: -20.2,
+      rotY: Math.PI / 2,
+      title: familyEnabled ? "👨‍👩‍👧 FAMILY & CUSTODY WING" : "🔒 FAMILY & CUSTODY WING",
+      sub: familyEnabled ? "Divorce · SAPCR · TRO · Minor Shield · LIVE" : "Divorce · SAPCR · Minor Shield · Opening Next",
+    },
           { id: "probate" as const, x: -4.88, z: -24.4, rotY: Math.PI / 2, title: "🔒 PROBATE & ESTATES WING", sub: "Small Estate · Muniment · Coming Soon" },
           { id: "criminal" as const, x: 4.88, z: -20.2, rotY: -Math.PI / 2, title: "🔒 CRIMINAL & CODE WING", sub: "Misdemeanors · Code Cure · Coming Soon" },
         ]

@@ -364,6 +364,7 @@ export function App() {
             }
             api.trackEvent("ticket_window_open", "hall_booth", ((caseData as { jurisdiction?: string } | null)?.jurisdiction || "TX"));
           }}
+          familyEnabled={(auth?.enabled_tracks ?? []).includes("family")}
           onOpenLockedWing={async (w) => {
             setPanelOpen(false);
             setKioskOpen(false);

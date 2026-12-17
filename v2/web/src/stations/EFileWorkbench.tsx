@@ -111,6 +111,8 @@ export function EFileWorkbench(props: {
   }
 
   const isBc = ((caseData as { jurisdiction?: string })?.jurisdiction || "TX").toUpperCase() === "BC";
+  const isFamilyTrack = (caseData.track || "civil") === "family";
+  const familySub = (caseData.family_subtrack || "divorce").toLowerCase();
 
   const alreadyFiled =
     Boolean(caseData.cause_number) ||
@@ -127,6 +129,29 @@ export function EFileWorkbench(props: {
           { tab: "PKT-01", title: "Form 1: Notice of Civil Claim (Drafting Worksheet)", rule: "BCSC Rule 3-1", pdfUrl: "/api/v2/library42/bc_01_notice_of_civil_claim/pdf", isLead: true },
           { tab: "PKT-02", title: "Form 15: Affidavit of Personal Service (After Service)", rule: "BCSC Rule 4-6", pdfUrl: "/api/v2/library42/bc_04_affidavit_personal_service/pdf" },
         ]
+    : isFamilyTrack
+      ? isDef
+        ? [
+            { tab: "PKT-01", title: "Respondent's Original Answer — Family (Lead)", rule: "TRCP 92; TRCP 194.2(c)", pdfUrl: "/api/v2/library42/tx_fam_04_respondents_original_answer_family/pdf", isLead: true },
+            { tab: "PKT-02", title: "Financial Information Statement (30d Disclosures)", rule: "TRCP 194.2(c); § 154.062", pdfUrl: "/api/v2/library42/tx_fam_05_financial_info_statement/pdf" },
+            { tab: "PKT-03", title: "Certificate of Service", rule: "TRCP 21a", pdfUrl: "/api/v2/library42/tx_13_certificate_of_service/pdf" },
+            ...(feeMode === "fee_waiver"
+              ? [{ tab: "PKT-04", title: "Statement of Inability to Afford Costs", rule: "TRCP 145", pdfUrl: "/api/v2/library42/tx_04_statement_of_inability/pdf" }]
+              : []),
+          ]
+        : [
+            familySub === "tro_po"
+              ? { tab: "PKT-01", title: "Application for TRO & Temporary Orders (Lead)", rule: "TRCP 680; §§ 6.501, 105.001", pdfUrl: "/api/v2/library42/tx_fam_07_tro_application_affidavit/pdf", isLead: true }
+              : familySub === "sapcr"
+                ? { tab: "PKT-01", title: "Original Petition in SAPCR — Custody/Support (Lead)", rule: "Tex. Fam. Code §§ 102.008, 152.201", pdfUrl: "/api/v2/library42/tx_fam_02_original_petition_sapcr/pdf", isLead: true }
+                : { tab: "PKT-01", title: "Original Petition for Divorce (Lead)", rule: "Tex. Fam. Code §§ 6.301, 6.402", pdfUrl: "/api/v2/library42/tx_fam_01_original_petition_divorce/pdf", isLead: true },
+            { tab: "PKT-02", title: "Civil Case Information Sheet (CIS)", rule: "TRCP 78a", pdfUrl: "/api/v2/library42/tx_02_civil_case_info_sheet/pdf" },
+            { tab: "PKT-03", title: "BVS Form VS-165, Standing Orders & IWO Checklist", rule: "§§ 108.008, 158.001", pdfUrl: "/api/v2/library42/tx_fam_08_bvs_vs165_checklist/pdf" },
+            { tab: "PKT-04", title: "Waiver of Service (Sign ONLY After Filing)", rule: "Tex. Fam. Code § 6.4035", pdfUrl: "/api/v2/library42/tx_fam_03_waiver_of_service/pdf" },
+            ...(feeMode === "fee_waiver"
+              ? [{ tab: "PKT-05", title: "Statement of Inability to Afford Costs", rule: "TRCP 145", pdfUrl: "/api/v2/library42/tx_04_statement_of_inability/pdf" }]
+              : []),
+          ]
     : isDef
     ? [
         { tab: "PKT-01", title: "Original Answer (Lead Document)", rule: "TRCP 92–94", pdfUrl: "/api/v2/library42/tx_05_original_answer/pdf", isLead: true },
@@ -332,7 +357,7 @@ export function EFileWorkbench(props: {
         </p>
       ) : null}
       {isFamily && !isBc ? (
-        <p
+        <div
           style={{
             margin: 0,
             padding: "8px 12px",
@@ -341,10 +366,44 @@ export function EFileWorkbench(props: {
             border: "1px solid rgba(96, 165, 250, 0.45)",
             color: "#dbeafe",
             fontSize: 12,
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 8,
           }}
         >
-          👨‍👩‍👧 <b>Texas Family Packet Guardrails:</b> Minor children use initials only (TRCP 21c) · Attach County Standing Orders · Divorce requires a 60-day waiting period (Tex. Fam. Code § 6.702) &amp; BVS Form VS-165.
-        </p>
+          <span>
+            👨‍👩‍👧 <b>Texas Family Packet Guardrails ({familySub.toUpperCase()}):</b> Minor children use initials only (TRCP 21c) · Attach County Standing Orders ·{" "}
+            {familySub === "tro_po"
+              ? "TRO expires in 14 days (TRCP 680) and requires a sworn affidavit."
+              : "Divorce requires a 60-day waiting period (Tex. Fam. Code § 6.702) & BVS Form VS-165."}
+          </span>
+          <button
+            type="button"
+            className="chip chip-mini"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setErr("");
+              try {
+                const res = await api.startRonSession(
+                  id,
+                  familySub === "tro_po"
+                    ? "TRO Sworn Affidavit (TRCP 680)"
+                    : "Post-Filing Waiver of Service (§ 6.4035)",
+                );
+                window.open(res.session_url, "_blank", "noopener,noreferrer");
+              } catch (e) {
+                setErr(e instanceof ApiError ? e.message : "Could not open Remote Online Notary session.");
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            ✒️ Notarize {familySub === "tro_po" ? "TRO Affidavit" : "Waiver / Affidavit"} (RON) ↗
+          </button>
+        </div>
       ) : null}
       {jpLockedByLedger && isJp ? (
         <p className="error" style={{ margin: 0 }}>
