@@ -375,25 +375,34 @@ export function App() {
             }
             api.trackEvent("ticket_window_open", "hall_booth", ((caseData as { jurisdiction?: string } | null)?.jurisdiction || "TX"));
           }}
-          familyEnabled={(auth?.enabled_tracks ?? []).includes("family")}
+          familyEnabled={(auth?.enabled_tracks ?? ["civil", "municipal", "family"]).includes("family")}
           onOpenLockedWing={async (w) => {
             setPanelOpen(false);
             setKioskOpen(false);
             setTrafficWindowOpen(false);
-            const familyEnabled = (auth?.enabled_tracks ?? []).includes("family");
-            if (w === "family" && familyEnabled && caseData && !demoMode) {
+            const familyEnabled = (auth?.enabled_tracks ?? ["civil", "municipal", "family"]).includes("family");
+            if (w === "family" && familyEnabled) {
               setLockedWing(null);
-              const updated = await api
-                .saveS01(caseData.id, {
+              if (caseData && !demoMode) {
+                const updated = await api
+                  .saveS01(caseData.id, {
+                    track: "family",
+                    role: caseData.role || "plaintiff",
+                    court_tier: caseData.court_tier === "county" ? "county" : "district",
+                    unlock_prep: true,
+                  })
+                  .catch(() => null);
+                if (updated) {
+                  setCase(updated);
+                  bumpGate();
+                }
+              } else if (caseData && demoMode) {
+                setCase({
+                  ...caseData,
                   track: "family",
-                  role: caseData.role || "plaintiff",
-                  court_tier: caseData.court_tier === "county" ? "county" : "district",
-                  unlock_prep: true,
-                })
-                .catch(() => null);
-              if (updated) {
-                setCase(updated);
-                bumpGate();
+                  family_subtrack: caseData.family_subtrack || "divorce",
+                  court_tier: "district",
+                });
               }
               setHallView(false);
               setKioskOpen(true);
@@ -1037,7 +1046,7 @@ export function App() {
                     : "Guided clerical preparation for Small Estate Affidavits, Muniment of Title, and Texas probate checklists — keeping every statutory notice and heirship document organized."}
               </p>
               <div style={{ fontSize: 11.5, color: "#fde68a", background: "rgba(242,193,78,0.12)", padding: "8px 10px", borderRadius: 8, border: "1px solid rgba(242,193,78,0.35)" }}>
-                This wing is behind a hard gate while <b>Civil Court (TX &amp; BC)</b> and the <b>Main Hall Free City Ticket Window</b> are live in beta.
+                This wing is coming next while <b>Texas Civil</b>, <b>Texas Family &amp; Custody</b>, and the <b>Main Hall Free City Ticket Window</b> are live in beta.
               </div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
                 <button
