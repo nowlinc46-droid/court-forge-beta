@@ -196,14 +196,26 @@ def resolve_ordered_packet_specs(
             return fdocs
 
         is_sapcr = sub == "sapcr"
-        fdocs = [
+        is_tro = sub == "tro_po"
+        lead_doc = (
             {
+                "zip_name": "01_Application_for_TRO_Temporary_Orders_LEAD.pdf",
+                "doc_id": "tx_fam_07_tro_application_affidavit",
+                "role_tag": "LEAD (14d TRO)",
+                "portal_code": "Application for Temporary Restraining Order & Temporary Orders",
+                "rule": "TRCP 680; Tex. Fam. Code §§ 6.501, 105.001",
+            }
+            if is_tro
+            else {
                 "zip_name": "01_Original_Petition_SAPCR_LEAD.pdf" if is_sapcr else "01_Original_Petition_Divorce_LEAD.pdf",
                 "doc_id": "tx_fam_02_original_petition_sapcr" if is_sapcr else "tx_fam_01_original_petition_divorce",
                 "role_tag": "LEAD",
                 "portal_code": "Original Petition — SAPCR" if is_sapcr else "Original Petition for Divorce",
                 "rule": "Tex. Fam. Code § 102.008" if is_sapcr else "Tex. Fam. Code §§ 6.301, 6.402",
-            },
+            }
+        )
+        fdocs = [
+            lead_doc,
             {
                 "zip_name": "02_Civil_Case_Information_Sheet_TRCP78a.pdf",
                 "doc_id": "tx_02_civil_case_info_sheet",
@@ -219,7 +231,14 @@ def resolve_ordered_packet_specs(
                 "rule": "TRCP 99",
             },
             {
-                "zip_name": "04_Waiver_of_Service_POST_FILING_ONLY_6_4035.pdf",
+                "zip_name": "04_BVS_VS165_Standing_Orders_Checklist.pdf",
+                "doc_id": "tx_fam_08_bvs_vs165_checklist",
+                "role_tag": "CHECKLIST",
+                "portal_code": "BVS Form VS-165, County Standing Orders & IWO Checklist",
+                "rule": "Tex. Fam. Code §§ 108.008, 158.001",
+            },
+            {
+                "zip_name": "05_Waiver_of_Service_POST_FILING_ONLY_6_4035.pdf",
                 "doc_id": "tx_fam_03_waiver_of_service",
                 "role_tag": "AGREED ONLY",
                 "portal_code": "Waiver of Service (Sign ONLY AFTER Petition is Filed)",
@@ -228,7 +247,7 @@ def resolve_ordered_packet_specs(
         ]
         if waiver:
             fdocs.append({
-                "zip_name": "05_Statement_of_Inability_TRCP145.pdf",
+                "zip_name": "06_Statement_of_Inability_TRCP145.pdf",
                 "doc_id": "tx_04_statement_of_inability",
                 "role_tag": "FEE WAIVER",
                 "portal_code": "Statement of Inability to Afford Payment of Court Costs",

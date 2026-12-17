@@ -28,6 +28,7 @@ export function Room2Orientation(props: {
 }) {
   const { caseData } = useUi();
   const isDueProcess = props.variant === "due_process" || (!props.variant && caseData?.track === "municipal");
+  const isFamily = !isDueProcess && caseData?.track === "family";
   const [slide, setSlide] = useState(0);
   const [paused, setPaused] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -44,9 +45,13 @@ export function Room2Orientation(props: {
   const isDef = caseData?.role === "defendant";
   const trackLabel = isDueProcess
     ? "TEXAS DUE PROCESS · MUNICIPAL & CIVIL"
-    : isDef
-      ? "DEFENDANT · ORIGINAL ANSWER"
-      : "PLAINTIFF · ORIGINAL PETITION";
+    : isFamily
+      ? isDef
+        ? "TEXAS FAMILY · RESPONDENT BRIEFING"
+        : "TEXAS FAMILY · PETITIONER BRIEFING"
+      : isDef
+        ? "DEFENDANT · ORIGINAL ANSWER"
+        : "PLAINTIFF · ORIGINAL PETITION";
 
   const finishSlideshow = () => {
     if (doneRef.current) return;
@@ -63,7 +68,14 @@ export function Room2Orientation(props: {
         "Slide Three: Right to Evidence and Discovery. Under the Michael Morton Act, Texas Code of Criminal Procedure Article 39 point 14, if you contest a citation you have the statutory right to inspect and receive copies of the officer's notes, dash-cam or body-cam video, and radar calibration logs.",
         "Slide Four: Right to an Ability-to-Pay Review versus Dismissal. Under Code of Criminal Procedure Articles 45A point 251 through 258 and Article 1 point 053, a judge must evaluate your present ability to pay and can order payment plans, community service, or an indigency waiver. Remember: Ability-to-Pay resolves payment only — to keep a ticket off your driving record, request Deferred Disposition, Driving Safety Course, or Contest.",
       ]
-    : [
+    : isFamily
+      ? [
+          "Texas Family Law Library Briefing, Slide One: Jurisdiction and Residency. Under Texas Government Code Section 27 point 031, Justice Courts cannot hear Divorce or Custody cases — file in District Court or County Court at Law. Divorce requires six months in Texas and ninety days in the county under Family Code Section 6 point 301; Custody requires six months Texas home-state residency under Section 152 point 201.",
+          "Slide Two: Minor Child Privacy under Texas Rule of Civil Procedure 21c. Never put a minor child's full name, date of birth, or Social Security number in public court filings. CourtForge automatically converts detected minor names into initials like A point B point for your review.",
+          "Slide Three: The Sixty-Day Wait and Waiver of Service Trap. Texas Family Code Section 6 point 702 prohibits granting a Divorce before day sixty-one unless a family-violence exception applies. Under Section 6 point 4035, a Waiver of Service MUST be notarized and signed AFTER the Petition is filed — signing earlier makes it void.",
+          "Slide Four: Financial Disclosures, Expanded Possession, and Support Math. Filing an Answer triggers mandatory thirty-day financial disclosures under Rule 194 point 2 c. When parents live fifty miles or less apart, Expanded Standard Possession under Section 153 point 3171 is the Texas default, and guideline child support uses the eleven-thousand-seven-hundred-dollar monthly cap effective September 2025.",
+        ]
+      : [
         isDef
           ? "Welcome to the Law Library and Workspace. You chose the Defendant track. Here is the five-step Texas workflow from your story to filing at the Clerk's Office."
           : "Welcome to the Law Library and Workspace. You chose the Plaintiff track. Here is the five-step Texas workflow from your story to filing at the Clerk's Office.",

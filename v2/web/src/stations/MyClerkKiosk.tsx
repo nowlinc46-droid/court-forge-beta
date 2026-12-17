@@ -883,6 +883,108 @@ export function MyClerkKiosk(props: {
                 </span>
               </button>
             </div>
+            {caseData.track === "family" ? (
+              <div
+                style={{
+                  marginTop: 10,
+                  padding: "10px 12px",
+                  borderRadius: 10,
+                  background: "rgba(30, 58, 138, 0.22)",
+                  border: "1px solid rgba(96, 165, 250, 0.45)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 8,
+                }}
+              >
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: "#93c5fd" }}>👨‍👩‍👧 Family Sub-Track:</span>
+                  {[
+                    { id: "divorce", label: "💍 Divorce (Title 1)" },
+                    { id: "sapcr", label: "🧒 Custody / Support SAPCR (Title 5)" },
+                    { id: "tro_po", label: "🛡️ TRO / Protective Order (TRCP 680)" },
+                  ].map((sub) => (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      disabled={busy}
+                      className={(caseData.family_subtrack || "divorce") === sub.id ? "chip chip-mini chip-on" : "chip chip-mini"}
+                      onClick={async () => {
+                        setBusy(true);
+                        setErr("");
+                        try {
+                          await api.saveFamilyMeta(id, { family_subtrack: sub.id });
+                          const refreshed = await api.getCase(id);
+                          setCase(refreshed);
+                          bumpGate();
+                        } catch (e) {
+                          setErr(e instanceof ApiError ? e.message : "Could not update Family sub-track.");
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    >
+                      {sub.label}
+                    </button>
+                  ))}
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+                  {[
+                    { key: "agreed_mode" as const, label: "🤝 Agreed / Uncontested" },
+                    { key: "has_children" as const, label: "🧒 Minor Children (TRCP 21c)" },
+                    { key: "residency_confirmed" as const, label: "📍 Residency / UCCJEA Met" },
+                    { key: "qdro_or_real_estate" as const, label: "🏠 Real Estate / 401k QDRO" },
+                    { key: "missing_spouse" as const, label: "🔎 Missing Spouse (TRCP 106/109)" },
+                    { key: "family_violence_flag" as const, label: "⚠️ Family Violence / Safety" },
+                  ].map((flag) => {
+                    const fmeta = (caseData.family_meta || {}) as Record<string, unknown>;
+                    const on = Boolean(fmeta[flag.key]);
+                    return (
+                      <button
+                        key={flag.key}
+                        type="button"
+                        disabled={busy}
+                        className={on ? "chip chip-mini chip-on" : "chip chip-mini"}
+                        onClick={async () => {
+                          setBusy(true);
+                          setErr("");
+                          try {
+                            await api.saveFamilyMeta(id, { [flag.key]: !on });
+                            const refreshed = await api.getCase(id);
+                            setCase(refreshed);
+                            bumpGate();
+                          } catch (e) {
+                            setErr(e instanceof ApiError ? e.message : "Could not update Family flag.");
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                      >
+                        {on ? "✓ " : ""}{flag.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                {(caseData.family_meta?.minor_initials || []).length > 0 ? (
+                  <div style={{ fontSize: 11.5, color: "#bbf7d0" }}>
+                    <b>TRCP 21c Minor Initials (Redacted):</b> {(caseData.family_meta?.minor_initials || []).join(", ")}
+                  </div>
+                ) : null}
+                {(caseData.family_subtrack === "tro_po" || caseData.family_meta?.family_violence_flag) ? (
+                  <div
+                    style={{
+                      padding: "7px 10px",
+                      borderRadius: 8,
+                      background: "rgba(185, 28, 28, 0.25)",
+                      border: "1px solid rgba(248, 113, 113, 0.65)",
+                      fontSize: 11.5,
+                      color: "#fee2e2",
+                    }}
+                  >
+                    <b>Safety First:</b> In immediate danger, call <b>911</b>. 24/7 National Domestic Violence Hotline: <b>1-800-799-7233</b> (Text START to 88788) · Texas Advocacy Project Free Legal Line: <b>1-800-374-4673</b>. Family-violence findings may waive the 60-day Divorce wait (§ 6.702(c)).
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
               <span style={{ fontSize: 12, fontWeight: 700, color: "#93c5fd" }}>📍 Case Stage:</span>
               {[

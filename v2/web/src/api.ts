@@ -49,6 +49,10 @@ export interface FamilySummaryData {
   has_children: boolean;
   family_violence_flag: boolean;
   residency_confirmed: boolean;
+  agreed_mode?: boolean;
+  missing_spouse?: boolean;
+  qdro_or_real_estate?: boolean;
+  other_household_children?: number;
   clocks: {
     kind: string;
     station_id: string;
@@ -62,20 +66,30 @@ export interface FamilySummaryData {
   }[];
   guideline_support: {
     num_children: number;
+    other_household_children?: number;
     net_monthly_resources: number;
     capped_resources: number;
+    statutory_cap?: number;
+    cap_effective_date?: string;
+    low_income_table_applied?: boolean;
     rate_pct: number;
     estimated_monthly_support: number;
+    medical_reasonable_cost_cap?: number;
+    dental_reasonable_cost_cap?: number;
+    iwo_required_note?: string;
     cap_applied: boolean;
     rule_cite: string;
     disclaimer: string;
   };
   spo_reference: {
     rule_cite: string;
+    under_50_miles_espo?: string[];
     under_100_miles: string[];
     over_100_miles: string[];
     disclaimer: string;
   };
+  portal_links?: { id: string; label: string; url: string; badge: string; note: string }[];
+  safety_hotlines?: { label: string; phone: string; note: string }[];
 }
 
 export interface FamilyMeta {
@@ -83,8 +97,12 @@ export interface FamilyMeta {
   minor_initials?: string[];
   family_violence_flag?: boolean;
   residency_confirmed?: boolean;
+  agreed_mode?: boolean;
+  missing_spouse?: boolean;
+  qdro_or_real_estate?: boolean;
   net_monthly_resources?: number | null;
   num_children?: number | null;
+  other_household_children?: number | null;
 }
 
 export interface CaseData {
@@ -842,6 +860,15 @@ export const api = {
   ) => call<CertifiedMailOrderResult>(`/cases/${id}/services/certified-mail`, json("POST", body)),
   getAlerts: (id: string) => call<DeadlineAlertState>(`/cases/${id}/services/alerts`),
   getFamilySummary: (id: string) => call<FamilySummaryData>(`/cases/${id}/family/summary`),
+  saveFamilyMeta: (
+    id: string,
+    body: FamilyMeta & { family_subtrack?: string },
+  ) =>
+    call<FamilySummaryData>(`/cases/${id}/family/meta`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
   generateExhibitTranscript: (id: string, exId: string) =>
     call<{ exhibit_id: string; exhibit_code: string; filename: string; line_count: number; pii_redacted: number; notice: string }>(
       `/cases/${id}/exhibits/${exId}/transcript`,
@@ -1059,6 +1086,7 @@ export interface AuthMeData {
   google_client_id?: string;
   user: { id: string; email: string } | null;
   active_case_id: string;
+  enabled_tracks?: string[];
 }
 
 export interface BinderPreviewData {

@@ -388,8 +388,34 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
                   </button>
                 );
               })}
+              <span style={{ color: "#cbd5e1", fontWeight: 700, marginLeft: 8 }}>Other Household Kids (§ 154.129):</span>
+              {[0, 1, 2].map((ok) => {
+                const curOther = Number(caseData?.family_meta?.other_household_children ?? familySummary?.other_household_children ?? 0);
+                return (
+                  <button
+                    key={ok}
+                    type="button"
+                    disabled={busy}
+                    className={curOther === ok ? "chip chip-mini chip-on" : "chip chip-mini"}
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        const updated = await api.saveS01(id, {
+                          family_meta: { ...(caseData?.family_meta || {}), other_household_children: ok },
+                        });
+                        setCase(updated);
+                        setFamilySummary(await api.getFamilySummary(id));
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    {ok === 2 ? "2+" : String(ok)}
+                  </button>
+                );
+              })}
               <span style={{ color: "#cbd5e1", fontWeight: 700, marginLeft: 8 }}>Net Monthly Resources:</span>
-              {[2500, 4000, 6000, 8000, 9200].map((amt) => {
+              {[900, 2500, 4000, 6000, 9000, 11700].map((amt) => {
                 const curRes = Number(caseData?.family_meta?.net_monthly_resources ?? 0);
                 return (
                   <button
@@ -410,20 +436,28 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
                       }
                     }}
                   >
-                    ${amt.toLocaleString("en-US")}{amt === 9200 ? "+ Cap" : ""}
+                    ${amt.toLocaleString("en-US")}{amt === 900 ? " Low-Inc" : amt === 11700 ? "+ Cap" : ""}
                   </button>
                 );
               })}
             </div>
             {familySummary && familySummary.guideline_support.estimated_monthly_support > 0 ? (
-              <div style={{ padding: "6px 10px", borderRadius: 6, background: "rgba(15,23,42,0.7)", color: "#fef08a" }}>
-                <b>Clerical Guideline Estimate ({familySummary.guideline_support.rate_pct}%):</b>{" "}
-                ${familySummary.guideline_support.estimated_monthly_support.toLocaleString("en-US", { minimumFractionDigits: 2 })}/mo ·{" "}
-                <span style={{ color: "#cbd5e1", fontSize: 11 }}>{familySummary.guideline_support.disclaimer}</span>
+              <div style={{ padding: "6px 10px", borderRadius: 6, background: "rgba(15,23,42,0.7)", color: "#fef08a", display: "flex", flexDirection: "column", gap: 4 }}>
+                <div>
+                  <b>Clerical Guideline Estimate ({familySummary.guideline_support.rate_pct}%):</b>{" "}
+                  ${familySummary.guideline_support.estimated_monthly_support.toLocaleString("en-US", { minimumFractionDigits: 2 })}/mo
+                  {familySummary.guideline_support.low_income_table_applied ? " (Low-Income Table § 154.125(c))" : ""}
+                  {familySummary.guideline_support.cap_applied ? " ($11,700 Cap eff. Sept 1, 2025)" : ""}
+                </div>
+                <div style={{ fontSize: 11, color: "#cbd5e1" }}>
+                  Medical cap (9%, § 154.181): ~${(familySummary.guideline_support.medical_reasonable_cost_cap ?? 0).toFixed(2)}/mo ·
+                  Dental cap (1.5%, § 154.1815): ~${(familySummary.guideline_support.dental_reasonable_cost_cap ?? 0).toFixed(2)}/mo ·{" "}
+                  {familySummary.guideline_support.disclaimer}
+                </div>
               </div>
             ) : null}
             <div style={{ fontSize: 11, color: "#94a3b8" }}>
-              <b>Standard Possession Order (SPO · Tex. Fam. Code § 153.312):</b> 1st, 3rd &amp; 5th weekends · Thursday evenings during school · Alternating holidays · 30 days summer (≤100 mi).
+              <b>Expanded SPO Default (≤ 50 mi · Tex. Fam. Code § 153.3171):</b> 1st, 3rd &amp; 5th weekends (Fri dismissal → Mon drop-off) · Thu overnights · Alternating holidays · 30d summer. (51–100 mi: Standard SPO § 153.312 · &gt;100 mi: 42d summer § 153.313.)
             </div>
           </div>
         ) : null}

@@ -214,6 +214,11 @@ def read_me(request: Request, db: Session = Depends(get_db)):
         c = db.scalars(select(Case).where(Case.user_id == user.id).order_by(Case.created_at.desc())).first()
         if c:
             active_case_id = c.id
+    enabled_tracks = [
+        t.strip().lower()
+        for t in (os.getenv("CF2_ENABLED_TRACKS") or "civil,municipal").split(",")
+        if t.strip()
+    ]
     return {
         "authenticated": bool(user),
         "auth_required": auth_required(),
@@ -221,6 +226,7 @@ def read_me(request: Request, db: Session = Depends(get_db)):
         "google_client_id": _google_client_id(),
         "user": {"id": user.id, "email": user.email} if user else None,
         "active_case_id": active_case_id,
+        "enabled_tracks": enabled_tracks,
     }
 
 

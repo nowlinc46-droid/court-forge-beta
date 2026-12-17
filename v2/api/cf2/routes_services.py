@@ -362,7 +362,13 @@ def get_binder_preview(case_id: str, db: Session = Depends(get_db)):
     checkout_url = ""
     if paywall_mode == "whop":
         from cf2.cartridges import tx_municipal
-        checkout_url = (os.getenv("CF2_WHOP_CIVIL_URL") or tx_municipal.WHOP_CIVIL_SUITE_URL).strip()
+        if (case.track or "civil").lower() == "family":
+            checkout_url = (
+                os.getenv("CF2_WHOP_FAMILY_URL")
+                or "https://whop.com/courtforge-pro-se-courthouse/"
+            ).strip()
+        else:
+            checkout_url = (os.getenv("CF2_WHOP_CIVIL_URL") or tx_municipal.WHOP_CIVIL_SUITE_URL).strip()
 
     p_names = [p.name for p in parties if p.side == "plaintiff" and p.name]
     d_names = [p.name for p in parties if p.side == "defendant" and p.name]
@@ -1197,9 +1203,23 @@ def download_attorney_handoff_zip(case_id: str, db: Session = Depends(get_db)):
     )
 
 
+class FamilyMetaIn(BaseModel):
+    family_subtrack: str | None = None
+    has_children: bool | None = None
+    minor_initials: list[str] | None = None
+    family_violence_flag: bool | None = None
+    residency_confirmed: bool | None = None
+    agreed_mode: bool | None = None
+    missing_spouse: bool | None = None
+    qdro_or_real_estate: bool | None = None
+    net_monthly_resources: float | None = None
+    num_children: int | None = None
+    other_household_children: int | None = None
+
+
 @router.get("/family/summary")
 def get_family_summary(case_id: str, db: Session = Depends(get_db)):
-    """Read-only Texas Family clocks, clerical § 154.125 child-support guideline math, and SPO quick reference."""
+    """Read-only Texas Family clocks, clerical §§ 154.125/154.129/154.181 child/medical/dental math, and SPO/ESPO reference."""
     from cf2.cartridges import tx_family
     from cf2.models import ServiceEvent
 
@@ -1209,6 +1229,7 @@ def get_family_summary(case_id: str, db: Session = Depends(get_db)):
     fmeta = dict(case.family_meta or {})
     net_res = float(fmeta.get("net_monthly_resources") or 0.0)
     num_kids = int(fmeta.get("num_children") or len(fmeta.get("minor_initials") or []) or (1 if fmeta.get("has_children") else 0))
+    other_kids = int(fmeta.get("other_household_children") or 0)
 
     return {
         "track": (case.track or "civil").lower(),
@@ -1217,10 +1238,58 @@ def get_family_summary(case_id: str, db: Session = Depends(get_db)):
         "has_children": bool(fmeta.get("has_children")),
         "family_violence_flag": bool(fmeta.get("family_violence_flag")),
         "residency_confirmed": bool(fmeta.get("residency_confirmed")),
+        "agreed_mode": bool(fmeta.get("agreed_mode")),
+        "missing_spouse": bool(fmeta.get("missing_spouse")),
+        "qdro_or_real_estate": bool(fmeta.get("qdro_or_real_estate")),
+        "other_household_children": other_kids,
         "clocks": tx_family.compute_family_clocks(case, filings, svc_events),
-        "guideline_support": tx_family.compute_guideline_support(net_res, num_kids),
+        "guideline_support": tx_family.compute_guideline_support(net_res, num_kids, other_household_children=other_kids),
         "spo_reference": tx_family.SPO_QUICK_REFERENCE,
+        "portal_links": tx_family.FAMILY_PORTAL_LINKS,
+        "safety_hotlines": tx_family.FAMILY_SAFETY_HOTLINES,
     }
+
+
+@router.put("/family/meta")
+def update_family_meta(case_id: str, body: FamilyMetaIn, db: Session = Depends(get_db)):
+    """Save user-confirmed Texas Family metadata (subtrack, TRCP 21c minor initials, forks, support inputs)."""
+    from cf2.cartridges import tx_family
+
+    case = _case(db, case_id)
+    case.track = "family"
+    if (case.court_tier or "").lower() in ("", "jp"):
+        case.court_tier = "district"
+    if body.family_subtrack is not None:
+        sub = body.family_subtrack.strip().lower()
+        if sub in tx_family.TX_FAMILY_SUBTRACKS:
+            case.family_subtrack = sub
+    fmeta = dict(case.family_meta or {})
+    if body.has_children is not None:
+        fmeta["has_children"] = bool(body.has_children)
+    if body.minor_initials is not None:
+        cleaned = [tx_family.minor_initials(m) for m in body.minor_initials if (m or "").strip()]
+        fmeta["minor_initials"] = [x for x in dict.fromkeys(cleaned) if x]
+        if fmeta["minor_initials"]:
+            fmeta["has_children"] = True
+    if body.family_violence_flag is not None:
+        fmeta["family_violence_flag"] = bool(body.family_violence_flag)
+    if body.residency_confirmed is not None:
+        fmeta["residency_confirmed"] = bool(body.residency_confirmed)
+    if body.agreed_mode is not None:
+        fmeta["agreed_mode"] = bool(body.agreed_mode)
+    if body.missing_spouse is not None:
+        fmeta["missing_spouse"] = bool(body.missing_spouse)
+    if body.qdro_or_real_estate is not None:
+        fmeta["qdro_or_real_estate"] = bool(body.qdro_or_real_estate)
+    if body.net_monthly_resources is not None:
+        fmeta["net_monthly_resources"] = max(0.0, float(body.net_monthly_resources))
+    if body.num_children is not None:
+        fmeta["num_children"] = max(0, int(body.num_children))
+    if body.other_household_children is not None:
+        fmeta["other_household_children"] = max(0, int(body.other_household_children))
+    case.family_meta = fmeta
+    db.commit()
+    return get_family_summary(case_id, db)
 
 
 # ---------------- CIVIL TRANSACTIONAL FULFILLMENT SERVICES (ALL 6) ----------------
@@ -1546,7 +1615,12 @@ def _case_has_whop_entitlement(db: Session, case: Case, product_kind: str) -> bo
     if not user or not user.email:
         return False
     email_norm = user.email.strip().lower()
-    allowed = (product_kind,) if product_kind == "civil_suite" else ("municipal_kit", "civil_suite")
+    if product_kind == "family_suite":
+        allowed = ("family_suite",)
+    elif product_kind == "civil_suite":
+        allowed = ("civil_suite",)
+    else:
+        allowed = ("municipal_kit", "civil_suite")
     row = db.scalar(
         select(WhopEntitlement).where(
             WhopEntitlement.email == email_norm,
@@ -1617,7 +1691,9 @@ async def whop_payment_webhook(request: Request, db: Session = Depends(get_db)):
     except Exception:
         amt_cents = 0
 
-    if "civil" in prod_blob or "suite" in prod_blob or amt_cents >= 5000:
+    if any(k in prod_blob for k in ("family", "divorce", "custody", "sapcr")):
+        kind = "family_suite"
+    elif "civil" in prod_blob or "suite" in prod_blob or amt_cents >= 5000:
         kind = "civil_suite"
     elif "ticket" in prod_blob or "traffic" in prod_blob or "municipal" in prod_blob or amt_cents >= 1000:
         kind = "municipal_kit"
@@ -1646,14 +1722,24 @@ async def whop_payment_webhook(request: Request, db: Session = Depends(get_db)):
     if user:
         user_cases = list(db.scalars(select(Case).where(Case.user_id == user.id)).all())
         for c in user_cases:
+            ctrack = (c.track or "civil").lower()
             m6 = dict(c.m6_state or {})
-            if kind == "civil_suite":
-                m6["binder_paid"] = True
-                m6["municipal_kit_paid"] = True
+            if kind == "family_suite":
+                if ctrack == "family":
+                    m6["binder_paid"] = True
+                    c.m6_state = m6
+                    unlocked_cases += 1
+            elif kind == "civil_suite":
+                if ctrack != "family":
+                    m6["binder_paid"] = True
+                    m6["municipal_kit_paid"] = True
+                    c.m6_state = m6
+                    unlocked_cases += 1
             else:
-                m6["municipal_kit_paid"] = True
-            c.m6_state = m6
-            unlocked_cases += 1
+                if ctrack == "municipal":
+                    m6["municipal_kit_paid"] = True
+                    c.m6_state = m6
+                    unlocked_cases += 1
 
     db.commit()
     return {"ok": True, "email": email_norm, "product_kind": kind, "unlocked_cases": unlocked_cases}

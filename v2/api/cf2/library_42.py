@@ -641,6 +641,45 @@ FAMILY_TX_LIBRARY: list[dict[str, Any]] = [
         "checkboxes": ["60-Day Divorce Wait Satisfied (§ 6.702)", "BVS Form VS-165 Ready for Clerk", "Both Parties Signed Agreed Decree"],
         "cos": False, "verification": False, "conference": False, "judge_sig": True,
     },
+    {
+        "num": 7, "id": "tx_fam_07_tro_application_affidavit", "track": "family", "category": "foundation", "station": "S06",
+        "title": "Application for Temporary Restraining Order (TRO) & Temporary Orders", "rule": "TRCP 680; Tex. Fam. Code §§ 6.501, 105.001", "party": "Petitioner",
+        "heading": "APPLICATION FOR TEMPORARY RESTRAINING ORDER & TEMPORARY ORDERS",
+        "intro": "Emergency relief worksheet under TRCP 680 and Tex. Fam. Code §§ 6.501 / 105.001. A TRO expires after 14 days unless extended; minor children MUST use initials only (TRCP 21c):",
+        "sections": [
+            ("1. IMMEDIATE & IRREPARABLE HARM FACTS (Dates, Incidents — Initials Only for Minors)", 90),
+            ("2. TEMPORARY RESTRAINTS & TEMPORARY ORDERS REQUESTED (Property / Children)", 85),
+            ("3. SWORN AFFIDAVIT / DECLARATION IN SUPPORT (Notarize via RON or Verify per TRCP 680)", 80),
+        ],
+        "checkboxes": ["14-Day TRO Expiration Calendared (TRCP 680)", "Temporary Orders Hearing Date Requested", "Family Violence Safety Resources Reviewed (§ 82.002)"],
+        "cos": False, "verification": True, "conference": False,
+    },
+    {
+        "num": 8, "id": "tx_fam_08_bvs_vs165_checklist", "track": "family", "category": "foundation", "station": "S08",
+        "title": "BVS Form VS-165, Standing Orders & Alternative Service Checklist", "rule": "Tex. Fam. Code §§ 6.409, 6.702, 108.008; TRCP 106", "party": "Petitioner",
+        "heading": "TEXAS FAMILY FILING COMPANION CHECKLIST (VS-165 · STANDING ORDERS · SERVICE)",
+        "intro": "Clerical companion checklist for Texas District & County Court at Law family filings. Check each county-required item before submitting on eFileTexas:",
+        "sections": [
+            ("1. COUNTY STANDING ORDERS & BVS FORM VS-165 (Required Before Final Decree — § 108.008)", 80),
+            ("2. INCOME WITHHOLDING ORDER (IWO — § 158.001) & MEDICAL/DENTAL SUPPORT (§§ 154.181–154.183)", 80),
+            ("3. MISSING SPOUSE / ALTERNATIVE SERVICE NOTES (TRCP 106 / 109 / § 6.409 Diligent Search)", 80),
+        ],
+        "checkboxes": ["County Standing Orders Attached", "Official DSHS Form VS-165 Prepared", "IWO & Medical/Dental Support Addressed", "QDRO / Real Estate Deed Flagged (If Applicable)"],
+        "cos": False, "verification": False, "conference": False,
+    },
+    {
+        "num": 9, "id": "tx_fam_09_spo_parenting_plan_worksheet", "track": "family", "category": "trial_post_judgment", "station": "S12",
+        "title": "Standard & Expanded Possession Order (SPO/ESPO) Parenting Plan Worksheet", "rule": "Tex. Fam. Code Ch. 153, Subch. F (§§ 153.312, 153.313, 153.3171)", "party": "Both",
+        "heading": "TEXAS POSSESSION SCHEDULE & HOLIDAY WORKSHEET (SPO / EXPANDED SPO)",
+        "intro": "Organize possession & holiday logistics under Tex. Fam. Code Ch. 153, Subch. F. Expanded SPO (§ 153.3171) is the Texas statutory default when parents live 50 miles or less apart:",
+        "sections": [
+            ("1. DISTANCE TIER & SCHOOL-YEAR POSSESSION (<=50 mi ESPO / 51-100 mi SPO / >100 mi)", 85),
+            ("2. HOLIDAYS, SPRING BREAK & EXTENDED SUMMER POSSESSION (30d or 42d)", 85),
+            ("3. EXCHANGE LOCATION, NOTICE & CO-PARENTING COURSE NOTES", 80),
+        ],
+        "checkboxes": ["<= 50 Miles — Expanded SPO Default (§ 153.3171)", "51–100 Miles — Standard SPO (§ 153.312)", "> 100 Miles — Over-100-Mile SPO (§ 153.313)", "Minor Children Identified by Initials Only (TRCP 21c)"],
+        "cos": False, "verification": False, "conference": False,
+    },
 ]
 
 

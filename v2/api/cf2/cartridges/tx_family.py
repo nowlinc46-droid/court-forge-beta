@@ -36,7 +36,7 @@ TX_FAMILY_SUBTRACKS: dict[str, dict[str, str]] = {
     },
 }
 
-# Tex. Fam. Code § 154.125 guideline percentages (1 to 5+ children)
+# Tex. Fam. Code § 154.125(b) standard guideline percentages (1 to 5+ children, >= $1,000/mo net resources)
 _SUPPORT_PCT_BY_CHILDREN: dict[int, float] = {
     1: 20.0,
     2: 25.0,
@@ -45,8 +45,66 @@ _SUPPORT_PCT_BY_CHILDREN: dict[int, float] = {
     5: 40.0,
 }
 
-# Statutory net monthly resources cap under Tex. Fam. Code § 154.125(a-1) (verify current OAG cap)
-STATUTORY_NET_RESOURCES_CAP = 9200.0
+# Tex. Fam. Code § 154.125(c) low-income guideline percentages (< $1,000/mo net resources)
+_LOW_INCOME_PCT_BY_CHILDREN: dict[int, float] = {
+    1: 15.0,
+    2: 20.0,
+    3: 25.0,
+    4: 30.0,
+    5: 35.0,
+}
+
+# Tex. Fam. Code § 154.129 multiple-family adjusted guideline table:
+# (children_before_court, other_children_not_before_court) -> percentage
+_MULTI_HOUSEHOLD_PCT: dict[tuple[int, int], float] = {
+    (1, 1): 17.50, (1, 2): 16.00, (1, 3): 14.75, (1, 4): 13.60,
+    (2, 1): 22.50, (2, 2): 20.63, (2, 3): 19.00, (2, 4): 17.50,
+    (3, 1): 27.38, (3, 2): 25.20, (3, 3): 23.25, (3, 4): 21.50,
+    (4, 1): 32.20, (4, 2): 29.75, (4, 3): 27.50, (4, 4): 25.43,
+    (5, 1): 37.33, (5, 2): 34.50, (5, 3): 31.86, (5, 4): 29.50,
+}
+
+# Statutory net monthly resources cap under Tex. Fam. Code § 154.125(a-1) (OAG 6-year adjustment effective Sept 1, 2025)
+STATUTORY_NET_RESOURCES_CAP = 11700.0
+STATUTORY_NET_RESOURCES_CAP_EFFECTIVE = "2025-09-01"
+LOW_INCOME_THRESHOLD = 1000.0
+
+FAMILY_PORTAL_LINKS: list[dict[str, str]] = [
+    {
+        "id": "tx_oag_cs",
+        "label": "Texas OAG Child Support Portal (Official)",
+        "url": "https://www.texasattorneygeneral.gov/child-support",
+        "badge": "OFFICIAL OAG",
+        "note": "Official Texas Attorney General child support & Income Withholding Order (IWO) resources (Tex. Fam. Code § 158.001).",
+    },
+    {
+        "id": "tx_dshs_vs165",
+        "label": "Texas DSHS Form VS-165 (BVS Information on Suit Affecting Family)",
+        "url": "https://www.dshs.texas.gov/vital-statistics",
+        "badge": "OFFICIAL DSHS",
+        "note": "Required by Texas District Clerks before finalizing a Divorce or SAPCR order (Tex. Fam. Code § 108.008).",
+    },
+    {
+        "id": "tx_standing_orders",
+        "label": "TexasLawHelp — County Standing Orders & Family Guides",
+        "url": "https://texaslawhelp.org/family-divorce-children",
+        "badge": "OFFICIAL RESOURCE",
+        "note": "Check your county's mandatory Standing Orders (attach to every Divorce/SAPCR petition where required).",
+    },
+    {
+        "id": "tx_state_bar_family",
+        "label": "State Bar of Texas Lawyer Referral (QDRO / Contested Custody)",
+        "url": "https://www.texasbar.com/AM/Template.cfm?Section=Lawyer_Referral_Service_LRIS_",
+        "badge": "STATE BAR TX",
+        "note": "Neutral referral to a licensed Texas family attorney for QDRO retirement splits, real-estate deeds, or contested custody.",
+    },
+]
+
+FAMILY_SAFETY_HOTLINES: list[dict[str, str]] = [
+    {"label": "Emergency", "phone": "911", "note": "Immediate danger"},
+    {"label": "National Domestic Violence Hotline", "phone": "1-800-799-7233", "note": "24/7 confidential support (Text START to 88788)"},
+    {"label": "Texas Advocacy Project (Free Legal Line)", "phone": "1-800-374-4673", "note": "Texas protective order & family-violence legal help"},
+]
 
 _INITIALS_RE = re.compile(r"^(?:[A-Z]\.){1,4}$")
 
@@ -56,18 +114,25 @@ _MINOR_CUE_RE = re.compile(
 )
 
 SPO_QUICK_REFERENCE: dict[str, Any] = {
-    "rule_cite": "Tex. Fam. Code Ch. 153, Subch. F (§§ 153.312–153.313)",
+    "rule_cite": "Tex. Fam. Code Ch. 153, Subch. F (§§ 153.312, 153.313, 153.3171)",
+    "under_50_miles_espo": [
+        "DEFAULT when parents live ≤ 50 miles apart (Tex. Fam. Code § 153.3171 — Expanded SPO)",
+        "1st, 3rd, and 5th weekends: Fri school dismissal through Mon school drop-off",
+        "Thursday overnights during the school term (Thu school dismissal through Fri school drop-off)",
+        "Alternating major holidays (Thanksgiving, Winter Break, Spring Break) + 30 days summer",
+    ],
     "under_100_miles": [
+        "Parents living 51–100 miles apart (Tex. Fam. Code § 153.312 — Standard SPO)",
         "1st, 3rd, and 5th weekends of the month (Fri 6:00 p.m. – Sun 6:00 p.m.)",
         "Thursday evenings during the school term (6:00 p.m. – 8:00 p.m.)",
-        "Alternating major holidays (Thanksgiving, Winter Break, Spring Break)",
-        "30 days of extended summer possession",
+        "Alternating major holidays (Thanksgiving, Winter Break, Spring Break) + 30 days summer",
     ],
     "over_100_miles": [
+        "Parents living > 100 miles apart (Tex. Fam. Code § 153.313)",
         "1st, 3rd, and 5th weekends OR one weekend per month of choice",
         "Every Spring Break + 42 days of extended summer possession",
     ],
-    "disclaimer": "General Texas Standard Possession Order (SPO) reference only — not legal advice.",
+    "disclaimer": "General Texas Standard & Expanded Possession Order reference only — not legal advice.",
 }
 
 
@@ -129,34 +194,64 @@ def redact_minor_names(text: str, minor_names: list[str] | None) -> tuple[str, i
     return out, total
 
 
-def compute_guideline_support(net_monthly_resources: float, num_children: int) -> dict[str, Any]:
-    """Pure clerical math for Texas Family Code § 154.125 child-support guidelines (Non-UPL)."""
+def compute_guideline_support(
+    net_monthly_resources: float,
+    num_children: int,
+    other_household_children: int = 0,
+) -> dict[str, Any]:
+    """Pure clerical math for Texas Family Code §§ 154.125, 154.129, 154.181–154.183 child, medical & dental support."""
     resources = max(0.0, float(net_monthly_resources or 0.0))
     kids = max(0, int(num_children or 0))
+    other_kids = max(0, int(other_household_children or 0))
+    med_cap = round(resources * 0.09, 2)
+    dental_cap = round(resources * 0.015, 2)
     if kids == 0:
         return {
             "num_children": 0,
+            "other_household_children": other_kids,
             "net_monthly_resources": round(resources, 2),
             "capped_resources": 0.0,
+            "statutory_cap": STATUTORY_NET_RESOURCES_CAP,
+            "cap_effective_date": STATUTORY_NET_RESOURCES_CAP_EFFECTIVE,
+            "low_income_table_applied": False,
             "rate_pct": 0.0,
             "estimated_monthly_support": 0.0,
+            "medical_reasonable_cost_cap": 0.0,
+            "dental_reasonable_cost_cap": 0.0,
             "cap_applied": False,
-            "rule_cite": "Tex. Fam. Code § 154.125",
+            "rule_cite": "Tex. Fam. Code §§ 154.125, 154.181–154.183, 158.001",
             "disclaimer": "Clerical guideline math only (Tex. Fam. Code § 154.125) — not legal advice.",
         }
-    pct = _SUPPORT_PCT_BY_CHILDREN.get(kids, 40.0)
+    kids_key = min(kids, 5)
+    low_income = 0.0 < resources < LOW_INCOME_THRESHOLD
+    if other_kids > 0 and not low_income:
+        pct = _MULTI_HOUSEHOLD_PCT.get((kids_key, min(other_kids, 4)), _SUPPORT_PCT_BY_CHILDREN[kids_key])
+        cite = "Tex. Fam. Code §§ 154.125, 154.129, 154.181–154.183"
+    elif low_income:
+        pct = _LOW_INCOME_PCT_BY_CHILDREN.get(kids_key, 35.0)
+        cite = "Tex. Fam. Code § 154.125(c) (Low-Income Table); §§ 154.181–154.183"
+    else:
+        pct = _SUPPORT_PCT_BY_CHILDREN.get(kids_key, 40.0)
+        cite = "Tex. Fam. Code § 154.125(a-1)–(b); §§ 154.181–154.183"
     capped = min(resources, STATUTORY_NET_RESOURCES_CAP)
     monthly = round(capped * (pct / 100.0), 2)
     return {
         "num_children": kids,
+        "other_household_children": other_kids,
         "net_monthly_resources": round(resources, 2),
         "capped_resources": round(capped, 2),
+        "statutory_cap": STATUTORY_NET_RESOURCES_CAP,
+        "cap_effective_date": STATUTORY_NET_RESOURCES_CAP_EFFECTIVE,
+        "low_income_table_applied": low_income,
         "rate_pct": pct,
         "estimated_monthly_support": monthly,
+        "medical_reasonable_cost_cap": med_cap,
+        "dental_reasonable_cost_cap": dental_cap,
+        "iwo_required_note": "Texas orders generally include an Income Withholding Order (IWO) under Tex. Fam. Code § 158.001.",
         "cap_applied": resources > STATUTORY_NET_RESOURCES_CAP,
-        "rule_cite": "Tex. Fam. Code § 154.125",
+        "rule_cite": cite,
         "disclaimer": (
-            "Clerical guideline math only (Tex. Fam. Code § 154.125; statutory cap check required) — "
+            f"Clerical guideline math only ({cite}; ${STATUTORY_NET_RESOURCES_CAP:,.0f}/mo cap eff. {STATUTORY_NET_RESOURCES_CAP_EFFECTIVE}) — "
             "not legal advice or a prediction of court orders."
         ),
     }

@@ -364,10 +364,30 @@ export function App() {
             }
             api.trackEvent("ticket_window_open", "hall_booth", ((caseData as { jurisdiction?: string } | null)?.jurisdiction || "TX"));
           }}
-          onOpenLockedWing={(w) => {
+          onOpenLockedWing={async (w) => {
             setPanelOpen(false);
             setKioskOpen(false);
             setTrafficWindowOpen(false);
+            const familyEnabled = (auth?.enabled_tracks ?? []).includes("family");
+            if (w === "family" && familyEnabled && caseData && !demoMode) {
+              setLockedWing(null);
+              const updated = await api
+                .saveS01(caseData.id, {
+                  track: "family",
+                  role: caseData.role || "plaintiff",
+                  court_tier: caseData.court_tier === "county" ? "county" : "district",
+                  unlock_prep: true,
+                })
+                .catch(() => null);
+              if (updated) {
+                setCase(updated);
+                bumpGate();
+              }
+              setHallView(false);
+              setKioskOpen(true);
+              api.trackEvent("family_wing_open", "hall_wing", ((caseData as { jurisdiction?: string } | null)?.jurisdiction || "TX"));
+              return;
+            }
             setLockedWing(w);
             api.trackEvent("wing_gate_click", w, ((caseData as { jurisdiction?: string } | null)?.jurisdiction || "TX"));
           }}
