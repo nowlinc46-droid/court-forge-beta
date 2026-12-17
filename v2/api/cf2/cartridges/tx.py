@@ -24,6 +24,12 @@ TX_COURT_TIERS = {
         "cite": "Tex. Const. art. V, § 8; TRCP 47",
         "citation_status": "verified_primary",
     },
+    "business": {
+        "label": "Texas Business Court",
+        "cap": "Qualifying governance (≥$5M) or commercial (≥$10M) disputes",
+        "cite": "Tex. Gov't Code Ch. 25A (§§ 25A.004, 25A.007 — Fifteenth Court of Appeals)",
+        "citation_status": "verified_primary",
+    },
 }
 
 

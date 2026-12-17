@@ -51,22 +51,49 @@ VERIFIED_LANDMARKS: dict[str, list[dict[str, str]]] = {
             "url": "https://www.courtlistener.com/c/S.W.3d/81/812/",
         },
         {
-            "family": "negligence",
-            "case_name": "Wal-Mart Stores, Inc. v. Reece",
-            "citation": "81 S.W.3d 812 (Tex. 2002)",
+            "family": "fiduciary_duty",
+            "case_name": "ERI Consulting Engineers, Inc. v. Swinnea",
+            "citation": "318 S.W.3d 867 (Tex. 2010)",
             "court": "Supreme Court of Texas",
-            "year": "2002",
-            "summary": "Establishes temporal-evidence standard for constructive notice in Texas premises-liability negligence actions.",
-            "url": "https://www.courtlistener.com/c/S.W.3d/81/812/",
+            "year": "2010",
+            "summary": "Addresses breach of fiduciary duty, equitable forfeiture/disgorgement remedies, and lost-profits causation in Texas business disputes.",
+            "url": "https://www.courtlistener.com/c/S.W.3d/318/867/",
+        },
+        {
+            "family": "tortious_interference",
+            "case_name": "Prudential Ins. Co. of Am. v. Fin. Review Servs., Inc.",
+            "citation": "29 S.W.3d 74 (Tex. 2000)",
+            "court": "Supreme Court of Texas",
+            "year": "2000",
+            "summary": "Sets out the elements of tortious interference with an existing contract and the affirmative defense of legal justification.",
+            "url": "https://www.courtlistener.com/c/S.W.3d/29/74/",
+        },
+        {
+            "family": "partnership",
+            "case_name": "Energy Transfer Partners, L.P. v. Enterprise Products Partners, L.P.",
+            "citation": "593 S.W.3d 732 (Tex. 2020)",
+            "court": "Supreme Court of Texas",
+            "year": "2020",
+            "summary": "Holds parties can contract for conditions precedent to preclude unintentional partnership formation under Tex. Bus. Orgs. Code § 152.052.",
+            "url": "https://www.courtlistener.com/c/S.W.3d/593/732/",
+        },
+        {
+            "family": "trade_secrets",
+            "case_name": "Southwestern Energy Prod. Co. v. Berry-Helfand",
+            "citation": "491 S.W.3d 699 (Tex. 2016)",
+            "court": "Supreme Court of Texas",
+            "year": "2016",
+            "summary": "Examines trade-secret misappropriation damages, reasonable royalty calculations, and fiduciary-duty overlap in Texas.",
+            "url": "https://www.courtlistener.com/c/S.W.3d/491/699/",
         },
         {
             "family": "fraud",
-            "case_name": "Tony Gullo Motors I, L.P. v. Chapa",
-            "citation": "212 S.W.3d 299 (Tex. 2006)",
+            "case_name": "Formosa Plastics Corp. USA v. Presidio Engineers & Contractors, Inc.",
+            "citation": "960 S.W.2d 41 (Tex. 1998)",
             "court": "Supreme Court of Texas",
-            "year": "2006",
-            "summary": "Distinguishes fraud misrepresentation damages from mere breach of contract remedies in Texas civil litigation.",
-            "url": "https://www.courtlistener.com/c/S.W.3d/212/299/",
+            "year": "1998",
+            "summary": "Holds fraudulent inducement is independently actionable in tort even when the only loss is the economic loss of the contract itself.",
+            "url": "https://www.courtlistener.com/c/S.W.2d/960/41/",
         },
     ],
     "BC": [
@@ -107,12 +134,28 @@ def search_primary_cases(jurisdiction: str, claim_families: list[str], live_look
     fams = [f.strip().lower() for f in (claim_families or []) if f and f.strip()]
     base_list = VERIFIED_LANDMARKS.get(jur, VERIFIED_LANDMARKS["TX"])
 
-    # Prioritize matching claim families first, then fill with general landmarks
-    matched = [c for c in base_list if c["family"] in fams] if fams else []
-    others = [c for c in base_list if c not in matched]
+    # Prioritize matching claim families first and deduplicate by case_name
+    fam_set = set(fams)
+    if "fiduciary_duty" in fam_set or "debt_contract" in fam_set:
+        fam_set.add("partnership")
+    matched: list[dict[str, str]] = []
+    others: list[dict[str, str]] = []
+    seen_base: set[str] = set()
+    for c in base_list:
+        cname_low = c["case_name"].strip().lower()
+        if cname_low in seen_base:
+            continue
+        seen_base.add(cname_low)
+        if fams and c["family"] in fam_set:
+            matched.append(c)
+        else:
+            others.append(c)
+
+    # Avoid padding with unrelated slip-and-fall/landlord cases when we already have >=2 matched landmarks
+    pool = matched if len(matched) >= 2 else (matched + others)
     results: list[dict[str, str]] = [
         {**c, "source": "CanLII Primary Source" if jur == "BC" else "Verified TX Primary Source"}
-        for c in (matched + others)[:6]
+        for c in pool[:6]
     ]
 
     # Optionally enrich TX cases with live free CourtListener public search (strict 4s timeout, never blocks)

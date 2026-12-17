@@ -95,6 +95,11 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
   }, [selectedIso, notes]);
 
   const clocks: ClockCard[] = s03?.clocks ?? [];
+  const pastClocks = useMemo(
+    () => clocks.filter((c) => Boolean(c.due_date) && c.due_date < todayIso && c.status !== "satisfied"),
+    [clocks, todayIso],
+  );
+  const liveClocksCount = Math.max(0, clocks.length - pastClocks.length);
 
   const byDate = useMemo(() => {
     const map: Record<string, { clocks: ClockCard[]; facts: FactCard[] }> = {};
@@ -304,7 +309,9 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
           }}
         >
           <span style={{ fontSize: 12.5, letterSpacing: 1.2, color: "#e8c46b", fontWeight: 700 }}>
-            📅 CASE WALL CALENDAR {clocks.length > 0 ? `· ${clocks.length} LIVE CLOCK${clocks.length === 1 ? "" : "S"}` : ""}
+            📅 CASE WALL CALENDAR
+            {liveClocksCount > 0 ? ` · ${liveClocksCount} LIVE CLOCK${liveClocksCount === 1 ? "" : "S"}` : ""}
+            {pastClocks.length > 0 ? ` · ⚠ ${pastClocks.length} PAST WINDOW` : ""}
           </span>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <a className="chip chip-mini doc-link" href={`/api/v2/cases/${id}/calendar.ics`} download>
@@ -463,6 +470,23 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
         ) : null}
 
         <div style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 14 }}>
+          {pastClocks.length > 0 ? (
+            <div
+              style={{
+                padding: "10px 14px",
+                borderRadius: 10,
+                background: "rgba(180, 83, 9, 0.28)",
+                border: "1.5px solid #f59e0b",
+                color: "#fef3c7",
+                fontSize: 12.5,
+              }}
+            >
+              <b>⚠ {pastClocks.length} Computed Date{pastClocks.length === 1 ? " Is" : "s Are"} Past Today ({todayIso})</b>
+              <div style={{ fontSize: 11.5, marginTop: 3 }}>
+                One or more computed statutory deadlines already passed. Verify accrual dates, tolling, discovery rule, or fraudulent concealment exceptions (Tex. Civ. Prac. &amp; Rem. Code Ch. 16) with a licensed Texas attorney before relying on these dates.
+              </div>
+            </div>
+          ) : null}
           {caseData.role === "defendant" && clocks.some((c) => c.kind === "answer" && c.status !== "satisfied") ? (
             (() => {
               const ans = clocks.find((c) => c.kind === "answer" && c.status !== "satisfied")!;
@@ -505,17 +529,21 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
 
             {uniqueClockChips.length > 0 ? (
               <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                {uniqueClockChips.slice(0, 4).map((ck) => (
-                  <button
-                    key={ck.due_date}
-                    type="button"
-                    title={ck.labels.join(" · ")}
-                    className="chip chip-mini chip-on"
-                    onClick={() => jumpToIso(ck.due_date)}
-                  >
-                    ⏰ {ck.due_display}{ck.count > 1 ? ` (${ck.count})` : ""}
-                  </button>
-                ))}
+                {uniqueClockChips.slice(0, 4).map((ck) => {
+                  const isPast = ck.due_date < todayIso;
+                  return (
+                    <button
+                      key={ck.due_date}
+                      type="button"
+                      title={ck.labels.join(" · ")}
+                      className={isPast ? "chip chip-mini" : "chip chip-mini chip-on"}
+                      style={isPast ? { borderColor: "#f59e0b", color: "#fde68a" } : undefined}
+                      onClick={() => jumpToIso(ck.due_date)}
+                    >
+                      {isPast ? "⚠ Past:" : "⏰"} {ck.due_display}{ck.count > 1 ? ` (${ck.count})` : ""}
+                    </button>
+                  );
+                })}
               </div>
             ) : null}
           </div>

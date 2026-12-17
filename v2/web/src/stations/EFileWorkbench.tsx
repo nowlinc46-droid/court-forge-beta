@@ -171,7 +171,7 @@ export function EFileWorkbench(props: {
           : []),
       ];
 
-  const switchTier = async (nextTier: "jp" | "county" | "district" | "crt" | "small_claims" | "supreme") => {
+  const switchTier = async (nextTier: "jp" | "county" | "district" | "business" | "crt" | "small_claims" | "supreme") => {
     if (nextTier === tier) return;
     setBusy(true);
     setErr("");
@@ -264,15 +264,25 @@ export function EFileWorkbench(props: {
   const jpLockedByFamily = !isBc && isFamily;
   const jpLockedByLedger = !isBc && !isDef && ledgerAmt > 20000;
   const jpLocked = jpLockedByFamily || jpLockedByLedger;
-  const countyOver250k = !isBc && !isDef && !isFamily && tier === "county" && ledgerAmt > 250000;
+  const countyLockedByLedger = !isBc && !isDef && !isFamily && ledgerAmt > 250000;
+  const countyOver250k = countyLockedByLedger && tier === "county";
   const crtLockedByLedger = isBc && !isDef && ledgerAmt > 5000;
   const smallClaimsLockedByLedger = isBc && !isDef && ledgerAmt > 35000;
   const hasTierChosen = Boolean((caseData.court_tier || "").trim());
   const tierInvalidForDeparture =
     !hasTierChosen ||
     (jpLocked && isJp) ||
+    (countyLockedByLedger && tier === "county") ||
     (crtLockedByLedger && tier === "crt") ||
     (smallClaimsLockedByLedger && tier === "small_claims");
+  const trcp47Band =
+    !isBc && !isFamily && !isJp && ledgerAmt > 0
+      ? ledgerAmt > 1_000_000
+        ? "TRCP 47(c)(4) · Over $1,000,000 (Level 2/3 Discovery)"
+        : ledgerAmt > 250_000
+          ? "TRCP 47(c)(3) · Over $250,000 to $1,000,000 (Level 2 Discovery)"
+          : "TRCP 47(c)(1) · $250,000 or less (Level 1 Expedited)"
+      : null;
 
   const effectiveSvcParam = isBc && serviceMethod === "constable" ? "personal_service" : serviceMethod;
   const departureZipHref = `/api/v2/cases/${id}/stations/S08/departure-packet.zip?filing_code=${encodeURIComponent(
@@ -332,8 +342,16 @@ export function EFileWorkbench(props: {
                     ? "Locked: Texas Justice Courts have zero Divorce/SAPCR jurisdiction (Tex. Gov't Code § 27.031(b))"
                     : `Locked: ledger ($${ledgerAmt.toLocaleString("en-US")}) exceeds Texas Justice Court $20,000 cap (Tex. Gov't Code § 27.031)`,
                 ],
-                ["county", "County Court", false, ""],
+                [
+                  "county",
+                  countyLockedByLedger ? "🔒 County (≤$250k cap)" : "County Court",
+                  countyLockedByLedger,
+                  `Locked: ledger ($${ledgerAmt.toLocaleString("en-US")}) exceeds standard $250,000 Texas County Court at Law cap (Tex. Gov't Code § 25.0003) — select District Court or Texas Business Court`,
+                ],
                 ["district", "District Court", false, ""],
+                ...(!isFamily
+                  ? ([["business", "Business Court (Ch. 25A)", false, ""]] as const)
+                  : ([] as const)),
               ] as const)
           ).map(([t, lbl, locked, lockHint]) => (
             <button
@@ -673,12 +691,19 @@ export function EFileWorkbench(props: {
                     : `Summed from DAMAGES items only (quotes, paid context & totals excluded)${offersExcluded > 0 ? ` · TRE 408 offers excluded: $${offersExcluded.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ""}`}
               </div>
             </div>
-            <div style={{ fontSize: 17, fontWeight: 800, color: totalMismatch ? "#fca5a5" : "#f8fafc" }}>
-              {ledgerTotal !== null
-                ? ledgerTotal === 0 && (isBc || ["defamation", "defamation_tx", "wrongful_dismissal", "personal_injury"].includes((caseData as { claim_family?: string }).claim_family || ""))
-                  ? "Unliquidated / General Damages"
-                  : `$${ledgerTotal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                : "—"}
+            <div style={{ textAlign: "right" }}>
+              <div style={{ fontSize: 17, fontWeight: 800, color: totalMismatch ? "#fca5a5" : "#f8fafc" }}>
+                {ledgerTotal !== null
+                  ? ledgerTotal === 0 && (isBc || ["defamation", "defamation_tx", "wrongful_dismissal", "personal_injury"].includes((caseData as { claim_family?: string }).claim_family || ""))
+                    ? "Unliquidated / General Damages"
+                    : `$${ledgerTotal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                  : "—"}
+              </div>
+              {trcp47Band ? (
+                <div style={{ fontSize: 10.5, fontWeight: 700, color: "#93c5fd", marginTop: 2 }}>
+                  {trcp47Band}
+                </div>
+              ) : null}
             </div>
           </div>
 

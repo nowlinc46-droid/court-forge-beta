@@ -164,14 +164,31 @@ def _extract_opposing_party_candidates(text: str, exclude_names: set[str] | None
     found: list[str] = []
     seen_low: set[str] = set()
 
+    def _norm_root(s: str) -> str:
+        t = re.sub(r"[.,;:\"'()\[\]]", " ", (s or "").lower())
+        t = re.sub(
+            r"\b(?:inc|llc|l\s*l\s*c|lp|l\s*p|llp|l\s*l\s*p|ltd|corp|corporation|co|company|g\s*p|n\s*a|ulc)\b",
+            "",
+            t,
+        )
+        return re.sub(r"\s+", " ", t).strip()
+
+    exclude_roots = {_norm_root(ex) for ex in excludes if _norm_root(ex)}
+
     def _add(cand: str) -> None:
         c = re.sub(r"\s+", " ", cand or "").strip(" .,;:\"'()[]")
         # Strip trailing connector words if regex grabbed one
         c = re.sub(r"\s+(?:and|or|for|in|at|on|who|that|with|from)$", "", c, flags=re.IGNORECASE).strip(" .,;:")
         low = c.lower()
+        root = _norm_root(c)
         if len(c) < 3 or low in _PARTY_STOPWORDS or low in excludes:
             return
-        if any(low == s or (len(low) >= 5 and low in s) for s in seen_low):
+        if root and any(
+            root == er or (len(root) >= 5 and root in er) or (len(er) >= 5 and er in root)
+            for er in exclude_roots
+        ):
+            return
+        if any(low == s or (len(low) >= 5 and low in s) or (len(s) >= 5 and s in low) for s in seen_low):
             return
         seen_low.add(low)
         found.append(c)
@@ -405,6 +422,8 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
     court_blob = f"{case.court_name or ''} {text or ''}".lower()
     if not is_family and any(k in court_blob for k in ("justice court", "justice of the peace", "jp court", "small claims", "precinct")):
         case.court_tier = "jp"
+    elif not is_family and "business court" in court_blob:
+        case.court_tier = "business"
     elif any(k in court_blob for k in ("district court", "judicial district")):
         case.court_tier = "district"
     elif any(k in court_blob for k in ("county court at law", "county civil court")):

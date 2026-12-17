@@ -36,7 +36,13 @@ WHITE = (1.0, 1.0, 1.0)
 
 def _clip(s: str, n: int = 240) -> str:
     txt = " ".join(str(s or "").split())
-    return txt if len(txt) <= n else txt[: n - 1].rstrip() + "…"
+    if len(txt) <= n:
+        return txt
+    cut = txt[: n - 1]
+    # Break cleanly on a word boundary when possible instead of chopping mid-word
+    if " " in cut and cut.rfind(" ") >= int(n * 0.55):
+        cut = cut[: cut.rfind(" ")]
+    return cut.rstrip(" ,;:-") + "…"
 
 
 def _caption_for(case: Case, parties: list[Party]) -> str:
@@ -190,6 +196,7 @@ def compile_case_binder_pdf(db: Session, case: Case) -> tuple[bytes, str]:
             "jp": "Justice Court (Small Claims · up to $20,000)",
             "county": "County Court at Law",
             "district": "District Court",
+            "business": "Texas Business Court (Tex. Gov't Code Ch. 25A)",
         }.get((case.court_tier or "county").lower(), "Texas Civil Court")
     )
     compiled_at = datetime.now(timezone.utc).strftime("%B %d, %Y")

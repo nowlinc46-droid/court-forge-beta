@@ -223,12 +223,22 @@ def get_rear_assessment(case_id: str, db: Session = Depends(get_db)):
         court_label = "Texas Justice Court (JP · Up to $20,000)"
         discovery_rule = "TRCP 500.9 — Pretrial discovery in JP Court requires judge's permission (leave of court) first."
         answer_rule = "TRCP 502.5 — Defendant's Answer is due 14 days after service."
+    elif tier == "business":
+        court_label = "Texas Business Court (Tex. Gov't Code Ch. 25A)"
+        discovery_rule = (
+            "TRCP 47(c)(4) & 190.4 — Level 3 Tailored Discovery Control Plan (complex commercial/governance docket; appeals to Fifteenth Court of Appeals under § 25A.007)."
+        )
+        answer_rule = "TRCP 99(b) — Defendant's Answer is due Monday at 10:00 a.m. after 20 days from service."
     elif tier == "district":
         court_label = "Texas District Court"
         discovery_rule = (
             "TRCP 47(c)(1) & 190.2 — Level 1 Expedited Action ($250,000 or less: 180-day discovery, 15 ROGs, 15 RFPs, 20h deps)."
             if claimed_total <= 250_000
-            else "TRCP 190.3 — Level 2 Discovery Control Plan (9 months or 30 days before trial, 25 ROGs, 50h deps)."
+            else (
+                "TRCP 47(c)(4) & 190.3/190.4 — Over $1,000,000 (Level 2 default or Level 3 court-tailored scheduling order)."
+                if claimed_total > 1_000_000
+                else "TRCP 47(c)(3) & 190.3 — Level 2 Discovery Control Plan (9 months or 30 days before trial, 25 ROGs, 50h deps)."
+            )
         )
         answer_rule = "TRCP 99(b) — Defendant's Answer is due Monday at 10:00 a.m. after 20 days from service."
     else:

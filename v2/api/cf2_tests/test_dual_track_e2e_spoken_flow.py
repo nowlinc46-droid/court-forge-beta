@@ -150,9 +150,20 @@ def test_dual_track_e2e_ticket_and_civil_with_spoken_steps(monkeypatch: pytest.M
         assert g_c2["primary_action"]["station_id"] == "S02"
 
         # S02 Story Intake + PENDING accept ($4,340 damages + $800 TRE 408 offer)
-        from cf2.db import SessionLocal
+        from contextlib import contextmanager
+        from cf2.db import get_db
         from cf2.models import Case, Clock, Fact, Filing, Party, ServiceEvent
-        with SessionLocal() as db:
+
+        @contextmanager
+        def _db_session():
+            gen = app.dependency_overrides.get(get_db, get_db)()
+            sess = next(gen)
+            try:
+                yield sess
+            finally:
+                gen.close()
+
+        with _db_session() as db:
             db.add(Party(case_id=cid_c, side="plaintiff", name="Tamara Cole", is_user=True, confirmed=True,
                          address="412 Oak St Austin TX 78701", phone="(512) 555-0199", email="tamara@example.com"))
             db.add(Party(case_id=cid_c, side="defendant", name="QuickMove Van Lines LLC", confirmed=True))
@@ -176,21 +187,21 @@ def test_dual_track_e2e_ticket_and_civil_with_spoken_steps(monkeypatch: pytest.M
         assert g_c8["primary_action"]["station_id"] == "S08"
 
         # Record S08 filed receipt -> Guide advances to S09 Service
-        with SessionLocal() as db:
+        with _db_session() as db:
             db.add(Filing(case_id=cid_c, station_id="S08", doc_type="petition", status="filed", receipt_key="rec_tc_1"))
             db.commit()
         g_c9 = client.get(f"/api/v2/cases/{cid_c}/guide/status?station_id=S09").json()
         assert g_c9["primary_action"]["station_id"] == "S09"
 
         # Record S09 Return of Service -> Guide forks to S10 Answer vs Default
-        with SessionLocal() as db:
+        with _db_session() as db:
             db.add(ServiceEvent(case_id=cid_c, method="constable", served_on=date(2026, 12, 18), return_key="ret_tc_1"))
             db.commit()
         g_c10 = client.get(f"/api/v2/cases/{cid_c}/guide/status?station_id=S10").json()
         assert g_c10["primary_action"]["station_id"] == "S10"
 
         # Record S10 Answer on file -> Guide unlocks S11-S12 Courtroom & Civil Mediation
-        with SessionLocal() as db:
+        with _db_session() as db:
             db.add(Filing(case_id=cid_c, station_id="S10", doc_type="answer", status="filed"))
             db.commit()
         g_c11 = client.get(f"/api/v2/cases/{cid_c}/guide/status?station_id=S11").json()
@@ -200,7 +211,7 @@ def test_dual_track_e2e_ticket_and_civil_with_spoken_steps(monkeypatch: pytest.M
         r_med = client.get(f"/api/v2/cases/{cid_c}/mediation/worksheet.pdf")
         assert r_med.status_code == 200 and r_med.content.startswith(b"%PDF-")
 
-        with SessionLocal() as db:
+        with _db_session() as db:
             db.add(Filing(case_id=cid_c, station_id="S15", doc_type="final_judgment", status="filed"))
             db.commit()
         g_c15 = client.get(f"/api/v2/cases/{cid_c}/guide/status?station_id=S15").json()

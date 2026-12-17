@@ -241,16 +241,20 @@ export const STATION_QA: Record<string, StationQa[]> = {
   ],
   S11: [
     {
-      q: "Why does Justice Court require judge permission for discovery?",
-      a: "Under TRCP 500.9, Justice Court is designed to stay fast and affordable, so pretrial discovery is limited to what the judge approves as reasonable and necessary after a written motion.",
+      q: "What are Texas Discovery Control Plans (TRCP 190.2, 190.3, and 190.4)?",
+      a: "Every County, District, or Business Court petition must plead a Discovery Level: Level 1 (TRCP 190.2, ≤$250k expedited: 180-day period, 15 ROGs/RFPs), Level 2 (TRCP 190.3, default >$250k: 9 months, 25 ROGs, 50h deps), or Level 3 (TRCP 190.4, court-tailored scheduling order for complex commercial cases).",
     },
     {
       q: "What are Mandatory Initial Disclosures (TRCP 194.2)?",
-      a: "In County and District Court, both sides must automatically exchange basic case info (party names, legal theories, damages math, key witnesses, and supporting documents) within 30 days after the first Answer is filed.",
+      a: "In County, District, and Business Court, both sides must automatically exchange basic case info (party names, legal theories, damages math, key witnesses, and supporting documents) within 30 days after the first Answer is filed.",
     },
     {
       q: "Why are Requests for Admission (TRCP 198) so dangerous to ignore?",
       a: "If you do not serve written responses to Requests for Admission within 30 days, every statement in the request is automatically 'deemed admitted' as true — which can end the case without a trial.",
+    },
+    {
+      q: "Why does Justice Court require judge permission for discovery?",
+      a: "Under TRCP 500.9, Justice Court is designed to stay fast and affordable, so pretrial discovery is limited to what the judge approves as reasonable and necessary after a written motion.",
     },
   ],
   S12: [
@@ -297,8 +301,8 @@ export const STATION_QA: Record<string, StationQa[]> = {
   ],
   S15: [
     {
-      q: "How does an appeal from Justice Court work (TRCP 506.1)?",
-      a: "If you file an appeal bond, cash deposit, or TRCP 145 Statement within 21 days of a Justice Court judgment (5 days for evictions), the case moves to County Court for a brand-new trial ('Trial De Novo').",
+      q: "How does an appeal from County, District, or Business Court work (TRAP 26.1)?",
+      a: "File a Notice of Appeal within 30 days after the final judgment is signed (extended to 90 days if a timely Motion for New Trial or Motion to Modify is filed under TRCP 329b). Appeals from District/County go to your regional Court of Appeals; Texas Business Court appeals go to the Fifteenth Court of Appeals (Tex. Gov't Code § 25A.007).",
     },
     {
       q: "What is the difference between a Motion for New Trial and an Appeal?",
@@ -307,6 +311,10 @@ export const STATION_QA: Record<string, StationQa[]> = {
     {
       q: "If I win a judgment, does the court automatically collect the money?",
       a: "No. The prevailing party must take enforcement steps — such as recording an Abstract of Judgment (Prop. Code § 52.001), requesting a Writ of Execution after 30 days (TRCP 627), or serving post-judgment discovery (TRCP 621a).",
+    },
+    {
+      q: "How does an appeal from Justice Court work (TRCP 506.1)?",
+      a: "If you file an appeal bond, cash deposit, or TRCP 145 Statement within 21 days of a Justice Court judgment (5 days for evictions), the case moves to County Court for a brand-new trial ('Trial De Novo').",
     },
   ],
 };

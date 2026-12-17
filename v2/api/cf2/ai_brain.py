@@ -256,6 +256,7 @@ _SIX_BUCKET_SYSTEM = (
     "RULES: "
     "(1) Never give legal advice, verdicts, or legal labels like 'perjury', 'fraud', 'malice', or 'liable'. "
     "(2) 'statements': direct quotes or specific written/spoken assertions attributed to a named speaker (speaker, quote, occurred_on YYYY-MM-DD or null, source_type: sms|email|letter|doc|verbal). "
+    "NEVER drop, invert, or reverse negations (e.g. 'denies', 'did not', 'never', 'no partnership was formed', 'conditions precedent were not met'). Preserve the exact denial or negation verb verbatim. "
     "(3) 'conflicts': purely factual side-by-side discrepancies where Record A says one thing and Record B says/shows another (topic, record_a, record_b). "
     "(4) Return valid JSON only: {\"statements\": [...], \"conflicts\": [...]}."
 )

@@ -379,7 +379,12 @@ export function StationPanel(props: {
           <TapButton onTap={() => setGuideOpen((v) => !v)}>{guideOpen ? "Hide" : "💬 Example Q&A & Ask"}</TapButton>
         </div>
         {guideOpen ? (() => {
-          const allQa = STATION_QA[s.id] ?? [];
+          const activeTier = (caseData?.court_tier || "").toLowerCase();
+          const isNonJpTier = activeTier === "district" || activeTier === "business" || activeTier === "county";
+          const rawQa = STATION_QA[s.id] ?? [];
+          const allQa = isNonJpTier
+            ? rawQa.filter((x) => !/Justice Court|TRCP 506\.1|TRCP 500\.9/i.test(x.q))
+            : rawQa;
           const hasGroups = allQa.some((x) => x.group);
           const filteredQa = hasGroups && qaFilter !== "all" ? allQa.filter((x) => x.group === qaFilter) : allQa;
           const safeIdx = filteredQa.length ? Math.min(qaIndex, filteredQa.length - 1) : 0;

@@ -68,10 +68,10 @@ def tier_violation_for_case(db: Session, case: Case, target_tier: str | None = N
                 else "Select a valid court tier (JP, County Court, or District Court) before downloading your Attorney Handoff / Brief."
             )
         )
-    if jur == "TX" and is_family and tier == "jp":
+    if jur == "TX" and is_family and tier in ("jp", "business"):
         return (
-            "Texas Justice Courts have zero jurisdiction over Divorce, Custody (SAPCR), or Family Protective Orders "
-            "(Tex. Gov't Code § 27.031(b)) — select District Court or County Court at Law."
+            "Texas Justice Courts and the Texas Business Court do not have Divorce, Custody (SAPCR), or Family Protective Order jurisdiction "
+            "(Tex. Gov't Code §§ 27.031(b), 25A.004(g)) — select District Court or County Court at Law."
         )
     ledger = deadlines.compute_money_ledger(db, case.id)
     claimed_total = float(ledger.get("claimed_total") or 0.0)
@@ -119,6 +119,7 @@ def _tier_label(jurisdiction: str, court_tier: str) -> str:
         "jp": "Texas Justice Court (JP · ≤ $20,000)",
         "county": "Texas County Court at Law",
         "district": "Texas District Court",
+        "business": "Texas Business Court (Tex. Gov't Code Ch. 25A)",
     }.get(t, "Texas County Court at Law")
 
 

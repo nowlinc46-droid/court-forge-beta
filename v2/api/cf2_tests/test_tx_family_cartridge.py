@@ -131,7 +131,8 @@ def test_family_env_gate_and_jp_block_and_departure_zip(monkeypatch: pytest.Monk
             assert "00_STEP_CARD_TX_Family_eFileTexas.pdf" in names
             assert "01_Original_Petition_Divorce_LEAD.pdf" in names
             assert "02_Civil_Case_Information_Sheet_TRCP78a.pdf" in names
-            assert "04_Waiver_of_Service_POST_FILING_ONLY_6_4035.pdf" in names
+            assert "04_BVS_VS165_Standing_Orders_Checklist.pdf" in names
+            assert "05_Waiver_of_Service_POST_FILING_ONLY_6_4035.pdf" in names
 
 
 def test_minor_candidate_extraction_family_summary_and_binder(monkeypatch: pytest.MonkeyPatch):

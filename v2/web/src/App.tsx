@@ -292,9 +292,13 @@ export function App() {
                   localStorage.removeItem(CASE_KEY);
                   const fresh = await api.createCase();
                   localStorage.setItem(CASE_KEY, fresh.id);
+                  resetBadges();
                   setCase(fresh);
+                  send({ type: "SET_POSTURE", posture: "" });
+                  send({ type: "SYNC", station: fresh.current_station });
                   view("S01");
                   setHallView(true);
+                  bumpGate();
                 }}
               >
                 {confirmDelete ? "⚠ Tap again to wipe data" : "🗑️ Delete data"}
@@ -546,7 +550,7 @@ export function App() {
                   onClick={async () => {
                     if (!confirmDelete) {
                       setConfirmDelete(true);
-                      window.setTimeout(() => setConfirmDelete(false), 4000);
+                      window.setTimeout(() => setConfirmDelete(false), 6000);
                       return;
                     }
                     setConfirmDelete(false);
@@ -555,10 +559,15 @@ export function App() {
                     localStorage.removeItem(CASE_KEY);
                     const fresh = await api.createCase();
                     localStorage.setItem(CASE_KEY, fresh.id);
+                    resetBadges();
                     setCase(fresh);
+                    send({ type: "SET_POSTURE", posture: "" });
+                    send({ type: "SYNC", station: fresh.current_station });
                     view("S01");
                     setPanelOpen(false);
                     setKioskOpen(false);
+                    setHallView(true);
+                    bumpGate();
                   }}
                 >
                   {confirmDelete ? "⚠ Tap again to wipe case & vault" : "🗑️ Delete my data"}

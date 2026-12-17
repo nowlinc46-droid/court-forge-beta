@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CourtForge TX — Free City Ticket Resolution &amp; Texas Pro Se Courthouse</title>
-  <meta name="description" content="No self-represented Texan walks into court unprepared. Free Texas Traffic Ticket Resolution & Due Process briefing, plus Texas Civil Courthouse preparation — Vision OCR, statutory clocks, Attorney Handoff / Briefs & Bates-stamped Trial Binders." />
+  <meta name="description" content="Walk into Texas court prepared. Free City Ticket Resolution, Civil Lawsuit Courthouse (JP, County, District & Business Court), and Texas Family & Custody — step-by-step 3D walkthrough, Vision OCR, statutory clocks, Attorney Handoff / Briefs & Bates-stamped Case Binders." />
   <style>
     :root {
       --bg: #0a101d;
@@ -19,6 +19,7 @@
       --border: rgba(242, 193, 78, 0.34);
     }
     * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
     body {
       margin: 0;
       font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -30,19 +31,27 @@
     .wrap { max-width: 1120px; margin: 0 auto; padding: 0 22px; }
     nav {
       position: sticky; top: 0; z-index: 40;
-      background: rgba(10, 16, 29, 0.88);
+      background: rgba(10, 16, 29, 0.9);
       backdrop-filter: blur(10px);
       border-bottom: 1px solid var(--border);
     }
     .nav-inner {
       display: flex; align-items: center; justify-content: space-between;
-      padding: 14px 0; gap: 12px; flex-wrap: wrap;
+      padding: 13px 0; gap: 12px; flex-wrap: wrap;
     }
     .brand {
       display: flex; align-items: center; gap: 10px;
       font-weight: 900; font-size: 18px; letter-spacing: 0.4px;
     }
     .brand span { color: var(--gold); }
+    .nav-links {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    }
+    .nav-link {
+      font-size: 13.5px; font-weight: 700; color: #cbd5e1;
+      padding: 8px 12px; border-radius: 8px;
+    }
+    .nav-link:hover { color: var(--gold); background: rgba(255,255,255,0.05); }
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 8px;
       padding: 11px 20px; border-radius: 10px; font-weight: 800; font-size: 14px;
@@ -60,7 +69,7 @@
       color: var(--text);
     }
     .hero {
-      padding: 64px 0 46px;
+      padding: 58px 0 42px;
       text-align: center;
     }
     .pill {
@@ -78,7 +87,7 @@
     }
     h1 em { font-style: normal; color: var(--gold); }
     .sub {
-      max-width: 720px; margin: 0 auto 28px;
+      max-width: 750px; margin: 0 auto 28px;
       font-size: 17px; color: #cbd5e1;
     }
     .cta-row {
@@ -94,7 +103,7 @@
     }
     .dot.ready { background: var(--emerald); }
     .mission-plaque {
-      margin: 26px auto 0; max-width: 780px;
+      margin: 26px auto 0; max-width: 820px;
       padding: 18px 22px; border-radius: 14px;
       background: linear-gradient(160deg, #1b140d 0%, #2a1e12 100%);
       border: 2px solid var(--gold);
@@ -108,19 +117,24 @@
     .mission-plaque .q {
       font-size: clamp(18px, 2.5vw, 24px); font-weight: 900; color: #fff; margin: 6px 0;
     }
-    .section { padding: 40px 0; }
+    .section { padding: 44px 0; }
+    .section-alt {
+      background: rgba(15, 23, 42, 0.52);
+      border-top: 1px solid rgba(148, 163, 184, 0.14);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+    }
     .section-h {
-      text-align: center; margin-bottom: 28px;
+      text-align: center; margin-bottom: 30px;
     }
     .section-h h2 { font-size: clamp(24px, 3.2vw, 34px); margin: 0 0 8px; }
-    .section-h p { color: var(--muted); margin: 0; }
+    .section-h p { color: var(--muted); margin: 0 auto; max-width: 700px; }
     .grid-3 {
       display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px;
     }
     .grid-2 {
       display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px;
     }
-    @media (max-width: 840px) {
+    @media (max-width: 860px) {
       .grid-3, .grid-2 { grid-template-columns: 1fr; }
     }
     .card {
@@ -136,20 +150,57 @@
     .card.gold-border {
       border: 1.5px solid var(--gold);
     }
+    .step-badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-size: 11px; font-weight: 900; letter-spacing: 0.9px;
+      text-transform: uppercase; color: var(--gold);
+    }
+    .step-num {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 24px; height: 24px; border-radius: 999px;
+      background: rgba(242, 193, 78, 0.18);
+      border: 1px solid var(--gold);
+      color: var(--gold); font-size: 12px; font-weight: 900;
+    }
     .tag {
       display: inline-block; width: fit-content;
       padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 800;
       letter-spacing: 0.6px; text-transform: uppercase;
     }
-    .card h3 { margin: 2px 0 0; font-size: 19px; }
+    .card h3 { margin: 2px 0 0; font-size: 18.5px; }
     .card p, .card li { color: #cbd5e1; font-size: 14px; margin: 0; }
     .card ul { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
     .price {
       font-size: 28px; font-weight: 900; color: #fff; margin-top: 4px;
     }
     .price small { font-size: 13px; color: var(--muted); font-weight: 600; }
+    .benefit-row {
+      display: flex; gap: 14px; align-items: flex-start;
+      background: var(--card);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 14px; padding: 18px 20px;
+    }
+    .benefit-icon {
+      font-size: 24px; line-height: 1; flex-shrink: 0;
+      width: 42px; height: 42px; border-radius: 10px;
+      background: rgba(242, 193, 78, 0.12);
+      border: 1px solid rgba(242, 193, 78, 0.35);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .benefit-row h3 { margin: 0 0 4px; font-size: 16.5px; color: #fff; }
+    .benefit-row p { margin: 0; font-size: 13.5px; color: #cbd5e1; }
+    .cta-banner {
+      margin-top: 28px;
+      padding: 28px 24px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, rgba(30, 58, 138, 0.45), rgba(20, 83, 45, 0.32));
+      border: 1.5px solid var(--border);
+      text-align: center;
+    }
+    .cta-banner h3 { margin: 0 0 8px; font-size: clamp(20px, 2.8vw, 26px); }
+    .cta-banner p { margin: 0 auto 18px; max-width: 660px; color: #cbd5e1; font-size: 14.5px; }
     footer {
-      margin-top: 44px; padding: 28px 0 44px;
+      margin-top: 32px; padding: 28px 0 44px;
       border-top: 1px solid rgba(148, 163, 184, 0.2);
       color: var(--muted); font-size: 12.5px; text-align: center;
     }
@@ -159,8 +210,10 @@
   <nav>
     <div class="wrap nav-inner">
       <div class="brand">⚖️ <span>COURTFORGE TX</span> · Pro Se Courthouse</div>
-      <div style="display:flex; gap:10px; flex-wrap:wrap;">
-        <a class="btn btn-outline" href="#tracks">Tracks &amp; Pricing</a>
+      <div class="nav-links">
+        <a class="nav-link" href="#walkthrough">How It Works</a>
+        <a class="nav-link" href="#benefits">Full Benefits</a>
+        <a class="nav-link" href="#tracks">Tracks &amp; Pricing</a>
         <a class="btn btn-gold" href="/">Enter the Courthouse →</a>
       </div>
     </div>
@@ -168,16 +221,18 @@
 
   <section class="hero">
     <div class="wrap">
-      <span class="pill">🚦 Home of the Free City Ticket Resolution</span>
-      <h1>Walk Into Court <em>Prepared</em> — Never Guessing, Never Blind.</h1>
+      <span class="pill">🚦 Free City Ticket Resolution · ⚖️ Civil Courthouse · 👨‍👩‍👧 Family &amp; Custody</span>
+      <h1>Walk Into Texas Court <em>Prepared</em> — Step by Step, Start to Finish.</h1>
       <p class="sub">
-        CourtForge TX is a guided 3D self-represented courthouse for <b>Texas</b>.
-        Start with a <b>100% Free City Ticket Resolution</b>, or organize a full civil lawsuit with Vision OCR,
-        exact statutory deadline clocks, pre-filled Attorney Handoff / Briefs, and Bates-stamped Trial Binders.
+        CourtForge TX is a guided 3D self-represented courthouse built for <b>Texas</b>.
+        Start with a <b>100% Free City Ticket Resolution</b>, or walk your full Civil or Family case from first intake
+        through Vision OCR, statutory deadline clocks, eFile pre-flight scanning, Certified Mail RRR, Remote Online Notary,
+        Attorney Handoff / Briefs, and Bates-stamped Trial Binders.
       </p>
       <div class="cta-row">
-        <a class="btn btn-gold" href="/?track=civil">🏛️ Enter Texas Beta Courthouse →</a>
+        <a class="btn btn-gold" href="/?track=civil">🏛️ Enter Texas Courthouse →</a>
         <a class="btn btn-outline" href="/?track=municipal">🚦 Start Free City Ticket ($0) →</a>
+        <a class="btn btn-outline" href="/?track=family">👨‍👩‍👧 Texas Family &amp; Custody →</a>
         <a class="btn btn-outline" href="/?mode=demo">🎬 Watch 6-Beat Demo</a>
       </div>
       <div class="wake-status">
@@ -188,16 +243,169 @@
       <div class="mission-plaque">
         <div class="k">⚖️ CourtForge Mission</div>
         <div class="q">NO SELF-REPRESENTED PERSON WALKS INTO COURT UNPREPARED.</div>
-        <div style="font-size:13px; color:#f3d999;">eFile Pre-Flight Prep · Click-to-Mail Certified RRR · Remote Online Notary · Trial-Ready Case Binder</div>
+        <div style="font-size:13px; color:#f3d999;">Voice &amp; Photo Intake · Statutory Clock Math · eFile Pre-Flight Scanner · Click-to-Mail RRR · Remote Online Notary · Bates Trial Binder</div>
       </div>
     </div>
   </section>
 
-  <section class="section" id="tracks">
+  <!-- STEP-BY-STEP WALKTHROUGH -->
+  <section class="section section-alt" id="walkthrough">
     <div class="wrap">
       <div class="section-h">
-        <h2>Two Live Ways to Use CourtForge Today</h2>
-        <p>Start free with zero pressure. Upgrade only when you want ready-to-file court packets.</p>
+        <h2>Inside the 3D Courthouse: Your 6-Step Walkthrough</h2>
+        <p>Every room mirrors a real Texas procedural milestone. No blank-page paralysis — tap through each station in order and watch your case turn green on real documents.</p>
+      </div>
+      <div class="grid-3">
+        <div class="card">
+          <div class="step-badge"><span class="step-num">1</span> Intake Desk · Voice, Text &amp; Photo Scan</div>
+          <h3>Tell Your Story or Snap a Photo</h3>
+          <p>Speak naturally, paste facts, or upload a citation, petition, contract, or letter. Vision OCR extracts parties, dates, dollar amounts, verbatim quotes, and factual conflicts into tap-to-confirm cards.</p>
+          <ul>
+            <li>Human-in-the-loop: nothing enters your case until you tap <b>✓ Accept</b></li>
+            <li>Automatic <b>TRCP 21c</b> sensitive-data &amp; minor-initials redaction</li>
+            <li>Isolates <b>TRE 408</b> settlement offers from your damages ledger</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="step-badge"><span class="step-num">2</span> Wall Calendar · Statutory Clocks</div>
+          <h3>Lock In Every Texas Deadline</h3>
+          <p>Deterministic Texas clock math computes limitations windows, Answer deadlines, 60-day Divorce waiting periods, and 20-day Ticket Safe Harbor windows — with <b>TRCP 4</b> weekend &amp; holiday rollovers.</p>
+          <ul>
+            <li>Flags past statutory windows immediately so nothing is missed</li>
+            <li>1-click <b>.ics Calendar Export</b> for Apple, Google &amp; Outlook</li>
+            <li>Automated <b>Email &amp; SMS Reminders</b> (14d · 7d · 48h · Day-Of)</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="step-badge"><span class="step-num">3</span> Evidence Vault · Cross-Compare</div>
+          <h3>Organize Proof &amp; Catch Contradictions</h3>
+          <p>Every piece of proof gets its own numbered locker (<b>EX-01+</b>) with Vision Batch OCR, authentication checklists (<b>TRE 901 / 902(10)</b>), and Whole-Case Cross-Compare.</p>
+          <ul>
+            <li>Side-by-side <b>Record A vs. Record B</b> conflict log (<b>CONF-01+</b>)</li>
+            <li>Links each exhibit directly to the claim elements it supports</li>
+            <li>Every accepted file flows straight into your Bates Case Binder</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="step-badge"><span class="step-num">4</span> Law Library · Due Process Screen</div>
+          <h3>Know the Rules Before You File</h3>
+          <p>Review plain-English procedural briefings and primary-source Texas statutes &amp; Supreme Court of Texas opinions (CourtListener) matched to your exact claims and court tier.</p>
+          <ul>
+            <li>Interactive <b>Due Process Projection Screen</b> for Tickets &amp; Family</li>
+            <li>Plain-English Q&amp;A tailored to JP, County, District &amp; Business Court</li>
+            <li>24/7 case-aware <b>Courthouse Guide</b> answers questions at every station</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="step-badge"><span class="step-num">5</span> Clerk&apos;s Window · Pre-Flight &amp; Filing</div>
+          <h3>Scan, Notarize, Mail &amp; File Cleanly</h3>
+          <p>Assemble your ordered Texas filing packet, run the live 6-point eFileTexas PDF pre-flight scanner, and verify court-tier caps &amp; <b>TRCP 47(c)</b> monetary relief bands before uploading.</p>
+          <ul>
+            <li>Catches wrong filing codes, missing <b>TRCP 57</b> signatures &amp; unredacted PII</li>
+            <li>1-tap <b>USPS Certified Mail RRR</b> &amp; <b>Remote Online Notary (RON)</b></li>
+            <li>Download your <b>Attorney Handoff / Brief (.zip)</b> + printable Step Card</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="step-badge"><span class="step-num">6</span> Courtroom, Mediation &amp; Appeal Wings</div>
+          <h3>Stay Ready Through Trial &amp; Resolution</h3>
+          <p>After filing, track formal service (<b>TRCP 99 / 107</b>), Answer vs. Default forks, Discovery Control Plans (<b>TRCP 190.2–190.4</b> &amp; <b>194.2</b>), Mediation, Trial Prep, and Post-Judgment exits.</p>
+          <ul>
+            <li>Confidential <b>Mediation Worksheet (.pdf)</b> &amp; <b>Jury Demand</b> clocks</li>
+            <li>Courtroom Order of Proof (<b>TRCP 265</b>) &amp; exhibit-offering scripts</li>
+            <li>3 Exit Doors: <b>Settlement</b>, <b>Appeal (TRAP 26.1 / 15th COA)</b>, or <b>Enforcement</b></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FULL BENEFITS & DELIVERABLES -->
+  <section class="section" id="benefits">
+    <div class="wrap">
+      <div class="section-h">
+        <h2>Everything Included — Built-In Benefits &amp; Deliverables</h2>
+        <p>Whether you handle your case yourself or hand an attorney a turnkey file that saves thousands in billable prep hours, you walk away with real, organized deliverables.</p>
+      </div>
+      <div class="grid-2">
+        <div class="benefit-row">
+          <div class="benefit-icon">📑</div>
+          <div>
+            <h3>Interactive Bates-Stamped Case Binder (.pdf)</h3>
+            <p>Compiles your accepted parties, facts, TRE 408-safe damages ledger, statutory clocks, verbatim statements, side-by-side conflicts, timeline, and exhibits register into a hyperlinked, Bates-numbered PDF with clickable jump portals.</p>
+          </div>
+        </div>
+
+        <div class="benefit-row">
+          <div class="benefit-icon">📦</div>
+          <div>
+            <h3>Attorney Handoff / Brief Packet (.zip)</h3>
+            <p>One-click download containing ordered, blank fillable Texas court PDFs matched to your exact role and court tier plus a printable eFileTexas Step Card — ready for self-filing or immediate attorney review.</p>
+          </div>
+        </div>
+
+        <div class="benefit-row">
+          <div class="benefit-icon">🤖</div>
+          <div>
+            <h3>24/7 Case-Aware Courthouse Guide</h3>
+            <p>Knows your exact station, uploaded documents, deadlines, and court tier. Guides cold users into the right Texas track automatically and explains every next procedural step in plain English.</p>
+          </div>
+        </div>
+
+        <div class="benefit-row">
+          <div class="benefit-icon">🚦</div>
+          <div>
+            <h3>Ticket Safe Harbor &amp; Motion Filing</h3>
+            <p>Never plead guilty online by accident. Scan your citation for a free Deferred Disposition, DSC, Compliance Dismissal, or Missed-Court Safe Harbor resolution — with optional $20 printable motion kit and 1-tap Certified Mail RRR.</p>
+          </div>
+        </div>
+
+        <div class="benefit-row">
+          <div class="benefit-icon">📮</div>
+          <div>
+            <h3>Click-to-Mail Certified RRR &amp; Remote Notary</h3>
+            <p>Send pre-suit notices (DTPA 60-day, Ch. 38 demand, or Municipal Court motions) via USPS Certified Mail with Return Receipt, or launch a Remote Online Notary session for sworn affidavits and waivers — saving proofs right into your Vault.</p>
+          </div>
+        </div>
+
+        <div class="benefit-row">
+          <div class="benefit-icon">🏛️</div>
+          <div>
+            <h3>Full Texas Court-Tier Coverage</h3>
+            <p>Supports Texas Municipal Courts, Justice Court (≤$20k cap lock), County Court at Law (≤$250k cap lock), District Court, and the <b>Texas Business Court (Tex. Gov&apos;t Code Ch. 25A)</b> — plus dedicated Divorce, SAPCR &amp; TRO Family workflows.</p>
+          </div>
+        </div>
+
+        <div class="benefit-row">
+          <div class="benefit-icon">🛡️</div>
+          <div>
+            <h3>TRCP 21c Privacy Shield &amp; 1-Tap Data Wipe</h3>
+            <p>Scrubs SSNs, DOBs, bank accounts, and minor children&apos;s full names before storage or analysis. Full Delete-My-Data guarantee wipes your entire case record and uploaded vault files in one tap.</p>
+          </div>
+        </div>
+
+        <div class="benefit-row">
+          <div class="benefit-icon">📱</div>
+          <div>
+            <h3>Zero Typing Fatigue — Tap, Speak, or Drop</h3>
+            <p>Designed for phones and desktops alike: speak your story, drop photos of paper filings, and tap 1-click chips instead of wrestling with clunky legal questionnaires.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TRACKS & PRICING -->
+  <section class="section section-alt" id="tracks">
+    <div class="wrap">
+      <div class="section-h">
+        <h2>Three Live Texas Tracks — Start Free, Upgrade Only When Ready</h2>
+        <p>Explore the courthouse and organize your case with zero pressure. One-time flat pricing — no surprise subscriptions.</p>
       </div>
       <div class="grid-3">
         <div class="card highlight" id="free-ticket">
@@ -208,8 +416,8 @@
           <ul>
             <li>Deferred Disposition (CCP Art. 45A.302 — off your record)</li>
             <li>Driving Safety Course eligibility check (Art. 45A.352)</li>
-            <li>20-Working-Day Compliance Dismissal &amp; Ability-to-Pay</li>
-            <li>Optional <b>$20 one-time kit</b> for pre-filled printable motions &amp; 90d/180d tracking</li>
+            <li>20-Working-Day Compliance Dismissal &amp; Missed-Date Safe Harbor</li>
+            <li>Optional <b>$20 one-time kit</b> for pre-filled printable motions, 90d/180d tracking &amp; Certified Mail RRR</li>
           </ul>
           <div style="margin-top:auto; padding-top:12px; display:flex; flex-direction:column; gap:8px;">
             <a class="btn btn-gold" style="width:100%;" href="/?track=municipal">🚦 Start Free Ticket Resolution ($0) →</a>
@@ -218,18 +426,19 @@
         </div>
 
         <div class="card gold-border">
-          <span class="tag" style="background:rgba(242,193,78,0.18); color:#f2c14e;">Live Beta · Texas</span>
+          <span class="tag" style="background:rgba(242,193,78,0.18); color:#f2c14e;">Live Beta · Texas Civil</span>
           <h3>⚖️ Civil Lawsuit Courthouse</h3>
           <div class="price">$100 <small>One-Time Full Civil Suite</small></div>
-          <p>Plaintiff or Defendant — Texas Justice Court, County Court, or District Court:</p>
+          <p>Plaintiff or Defendant — Texas JP, County Court at Law, District Court &amp; Texas Business Court (Ch. 25A):</p>
           <ul>
             <li><b>Full-Body Courthouse Guide</b> + <b>Law Library Due Process Screen</b></li>
             <li><b>Vision Batch OCR</b> &amp; <b>Whole-Case Cross-Compare</b> to catch contradictions</li>
-            <li>Exact Texas statutory clocks + .ics calendar export</li>
+            <li>Exact Texas statutory clocks, Email/SMS alerts &amp; .ics export</li>
             <li>Pre-filled eFileTexas <b>Attorney Handoff / Brief (.zip)</b> &amp; <b>Bates Trial Binder (.pdf)</b></li>
           </ul>
-          <div style="margin-top:auto; padding-top:12px;">
-            <a class="btn btn-gold" style="width:100%;" href="https://whop.com/courtforge-pro-se-courthouse/products/full-civil-courthouse-suite-tx-bc/">⚖️ Get Full Civil Suite ($100 One-Time) →</a>
+          <div style="margin-top:auto; padding-top:12px; display:flex; flex-direction:column; gap:8px;">
+            <a class="btn btn-gold" style="width:100%;" href="/?track=civil">⚖️ Enter Civil Courthouse →</a>
+            <a class="btn btn-outline" style="width:100%; font-size:13px;" href="https://whop.com/courtforge-pro-se-courthouse/products/full-civil-courthouse-suite-tx-bc/">🔓 Unlock Full Civil Suite ($100 One-Time) →</a>
           </div>
         </div>
 
@@ -241,13 +450,22 @@
           <ul>
             <li>Automatic <b>TRCP 21c minor-initials redaction</b> &amp; JP Court lock</li>
             <li>2025–2026 <b>§ 154.125 ($11,700 cap)</b> Support Estimator &amp; <b>Expanded SPO (≤50 mi)</b></li>
-            <li>9 fillable Texas Family PDFs, 60-day wait &amp; § 6.4035 Waiver guard</li>
+            <li>9 fillable Texas Family PDFs, 60-day wait, RON &amp; § 6.4035 Waiver guard</li>
             <li>Family <b>Attorney Handoff / Brief (.zip)</b> &amp; <b>Bates Case Binder (.pdf)</b></li>
           </ul>
           <div style="margin-top:auto; padding-top:12px; display:flex; flex-direction:column; gap:8px;">
             <a class="btn btn-gold" style="width:100%;" href="/?track=family">👨‍👩‍👧 Start Texas Family &amp; Custody →</a>
-            <a class="btn btn-outline" style="width:100%; font-size:13px;" href="https://whop.com/courtforge-pro-se-courthouse/">🏛️ View All CourtForge Plans on Whop →</a>
+            <a class="btn btn-outline" style="width:100%; font-size:13px;" href="https://whop.com/courtforge-pro-se-courthouse/texas-family-custody-suite">🔓 Unlock Family Suite ($100 One-Time) →</a>
           </div>
+        </div>
+      </div>
+
+      <div class="cta-banner">
+        <h3>Ready to Walk Through Your Case?</h3>
+        <p>Step inside the 3D Texas Courthouse, scan a citation for free, or run the 6-Beat Demo in under two minutes.</p>
+        <div class="cta-row">
+          <a class="btn btn-gold" href="/">🏛️ Enter CourtForge TX Now →</a>
+          <a class="btn btn-outline" href="/?mode=demo">🎬 Launch 6-Beat Demo</a>
         </div>
       </div>
     </div>
@@ -256,11 +474,13 @@
   <footer>
     <div class="wrap">
       <p style="margin:0 0 8px;">
-        <b>CourtForge TX</b> · Clerical preparation, statutory clock math &amp; plain-English Texas procedural education only
-        (Tex. Gov&apos;t Code § 81.101(c)) — <b>not a law firm and not legal advice</b>.
+        <b>CourtForge TX</b> · Self-help legal software for clerical preparation, statutory clock math, and Texas procedural education
+        (Tex. Gov&apos;t Code § 81.101(c)) — not a law firm and not legal advice.
       </p>
       <p style="margin:0;">
-        Ready to step inside? <a href="/?track=civil" style="color:var(--gold); font-weight:700;">Launch CourtForge TX Beta →</a>
+        <a href="/?track=civil" style="color:var(--gold); font-weight:700;">Launch CourtForge TX →</a>
+        &nbsp;·&nbsp;
+        <a href="https://whop.com/courtforge-pro-se-courthouse/" style="color:#cbd5e1;">All Plans on Whop</a>
       </p>
     </div>
   </footer>
