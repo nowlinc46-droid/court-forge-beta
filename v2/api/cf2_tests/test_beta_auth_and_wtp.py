@@ -135,6 +135,73 @@ def test_live_readonly_demo_case_and_write_guard(client, monkeypatch):
     assert r_del.status_code == 403
 
 
+def test_three_track_readonly_demo_cases_and_guards(client, monkeypatch):
+    """Verify GET /api/v2/demo/case?track=civil|family|municipal works unauthenticated under CF2_AUTH_REQUIRED=on
+    and that POST/PUT/DELETE returns 403 on all 3 deterministic demo case IDs.
+    """
+    monkeypatch.setenv("CF2_AUTH_REQUIRED", "on")
+    monkeypatch.setenv("CF2_BETA_INVITE_CODE", "TXBETA26")
+
+    # 1. Civil track (default & explicit)
+    r_civ_default = client.get("/api/v2/demo/case")
+    assert r_civ_default.status_code == 200, r_civ_default.text
+    r_civ = client.get("/api/v2/demo/case?track=civil")
+    assert r_civ.status_code == 200, r_civ.text
+    civ = r_civ.json()
+    assert civ["id"] == "demo-tamara-ellis"
+    assert civ["track"] == "civil"
+    assert "Tamara Ellis" in civ["caption"]
+
+    # 2. Family & Custody track
+    r_fam = client.get("/api/v2/demo/case?track=family")
+    assert r_fam.status_code == 200, r_fam.text
+    fam = r_fam.json()
+    assert fam["id"] == "demo-tx-family-0001"
+    assert fam["track"] == "family"
+    assert fam["family_subtrack"] == "divorce"
+    assert fam["caption"] == "In the Matter of the Marriage of Jordan Baker and Taylor Baker"
+    assert fam["family_meta"]["minor_initials"] == ["A.B.", "S.B."]
+
+    fam_sum_r = client.get("/api/v2/cases/demo-tx-family-0001/family/summary")
+    assert fam_sum_r.status_code == 200, fam_sum_r.text
+    fam_sum = fam_sum_r.json()
+    assert fam_sum["minor_initials"] == ["A.B.", "S.B."]
+    assert fam_sum["guideline_support"]["net_monthly_resources"] == 6000.0
+    assert fam_sum["guideline_support"]["statutory_cap"] == 11700.0
+    assert fam_sum["guideline_support"]["estimated_monthly_support"] == 1500.0
+    assert any(c["kind"] == "tx_family_60d_wait" for c in fam_sum["clocks"])
+    assert fam_sum["spo_reference"]["under_50_miles_espo"]
+
+    # 3. Free City Ticket (Municipal) track
+    r_mun = client.get("/api/v2/demo/case?track=municipal")
+    assert r_mun.status_code == 200, r_mun.text
+    mun = r_mun.json()
+    assert mun["id"] == "demo-tx-ticket-0001"
+    assert mun["track"] == "municipal"
+    assert mun["cause_number"] == "2058785"
+
+    mun_sum_r = client.get("/api/v2/cases/demo-tx-ticket-0001/municipal/summary")
+    assert mun_sum_r.status_code == 200, mun_sum_r.text
+    mun_sum = mun_sum_r.json()
+    assert mun_sum["meta"]["citation_number"] == "2058785"
+    assert "Cedar Hill Municipal Court" in mun_sum["meta"]["court_name"]
+    assert "DWLI" in mun_sum["meta"]["violation_desc"]
+    assert "Expired" in mun_sum["meta"]["warnings_desc"]
+    assert mun_sum["meta"]["ticket_confirmed"] is True
+    door_ids = {d["id"] for d in mun_sum["doors"]}
+    assert "deferred" in door_ids and "compliance" in door_ids
+
+    # 4. Direct GET /api/v2/cases/{demo_id} succeeds unauthenticated for all 3 IDs
+    for did in ("demo-tamara-ellis", "demo-tx-family-0001", "demo-tx-ticket-0001"):
+        assert client.get(f"/api/v2/cases/{did}").status_code == 200
+
+    # 5. POST / PUT / DELETE strictly blocked with 403 on ALL 3 demo case IDs
+    for did in ("demo-tamara-ellis", "demo-tx-family-0001", "demo-tx-ticket-0001"):
+        assert client.post(f"/api/v2/cases/{did}/stations/S02/story", json={"text": "mut"}).status_code == 403
+        assert client.put(f"/api/v2/cases/{did}/stations/S01", json={"role": "defendant"}).status_code == 403
+        assert client.delete(f"/api/v2/cases/{did}").status_code == 403
+
+
 def test_open_beta_signup_without_invite_code(client, monkeypatch):
     monkeypatch.setenv("CF2_BETA_INVITE_CODE", "")
     monkeypatch.setenv("RESEND_API_KEY", "")

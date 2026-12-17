@@ -39,6 +39,7 @@ export function App() {
   const [auth, setAuth] = useState<AuthMeData | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
+  const [demoTourSignal, setDemoTourSignal] = useState(0);
   const [intendedTrack, setIntendedTrack] = useState<"civil" | "municipal" | "family" | null>(() => {
     try {
       const qsTrack = new URLSearchParams(window.location.search).get("track")?.trim().toLowerCase();
@@ -100,13 +101,20 @@ export function App() {
 
         if (qsMode === "demo") {
           window.history.replaceState({}, "", window.location.pathname);
-          const demoCase = await api.getDemoCase().catch(() => null);
+          const initialDemoTrack: "civil" | "family" | "municipal" =
+            qsTrack === "family" || qsTrack === "municipal" ? qsTrack : "civil";
+          const demoCase = await api.getDemoCase(initialDemoTrack).catch(() => null);
           if (demoCase) {
             setDemoMode(true);
             setCase(demoCase);
             send({ type: "SYNC", station: demoCase.current_station });
             view("S01");
-            setHallView(true);
+            if (initialDemoTrack === "family") {
+              setHallView(false);
+              setKioskOpen(true);
+            } else {
+              setHallView(true);
+            }
             return;
           }
         }
@@ -204,6 +212,40 @@ export function App() {
     }
   };
 
+  const loadDemoTrack = async (
+    track: "civil" | "family" | "municipal",
+    opts?: { openKiosk?: boolean; openHall?: boolean },
+  ) => {
+    const c = await api.getDemoCase(track).catch(() => null);
+    if (!c) return null;
+    setDemoMode(true);
+    setTrafficWindowOpen(false);
+    setLockedWing(null);
+    setPanelOpen(false);
+    setCase(c);
+    send({ type: "SYNC", station: c.current_station });
+    bumpGate();
+    view("S01");
+    if (track === "municipal") {
+      setKioskOpen(false);
+      setHallView(true);
+    } else if (track === "family") {
+      setHallView(Boolean(opts?.openHall));
+      setKioskOpen(opts?.openKiosk ?? true);
+    } else {
+      setKioskOpen(Boolean(opts?.openKiosk));
+      setHallView(opts?.openHall ?? true);
+    }
+    return c;
+  };
+
+  const startGuidedDemoTour = async () => {
+    if ((caseData?.track || "civil") !== "civil") {
+      await loadDemoTrack("civil", { openHall: true, openKiosk: false });
+    }
+    setDemoTourSignal((n) => n + 1);
+  };
+
   const canMove = (evt?: string) =>
     snap.can(evt ? { type: "BRANCH", event: evt } : { type: "NEXT" });
 
@@ -260,7 +302,15 @@ export function App() {
               >
                 ← Texas Courthouse (Switch Track)
               </button>
-            ) : null}
+            ) : (
+              <button
+                type="button"
+                className="tool"
+                onClick={() => void loadDemoTrack("civil", { openHall: true, openKiosk: false })}
+              >
+                ← 3D Grand Hall (Civil Demo)
+              </button>
+            )}
             {auth ? (
               <button
                 type="button"
@@ -309,10 +359,55 @@ export function App() {
           </div>
         </header>
         <main style={{ width: "min(920px, 95vw)", margin: "18px auto 136px", flex: "0 0 auto" }}>
+          {demoMode ? (
+            <div
+              role="status"
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 10,
+                padding: "10px 14px",
+                marginBottom: 14,
+                borderRadius: 12,
+                background: "rgba(16, 185, 129, 0.14)",
+                border: "1px solid rgba(52, 211, 153, 0.55)",
+                color: "#ecfdf5",
+                fontSize: 12.5,
+              }}
+            >
+              <span>
+                🎬 <b>LIVE DEMO (Read-Only)</b> · Sample Cedar Hill Municipal Citation #2058785 (DWLI + Expired Reg Warning)
+              </span>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <button
+                  type="button"
+                  className="chip chip-mini"
+                  onClick={() => void loadDemoTrack("family", { openKiosk: true, openHall: false })}
+                >
+                  👨‍👩‍👧 Family Demo
+                </button>
+                <button
+                  type="button"
+                  className="chip chip-mini chip-on"
+                  onClick={() => setAuthModalOpen(true)}
+                >
+                  🔑 Sign In Free for Your Own Ticket
+                </button>
+              </div>
+            </div>
+          ) : null}
           <MunicipalTicketWorkbench />
         </main>
         <CourthouseGuideDrawer
           open={guideOpen}
+          demoMode={demoMode}
+          onRequestDemoTour={() => void startGuidedDemoTour()}
+          onExitDemoToSignIn={() => {
+            setDemoMode(false);
+            setAuthModalOpen(true);
+          }}
           onToggle={(o) => setGuideOpen(o)}
           onJumpStation={() => setGuideOpen(false)}
           compact={false}
@@ -352,9 +447,13 @@ export function App() {
             setFocusScreen(true);
             setTimeout(() => setOrientationOpen(true), 900);
           }}
-          onOpenKiosk={() => {
+          onOpenKiosk={async () => {
             setPanelOpen(false);
-            setKioskOpen(true);
+            if (demoMode && hallView && (caseData?.track || "civil") !== "civil") {
+              await loadDemoTrack("civil", { openKiosk: true, openHall: false });
+            } else {
+              setKioskOpen(true);
+            }
             if (canSpeak()) {
               speak(
                 "Welcome to Texas Civil Intake. Choose Plaintiff or Defendant, then tell your story or drop papers. Nothing saves until you tap Accept.",
@@ -366,7 +465,9 @@ export function App() {
             setPanelOpen(false);
             setKioskOpen(false);
             setLockedWing(null);
-            if (caseData && !demoMode) {
+            if (demoMode) {
+              await loadDemoTrack("municipal");
+            } else if (caseData) {
               const updated = await api
                 .saveS01(caseData.id, { track: "municipal" })
                 .catch(() => null);
@@ -433,13 +534,10 @@ export function App() {
                     court_tier: caseData.court_tier === "county" ? "county" : "district",
                   });
                 }
-              } else if (caseData && demoMode) {
-                setCase({
-                  ...caseData,
-                  track: "family",
-                  family_subtrack: caseData.family_subtrack || "divorce",
-                  court_tier: "district",
-                });
+              } else if (demoMode) {
+                await loadDemoTrack("family", { openKiosk: true, openHall: false });
+                api.trackEvent("family_wing_open", "hall_wing", ((caseData as { jurisdiction?: string } | null)?.jurisdiction || "TX"));
+                return;
               }
               setHallView(false);
               setKioskOpen(true);
@@ -929,15 +1027,45 @@ export function App() {
       {demoMode ? (
         <div role="status" className="demo-banner">
           <span>
-            🎬 <b>LIVE DEMO (Read-Only)</b> · Walk any room or station freely
+            🎬 <b>LIVE DEMO (Read-Only)</b> · Free-Roam all 3 live Texas tracks
           </span>
-          <button
-            type="button"
-            className="chip chip-mini chip-on"
-            onClick={() => setAuthModalOpen(true)}
-          >
-            🔑 Sign In for Your Real Case
-          </button>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            <button
+              type="button"
+              className={"chip chip-mini" + ((caseData?.track || "civil") === "civil" ? " chip-on" : "")}
+              onClick={() => void loadDemoTrack("civil", { openHall: true, openKiosk: false })}
+            >
+              ⚖️ Civil
+            </button>
+            <button
+              type="button"
+              className={"chip chip-mini" + ((caseData?.track || "civil") === "family" ? " chip-on" : "")}
+              onClick={() => void loadDemoTrack("family", { openKiosk: true, openHall: false })}
+            >
+              👨‍👩‍👧 Family
+            </button>
+            <button
+              type="button"
+              className="chip chip-mini"
+              onClick={() => void loadDemoTrack("municipal")}
+            >
+              🚦 Ticket
+            </button>
+            <button
+              type="button"
+              className="chip chip-mini"
+              onClick={() => void startGuidedDemoTour()}
+            >
+              ▶ 6-Beat Tour
+            </button>
+            <button
+              type="button"
+              className="chip chip-mini chip-on"
+              onClick={() => setAuthModalOpen(true)}
+            >
+              🔑 Sign In Free
+            </button>
+          </div>
         </div>
       ) : null}
       {auth && (authModalOpen || (auth.auth_required && !auth.authenticated && !demoMode)) ? (
@@ -1152,6 +1280,8 @@ export function App() {
         <CourthouseGuideDrawer
           open={guideOpen}
           demoMode={demoMode}
+          demoTourSignal={demoTourSignal}
+          onRequestDemoTour={() => void startGuidedDemoTour()}
           onExitDemoToSignIn={() => {
             setDemoMode(false);
             setPanelOpen(false);
@@ -1202,14 +1332,16 @@ export function App() {
               return;
             }
             if (act.kind === "family") {
-              if (!demoMode) {
-                const updated = await api
-                  .saveS01(caseData.id, { track: "family", role: caseData.role || "plaintiff", court_tier: "district", unlock_prep: true })
-                  .catch(() => null);
-                if (updated) {
-                  setCase(updated);
-                  bumpGate();
-                }
+              if (demoMode) {
+                await loadDemoTrack("family", { openKiosk: true, openHall: false });
+                return;
+              }
+              const updated = await api
+                .saveS01(caseData.id, { track: "family", role: caseData.role || "plaintiff", court_tier: "district", unlock_prep: true })
+                .catch(() => null);
+              if (updated) {
+                setCase(updated);
+                bumpGate();
               }
               setHallView(false);
               setPanelOpen(false);
@@ -1219,15 +1351,17 @@ export function App() {
               return;
             }
             if (act.kind === "ticket") {
-              if (!demoMode) {
-                const updated = await api
-                  .saveS01(caseData.id, { track: "municipal", role: "defendant", unlock_prep: true })
-                  .catch(() => null);
-                if (updated) {
-                  setCase(updated);
-                  bumpGate();
-                  return;
-                }
+              if (demoMode) {
+                await loadDemoTrack("municipal");
+                return;
+              }
+              const updated = await api
+                .saveS01(caseData.id, { track: "municipal", role: "defendant", unlock_prep: true })
+                .catch(() => null);
+              if (updated) {
+                setCase(updated);
+                bumpGate();
+                return;
               }
               setTrafficWindowOpen(true);
               return;

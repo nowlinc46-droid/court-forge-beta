@@ -638,7 +638,8 @@ export const api = {
     ),
   getAuthMe: () => call<AuthMeData>("/auth/me"),
   getJurisdictions: () => call<{ enabled: { code: string; name: string; short_label: string; currency: string; efiling_portal: string; official_forms_url: string }[]; tracks?: string[] }>("/jurisdictions"),
-  getDemoCase: () => call<CaseData>("/demo/case"),
+  getDemoCase: (track: "civil" | "family" | "municipal" = "civil") =>
+    call<CaseData>(`/demo/case?track=${encodeURIComponent(track)}`),
   requestMagicLink: (email: string, invite_code = "") =>
     call<{ sent: boolean; emailed: boolean; email: string; expires_minutes: number; notice: string; dev_code?: string; dev_magic_url?: string }>(
       "/auth/request-link",

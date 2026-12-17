@@ -35,8 +35,9 @@ interface StationGuidePersona {
   pageTip: string;
 }
 
-function getStationPersona(stationId: string, isBc: boolean, isMunicipal: boolean): StationGuidePersona {
-  if (isMunicipal) {
+function getStationPersona(stationId: string, isBc: boolean, track: string): StationGuidePersona {
+  const trk = (track || "civil").toLowerCase();
+  if (trk === "municipal") {
     return {
       title: "TRAFFIC TICKET GUIDE",
       icon: "🚦",
@@ -46,6 +47,24 @@ function getStationPersona(stationId: string, isBc: boolean, isMunicipal: boolea
     };
   }
   const s = (stationId || "S01").toUpperCase();
+  if (trk === "criminal" && (s === "S01" || s === "S02")) {
+    return {
+      title: "TEXAS CRIMINAL & RECORD-CLEARING GUIDE",
+      icon: "⚖️",
+      accent: "#f87171",
+      prop: "folio",
+      pageTip: "5th/6th Amendment Guardrails Active — pick Expunction (Ch. 55A), Nondisclosure (Ch. 411), Defense Prep, or Code Cure.",
+    };
+  }
+  if (trk === "family" && (s === "S01" || s === "S02")) {
+    return {
+      title: "TEXAS FAMILY & CUSTODY GUIDE",
+      icon: "👨‍👩‍👧",
+      accent: "#38bdf8",
+      prop: "folio",
+      pageTip: "Choose Divorce, SAPCR Custody, or TRO — minor children are automatically redacted to initials (TRCP 21c).",
+    };
+  }
   if (s === "S01" || s === "S02") {
     return {
       title: "TEXAS CIVIL INTAKE GUIDE",
@@ -440,6 +459,8 @@ export function CourthouseGuideDrawer(props: {
   open: boolean;
   compact?: boolean;
   demoMode?: boolean;
+  demoTourSignal?: number;
+  onRequestDemoTour?: () => void;
   onExitDemoToSignIn?: () => void;
   onToggle: (next: boolean) => void;
   onJumpStation: (stationId: string) => void;
@@ -468,8 +489,9 @@ export function CourthouseGuideDrawer(props: {
   const id = caseData?.id ?? "";
   const activeStation = viewing || "S01";
   const isBc = (caseData?.jurisdiction || "TX").toUpperCase() === "BC";
-  const isMunicipal = (caseData?.track || "civil") === "municipal";
-  const persona = getStationPersona(activeStation, isBc, isMunicipal);
+  const activeTrack = (caseData?.track || "civil").toLowerCase();
+  const isMunicipal = activeTrack === "municipal";
+  const persona = getStationPersona(activeStation, isBc, activeTrack);
 
   useEffect(() => {
     if (!id) return;
@@ -477,26 +499,29 @@ export function CourthouseGuideDrawer(props: {
     if (!isMunicipal) {
       api.getPipeline(id).then(setPipeline).catch(() => null);
     }
-  }, [id, activeStation, gateTick, caseData?.court_tier, caseData?.role, caseData?.posture, caseData?.cause_number, isMunicipal, props.open]);
+  }, [id, activeStation, gateTick, caseData?.court_tier, caseData?.role, caseData?.posture, caseData?.cause_number, activeTrack, isMunicipal, props.open]);
 
   // Clear only error banner when traveling to a new station; keep conversation memory intact
   useEffect(() => {
     setErr("");
   }, [activeStation]);
 
-  // 100% Zero-Input Demo Autopilot Tour: starts automatically the moment demoMode activates
+  // Free-Roam Demo by default: 6-Beat Guided Tour is opt-in via button / demoTourSignal
   const navRef = useRef(props.onNavigateAction);
   navRef.current = props.onNavigateAction;
 
   useEffect(() => {
-    if (props.demoMode) {
+    setDemoBeatIdx(0);
+    setDemoAuto(false);
+  }, [props.demoMode]);
+
+  useEffect(() => {
+    if (props.demoMode && props.demoTourSignal && props.demoTourSignal > 0) {
       setDemoBeatIdx(0);
       setDemoAuto(true);
       setMinimized(false);
-    } else {
-      setDemoAuto(false);
     }
-  }, [props.demoMode]);
+  }, [props.demoMode, props.demoTourSignal]);
 
   useEffect(() => {
     if (!props.demoMode || !demoAuto) return;
@@ -752,7 +777,30 @@ export function CourthouseGuideDrawer(props: {
                 ) : (
                   <span style={{ fontSize: 10, color: "#94a3b8" }}>Tap to talk</span>
                 )}
-                {!isMunicipal && status?.primary_action ? (
+                {props.demoMode ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (props.onRequestDemoTour) {
+                        props.onRequestDemoTour();
+                      } else {
+                        setDemoBeatIdx(0);
+                        setDemoAuto(true);
+                      }
+                    }}
+                    style={{
+                      background: "none",
+                      border: "none",
+                      padding: 0,
+                      color: "#f2c14e",
+                      fontSize: 10.5,
+                      fontWeight: 800,
+                      cursor: "pointer",
+                    }}
+                  >
+                    ▶ 6-Beat Tour
+                  </button>
+                ) : !isMunicipal && status?.primary_action ? (
                   <button
                     type="button"
                     onClick={() => props.onJumpStation(status.primary_action.station_id)}

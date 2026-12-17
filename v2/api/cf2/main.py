@@ -40,7 +40,7 @@ from cf2.models import (
 )
 from cf2.routes_auth import auth_required, get_current_user, is_dev_user, router as auth_router
 from cf2.cartridges import enabled_jurisdiction_codes, enabled_track_codes, get_cartridge, list_enabled_cartridges
-from cf2.demo_seed import DEMO_CASE_ID, ensure_demo_case
+from cf2.demo_seed import DEMO_CASE_IDS, ensure_demo_case_by_id, ensure_demo_case_for_track
 from cf2.routes_billing import router as billing_router
 from cf2.routes_legal import router as legal_router
 from cf2.routes_m1 import router as m1_router
@@ -105,7 +105,7 @@ async def _case_ownership_guard(request: Request, call_next):
         m = _CASE_PATH_RE.match(request.url.path)
         if m:
             cid = m.group(1)
-            if cid != DEMO_CASE_ID:
+            if cid not in DEMO_CASE_IDS:
                 with SessionLocal() as db:
                     user = get_current_user(request, db)
                     if not user:
@@ -118,9 +118,11 @@ async def _case_ownership_guard(request: Request, call_next):
 
 @app.middleware("http")
 async def _demo_readonly_guard(request: Request, call_next):
+    m = _CASE_PATH_RE.match(request.url.path)
     if (
         request.method in ("POST", "PUT", "PATCH", "DELETE")
-        and f"/cases/{DEMO_CASE_ID}" in request.url.path
+        and m is not None
+        and m.group(1) in DEMO_CASE_IDS
         and not request.url.path.endswith("/assistant")
     ):
         return JSONResponse(
@@ -277,16 +279,16 @@ def create_case(request: Request, db: Session = Depends(get_db)):
 
 
 @app.get("/api/v2/demo/case")
-def get_demo_case(db: Session = Depends(get_db)):
-    """Return the shared read-only Tamara Ellis sample case (zero per-visitor DB writes, zero AI cost)."""
-    case = ensure_demo_case(db)
+def get_demo_case(track: str = "civil", db: Session = Depends(get_db)):
+    """Return the shared read-only demo case for civil, family, or municipal (zero per-visitor DB writes, zero AI cost)."""
+    case = ensure_demo_case_for_track(db, track)
     return _case_out(db, case)
 
 
 @app.get("/api/v2/cases/{case_id}")
 def read_case(case_id: str, request: Request, db: Session = Depends(get_db)):
-    if case_id == DEMO_CASE_ID:
-        return _case_out(db, ensure_demo_case(db))
+    if case_id in DEMO_CASE_IDS:
+        return _case_out(db, ensure_demo_case_by_id(db, case_id))
     case = _case(db, case_id)
     if auth_required():
         user = get_current_user(request, db)

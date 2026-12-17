@@ -1,8 +1,12 @@
-"""Read-only live demo case seeder (Tamara Ellis v. Lone Star Movers LLC).
+"""Read-only live demo case seeders for all 3 live Texas tracks (Civil, Family & Custody, Municipal Ticket).
 
-Creates a single shared, deterministic demo case (`demo-tamara-ellis`) on first read.
-All mutating HTTP methods targeting `/cases/demo-tamara-ellis` are blocked with 403
-in `main.py` so visitors can walk the real 3D Courthouse and inspect every room
+Creates three shared, deterministic demo cases on first read:
+  - Civil:     `demo-tamara-ellis` (Tamara Ellis v. Lone Star Movers LLC)
+  - Family:    `demo-tx-family-0001` (In the Matter of the Marriage of Jordan Baker and Taylor Baker)
+  - Municipal: `demo-tx-ticket-0001` (Cedar Hill Municipal Court Citation #2058785)
+
+All mutating HTTP methods targeting `/cases/<demo_id>` are blocked with 403
+in `main.py` so visitors can freely roam the 3D Courthouse and inspect every track
 with zero DB writes per visitor and zero Gemini AI cost.
 """
 from __future__ import annotations
@@ -25,6 +29,11 @@ from cf2.models import (
 )
 
 DEMO_CASE_ID = "demo-tamara-ellis"
+DEMO_FAMILY_CASE_ID = "demo-tx-family-0001"
+DEMO_MUNICIPAL_CASE_ID = "demo-tx-ticket-0001"
+DEMO_CASE_IDS: frozenset[str] = frozenset(
+    {DEMO_CASE_ID, DEMO_FAMILY_CASE_ID, DEMO_MUNICIPAL_CASE_ID}
+)
 
 
 def ensure_demo_case(db: Session) -> Case:
@@ -354,3 +363,349 @@ def ensure_demo_case(db: Session) -> Case:
     db.commit()
     db.refresh(case)
     return case
+
+
+def ensure_demo_family_case(db: Session) -> Case:
+    """Seed deterministic read-only Texas Family & Custody demo case (Jordan Baker & Taylor Baker)."""
+    existing = db.get(Case, DEMO_FAMILY_CASE_ID)
+    if existing:
+        return existing
+
+    case = Case(
+        id=DEMO_FAMILY_CASE_ID,
+        user_id="__demo__",
+        track="family",
+        family_subtrack="divorce",
+        role="plaintiff",
+        court_tier="district",
+        county="Travis",
+        court_name="250th District Court, Travis County, Texas",
+        posture="after",
+        cause_number="D-1-FM-26-001842",
+        current_station="S08",
+        unlocked=[
+            "S01", "S02", "S03", "S04", "S05", "S06", "S07",
+            "S08", "S09", "S10", "S11", "S12", "S13", "S14", "S15",
+        ],
+        incident_on=date(2026, 2, 14),
+        claim_family="family_divorce",
+        story_runs=1,
+        fee_path="pay_fee",
+        family_meta={
+            "has_children": True,
+            "minor_initials": ["A.B.", "S.B."],
+            "family_violence_flag": False,
+            "residency_confirmed": True,
+            "agreed_mode": False,
+            "missing_spouse": False,
+            "qdro_or_real_estate": False,
+            "net_monthly_resources": 6000.0,
+            "num_children": 2,
+            "other_household_children": 0,
+        },
+        efile_checklist={"preflight_passed": True, "signature_verified": True, "redaction_clean": True},
+        m6_state={},
+    )
+    db.add(case)
+    db.flush()
+
+    db.add_all(
+        [
+            Party(
+                case_id=DEMO_FAMILY_CASE_ID,
+                side="plaintiff",
+                name="Jordan Baker",
+                is_user=True,
+                confirmed=True,
+                source="voice",
+                address="2408 South Congress Ave, Austin, TX 78704",
+                phone="512-555-0162",
+                email="jordan.baker@example.com",
+            ),
+            Party(
+                case_id=DEMO_FAMILY_CASE_ID,
+                side="defendant",
+                name="Taylor Baker",
+                is_user=False,
+                confirmed=True,
+                source="voice",
+                address="1912 Barton Springs Rd, Austin, TX 78704",
+            ),
+        ]
+    )
+
+    f_residency = Fact(
+        case_id=DEMO_FAMILY_CASE_ID,
+        kind="event",
+        fact_type="fact",
+        text="Petitioner Jordan Baker has lived continuously in Texas for over 6 months and in Travis County for over 90 days (Tex. Fam. Code § 6.301).",
+        quote="I have lived in Travis County, Texas for four years.",
+        occurred_on=date(2026, 4, 1),
+        source="voice",
+        confirmed=True,
+    )
+    f_children = Fact(
+        case_id=DEMO_FAMILY_CASE_ID,
+        kind="event",
+        fact_type="fact",
+        text="Two minor children of the marriage identified by TRCP 21c initials only: A.B. and S.B. (full names redacted from court filings).",
+        quote="We have two minor children, A.B. and S.B., who live in Austin.",
+        occurred_on=date(2026, 4, 1),
+        source="voice",
+        confirmed=True,
+    )
+    f_income = Fact(
+        case_id=DEMO_FAMILY_CASE_ID,
+        kind="money",
+        fact_type="fact",
+        text="Documented net monthly resources of $6,000.00 (below $11,700 statutory cap under Tex. Fam. Code § 154.125(a-1)); 25% two-child guideline equals $1,500.00/mo.",
+        quote="Monthly net resources are $6,000 for the two-child guideline calculation.",
+        occurred_on=date(2026, 4, 1),
+        amount=6000.0,
+        money_role="context",
+        source="voice",
+        confirmed=True,
+    )
+    f_espo = Fact(
+        case_id=DEMO_FAMILY_CASE_ID,
+        kind="event",
+        fact_type="fact",
+        text="Both parents reside within 50 miles in Austin, TX — Expanded Standard Possession Order (Expanded SPO, Tex. Fam. Code § 153.3171) applies by default.",
+        quote="We live three miles apart in South Austin, so the Expanded SPO schedule applies.",
+        occurred_on=date(2026, 4, 1),
+        source="voice",
+        confirmed=True,
+    )
+    db.add_all([f_residency, f_children, f_income, f_espo])
+    db.flush()
+
+    db.add_all(
+        [
+            Clock(
+                case_id=DEMO_FAMILY_CASE_ID,
+                station_id="S08",
+                kind="tx_family_60d_wait",
+                label="60-Day Divorce Waiting Period (Earliest Prove-Up)",
+                basis="Filed April 1, 2026 + 60 days = Sun May 31 -> rolled to Mon Jun 1, 2026 under TRCP 4.",
+                roll_note="Rolled from Sunday to Monday (TRCP 4)",
+                trigger_date=date(2026, 4, 1),
+                due_date=date(2026, 6, 1),
+                rule_cite="Tex. Fam. Code § 6.702",
+            ),
+            Clock(
+                case_id=DEMO_FAMILY_CASE_ID,
+                station_id="S11",
+                kind="tx_family_194_disclosures",
+                label="Required Initial Financial Disclosures (30 Days)",
+                basis="30 days after Respondent's Original Answer in a Texas Family Suit.",
+                trigger_date=date(2026, 4, 20),
+                due_date=date(2026, 5, 20),
+                rule_cite="TRCP 194.2(c)",
+            ),
+        ]
+    )
+
+    db.add_all(
+        [
+            Exhibit(
+                case_id=DEMO_FAMILY_CASE_ID,
+                locker_no=1,
+                owner="mine",
+                label="Travis County Marriage Certificate (Redacted)",
+                filename="EX-01_marriage_certificate.pdf",
+                mime="application/pdf",
+                size_bytes=98400,
+                linked_fact_ids=[f_residency.id],
+                proof_note="Confirms date of marriage and Travis County jurisdiction.",
+            ),
+            Exhibit(
+                case_id=DEMO_FAMILY_CASE_ID,
+                locker_no=2,
+                owner="mine",
+                label="Pay Stubs & W-2 Summary ($6,000/mo Net Resources)",
+                filename="EX-02_net_resources_summary.pdf",
+                mime="application/pdf",
+                size_bytes=164200,
+                linked_fact_ids=[f_income.id, f_children.id],
+                proof_note="Supports clerical Tex. Fam. Code § 154.125 guideline calculation for A.B. and S.B.",
+            ),
+        ]
+    )
+
+    db.add(
+        Filing(
+            case_id=DEMO_FAMILY_CASE_ID,
+            station_id="S08",
+            filed_by="mine",
+            doc_type="tx_fam_01_original_petition_divorce",
+            status="filed",
+            audit_score="6/6",
+            envelope_id="EFTX-FM-20260401",
+            envelope_status="accepted",
+            clerk_status="accepted",
+            file_stamp_date=date(2026, 4, 1),
+            content={
+                "title": "Original Petition for Divorce (With Minor Children A.B. & S.B.)",
+                "cause_number": "D-1-FM-26-001842",
+            },
+        )
+    )
+
+    db.commit()
+    db.refresh(case)
+    return case
+
+
+def ensure_demo_municipal_case(db: Session) -> Case:
+    """Seed deterministic read-only Texas Free City Ticket demo case (Cedar Hill Citation #2058785)."""
+    existing = db.get(Case, DEMO_MUNICIPAL_CASE_ID)
+    if existing:
+        return existing
+
+    case = Case(
+        id=DEMO_MUNICIPAL_CASE_ID,
+        user_id="__demo__",
+        track="municipal",
+        role="defendant",
+        court_tier="jp",
+        county="Cedar Hill",
+        court_name="Cedar Hill Municipal Court",
+        posture="after",
+        cause_number="2058785",
+        current_station="S01",
+        unlocked=[
+            "S01", "S02", "S03", "S04", "S05", "S06", "S07",
+            "S08", "S09", "S10", "S11", "S12", "S13", "S14", "S15",
+        ],
+        incident_on=date(2026, 5, 1),
+        claim_family="municipal_ticket",
+        story_runs=1,
+        m6_state={
+            "municipal_meta": {
+                "subtrack": "paperwork",
+                "citation_number": "2058785",
+                "court_name": "Cedar Hill Municipal Court",
+                "court_city": "Cedar Hill, TX",
+                "court_address": "285 Uptown Blvd #100, Cedar Hill, TX 75104",
+                "court_phone": "469-272-2930",
+                "court_website": "https://www.cedarhilltx.com/municipalcourt",
+                "violation_desc": "DWLI (Driving While License Invalid) — Tex. Transp. Code § 521.457",
+                "warnings_desc": "Warning only: Expired Motor Vehicle Registration (no plea required)",
+                "dl_state": "TX",
+                "dl_class": "C",
+                "fine_amount": "$296.00",
+                "officer_name": "Ofc. R. Morales #412",
+                "citation_date": "2026-05-01",
+                "appearance_date": "2026-06-01",
+                "appearance_window_days": 30,
+                "chosen_door": "deferred",
+                "has_cdl": False,
+                "over_25_or_95": False,
+                "work_zone_workers": False,
+                "school_zone": False,
+                "dsc_last_12m": False,
+                "pending_fields": {},
+                "ticket_confirmed": True,
+                "due_process_done": True,
+            }
+        },
+    )
+    db.add(case)
+    db.flush()
+
+    db.add_all(
+        [
+            Party(
+                case_id=DEMO_MUNICIPAL_CASE_ID,
+                side="plaintiff",
+                name="City of Cedar Hill",
+                is_user=False,
+                confirmed=True,
+                source="ocr",
+                address="285 Uptown Blvd #100, Cedar Hill, TX 75104",
+            ),
+            Party(
+                case_id=DEMO_MUNICIPAL_CASE_ID,
+                side="defendant",
+                name="Alex Rivera",
+                is_user=True,
+                confirmed=True,
+                source="ocr",
+                address="714 Belt Line Rd, Cedar Hill, TX 75104",
+            ),
+        ]
+    )
+
+    db.add_all(
+        [
+            Fact(
+                case_id=DEMO_MUNICIPAL_CASE_ID,
+                kind="event",
+                fact_type="fact",
+                text="Cedar Hill Municipal Court Citation #2058785 issued May 1, 2026 for DWLI with written warning for expired registration (accepted from scanned ticket).",
+                quote="Citation #2058785 — Cedar Hill Municipal Court — DWLI + Expired Registration Warning.",
+                occurred_on=date(2026, 5, 1),
+                source="ocr",
+                confirmed=True,
+            ),
+            Fact(
+                case_id=DEMO_MUNICIPAL_CASE_ID,
+                kind="event",
+                fact_type="fact",
+                text="30-day appearance window ends June 1, 2026 — Deferred Disposition (Tex. Code Crim. Proc. Art. 45A.302) and Compliance Dismissal options reviewed.",
+                quote="Appearance due within 30 days; Deferred Disposition & Compliance Dismissal options open.",
+                occurred_on=date(2026, 5, 1),
+                source="ocr",
+                confirmed=True,
+            ),
+        ]
+    )
+
+    db.add_all(
+        [
+            Clock(
+                case_id=DEMO_MUNICIPAL_CASE_ID,
+                station_id="S03",
+                kind="municipal_appearance",
+                label="30-Day Municipal Court Appearance Window",
+                basis="Issued May 1, 2026 + 30 days = Sun May 31 -> rolled to Mon Jun 1, 2026 (TRCP 4).",
+                roll_note="Rolled from Sunday to Monday (TRCP 4)",
+                trigger_date=date(2026, 5, 1),
+                due_date=date(2026, 6, 1),
+                rule_cite="Tex. Code Crim. Proc. Ch. 45A",
+            ),
+            Clock(
+                case_id=DEMO_MUNICIPAL_CASE_ID,
+                station_id="S03",
+                kind="municipal_compliance_20wd",
+                label="20-Working-Day Compliance Dismissal Window",
+                basis="Cure expired registration/license within 20 working days of citation date.",
+                trigger_date=date(2026, 5, 1),
+                due_date=date(2026, 5, 29),
+                rule_cite="Tex. Transp. Code §§ 502.407, 521.026",
+            ),
+        ]
+    )
+
+    db.commit()
+    db.refresh(case)
+    return case
+
+
+def ensure_demo_case_for_track(db: Session, track: str = "civil") -> Case:
+    """Return the deterministic read-only demo case for the requested live track."""
+    t = (track or "civil").strip().lower()
+    if t == "family":
+        return ensure_demo_family_case(db)
+    if t == "municipal":
+        return ensure_demo_municipal_case(db)
+    return ensure_demo_case(db)
+
+
+def ensure_demo_case_by_id(db: Session, case_id: str) -> Case:
+    """Return the deterministic read-only demo case matching a known DEMO_CASE_IDS entry."""
+    if case_id == DEMO_FAMILY_CASE_ID:
+        return ensure_demo_family_case(db)
+    if case_id == DEMO_MUNICIPAL_CASE_ID:
+        return ensure_demo_municipal_case(db)
+    return ensure_demo_case(db)
