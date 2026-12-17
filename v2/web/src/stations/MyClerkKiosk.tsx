@@ -37,7 +37,6 @@ export function MyClerkKiosk(props: {
   const [pendingServed, setPendingServed] = useState<PendingParseResult | null>(null);
   const [servedAccepted, setServedAccepted] = useState<Record<string, boolean>>({});
   const [jurisdictions, setJurisdictions] = useState<{ code: string; short_label: string }[]>([]);
-  const [enabledTracks, setEnabledTracks] = useState<string[]>(["civil"]);
   const [dismissedJurSug, setDismissedJurSug] = useState("");
   const [copied, setCopied] = useState(false);
 
@@ -46,7 +45,6 @@ export function MyClerkKiosk(props: {
       .getJurisdictions()
       .then((r) => {
         setJurisdictions(r.enabled || []);
-        if (r.tracks?.length) setEnabledTracks(r.tracks);
       })
       .catch(() => null);
   }, []);
@@ -636,119 +634,20 @@ export function MyClerkKiosk(props: {
                 }}
               >
                 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                  <b style={{ color: "#f2c14e", fontSize: 12.5 }}>🏛️ Welcome to the CourtForge Check-In Kiosk</b>
-                  <div style={{ display: "flex", gap: 5, flexWrap: "wrap", fontSize: 10.5 }}>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      className={(caseData.track || "civil") === "civil" ? "chip chip-mini chip-on" : "chip chip-mini"}
-                      onClick={async () => {
-                        if ((caseData.track || "civil") === "civil") return;
-                        setBusy(true);
-                        setErr("");
-                        try {
-                          const updated = await api.saveS01(id, { track: "civil" });
-                          setCase(updated);
-                          bumpGate();
-                        } catch (e) {
-                          setErr(e instanceof ApiError ? e.message : "Could not switch to Civil track.");
-                        } finally {
-                          setBusy(false);
-                        }
-                      }}
-                    >
-                      ⚖️ Civil {(caseData.track || "civil") === "civil" ? "(Active)" : ""}
-                    </button>
-                    {enabledTracks.includes("family") ? (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        className={caseData.track === "family" ? "chip chip-mini chip-on" : "chip chip-mini"}
-                        onClick={async () => {
-                          if (caseData.track === "family") return;
-                          setBusy(true);
-                          setErr("");
-                          try {
-                            const updated = await api.saveS01(id, {
-                              track: "family",
-                              family_subtrack: caseData.family_subtrack || "divorce",
-                              court_tier: caseData.court_tier === "county" ? "county" : "district",
-                            });
-                            setCase(updated);
-                            bumpGate();
-                          } catch (e) {
-                            setErr(e instanceof ApiError ? e.message : "Could not switch to Family track.");
-                          } finally {
-                            setBusy(false);
-                          }
-                        }}
-                      >
-                        👨‍👩‍👧 Family {caseData.track === "family" ? "(Active)" : ""}
-                      </button>
-                    ) : (
-                      <span className="chip chip-mini" style={{ opacity: 0.5, cursor: "default" }}>👨‍👩‍👧 Family · Soon</span>
-                    )}
-                    {enabledTracks.includes("municipal") ? (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        className={caseData.track === "municipal" ? "chip chip-mini chip-on" : "chip chip-mini"}
-                        onClick={async () => {
-                          if (caseData.track === "municipal") return;
-                          setBusy(true);
-                          setErr("");
-                          try {
-                            const updated = await api.saveS01(id, {
-                              track: "municipal",
-                              role: "defendant",
-                              unlock_prep: true,
-                            });
-                            setCase(updated);
-                            bumpGate();
-                            props.onClose();
-                          } catch (e) {
-                            setErr(e instanceof ApiError ? e.message : "Could not switch to Free City Ticket track.");
-                          } finally {
-                            setBusy(false);
-                          }
-                        }}
-                      >
-                        🚦 Free City Ticket {caseData.track === "municipal" ? "(Active)" : ""}
-                      </button>
-                    ) : (
-                      <span className="chip chip-mini" style={{ opacity: 0.5, cursor: "default" }}>🚦 City Ticket · Soon</span>
-                    )}
-                    {enabledTracks.includes("criminal") ? (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        className={caseData.track === "criminal" ? "chip chip-mini chip-on" : "chip chip-mini"}
-                        onClick={async () => {
-                          setBusy(true);
-                          setErr("");
-                          try {
-                            const updated = await api.saveS01(id, {
-                              track: "criminal",
-                              role: "defendant",
-                              court_tier: "district",
-                              unlock_prep: true,
-                            });
-                            setCase(updated);
-                            bumpGate();
-                          } catch (e) {
-                            setErr(e instanceof ApiError ? e.message : "Could not switch to Criminal track.");
-                          } finally {
-                            setBusy(false);
-                          }
-                        }}
-                      >
-                        ⚖️ Criminal &amp; Record-Clearing {caseData.track === "criminal" ? "(Active)" : ""}
-                      </button>
-                    ) : (
-                      <span className="chip chip-mini" style={{ opacity: 0.5, cursor: "default" }}>🛡️ Criminal · Soon</span>
-                    )}
-                    <span className="chip chip-mini" style={{ opacity: 0.5, cursor: "default" }}>📜 Probate · Soon</span>
-                  </div>
+                  <b style={{ color: "#f2c14e", fontSize: 12.5 }}>
+                    {(caseData.track || "civil") === "family"
+                      ? "👨‍👩‍👧 Texas Family & Custody Check-In"
+                      : (caseData.track || "civil") === "criminal"
+                        ? "⚖️ Texas Criminal & Record-Clearing Check-In"
+                        : "⚖️ Texas Civil Check-In"}
+                  </b>
+                  <span className="chip chip-mini chip-on" style={{ cursor: "default" }}>
+                    {(caseData.track || "civil") === "family"
+                      ? "Family & Custody Wing"
+                      : (caseData.track || "civil") === "criminal"
+                        ? "Criminal & Record-Clearing Wing"
+                        : "Civil Courthouse Wing"}
+                  </span>
                 </div>
                 <div style={{ color: "#dbeafe", lineHeight: 1.4 }}>
                   <b>How it works:</b> (1) Choose your side below and speak, type, or drop papers · (2) Tap <b>✓ Accept</b> or <b>✕ Cut</b> on extracted facts, clocks &amp; evidence · (3) Leave with your <b>eFile Attorney Handoff / Brief (.zip + Step Card)</b> and <b>Trial-Ready Case Binder (.pdf)</b>.
