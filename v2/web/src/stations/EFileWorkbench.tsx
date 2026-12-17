@@ -193,11 +193,17 @@ export function EFileWorkbench(props: {
               : familySub === "sapcr"
                 ? { tab: "PKT-01", title: "Original Petition in SAPCR — Custody/Support (Lead)", rule: "Tex. Fam. Code §§ 102.008, 152.201", pdfUrl: "/api/v2/library42/tx_fam_02_original_petition_sapcr/pdf", isLead: true }
                 : { tab: "PKT-01", title: "Original Petition for Divorce (Lead)", rule: "Tex. Fam. Code §§ 6.301, 6.402", pdfUrl: "/api/v2/library42/tx_fam_01_original_petition_divorce/pdf", isLead: true },
-            { tab: "PKT-02", title: "Civil Case Information Sheet (CIS)", rule: "TRCP 78a", pdfUrl: "/api/v2/library42/tx_02_civil_case_info_sheet/pdf" },
-            { tab: "PKT-03", title: "BVS Form VS-165, Standing Orders & IWO Checklist", rule: "§§ 108.008, 158.001", pdfUrl: "/api/v2/library42/tx_fam_08_bvs_vs165_checklist/pdf" },
-            { tab: "PKT-04", title: "Waiver of Service (Sign ONLY After Filing)", rule: "Tex. Fam. Code § 6.4035", pdfUrl: "/api/v2/library42/tx_fam_03_waiver_of_service/pdf" },
+            ...(familySub === "tro_po"
+              ? [{ tab: "PKT-02", title: "Proposed Ex Parte TRO & Order Setting Hearing", rule: "TRCP 680; §§ 6.501, 6.503", pdfUrl: "/api/v2/library42/tx_fam_12_proposed_tro_order/pdf" }]
+              : []),
+            { tab: familySub === "tro_po" ? "PKT-03" : "PKT-02", title: "Civil Case Information Sheet (CIS)", rule: "TRCP 78a", pdfUrl: "/api/v2/library42/tx_02_civil_case_info_sheet/pdf" },
+            { tab: familySub === "tro_po" ? "PKT-04" : "PKT-03", title: "BVS Form VS-165, Standing Orders & IWO Checklist", rule: "§§ 108.008, 158.001", pdfUrl: "/api/v2/library42/tx_fam_08_bvs_vs165_checklist/pdf" },
+            { tab: familySub === "tro_po" ? "PKT-05" : "PKT-04", title: "Waiver of Service (Sign ONLY After Filing)", rule: "Tex. Fam. Code § 6.4035", pdfUrl: "/api/v2/library42/tx_fam_03_waiver_of_service/pdf" },
+            ...(familySub !== "tro_po"
+              ? [{ tab: "PKT-05", title: "Proposed Final Decree / Order & Prove-Up Summary", rule: "Tex. Fam. Code §§ 6.702, 154.125", pdfUrl: "/api/v2/library42/tx_fam_06_final_decree_proveup_checklist/pdf" }]
+              : []),
             ...(feeMode === "fee_waiver"
-              ? [{ tab: "PKT-05", title: "Statement of Inability to Afford Costs", rule: "TRCP 145", pdfUrl: "/api/v2/library42/tx_04_statement_of_inability/pdf" }]
+              ? [{ tab: "PKT-06", title: "Statement of Inability to Afford Costs", rule: "TRCP 145", pdfUrl: "/api/v2/library42/tx_04_statement_of_inability/pdf" }]
               : []),
           ]
     : isEvictionTrack
@@ -205,29 +211,35 @@ export function EFileWorkbench(props: {
         ? [
             { tab: "PKT-01", title: "Tenant's Eviction Answer & Statutory Defenses (Lead)", rule: "TRCP 510.6; Prop. Code §§ 24.005, 92.331", pdfUrl: "/api/v2/library42/tx_evict_03_tenant_eviction_answer/pdf", isLead: true },
             { tab: "PKT-02", title: "5-Day Eviction Appeal Bond / Statement of Inability", rule: "TRCP 510.9 (Strict 5 Days)", pdfUrl: "/api/v2/library42/tx_evict_04_eviction_appeal_5day/pdf" },
-            ...(feeMode === "fee_waiver"
-              ? [{ tab: "PKT-03", title: "Statement of Inability to Afford Costs", rule: "TRCP 145", pdfUrl: "/api/v2/library42/tx_04_statement_of_inability/pdf" }]
-              : []),
+            { tab: "PKT-03", title: "Certificate of Service on Landlord", rule: "TRCP 21a", pdfUrl: "/api/v2/library42/tx_13_certificate_of_service/pdf" },
+            { tab: "PKT-04", title: "Statement of Inability (Pauper's Appeal Waiver)", rule: "TRCP 145 & TRCP 510.9(c)", pdfUrl: "/api/v2/library42/tx_04_statement_of_inability/pdf" },
           ]
         : evictionSub === "repair_remedy"
           ? [
               { tab: "PKT-01", title: "Tenant's Petition for Repair & Remedy (Lead)", rule: "Tex. Prop. Code § 92.056; TRCP 509.2", pdfUrl: "/api/v2/library42/tx_evict_05_repair_remedy_petition/pdf", isLead: true },
+              { tab: "PKT-02", title: "Request for Citation (Constable Service)", rule: "TRCP 509.4", pdfUrl: "/api/v2/library42/tx_03_request_for_citation/pdf" },
+              { tab: "PKT-03", title: "Proposed Order for Repair & Remedy", rule: "Tex. Prop. Code § 92.0563", pdfUrl: "/api/v2/library42/tx_16_proposed_order/pdf" },
             ]
           : evictionSub === "lockout_deposit"
             ? [
                 { tab: "PKT-01", title: "Sworn Application for Writ of Reentry (Lockout — Lead)", rule: "Tex. Prop. Code §§ 92.0081, 92.009", pdfUrl: "/api/v2/library42/tx_evict_06_writ_of_reentry_lockout/pdf", isLead: true },
+                { tab: "PKT-02", title: "Proposed Ex Parte Writ of Reentry (Judge Signature)", rule: "Tex. Prop. Code § 92.009(c)-(e)", pdfUrl: "/api/v2/library42/tx_evict_07_proposed_writ_of_reentry/pdf" },
               ]
             : [
                 { tab: "PKT-01", title: "Statutory 3-Day Notice to Vacate (Pre-Suit)", rule: "Tex. Prop. Code § 24.005", pdfUrl: "/api/v2/library42/tx_evict_01_notice_to_vacate_3day/pdf" },
-                { tab: "PKT-02", title: "Original Petition for Eviction & SCRA Affidavit (Lead)", rule: "TRCP 510.3; 50 U.S.C. § 3931", pdfUrl: "/api/v2/library42/tx_evict_02_eviction_petition_510/pdf", isLead: true },
+                { tab: "PKT-02", title: "Original Petition for Eviction (Lead)", rule: "TRCP 510.3; 50 U.S.C. § 3931", pdfUrl: "/api/v2/library42/tx_evict_02_eviction_petition_510/pdf", isLead: true },
+                { tab: "PKT-03", title: "SCRA Military Status Affidavit (Required Before Default)", rule: "50 U.S.C. § 3931", pdfUrl: "/api/v2/library42/tx_10_military_status_affidavit/pdf" },
+                { tab: "PKT-04", title: "Request for Eviction Citation (Constable Service)", rule: "TRCP 510.4", pdfUrl: "/api/v2/library42/tx_03_request_for_citation/pdf" },
+                { tab: "PKT-05", title: "Proposed Eviction Judgment", rule: "TRCP 510.8", pdfUrl: "/api/v2/library42/tx_17_proposed_judgment/pdf" },
               ]
     : isCriminalTrack
       ? criminalSub === "nondisclosure"
         ? [
             { tab: "PKT-01", title: "Petition for Order of Nondisclosure (Lead)", rule: "Tex. Gov't Code Ch. 411, Subch. E-1", pdfUrl: "/api/v2/library42/tx_crim_03_petition_for_nondisclosure/pdf", isLead: true },
             { tab: "PKT-02", title: "Proposed Order of Nondisclosure", rule: "Tex. Gov't Code § 411.075", pdfUrl: "/api/v2/library42/tx_crim_04_order_of_nondisclosure/pdf" },
+            { tab: "PKT-03", title: "Notice of Hearing on Nondisclosure", rule: "Tex. Gov't Code § 411.0745(e)", pdfUrl: "/api/v2/library42/tx_15_notice_of_hearing/pdf" },
             ...(feeMode === "fee_waiver"
-              ? [{ tab: "PKT-03", title: "Statement of Inability to Afford Costs", rule: "TRCP 145", pdfUrl: "/api/v2/library42/tx_04_statement_of_inability/pdf" }]
+              ? [{ tab: "PKT-04", title: "Statement of Inability to Afford Costs", rule: "TRCP 145", pdfUrl: "/api/v2/library42/tx_04_statement_of_inability/pdf" }]
               : []),
           ]
         : criminalSub === "defense_prep"
@@ -244,8 +256,9 @@ export function EFileWorkbench(props: {
                 { tab: "PKT-01", title: "Petition for Expunction of Criminal Records (Lead)", rule: "Tex. Code Crim. Proc. Ch. 55A (District Court)", pdfUrl: "/api/v2/library42/tx_crim_01_petition_for_expunction/pdf", isLead: true },
                 { tab: "PKT-02", title: "Proposed Order of Expunction", rule: "Tex. Code Crim. Proc. Art. 55A.254", pdfUrl: "/api/v2/library42/tx_crim_02_order_of_expunction/pdf" },
                 { tab: "PKT-03", title: "Civil Case Information Sheet (CIS)", rule: "TRCP 78a", pdfUrl: "/api/v2/library42/tx_02_civil_case_info_sheet/pdf" },
+                { tab: "PKT-04", title: "Notice of Hearing & Respondent Agency Service List (30d)", rule: "Tex. Code Crim. Proc. Art. 55A.253", pdfUrl: "/api/v2/library42/tx_crim_09_expunction_notice_agency_list/pdf" },
                 ...(feeMode === "fee_waiver"
-                  ? [{ tab: "PKT-04", title: "Statement of Inability to Afford Costs", rule: "TRCP 145", pdfUrl: "/api/v2/library42/tx_04_statement_of_inability/pdf" }]
+                  ? [{ tab: "PKT-05", title: "Statement of Inability to Afford Costs", rule: "TRCP 145", pdfUrl: "/api/v2/library42/tx_04_statement_of_inability/pdf" }]
                   : []),
               ]
     : isDef

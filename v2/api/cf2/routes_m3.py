@@ -394,6 +394,33 @@ def download_library_42_pdf(doc_id: str):
     )
 
 
+@router.get("/library42/{doc_id}/bundle.zip")
+def download_library_42_motion_bundle(doc_id: str):
+    """Download a motion + all required Texas judicial companion documents in one eFile-ready .zip."""
+    import io
+    import zipfile
+
+    spec = library_42.get_library_42_spec(doc_id)
+    if not spec:
+        raise HTTPException(404, "Library form not found")
+
+    companion_ids = library_42.companions_for_motion(doc_id)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        lead_bytes, lead_name = library_42.generate_library_42_pdf(doc_id)
+        zf.writestr(f"01_LEAD_{lead_name}", lead_bytes)
+        for idx, cid in enumerate(companion_ids, start=2):
+            c_bytes, c_name = library_42.generate_library_42_pdf(cid)
+            zf.writestr(f"{idx:02d}_COMPANION_{c_name}", c_bytes)
+
+    zip_name = f"CourtForge_TX_Motion_Bundle_{doc_id}.zip"
+    return Response(
+        content=buf.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{zip_name}"'},
+    )
+
+
 # ---------- Station 7: Court Costs Balance Scale (TRCP 145)
 class S07In(BaseModel):
     fee_path: str | None = None  # pay_fee | fee_waiver

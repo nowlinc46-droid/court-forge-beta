@@ -54,3 +54,25 @@ def test_library_42_filters_by_station_and_role(client):
     ids = {t["id"] for g in r.json()["drawers"] for t in g["templates"]}
     assert "tx_05_original_answer" in ids
     assert "tx_01_original_petition" not in ids  # Plaintiff-only excluded
+
+
+def test_motion_bundle_zip_includes_required_texas_judicial_companions(client):
+    import io
+    import zipfile
+
+    r = client.get("/api/v2/library42/tx_24_default_judgment/bundle.zip")
+    assert r.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(r.content), "r") as zf:
+        names = zf.namelist()
+    assert len(names) == 4
+    assert any("default_judgment" in n for n in names)
+    assert any("military_status_affidavit" in n for n in names)
+    assert any("cert_last_known_address" in n for n in names)
+    assert any("proposed_judgment" in n for n in names)
+
+    r_tro = client.get("/api/v2/library42/tx_fam_07_tro_application_affidavit/bundle.zip")
+    assert r_tro.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(r_tro.content), "r") as zf:
+        tro_names = zf.namelist()
+    assert any("proposed_tro_order" in n for n in tro_names)
+    assert any("notice_of_hearing" in n for n in tro_names)

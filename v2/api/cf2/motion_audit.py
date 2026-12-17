@@ -180,10 +180,13 @@ def get_motion_standard(motion_id: str) -> dict[str, Any] | None:
 
 
 def list_motion_standards() -> list[dict[str, Any]]:
+    from cf2 import library_42
     return [
         {
             **m,
             "pdf_url": f"/api/v2/library42/{m['id']}/pdf",
+            "companions": library_42.companions_for_motion(m["id"]),
+            "bundle_zip_url": f"/api/v2/library42/{m['id']}/bundle.zip",
         }
         for m in TOP_10_MOTIONS
     ]

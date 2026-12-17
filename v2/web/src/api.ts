@@ -1325,6 +1325,8 @@ export interface MotionStandard {
   filing_code: string;
   what_is_it: string;
   pdf_url: string;
+  companions?: string[];
+  bundle_zip_url?: string;
   critical_points: MotionCriticalPoint[];
 }
 

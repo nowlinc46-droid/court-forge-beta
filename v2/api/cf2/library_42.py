@@ -314,7 +314,7 @@ LIBRARY_42: list[dict[str, Any]] = [
             ("I. SPECIFIC DENIAL OF PLAINTIFF'S VENUE FACTS", 110),
             ("II. PROPER TEXAS COUNTY / PRECINCT & MANDATORY OR PERMISSIVE VENUE BASIS", 120),
         ],
-        "checkboxes": ["Mandatory Venue", "Permissive Venue (Defendant's residence / where events occurred)"], "cos": True, "verification": False, "conference": False,
+        "checkboxes": ["Mandatory Venue", "Permissive Venue (Defendant's residence / where events occurred)"], "cos": True, "verification": False, "conference": True,
     },
     {
         "num": 23, "id": "tx_23_substituted_service", "category": "pleading_motions", "station": "S09",
@@ -336,7 +336,7 @@ LIBRARY_42: list[dict[str, Any]] = [
             ("I. PROOF OF SERVICE, RETURN DATE & EXPIRATION OF ANSWER DEADLINE", 105),
             ("II. PROOF OF DAMAGES (Liquidated Written Instrument — TRCP 241, or Hearing — TRCP 243)", 120),
         ],
-        "checkboxes": ["Return of Service on file", "SCRA Military Affidavit attached", "TRCP 239a Last Known Address attached", "Liquidated Damages", "Unliquidated (Hearing Requested)"], "cos": False, "verification": False, "conference": False,
+        "checkboxes": ["Return of Service on file", "SCRA Military Affidavit attached", "TRCP 239a Last Known Address attached", "Liquidated Damages", "Unliquidated (Hearing Requested)"], "cos": False, "verification": True, "conference": False,
     },
     {
         "num": 25, "id": "tx_25_set_aside_craddock", "category": "pleading_motions", "station": "S10",
@@ -348,7 +348,7 @@ LIBRARY_42: list[dict[str, Any]] = [
             ("II. MERITORIOUS DEFENSE SUPPORTED BY FACTS / EXHIBITS", 105),
             ("III. NO UNDUE DELAY OR INJURY TO PLAINTIFF", 75),
         ],
-        "checkboxes": ["Filed within 30 days (County/District TRCP 329b)", "Filed within 14 days (Justice Court TRCP 505.3)"], "cos": True, "verification": True, "conference": False,
+        "checkboxes": ["Filed within 30 days (County/District TRCP 329b)", "Filed within 14 days (Justice Court TRCP 505.3)"], "cos": True, "verification": True, "conference": True,
     },
 
     # ── DISCOVERY MOTIONS (26–28) ──
@@ -474,7 +474,7 @@ LIBRARY_42: list[dict[str, Any]] = [
             ("I. DATE FINAL JUDGMENT SIGNED & TIMELINESS (14 Days JP / 30 Days County-District)", 80),
             ("II. GROUNDS FOR NEW TRIAL (Legal/Factual Insufficiency, Newly Discovered Evidence, Error)", 145),
         ],
-        "checkboxes": ["Justice Court (14 days — TRCP 505.3)", "County / District Court (30 days — TRCP 329b)"], "cos": True, "verification": False, "conference": False,
+        "checkboxes": ["Justice Court (14 days — TRCP 505.3)", "County / District Court (30 days — TRCP 329b)"], "cos": True, "verification": True, "conference": False,
     },
     {
         "num": 37, "id": "tx_37_findings_of_fact", "category": "trial_post_judgment", "station": "S15",
@@ -507,7 +507,7 @@ LIBRARY_42: list[dict[str, Any]] = [
             ("I. DATE DEFAULT JUDGMENT SIGNED & GOOD CAUSE FOR MISSING DEADLINE / HEARING", 115),
             ("II. MERITORIOUS DEFENSE TO PLAINTIFF'S CLAIM", 115),
         ],
-        "checkboxes": [], "cos": True, "verification": True, "conference": False,
+        "checkboxes": [], "cos": True, "verification": True, "conference": True,
     },
     {
         "num": 40, "id": "tx_40_jp_appeal_bond", "category": "trial_post_judgment", "station": "S15",
@@ -529,7 +529,7 @@ LIBRARY_42: list[dict[str, Any]] = [
             ("I. UNSATISFIED FINAL JUDGMENT DETAILS (Date, Principal, Credits, Balance Due)", 100),
             ("II. DESCRIPTION OF NON-EXEMPT PROPERTY & REQUESTED TURNOVER RELIEF", 130),
         ],
-        "checkboxes": [], "cos": True, "verification": False, "conference": False,
+        "checkboxes": [], "cos": True, "verification": False, "conference": True,
     },
     {
         "num": 42, "id": "tx_42_writ_execution_garnishment", "category": "trial_post_judgment", "station": "S15",
@@ -540,7 +540,7 @@ LIBRARY_42: list[dict[str, Any]] = [
             ("1. JUDGMENT DEBTOR NAME, ADDRESS & UNPAID JUDGMENT BALANCE", 95),
             ("2. WRIT REQUESTED & KNOWN NON-EXEMPT PROPERTY / GARNISHEE BANK DETAILS", 125),
         ],
-        "checkboxes": ["Writ of Execution (TRCP 621 — Constable/Sheriff Levy)", "Application for Post-Judgment Writ of Garnishment (TRCP 658 — Separate Affidavit Required)"], "cos": False, "verification": False, "conference": False,
+        "checkboxes": ["Writ of Execution (TRCP 621 — Constable/Sheriff Levy)", "Application for Post-Judgment Writ of Garnishment (TRCP 658 — Sworn Affidavit Below)"], "cos": False, "verification": True, "conference": False,
     },
 ]
 
@@ -652,7 +652,7 @@ FAMILY_TX_LIBRARY: list[dict[str, Any]] = [
             ("3. SWORN AFFIDAVIT / DECLARATION IN SUPPORT (Notarize via RON or Verify per TRCP 680)", 80),
         ],
         "checkboxes": ["14-Day TRO Expiration Calendared (TRCP 680)", "Temporary Orders Hearing Date Requested", "Family Violence Safety Resources Reviewed (§ 82.002)"],
-        "cos": False, "verification": True, "conference": False,
+        "cos": True, "verification": True, "conference": True, "notary_jurat": True,
     },
     {
         "num": 8, "id": "tx_fam_08_bvs_vs165_checklist", "track": "family", "category": "foundation", "station": "S08",
@@ -705,6 +705,19 @@ FAMILY_TX_LIBRARY: list[dict[str, Any]] = [
         ],
         "checkboxes": ["$11,700/mo Statutory Cap Checked (§ 154.125(a-1))", "Medical (9%) & Dental (1.5%) Caps Noted", "Income Withholding Order (IWO — § 158.001) Flagged", "Expanded SPO Default (<= 50 Miles — § 153.3171)"],
         "cos": False, "verification": False, "conference": False,
+    },
+    {
+        "num": 12, "id": "tx_fam_12_proposed_tro_order", "track": "family", "category": "foundation", "station": "S06",
+        "title": "Proposed Ex Parte Temporary Restraining Order & Order Setting Hearing", "rule": "TRCP 680; Tex. Fam. Code §§ 6.501, 6.503, 105.001", "party": "Petitioner",
+        "heading": "TEMPORARY RESTRAINING ORDER AND ORDER SETTING HEARING FOR TEMPORARY ORDERS",
+        "intro": "On this day the Court considered Petitioner's verified Application for Temporary Restraining Order. Finding that immediate and irreparable injury, loss, or damage will result before notice and hearing, IT IS ORDERED that:",
+        "sections": [
+            ("1. SPECIFIC RESTRAINTS ORDERED AGAINST RESPONDENT (Property / Children — Initials Only per TRCP 21c)", 95),
+            ("2. BOND REQUIREMENT (Bond Set at $________ OR Dispensed With Under Tex. Fam. Code §§ 6.503 / 105.001(d))", 65),
+            ("3. ORDER SETTING HEARING FOR TEMPORARY ORDERS & 14-DAY EXPIRATION (TRCP 680 — Hearing Date, Time & Courtroom)", 80),
+        ],
+        "checkboxes": ["Ex Parte TRO GRANTED (Expires in 14 Days per TRCP 680)", "Bond Dispensed With (Tex. Fam. Code § 6.503 / § 105.001(d))", "Clerk Directed to Issue Notice of Show-Cause / Temporary Orders Hearing"],
+        "cos": False, "verification": False, "conference": False, "judge_sig": True,
     },
 
     # ── TEXAS CRIMINAL DEFENSE PREP & RECORD-CLEARING FORMS (1–8) ──
@@ -809,6 +822,18 @@ FAMILY_TX_LIBRARY: list[dict[str, Any]] = [
         "checkboxes": ["Before & After Dated Photos Attached", "City Inspector Re-Inspection Requested / Completed", "First-Time Code Citation"],
         "cos": False, "verification": False, "conference": False,
     },
+    {
+        "num": 9, "id": "tx_crim_09_expunction_notice_agency_list", "track": "criminal", "category": "foundation", "station": "S08",
+        "title": "Expunction Notice of Hearing & Respondent Agency Service List", "rule": "Tex. Code Crim. Proc. Art. 55A.253 (30-Day Minimum Notice)", "party": "Petitioner",
+        "heading": "NOTICE OF HEARING AND RESPONDENT AGENCY SERVICE LIST (CCP ART. 55A.253)",
+        "intro": "Pursuant to Tex. Code Crim. Proc. Art. 55A.253, the Court sets the Petition for Expunction for hearing no sooner than 30 days from filing, and Petitioner provides the name and address of every official/agency holding records to be served by the District Clerk:",
+        "sections": [
+            ("1. HEARING DATE, TIME, COURTROOM & 30-DAY STATUTORY NOTICE CONFIRMATION (ART. 55A.253)", 75),
+            ("2. RESPONDENT AGENCIES TO BE SERVED (TX DPS Crime Records, District Attorney, Arresting Agency, County Jail/Sheriff, OCA)", 115),
+        ],
+        "checkboxes": ["Texas DPS Crime Records Service Listed", "County / District Attorney Listed", "Arresting Law Enforcement Agency & Jail Listed", "Hearing Set >= 30 Days After Filing (Art. 55A.253)"],
+        "cos": True, "verification": False, "conference": False,
+    },
 ]
 
 
@@ -899,8 +924,8 @@ MUNICIPAL_TX_LIBRARY: list[dict[str, Any]] = [
             ("2. SWORN ELIGIBILITY AFFIDAVIT (NO DSC IN PAST 12 MONTHS / NON-CDL — ART. 45A.352)", 85),
             ("3. 90-DAY COMMITMENT (TDLR COURSE CERTIFICATE + TX DPS TYPE 3A RECORD — ARTS. 45A.355–356)", 75),
         ],
-        "checkboxes": ["No DSC Taken in Past 12 Months", "Valid TX Driver's License Attached", "Proof of Liability Insurance Attached", "Non-CDL Driver"],
-        "cos": False, "verification": True, "conference": False,
+        "checkboxes": ["No DSC Taken in Past 12 Months", "Valid TX Driver's License Attached (Required)", "Proof of Liability Insurance Attached (Required)", "Court Costs + $10 Admin Fee Ready (Art. 45A.352)", "Non-CDL Driver"],
+        "cos": False, "verification": True, "conference": False, "notary_jurat": True,
     },
     {
         "num": 3, "id": "tx_mun_03_compliance_dismissal", "track": "municipal", "category": "foundation", "station": "S08",
@@ -924,7 +949,7 @@ MUNICIPAL_TX_LIBRARY: list[dict[str, Any]] = [
             ("2. SUMMARY OF FINANCIAL CIRCUMSTANCES & REQUESTED PLAN", 90),
         ],
         "checkboxes": ["Request Monthly Payment Plan", "Request Community Service Credit (Art. 45A.254)", "Request Partial / Full Indigency Waiver (Art. 45A.257)"],
-        "cos": False, "verification": False, "conference": False,
+        "cos": False, "verification": True, "conference": False,
     },
     {
         "num": 5, "id": "tx_mun_05_not_guilty_morton", "track": "municipal", "category": "foundation", "station": "S08",
@@ -1030,7 +1055,19 @@ EVICTION_TX_LIBRARY: list[dict[str, Any]] = [
             ("3. REQUEST FOR IMMEDIATE EX PARTE WRIT OF REENTRY SERVED BY CONSTABLE", 70),
         ],
         "checkboxes": ["Unlawful Lockout / Changed Locks (§ 92.0081)", "Unlawful Utility Shutoff (§ 92.008)", "Sworn Testimony Offered Under Oath (§ 92.009(b))", "Immediate Ex Parte Writ of Reentry Requested"],
-        "cos": False, "verification": True, "conference": False,
+        "cos": False, "verification": True, "conference": False, "notary_jurat": True,
+    },
+    {
+        "num": 7, "id": "tx_evict_07_proposed_writ_of_reentry", "track": "eviction", "category": "foundation", "station": "S06",
+        "title": "Proposed Ex Parte Writ of Reentry (Prop. Code § 92.009(c))", "rule": "Tex. Prop. Code § 92.009(c)-(e)", "party": "Tenant",
+        "heading": "EX PARTE WRIT OF REENTRY (TEX. PROP. CODE § 92.009)",
+        "intro": "TO THE SHERIFF OR ANY CONSTABLE OF THIS COUNTY — GREETINGS: Finding from Tenant's sworn complaint and testimony that Landlord has unlawfully locked Tenant out of the leased premises, IT IS ORDERED that:",
+        "sections": [
+            ("1. LEASED PREMISES ADDRESS & LANDLORD ORDERED TO IMMEDIATELY RESTORE POSSESSION", 85),
+            ("2. CONSTABLE EXECUTION & RIGHT TO REQUEST HEARING WITHIN 7 DAYS (§ 92.009(d)-(e))", 90),
+        ],
+        "checkboxes": ["Ex Parte Writ of Reentry GRANTED (§ 92.009(c))", "Constable Directed to Serve Landlord & Restore Possession Immediately", "Landlord Notified of Right to Request Hearing Within 7 Days (§ 92.009(e))"],
+        "cos": False, "verification": False, "conference": False, "judge_sig": True,
     },
 ]
 
@@ -1064,6 +1101,37 @@ def get_library_42_spec(doc_id: str) -> dict[str, Any] | None:
     return None
 
 
+def companions_for_motion(doc_id: str) -> list[str]:
+    """Return required Texas judicial companion doc_ids that must accompany a motion for eFiling."""
+    special: dict[str, list[str]] = {
+        "tx_24_default_judgment": [
+            "tx_10_military_status_affidavit",
+            "tx_09_cert_last_known_address",
+            "tx_17_proposed_judgment",
+        ],
+        "tx_23_substituted_service": ["tx_16_proposed_order"],
+        "tx_29_traditional_msj": ["tx_16_proposed_order", "tx_15_notice_of_hearing"],
+        "tx_30_no_evidence_msj": ["tx_16_proposed_order", "tx_15_notice_of_hearing"],
+        "tx_31_jp_summary_disposition": ["tx_16_proposed_order", "tx_15_notice_of_hearing"],
+        "tx_35_directed_verdict_jnov": ["tx_17_proposed_judgment", "tx_15_notice_of_hearing"],
+        "tx_37_findings_of_fact": [],
+        "tx_40_jp_appeal_bond": ["tx_04_statement_of_inability", "tx_13_certificate_of_service"],
+        "tx_42_writ_execution_garnishment": ["tx_16_proposed_order"],
+        "tx_fam_07_tro_application_affidavit": ["tx_fam_12_proposed_tro_order", "tx_15_notice_of_hearing"],
+        "tx_evict_06_writ_of_reentry_lockout": ["tx_evict_07_proposed_writ_of_reentry"],
+        "tx_crim_01_petition_for_expunction": ["tx_crim_02_order_of_expunction", "tx_02_civil_case_info_sheet", "tx_crim_09_expunction_notice_agency_list"],
+        "tx_crim_03_petition_for_nondisclosure": ["tx_crim_04_order_of_nondisclosure", "tx_15_notice_of_hearing"],
+    }
+    if doc_id in special:
+        return special[doc_id]
+    spec = get_library_42_spec(doc_id)
+    if not spec:
+        return []
+    if spec.get("category") in ("pleading_motions", "discovery_motions", "dispositive_pretrial", "trial_post_judgment") and not spec.get("judge_sig"):
+        return ["tx_16_proposed_order", "tx_15_notice_of_hearing"]
+    return []
+
+
 def list_library_42_grouped(jurisdiction: str = "TX") -> list[dict[str, Any]]:
     jur = (jurisdiction or "TX").strip().upper()
     if jur == "BC":
@@ -1085,6 +1153,8 @@ def list_library_42_grouped(jurisdiction: str = "TX") -> list[dict[str, Any]]:
                 "is_official_prescribed": d.get("is_official_prescribed", True),
                 "official_form_url": d.get("official_form_url", ""),
                 "pdf_url": f"/api/v2/library42/{d['id']}/pdf",
+                "companions": [] if jur == "BC" else companions_for_motion(d["id"]),
+                "bundle_zip_url": None if (jur == "BC" or not companions_for_motion(d["id"])) else f"/api/v2/library42/{d['id']}/bundle.zip",
             }
             for d in source
             if d["category"] == cat["id"]
@@ -1097,13 +1167,13 @@ def list_library_42_grouped(jurisdiction: str = "TX") -> list[dict[str, Any]]:
 _NEVER_PREFILL_FIELDS = {"decl_dob", "decl_ssn", "ssn", "dob", "account_no"}
 
 
-def _add_text(page: fitz.Page, name: str, rect: fitz.Rect, multiline: bool = False, value: str = "") -> None:
+def _add_text(page: fitz.Page, name: str, rect: fitz.Rect, multiline: bool = False, value: str = "", fontsize: float | None = None) -> None:
     w = fitz.Widget()
     w.field_type = fitz.PDF_WIDGET_TYPE_TEXT
     w.field_name = name
     w.rect = rect
     w.text_font = "TiRo"
-    w.text_fontsize = 10.0 if multiline else 11.0
+    w.text_fontsize = fontsize if fontsize is not None else (10.0 if multiline else 10.5)
     w.border_color = (0.78, 0.78, 0.78) if multiline else (1.0, 1.0, 1.0)
     w.border_width = 0.5 if multiline else 0.0
     w.fill_color = (1.0, 1.0, 1.0)
@@ -1145,8 +1215,16 @@ def _pdf_safe(s: str) -> str:
     )
 
 
-def _footer(page: fitz.Page, num: int, rule: str, is_bc: bool = False, is_family: bool = False, track: str = "civil") -> None:
-    # Minimalist, clean court layout — keep footer unobtrusive at bottom margin
+def _footer(page: fitz.Page, num: int, rule: str, is_bc: bool = False, is_family: bool = False, track: str = "civil", page_num: int = 1) -> None:
+    # Traditional centered page number + unobtrusive statutory template notice at bottom margin
+    page.insert_textbox(
+        fitz.Rect(72, 740, 540, 762),
+        str(page_num),
+        fontsize=10.0,
+        fontname="tiro",
+        color=(0.1, 0.1, 0.1),
+        align=1,
+    )
     trk = (track or ("family" if is_family else "civil")).lower()
     rule_clean = _pdf_safe(rule)
     if is_bc:
@@ -1161,17 +1239,37 @@ def _footer(page: fitz.Page, num: int, rule: str, is_bc: bool = False, is_family
         txt = f"Texas Criminal Form #{num:02d} ({rule_clean}) - Self-Help Template (Tex. Gov't Code § 81.101(c))"
     else:
         txt = f"Texas Civil Form #{num:02d} ({rule_clean}) - Blank Fillable Template (Tex. Gov't Code § 81.101(c))"
-    page.insert_text(
-        (72, 768),
+    page.insert_textbox(
+        fitz.Rect(72, 764, 540, 780),
         txt,
-        fontsize=7.5,
+        fontsize=7.2,
         fontname="tiro",
         color=(0.48, 0.48, 0.48),
+        align=1,
     )
 
 
+_STATE_VS_CRIMINAL_IDS = {
+    "tx_crim_05_affidavit_of_indigency_counsel",
+    "tx_crim_06_alr_hearing_request",
+    "tx_crim_07_discovery_request_3914",
+    "tx_crim_08_code_compliance_dismissal",
+}
+
+_AFFIDAVIT_STYLE_IDS = {
+    "tx_04_statement_of_inability",
+    "tx_10_military_status_affidavit",
+    "tx_11_verification",
+    "tx_12_unsworn_declaration",
+    "tx_crim_05_affidavit_of_indigency_counsel",
+    "tx_evict_06_writ_of_reentry_lockout",
+    "tx_fam_07_tro_application_affidavit",
+    "tx_mun_02_dsc_request_affidavit",
+}
+
+
 def generate_library_42_pdf(doc_id: str, prefill: dict[str, Any] | None = None) -> tuple[bytes, str]:
-    """Generate a concise, clean 1-2 page interactive AcroForm PDF (optionally pre-filled with user-accepted case data)."""
+    """Generate a formal Texas court-formatted interactive AcroForm PDF (classic §-column caption)."""
     spec = get_library_42_spec(doc_id)
     if not spec:
         raise KeyError(f"Unknown Texas library document '{doc_id}'")
@@ -1183,13 +1281,29 @@ def generate_library_42_pdf(doc_id: str, prefill: dict[str, Any] | None = None) 
         return bool(pf.get(k))
 
     pdf = fitz.open()
-    p1 = pdf.new_page(width=612, height=792)  # Standard 8.5 x 11 inch Letter
+    p1 = pdf.new_page(width=612, height=792)  # Standard 8.5 x 11 inch Letter (1-inch margins)
     m = 72.0
 
     is_bc = (spec.get("jurisdiction") or "TX").upper() == "BC"
     track_name = (spec.get("track") or "civil").lower()
     is_family = track_name == "family"
     is_municipal = track_name == "municipal"
+    is_state_vs = is_municipal or (doc_id in _STATE_VS_CRIMINAL_IDS)
+    is_affidavit = bool(spec.get("affidavit_header")) or (doc_id in _AFFIDAVIT_STYLE_IDS)
+
+    def _new_page(current: fitz.Page) -> tuple[fitz.Page, float]:
+        _footer(
+            current,
+            spec["num"],
+            spec["rule"],
+            is_bc=is_bc,
+            is_family=is_family,
+            track=track_name,
+            page_num=len(pdf),
+        )
+        nxt = pdf.new_page(width=612, height=792)
+        return nxt, 72.0
+
     if is_bc:
         # Flag 2 Honesty Banner: clearly label generated BC PDFs as Drafting Worksheets
         p1.draw_rect(fitz.Rect(m, 34, 540, 58), color=(0.75, 0.25, 0.1), fill=(1.0, 0.94, 0.88), width=1.0)
@@ -1210,121 +1324,210 @@ def generate_library_42_pdf(doc_id: str, prefill: dict[str, Any] | None = None) 
         _add_text(p1, "plaintiff_name", fitz.Rect(148 if is_family else 140, 131, 355, 148), value=_pv("plaintiff_name"))
         p1.insert_text((m, 166), "RESPONDENT:" if is_family else "DEFENDANT:", fontsize=10.5, fontname="tibo")
         _add_text(p1, "defendant_name", fitz.Rect(156 if is_family else 150, 153, 355, 170), value=_pv("defendant_name"))
+        title_top = 182.0
     else:
-        # ── 1. Clean Minimalist Texas Court Header (matches user's court-accepted standard) ──
-        p1.insert_text((m, 78), "IN THE", fontsize=11.5, fontname="tibo")
-        _add_text(p1, "court_name", fitz.Rect(118, 65, 360, 82), value=_pv("court_name"))
-        p1.insert_text((m, 102), "COUNTY OF", fontsize=11.5, fontname="tibo")
-        _add_text(p1, "county_name", fitz.Rect(148, 89, 310, 106), value=_pv("county_name"))
-        p1.insert_text((316, 102), ", TEXAS", fontsize=11.5, fontname="tibo")
-
-        p1.insert_text((352 if is_municipal else 370, 124), "CITATION / NO.:" if is_municipal else "CASE NO.:", fontsize=10.5, fontname="tibo")
-        _add_text(p1, "cause_number", fitz.Rect(436 if is_municipal else 432, 111, 540, 128), value=_pv("cause_number"))
-
+        # ── 1. Classic Authentic Texas Court §-Column Caption (black-on-white Times New Roman) ──
+        # Centered Cause / Citation No.
         if is_municipal:
-            p1.insert_text((m, 144), "THE STATE OF TEXAS", fontsize=10.5, fontname="tibo")
-            p1.insert_text((m, 155), "v.", fontsize=9.5, fontname="tiro")
-            p1.insert_text((m, 168), "DEFENDANT:", fontsize=10.5, fontname="tibo")
-            _add_text(p1, "defendant_name", fitz.Rect(150, 155, 355, 172), value=_pv("defendant_name"))
+            p1.insert_text((196, 72), "CITATION / NO.", fontsize=10.5, fontname="tibo")
+            _add_text(p1, "cause_number", fitz.Rect(284, 59, 418, 75), value=_pv("cause_number"))
         else:
-            p1.insert_text((m, 144), "PETITIONER:" if is_family else "PLAINTIFF:", fontsize=10.5, fontname="tibo")
-            _add_text(p1, "plaintiff_name", fitz.Rect(148 if is_family else 140, 131, 355, 148), value=_pv("plaintiff_name"))
-            p1.insert_text((m, 166), "RESPONDENT:" if is_family else "DEFENDANT:", fontsize=10.5, fontname="tibo")
-            _add_text(p1, "defendant_name", fitz.Rect(156 if is_family else 150, 153, 355, 170), value=_pv("defendant_name"))
+            p1.insert_text((246, 72), "NO.", fontsize=10.5, fontname="tibo")
+            _add_text(p1, "cause_number", fitz.Rect(272, 59, 398, 75), value=_pv("cause_number"))
 
-    # ── 2. Clean Bold Document Heading & Intro (auto-sized so PyMuPDF NEVER clips 1- or 2-line titles) ──
-    heading_txt = _pdf_safe(spec["heading"])
+        # Vertical § divider column down the center (x = 294)
+        for sy in (98, 111, 124, 137, 150, 163):
+            p1.insert_text((294, sy), "§", fontsize=10.5, fontname="tibo")
+
+        # Left column (x = 72..282): Parties
+        if is_state_vs:
+            p1.insert_text((m, 100), "THE STATE OF TEXAS", fontsize=10.5, fontname="tibo")
+            p1.insert_text((m, 124), "VS.", fontsize=10.0, fontname="tibo")
+            _add_text(p1, "defendant_name", fitz.Rect(m, 137, 282, 153), value=_pv("defendant_name"))
+            p1.insert_text((m, 163), "DEFENDANT", fontsize=8.5, fontname="tiro")
+        else:
+            _add_text(p1, "plaintiff_name", fitz.Rect(m, 86, 282, 102), value=_pv("plaintiff_name"))
+            p1.insert_text((m, 112), "PETITIONER" if is_family else "PLAINTIFF", fontsize=8.5, fontname="tiro")
+            p1.insert_text((m, 126), "VS.", fontsize=10.0, fontname="tibo")
+            _add_text(p1, "defendant_name", fitz.Rect(m, 137, 282, 153), value=_pv("defendant_name"))
+            p1.insert_text((m, 163), "RESPONDENT" if is_family else "DEFENDANT", fontsize=8.5, fontname="tiro")
+
+        # Right column (x = 312..540): Court & County
+        p1.insert_text((312, 100), "IN THE", fontsize=10.0, fontname="tibo")
+        _add_text(p1, "court_name", fitz.Rect(350, 86, 540, 102), value=_pv("court_name"), fontsize=9.2)
+        p1.insert_text((312, 124), "OF", fontsize=10.0, fontname="tibo")
+        _add_text(p1, "county_name", fitz.Rect(312, 137, 444, 153), value=_pv("county_name"), fontsize=10.0)
+        p1.insert_text((448, 150), "COUNTY, TEXAS", fontsize=10.0, fontname="tibo")
+        title_top = 180.0
+
+    # ── 2. Centered, Bold, ALL-CAPS, Underlined Document Title ──
+    heading_txt = _pdf_safe(spec["heading"]).upper()
     intro_txt = _pdf_safe(spec["intro"])
-    h_fs = 11.5 if len(heading_txt) > 54 else 12.5
-    h_box_h = 34.0 if len(heading_txt) > 54 else 24.0
-    h_rem = p1.insert_textbox(fitz.Rect(m, 178, 540, 178 + h_box_h), heading_txt, fontsize=h_fs, fontname="tibo", align=0)
+    h_fs = 11.0 if len(heading_txt) > 54 else 12.0
+    h_lines = 2 if fitz.get_text_length(heading_txt, fontname="tibo", fontsize=h_fs) > (540 - m) else 1
+    h_box_h = 32.0 if h_lines > 1 else 20.0
+    h_rem = p1.insert_textbox(fitz.Rect(m, title_top, 540, title_top + h_box_h), heading_txt, fontsize=h_fs, fontname="tibo", align=1)
     if h_rem < 0:
-        h_box_h = 44.0
-        p1.insert_textbox(fitz.Rect(m, 178, 540, 178 + h_box_h), heading_txt, fontsize=10.5, fontname="tibo", align=0)
-    intro_y = 178.0 + h_box_h + 2.0
-    intro_h = 44.0 if len(intro_txt) > 150 else 34.0
-    i_rem = p1.insert_textbox(fitz.Rect(m, intro_y, 540, intro_y + intro_h), intro_txt, fontsize=9.3, fontname="tiro", align=0)
-    if i_rem < 0:
-        intro_h = 56.0
-        p1.insert_textbox(fitz.Rect(m, intro_y, 540, intro_y + intro_h), intro_txt, fontsize=8.8, fontname="tiro", align=0)
+        h_box_h = 42.0
+        p1.insert_textbox(fitz.Rect(m, title_top, 540, title_top + h_box_h), heading_txt, fontsize=10.2, fontname="tibo", align=1)
+    # Crisp underline centered under the title (matching Texas court pleading style)
+    if h_lines == 1:
+        tw = min(fitz.get_text_length(heading_txt, fontname="tibo", fontsize=h_fs), 540 - m)
+        ux0 = (612.0 - tw) / 2.0
+        p1.draw_line((ux0, title_top + 15.5), (ux0 + tw, title_top + 15.5), color=(0.0, 0.0, 0.0), width=0.8)
+    else:
+        p1.draw_line((m + 24, title_top + h_box_h - 3.0), (540 - 24, title_top + h_box_h - 3.0), color=(0.0, 0.0, 0.0), width=0.8)
 
-    y = intro_y + intro_h + 6.0
+    y = title_top + h_box_h + 6.0
+
+    # ── 2b. Classic Texas Affidavit Venue Block (THE STATE OF TEXAS § / COUNTY OF ___ §) ──
+    if is_affidavit and not is_bc:
+        p1.insert_text((m, y + 10), "THE STATE OF TEXAS", fontsize=10.0, fontname="tibo")
+        p1.insert_text((246, y + 10), "§", fontsize=10.0, fontname="tibo")
+        p1.insert_text((246, y + 22), "§", fontsize=10.0, fontname="tibo")
+        p1.insert_text((m, y + 34), "COUNTY OF", fontsize=10.0, fontname="tibo")
+        _add_text(p1, "affidavit_county", fitz.Rect(136, y + 21, 240, y + 37), value=_pv("county_name"))
+        p1.insert_text((246, y + 34), "§", fontsize=10.0, fontname="tibo")
+        y += 46.0
+
+    # ── 2c. Indented Opening Paragraph ──
+    intro_h = 46.0 if len(intro_txt) > 150 else 34.0
+    i_rem = p1.insert_textbox(fitz.Rect(m, y, 540, y + intro_h), f"      {intro_txt}", fontsize=10.0, fontname="tiro", align=0)
+    if i_rem < 0:
+        intro_h = 58.0
+        p1.insert_textbox(fitz.Rect(m, y, 540, y + intro_h), f"      {intro_txt}", fontsize=9.2, fontname="tiro", align=0)
+
+    y = y + intro_h + 6.0
     cur_page = p1
 
     # ── 3. Concise Checkboxes ──
     if spec.get("checkboxes"):
         for idx, cb_label in enumerate(spec["checkboxes"]):
-            if y > 710:
-                _footer(cur_page, spec["num"], spec["rule"], is_bc=is_bc, is_family=is_family, track=track_name)
-                cur_page = pdf.new_page(width=612, height=792)
-                y = 72.0
+            if y > 708:
+                cur_page, y = _new_page(cur_page)
             _add_check(cur_page, f"opt_{idx + 1}", m, y, checked=_pb(f"opt_{idx + 1}"))
             cur_page.insert_text((m + 18, y + 10), _pdf_safe(cb_label), fontsize=9.8, fontname="tiro")
             y += 17.5
         y += 5.0
 
-    # ── 4. Concise Fillable Sections (wrapped headers so ZERO text ever overflows right margin x=540) ──
+    # ── 4. Formal Numbered Fillable Sections (wrapped headers; zero right-margin overflow) ──
     for idx, (sec_label, raw_h) in enumerate(spec["sections"], start=1):
         sec_clean = _pdf_safe(sec_label)
-        est_lines = 2 if fitz.get_text_length(sec_clean, fontname="tibo", fontsize=9.6) > (540 - m) else 1
-        lbl_h = 25.0 if est_lines > 1 else 14.0
+        est_lines = 2 if fitz.get_text_length(sec_clean, fontname="tibo", fontsize=9.5) > (540 - m) else 1
+        lbl_h = 30.0 if est_lines > 1 else 16.0
         box_h = min(raw_h, 80)
-        if y + lbl_h + box_h + 14 > 732:
-            _footer(cur_page, spec["num"], spec["rule"], is_bc=is_bc, is_family=is_family, track=track_name)
-            cur_page = pdf.new_page(width=612, height=792)
-            y = 72.0
-        cur_page.insert_textbox(fitz.Rect(m, y, 540, y + lbl_h + 4), sec_clean, fontsize=9.6, fontname="tibo", align=0)
+        if y + lbl_h + box_h + 14 > 728:
+            cur_page, y = _new_page(cur_page)
+        rem = cur_page.insert_textbox(fitz.Rect(m, y, 540, y + lbl_h + 4), sec_clean, fontsize=9.5, fontname="tibo", align=0)
+        if rem < 0:
+            lbl_h += 14.0
+            cur_page.insert_textbox(fitz.Rect(m, y, 540, y + lbl_h + 4), sec_clean, fontsize=8.8, fontname="tibo", align=0)
         y += lbl_h + 2.0
         _add_text(cur_page, f"section_{idx}", fitz.Rect(m, y, 540, y + box_h), multiline=True, value=_pdf_safe(_pv(f"section_{idx}")))
         y += box_h + 11.0
 
-    # ── 5. Compact Signature / Declaration / Certificate of Service (keeps total <= 2 pages) ──
-    needed = 110 + (95 if spec.get("verification") else 0) + (55 if spec.get("conference") else 0) + (80 if spec.get("cos") else 0)
-    if y + min(needed, 160) > 730 and len(pdf) < 2:
-        _footer(cur_page, spec["num"], spec["rule"], is_bc=is_bc, is_family=is_family, track=track_name)
-        cur_page = pdf.new_page(width=612, height=792)
-        y = 72.0
-
+    # ── 5. Signature Block (Judge Presiding OR Right-Aligned TRCP 57 'Respectfully submitted,') ──
     if spec.get("judge_sig"):
-        cur_page.insert_text((m, y + 12), "SIGNED on this _____ day of ________________________, 20____.", fontsize=10.5, fontname="tiro")
-        y += 44.0
-        cur_page.draw_line((300, y), (540, y), color=(0.15, 0.15, 0.15), width=0.8)
+        if y + 72 > 728:
+            cur_page, y = _new_page(cur_page)
+        cur_page.insert_text((m, y + 14), "SIGNED on this _____ day of ________________________, 20____.", fontsize=10.5, fontname="tiro")
+        y += 46.0
+        cur_page.draw_line((300, y), (540, y), color=(0.0, 0.0, 0.0), width=0.8)
         cur_page.insert_text((300, y + 14), "JUDGE PRESIDING", fontsize=10.5, fontname="tibo")
+        y += 28.0
     else:
-        if spec.get("verification"):
-            cur_page.insert_text((m, y + 10), "DECLARATION UNDER PENALTY OF PERJURY (CPRC § 132.001)", fontsize=11, fontname="tibo")
-            y += 26.0
-            cur_page.insert_text((m, y), "My name is", fontsize=10, fontname="tiro")
-            _add_text(cur_page, "decl_name", fitz.Rect(126, y - 12, 310, y + 3))
-            cur_page.insert_text((316, y), "DOB:", fontsize=10, fontname="tiro")
-            _add_text(cur_page, "decl_dob", fitz.Rect(346, y - 12, 430, y + 3))
-            y += 20.0
-            cur_page.insert_text((m, y), "Address:", fontsize=10, fontname="tiro")
-            _add_text(cur_page, "decl_address", fitz.Rect(118, y - 12, 540, y + 3))
-            y += 20.0
-            cur_page.insert_text((m, y), "I declare under penalty of perjury that the foregoing is true and correct. Executed in", fontsize=9.8, fontname="tiro")
-            y += 18.0
-            _add_text(cur_page, "decl_county_date", fitz.Rect(m, y - 12, 340, y + 3))
-            y += 18.0
-
-        cur_page.insert_text((m, y + 12), "Signature:", fontsize=10.5, fontname="tibo")
-        _add_text(cur_page, "sig_name", fitz.Rect(128, y - 1, 345, y + 15), value=_pv("sig_name"))
-        cur_page.insert_text((352, y + 12), "Date:", fontsize=10.5, fontname="tibo")
-        _add_text(cur_page, "sig_date", fitz.Rect(386, y - 1, 540, y + 15), value=_pv("sig_date"))
-        y += 24.0
-        cur_page.insert_text((m, y + 10), "Address / Phone / Email:", fontsize=9.8, fontname="tiro")
-        _add_text(cur_page, "sig_address", fitz.Rect(178, y - 2, 540, y + 13), value=_pv("sig_address"))
+        if y + 96 > 728:
+            cur_page, y = _new_page(cur_page)
+        cur_page.insert_text((300, y + 10), "Respectfully submitted,", fontsize=10.2, fontname="tiro")
+        y += 22.0
+        cur_page.insert_text((300, y + 10), "/s/", fontsize=10.2, fontname="tibo")
+        _add_text(cur_page, "sig_name", fitz.Rect(318, y - 2, 540, y + 14), value=_pv("sig_name"))
+        y += 20.0
+        cur_page.insert_text((300, y + 10), "Pro Se / Contact:", fontsize=9.0, fontname="tiro")
+        _add_text(cur_page, "sig_address", fitz.Rect(300, y + 14, 540, y + 38), multiline=True, value=_pv("sig_address"), fontsize=8.8)
+        y += 44.0
+        cur_page.insert_text((300, y + 10), "Date:", fontsize=9.5, fontname="tibo")
+        _add_text(cur_page, "sig_date", fitz.Rect(332, y - 2, 460, y + 13), value=_pv("sig_date"), fontsize=9.8)
         y += 24.0
 
-    if spec.get("conference") and y < 680:
-        cur_page.insert_text((m, y + 8), "CERTIFICATE OF CONFERENCE (TRCP 191.2)", fontsize=10, fontname="tibo")
-        _add_text(cur_page, "cert_conference", fitz.Rect(m, y + 14, 540, y + 44), multiline=True)
-        y += 52.0
-
-    if spec.get("cos") and y < 670:
-        cur_page.insert_text((m, y + 8), "CERTIFICATE OF SERVICE (TRCP 21a)", fontsize=10.5, fontname="tibo")
+    # ── 6. Verification / Sworn Declaration & Notary Jurat (CPRC § 132.001 + Notary Option) ──
+    if spec.get("verification") and not spec.get("judge_sig"):
+        ver_needed = 175.0 if spec.get("notary_jurat") else 130.0
+        if y + ver_needed > 728:
+            cur_page, y = _new_page(cur_page)
+        cur_page.insert_textbox(
+            fitz.Rect(m, y, 540, y + 22),
+            "VERIFICATION / UNSWORN DECLARATION (CPRC § 132.001)",
+            fontsize=10.5,
+            fontname="tibo",
+            align=1,
+        )
+        cur_page.draw_line((158, y + 15), (454, y + 15), color=(0.0, 0.0, 0.0), width=0.6)
+        y += 22.0
+        if not is_bc:
+            cur_page.insert_text((m, y + 8), "THE STATE OF TEXAS", fontsize=9.2, fontname="tibo")
+            cur_page.insert_text((210, y + 8), "§", fontsize=9.2, fontname="tibo")
+            cur_page.insert_text((m, y + 20), "COUNTY OF ________________", fontsize=9.2, fontname="tibo")
+            cur_page.insert_text((210, y + 20), "§", fontsize=9.2, fontname="tibo")
+            y += 28.0
+        cur_page.insert_text((m, y + 8), "My name is", fontsize=9.8, fontname="tiro")
+        _add_text(cur_page, "decl_name", fitz.Rect(126, y - 4, 316, y + 11))
+        cur_page.insert_text((322, y + 8), "DOB:", fontsize=9.8, fontname="tiro")
+        _add_text(cur_page, "decl_dob", fitz.Rect(350, y - 4, 434, y + 11))
+        y += 19.0
+        cur_page.insert_text((m, y + 8), "Address:", fontsize=9.8, fontname="tiro")
+        _add_text(cur_page, "decl_address", fitz.Rect(116, y - 4, 540, y + 11))
+        y += 19.0
+        cur_page.insert_text(
+            (m, y + 8),
+            "I declare under penalty of perjury that the foregoing statements are true and correct. Executed in:",
+            fontsize=9.5,
+            fontname="tiro",
+        )
         y += 18.0
-        cur_page.insert_text((m, y + 6), "I certify a true copy was served on all parties by:", fontsize=9.8, fontname="tiro")
+        _add_text(cur_page, "decl_county_date", fitz.Rect(m, y - 4, 340, y + 11))
+        cur_page.insert_text((348, y + 8), "(County, State, Date)", fontsize=8.5, fontname="tiro")
+        y += 20.0
+        if spec.get("notary_jurat"):
+            cur_page.insert_text(
+                (m, y + 8),
+                "OR NOTARY / CLERK JURAT: SUBSCRIBED AND SWORN TO BEFORE ME on this ____ day of ______________, 20____.",
+                fontsize=8.8,
+                fontname="tiro",
+            )
+            y += 24.0
+            cur_page.draw_line((300, y), (540, y), color=(0.0, 0.0, 0.0), width=0.6)
+            cur_page.insert_text((300, y + 11), "Notary Public / Municipal Court Clerk, State of Texas", fontsize=8.5, fontname="tiro")
+            y += 18.0
+
+    # ── 7. Certificate of Conference (TRCP 191.2) — ALWAYS rendered (flows to next page if needed) ──
+    if spec.get("conference"):
+        if y + 68 > 728:
+            cur_page, y = _new_page(cur_page)
+        cur_page.insert_textbox(
+            fitz.Rect(m, y, 540, y + 22),
+            "CERTIFICATE OF CONFERENCE (TRCP 191.2)",
+            fontsize=10.2,
+            fontname="tibo",
+            align=1,
+        )
+        y += 18.0
+        _add_text(cur_page, "cert_conference", fitz.Rect(m, y, 540, y + 36), multiline=True)
+        y += 44.0
+
+    # ── 8. Certificate of Service (TRCP 21a) — ALWAYS rendered (flows to next page if needed) ──
+    if spec.get("cos"):
+        if y + 80 > 728:
+            cur_page, y = _new_page(cur_page)
+        cur_page.insert_textbox(
+            fitz.Rect(m, y, 540, y + 22),
+            "CERTIFICATE OF SERVICE (TRCP 21a)",
+            fontsize=10.2,
+            fontname="tibo",
+            align=1,
+        )
+        y += 19.0
+        cur_page.insert_text((m, y + 8), "I certify that a true and correct copy of the foregoing was served on all parties/counsel of record via:", fontsize=9.5, fontname="tiro")
         y += 14.0
         for idx, method in enumerate(("eFileTexas", "Certified Mail", "Email", "Hand Delivery"), start=1):
             cx = m + (idx - 1) * 115
@@ -1334,7 +1537,7 @@ def generate_library_42_pdf(doc_id: str, prefill: dict[str, Any] | None = None) 
         cur_page.insert_text((m, y + 10), "Date & Recipient:", fontsize=9.5, fontname="tiro")
         _add_text(cur_page, "cert_service", fitz.Rect(150, y - 2, 540, y + 13))
 
-    _footer(cur_page, spec["num"], spec["rule"], is_bc=is_bc, is_family=is_family, track=track_name)
+    _footer(cur_page, spec["num"], spec["rule"], is_bc=is_bc, is_family=is_family, track=track_name, page_num=len(pdf))
     if is_bc:
         filename = f"BC_{spec['num']:02d}_{spec['id'].split('_', 2)[-1]}_DraftingWorksheet.pdf"
     elif is_family:

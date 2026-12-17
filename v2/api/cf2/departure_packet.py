@@ -197,6 +197,20 @@ def resolve_ordered_packet_specs(
                     "portal_code": "5-Day Eviction Appeal Bond / Statement of Inability",
                     "rule": "TRCP 510.9 (Strict 5 Calendar Days)",
                 },
+                {
+                    "zip_name": "03_Certificate_of_Service_TRCP21a.pdf",
+                    "doc_id": "tx_13_certificate_of_service",
+                    "role_tag": "COMPANION",
+                    "portal_code": "Certificate of Service on Landlord (eService / Mail)",
+                    "rule": "TRCP 21a",
+                },
+                {
+                    "zip_name": "04_Statement_of_Inability_Paupers_Appeal_TRCP145.pdf",
+                    "doc_id": "tx_04_statement_of_inability",
+                    "role_tag": "PAUPER APPEAL",
+                    "portal_code": "Statement of Inability to Afford Costs (Pauper's Appeal Bond Waiver)",
+                    "rule": "TRCP 145 & TRCP 510.9(c)",
+                },
             ]
         elif sub == "repair_remedy":
             edocs = [
@@ -207,6 +221,20 @@ def resolve_ordered_packet_specs(
                     "portal_code": "Tenant's Petition for Repair and Remedy (JP Court)",
                     "rule": "Tex. Prop. Code § 92.056; TRCP 509.2",
                 },
+                {
+                    "zip_name": "02_Request_for_Citation_TRCP509_4.pdf",
+                    "doc_id": "tx_03_request_for_citation",
+                    "role_tag": "SERVICE",
+                    "portal_code": "Request for Issuance of Repair & Remedy Citation",
+                    "rule": "TRCP 509.4",
+                },
+                {
+                    "zip_name": "03_Proposed_Order_Repair_and_Remedy.pdf",
+                    "doc_id": "tx_16_proposed_order",
+                    "role_tag": "PROPOSED ORDER",
+                    "portal_code": "Proposed Order for Repair & Remedy",
+                    "rule": "Tex. Prop. Code § 92.0563",
+                },
             ]
         elif sub == "lockout_deposit":
             edocs = [
@@ -216,6 +244,13 @@ def resolve_ordered_packet_specs(
                     "role_tag": "EMERGENCY",
                     "portal_code": "Sworn Application for Writ of Reentry (Unlawful Lockout)",
                     "rule": "Tex. Prop. Code §§ 92.0081, 92.009",
+                },
+                {
+                    "zip_name": "02_Proposed_Ex_Parte_Writ_of_Reentry_92_009.pdf",
+                    "doc_id": "tx_evict_07_proposed_writ_of_reentry",
+                    "role_tag": "PROPOSED WRIT",
+                    "portal_code": "Proposed Ex Parte Writ of Reentry (For Judge Signature)",
+                    "rule": "Tex. Prop. Code § 92.009(c)-(e)",
                 },
             ]
         else:
@@ -234,8 +269,29 @@ def resolve_ordered_packet_specs(
                     "portal_code": "Original Petition for Eviction (Forcible Detainer) & SCRA",
                     "rule": "TRCP 510.3; 50 U.S.C. § 3931",
                 },
+                {
+                    "zip_name": "03_SCRA_Military_Status_Affidavit_50USC3931.pdf",
+                    "doc_id": "tx_10_military_status_affidavit",
+                    "role_tag": "REQUIRED",
+                    "portal_code": "Servicemembers Civil Relief Act (SCRA) Military Status Affidavit",
+                    "rule": "50 U.S.C. § 3931 (Required Before Default)",
+                },
+                {
+                    "zip_name": "04_Request_for_Citation_TRCP510_4.pdf",
+                    "doc_id": "tx_03_request_for_citation",
+                    "role_tag": "SERVICE",
+                    "portal_code": "Request for Issuance of Eviction Citation (Constable Service)",
+                    "rule": "TRCP 510.4",
+                },
+                {
+                    "zip_name": "05_Proposed_Eviction_Judgment_TRCP510_8.pdf",
+                    "doc_id": "tx_17_proposed_judgment",
+                    "role_tag": "PROPOSED JUDGMENT",
+                    "portal_code": "Proposed Eviction Judgment (Possession & Unpaid Rent)",
+                    "rule": "TRCP 510.8",
+                },
             ]
-        if waiver:
+        if waiver and not any(d["doc_id"] == "tx_04_statement_of_inability" for d in edocs):
             edocs.append({
                 "zip_name": f"{len(edocs) + 1:02d}_Statement_of_Inability_TRCP145.pdf",
                 "doc_id": "tx_04_statement_of_inability",
@@ -262,6 +318,13 @@ def resolve_ordered_packet_specs(
                     "role_tag": "PROPOSED ORDER",
                     "portal_code": "Proposed Order of Nondisclosure",
                     "rule": "Tex. Gov't Code § 411.075",
+                },
+                {
+                    "zip_name": "03_Notice_of_Hearing_GovCode_411_0745.pdf",
+                    "doc_id": "tx_15_notice_of_hearing",
+                    "role_tag": "HEARING NOTICE",
+                    "portal_code": "Notice of Hearing on Petition for Nondisclosure",
+                    "rule": "Tex. Gov't Code § 411.0745(e)",
                 },
             ]
         elif sub == "defense_prep":
@@ -320,6 +383,13 @@ def resolve_ordered_packet_specs(
                     "role_tag": "REQUIRED",
                     "portal_code": "Civil Case Information Sheet (District Court)",
                     "rule": "TRCP 78a",
+                },
+                {
+                    "zip_name": "04_Expunction_Notice_of_Hearing_and_Agency_List_55A253.pdf",
+                    "doc_id": "tx_crim_09_expunction_notice_agency_list",
+                    "role_tag": "SERVICE LIST (30d)",
+                    "portal_code": "Notice of Hearing & Respondent Agency Service List (30-Day Notice)",
+                    "rule": "Tex. Code Crim. Proc. Art. 55A.253",
                 },
             ]
         if waiver:
@@ -432,9 +502,25 @@ def resolve_ordered_packet_specs(
                 "rule": "Tex. Fam. Code §§ 154.125, 154.129, 154.181, 153.3171",
             },
         ]
+        if is_tro:
+            fdocs.insert(1, {
+                "zip_name": "02_Proposed_TRO_and_Order_Setting_Hearing_TRCP680.pdf",
+                "doc_id": "tx_fam_12_proposed_tro_order",
+                "role_tag": "PROPOSED ORDER",
+                "portal_code": "Proposed Ex Parte TRO & Order Setting Temporary Orders Hearing",
+                "rule": "TRCP 680; Tex. Fam. Code §§ 6.501, 6.503, 105.001",
+            })
+        else:
+            fdocs.append({
+                "zip_name": "08_Proposed_Final_Decree_and_ProveUp_Order.pdf",
+                "doc_id": "tx_fam_06_final_decree_proveup_checklist",
+                "role_tag": "PROPOSED ORDER",
+                "portal_code": "Proposed Final Decree / Order & Prove-Up Summary",
+                "rule": "Tex. Fam. Code §§ 6.702, 154.125",
+            })
         if waiver:
             fdocs.append({
-                "zip_name": "08_Statement_of_Inability_TRCP145.pdf",
+                "zip_name": f"{len(fdocs) + 1:02d}_Statement_of_Inability_TRCP145.pdf",
                 "doc_id": "tx_04_statement_of_inability",
                 "role_tag": "FEE WAIVER",
                 "portal_code": "Statement of Inability to Afford Payment of Court Costs",

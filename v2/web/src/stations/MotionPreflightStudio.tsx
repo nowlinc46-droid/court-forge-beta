@@ -87,6 +87,11 @@ export function MotionPreflightStudio(props: { caseId: string }) {
           <a className="tap tap-go doc-link" href={cur.pdf_url} download>
             ⬇ Blank Fillable PDF ({cur.title})
           </a>
+          {cur.bundle_zip_url && (cur.companions?.length ?? 0) > 0 && (
+            <a className="tap doc-link" href={cur.bundle_zip_url} download style={{ marginTop: 6 }}>
+              📦 Motion + {cur.companions!.length} Required Judicial Companion{cur.companions!.length > 1 ? "s" : ""} (.zip)
+            </a>
+          )}
           <div className="locker-sec-label" style={{ marginTop: 8 }}>Critical Texas Procedural Points:</div>
           <ol className="s08-cp-list">
             {cur.critical_points.map((cp) => (
