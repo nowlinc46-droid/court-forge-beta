@@ -1121,6 +1121,23 @@ export function App() {
               setBinderModalOpen(true);
               return;
             }
+            if (act.kind === "family") {
+              if (!demoMode) {
+                const updated = await api
+                  .saveS01(caseData.id, { track: "family", role: caseData.role || "plaintiff", court_tier: "district", unlock_prep: true })
+                  .catch(() => null);
+                if (updated) {
+                  setCase(updated);
+                  bumpGate();
+                }
+              }
+              setHallView(false);
+              setPanelOpen(false);
+              setTrafficWindowOpen(false);
+              view("S01");
+              setKioskOpen(true);
+              return;
+            }
             if (act.kind === "ticket") {
               if (!demoMode) {
                 const updated = await api

@@ -587,7 +587,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
 
 export interface GuideNavAction {
-  kind: "station" | "kiosk" | "binder" | "hall" | "ticket";
+  kind: "station" | "kiosk" | "binder" | "hall" | "ticket" | "family";
   station_id: string;
   label: string;
   auto_navigate: boolean;

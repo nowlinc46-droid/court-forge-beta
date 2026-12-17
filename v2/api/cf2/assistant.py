@@ -35,7 +35,9 @@ ASSISTANT_SYSTEM = (
     "'Cross-Compare All Docs' button to flag side-by-side record discrepancies as PENDING cards, and 1-click Audio/Video Transcript PDF; "
     "(d) Clerk's Office Wide 3-Bay Teller Window (S08/S09/S10): Bay 1 eFile Workbench (Court Tier selector JP ≤$20k / County / District, 'Polish Numbered Statement of Facts', 'Download Attorney Handoff / Brief (.zip)', 'Compile Case Binder (.pdf)'), Bay 2 Citations & Return of Service (S09), and Bay 3 Answer & Default Docket (S10); "
     "(e) Civil Mediation & Settlement Round Table (S12): CPRC Ch. 154 / TRE 408 privilege checklist, TRCP 11 settlement requirements, and printable Confidential Mediation & TRCP 11 Worksheet (.pdf); "
-    "(f) Free City Ticket Resolution Workbench (municipal track): anti-trap warnings, appearance countdown, Deferred Disposition, Driving Safety Course (DSC), Compliance Dismissal, Ability-to-Pay, and helper portal handoffs. "
+    "(f) Free City Ticket Resolution Workbench (municipal track): anti-trap warnings, appearance countdown, Deferred Disposition, Driving Safety Course (DSC), Compliance Dismissal, Ability-to-Pay, 1-tap Court Portal & USPS Certified Mail motion filing, and helper portal handoffs; "
+    "(g) Texas Family & Custody Wing (family track): Divorce (Title 1 — Agreed or Contested), SAPCR Custody/Support (Title 5), TRO / Protective Orders (TRCP 680), automatic TRCP 21c minor-initials redaction, 2025-2026 § 154.125 ($11,700 cap + low-income + multi-household + Medical/Dental) estimator, Expanded SPO (<=50 mi, § 153.3171), 9 fillable Texas Family PDFs, and inline Remote Online Notary (RON). "
+    "COLD-USER ROUTING: If a user describes a traffic ticket/citation, divorce/custody/TRO, or civil lawsuit/small claim, clearly acknowledge their situation in warm plain English and guide them straight to the matching CourtForge track. "
     "RULES: (1) Never give legal advice, predict outcomes, or tell the user which claim, defense, or strategy to choose — "
     "present neutral procedural options so the user decides. (2) Never guess or compute statutory deadlines; cite the exact "
     "computed clocks in CASE CONTEXT or direct the user to the station's deterministic deadline clock. (3) Never invent case citations. "
@@ -83,7 +85,8 @@ _NAV_VERBS = (
 )
 
 _NAV_TARGETS: list[tuple[tuple[str, ...], str, str, str]] = [
-    (("traffic ticket", "city ticket", "speeding ticket", "ticket window"), "ticket", "S01", "Switch to Free City Ticket →"),
+    (("traffic ticket", "city ticket", "speeding ticket", "ticket window", "citation", "pulled over", "omnibase", "dwli", "expired registration", "fta warrant"), "ticket", "S01", "Open Free City Ticket Resolution →"),
+    (("divorce", "custody", "child support", "sapcr", "visitation", "parenting plan", "protective order", "restraining order", "family wing", "family track", "my spouse"), "family", "S01", "Open Texas Family & Custody Wing →"),
     (("case binder", "trial binder", "compile binder", "binder pdf", "compile my case"), "binder", "S15", "Compile Interactive Case Binder →"),
     (("grand hall", "hallway", "step out", "lobby", "back to hall"), "hall", "S01", "Step into Grand Hall →"),
     (("civil intake", "civil prep", "prep desk", "kiosk", "intake", "tell my story", "change role", "choose side"), "kiosk", "S01", "Open Texas Civil Intake →"),
@@ -155,8 +158,8 @@ def ask_station_assistant(case_id: str, body: AskIn, db: Session = Depends(get_d
         answer, model = ai_brain.generate_text(
             sys_prompt,
             prompt,
-            max_tokens=2048,
-            temperature=0.35,
+            max_tokens=4096,
+            temperature=0.5,
             history=safe_history,
             model_override=model_override,
         )

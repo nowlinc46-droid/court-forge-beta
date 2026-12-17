@@ -105,10 +105,29 @@ def build_case_context(db: Session, case: Case, station_id: str | None = None, c
         if isinstance(mun, dict) and mun:
             lines.append(
                 "MUNICIPAL TRAFFIC TICKET: "
-                f"city={mun.get('court_city') or 'unset'}, citation={mun.get('citation_number') or 'unset'}, "
+                f"court={mun.get('court_name') or mun.get('court_city') or 'unset'}, "
+                f"address={mun.get('court_address') or 'unset'}, "
+                f"website={mun.get('court_website') or 'unset'}, "
+                f"citation={mun.get('citation_number') or 'unset'}, "
+                f"violation={mun.get('violation_desc') or 'unset'}, "
+                f"warnings={mun.get('warnings_desc') or 'none'}, "
                 f"subtrack={mun.get('subtrack') or 'moving'}, chosen_door={mun.get('chosen_door') or 'deferred'}, "
                 f"appearance_date={mun.get('appearance_date') or 'unset'}"
             )
+    if (case.track or "civil").lower() == "family":
+        fmeta = dict(case.family_meta or {})
+        lines.append(
+            "TEXAS FAMILY & CUSTODY MATTER: "
+            f"subtrack={case.family_subtrack or 'divorce'}, "
+            f"agreed_mode={bool(fmeta.get('agreed_mode'))}, "
+            f"has_children={bool(fmeta.get('has_children'))}, "
+            f"minor_initials={fmeta.get('minor_initials') or []}, "
+            f"residency_confirmed={bool(fmeta.get('residency_confirmed'))}, "
+            f"family_violence_flag={bool(fmeta.get('family_violence_flag'))}, "
+            f"qdro_or_real_estate={bool(fmeta.get('qdro_or_real_estate'))}, "
+            f"missing_spouse={bool(fmeta.get('missing_spouse'))}, "
+            f"net_monthly_resources={fmeta.get('net_monthly_resources') or 0}"
+        )
     live_deadlines = deadlines.compute_all_deadlines(db, case)
     clock_strs: list[str] = []
     seen_c: set[str] = set()
@@ -134,9 +153,9 @@ def generate_text(
     system_prompt: str,
     user_prompt: str,
     *,
-    max_tokens: int = 1500,
-    temperature: float = 0.3,
-    timeout: float = 30.0,
+    max_tokens: int = 4096,
+    temperature: float = 0.5,
+    timeout: float = 45.0,
     history: list[dict[str, str]] | None = None,
     model_override: str | None = None,
 ) -> tuple[str, str]:
@@ -167,6 +186,12 @@ def generate_text(
             "systemInstruction": {"parts": [{"text": system_prompt}]},
             "contents": contents,
             "generationConfig": gen_cfg,
+            "safetySettings": [
+                {"category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_ONLY_HIGH"},
+                {"category": "HARM_CATEGORY_HATE_SPEECH", "threshold": "BLOCK_ONLY_HIGH"},
+                {"category": "HARM_CATEGORY_SEXUALLY_EXPLICIT", "threshold": "BLOCK_ONLY_HIGH"},
+                {"category": "HARM_CATEGORY_DANGEROUS_CONTENT", "threshold": "BLOCK_ONLY_HIGH"},
+            ],
         }
         try:
             r = httpx.post(url, params={"key": key}, json=payload, timeout=timeout)
