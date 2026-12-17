@@ -368,7 +368,7 @@ export function App() {
             setLockedWing(null);
             if (caseData && !demoMode) {
               const updated = await api
-                .saveS01(caseData.id, { track: "municipal", role: "defendant", unlock_prep: true })
+                .saveS01(caseData.id, { track: "municipal" })
                 .catch(() => null);
               if (updated) {
                 setCase(updated);
@@ -395,15 +395,17 @@ export function App() {
                 const updated = await api
                   .saveS01(caseData.id, {
                     track: "criminal",
-                    role: "defendant",
                     court_tier: "district",
-                    unlock_prep: true,
                   })
                   .catch(() => null);
                 if (updated) {
                   setCase(updated);
                   bumpGate();
+                } else {
+                  setCase({ ...caseData, track: "criminal", court_tier: "district" });
                 }
+              } else if (caseData && demoMode) {
+                setCase({ ...caseData, track: "criminal", court_tier: "district" });
               }
               setHallView(false);
               view("S01");
@@ -416,14 +418,20 @@ export function App() {
                 const updated = await api
                   .saveS01(caseData.id, {
                     track: "family",
-                    role: caseData.role || "plaintiff",
+                    family_subtrack: caseData.family_subtrack || "divorce",
                     court_tier: caseData.court_tier === "county" ? "county" : "district",
-                    unlock_prep: true,
                   })
                   .catch(() => null);
                 if (updated) {
                   setCase(updated);
                   bumpGate();
+                } else {
+                  setCase({
+                    ...caseData,
+                    track: "family",
+                    family_subtrack: caseData.family_subtrack || "divorce",
+                    court_tier: caseData.court_tier === "county" ? "county" : "district",
+                  });
                 }
               } else if (caseData && demoMode) {
                 setCase({

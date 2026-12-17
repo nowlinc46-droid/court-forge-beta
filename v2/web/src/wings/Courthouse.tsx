@@ -572,7 +572,12 @@ export function Courthouse({
 
   const enterRoomId = (roomId: CourthouseRoom["id"]) => {
     const list = stationsInRoom(roomId);
-    const target = list.find((s) => statusOf(caseData, s.id) === "current") ?? list[0];
+    const nonIntake = roomId === "R2" ? list.filter((s) => s.id !== "S01" && s.id !== "S02") : list;
+    const pool = nonIntake.length ? nonIntake : list;
+    const target =
+      pool.find((s) => statusOf(caseData, s.id) === "current") ??
+      (roomId === "R2" ? pool.find((s) => s.id === "S05") : undefined) ??
+      pool[0];
     if (target) {
       view(target.id);
       onEnterRoom?.();

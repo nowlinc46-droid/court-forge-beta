@@ -306,7 +306,17 @@ export function StationPanel(props: {
               <span key={r} className="rule">{r}</span>
             ))}
           </div>
-          {!heard ? (
+          {props.onOpenEduScreen ? (
+            <TapButton
+              tone={heard ? "plain" : "go"}
+              onTap={() => {
+                if (!heard) void markHeard();
+                props.onOpenEduScreen?.(s.id);
+              }}
+            >
+              {heard ? "✓ Learned · Open Law Library Education Screen →" : "📺 Open Law Library Education Screen →"}
+            </TapButton>
+          ) : !heard ? (
             <TapButton onTap={() => void markHeard()}>✓ I read / heard this lesson</TapButton>
           ) : (
             <p className="heard">✓ Lesson heard</p>
