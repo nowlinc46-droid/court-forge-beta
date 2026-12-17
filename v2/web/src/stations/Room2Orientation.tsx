@@ -874,16 +874,24 @@ export function Room2Orientation(props: {
             {slide === 0 ? (
               <div style={{ maxWidth: 740, margin: "0 auto", width: "100%" }}>
                 <div style={{ fontSize: 12, color: "#d4a843", fontWeight: 800, letterSpacing: 1, marginBottom: 10 }}>
-                  1 · TEXAS CIVIL DUE PROCESS · ELEMENTS &amp; COURT JURISDICTION (TRCP 47 · CH. 25A)
+                  {isCriminal
+                    ? "1 · TEXAS CRIMINAL DUE PROCESS · 5TH & 6TH AMENDMENTS (CCP ARTS. 1.051 & 26.04)"
+                    : "1 · TEXAS CIVIL DUE PROCESS · ELEMENTS & COURT JURISDICTION (TRCP 47 · CH. 25A)"}
                 </div>
                 <div style={{ background: "rgba(31,58,95,0.48)", border: "1.5px solid rgba(212,168,67,0.55)", borderRadius: 14, padding: "24px 26px" }}>
                   <div style={{ fontSize: 21, fontWeight: 800, color: "#fff8e8", marginBottom: 10 }}>
-                    {isDef ? "Burden of Proof & Due Order of Pleading (TRCP 120a / 86)" : "Match Every Fact to Statutory Elements & the Right Texas Court"}
+                    {isCriminal
+                      ? "Right to Silence (5th Amend.) & Court-Appointed Counsel (6th Amend.)"
+                      : isDef
+                        ? "Burden of Proof & Due Order of Pleading (TRCP 120a / 86)"
+                        : "Match Every Fact to Statutory Elements & the Right Texas Court"}
                   </div>
                   <p style={{ fontSize: 14.5, color: "#e2e8f0", lineHeight: 1.55, margin: "0 0 12px" }}>
-                    {isDef
-                      ? "The Plaintiff carries the burden to prove every element of their claim. Before filing a plain Answer, check whether you must file a Special Appearance (TRCP 120a) or Motion to Transfer Venue (TRCP 86) first."
-                      : "Every Texas lawsuit must sit in a court with jurisdiction over your dollar amount: Justice Court (≤$20k), County Court at Law (≤$250k), District Court (>$250k), or Texas Business Court (Ch. 25A qualifying commercial/governance disputes)."}
+                    {isCriminal
+                      ? "Never type self-incriminating admissions into public worksheets. If your charge carries potential jail or prison time, do NOT waive your Sixth Amendment right to counsel — file an Affidavit of Indigency (CCP Art. 26.04) and hand your defense attorney a turnkey Bates Evidence Binder."
+                      : isDef
+                        ? "The Plaintiff carries the burden to prove every element of their claim. Before filing a plain Answer, check whether you must file a Special Appearance (TRCP 120a) or Motion to Transfer Venue (TRCP 86) first."
+                        : "Every Texas lawsuit must sit in a court with jurisdiction over your dollar amount: Justice Court (≤$20k), County Court at Law (≤$250k), District Court (>$250k), or Texas Business Court (Ch. 25A qualifying commercial/governance disputes)."}
                   </p>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <button type="button" className="chip chip-mini chip-on" onClick={() => { setMapStationId("S01"); setEduTab("map"); }}>
@@ -897,14 +905,20 @@ export function Room2Orientation(props: {
             {slide === 1 ? (
               <div style={{ maxWidth: 740, margin: "0 auto", width: "100%" }}>
                 <div style={{ fontSize: 12, color: "#d4a843", fontWeight: 800, letterSpacing: 1, marginBottom: 10 }}>
-                  2 · STATUTORY CLOCKS &amp; LIMITATIONS TRAPS (CPRC CH. 16 · TRCP 99(b) · TRCP 4)
+                  {isCriminal
+                    ? "2 · FIRST 15 DAYS · DWI ALR TRAP & JAIL RELEASE CLOCKS (TRANSP. CODE § 724.041 · CCP ART. 17.151)"
+                    : "2 · STATUTORY CLOCKS & LIMITATIONS TRAPS (CPRC CH. 16 · TRCP 99(b) · TRCP 4)"}
                 </div>
                 <div style={{ background: "rgba(31,58,95,0.48)", border: "1.5px solid rgba(212,168,67,0.55)", borderRadius: 14, padding: "24px 26px" }}>
                   <div style={{ fontSize: 21, fontWeight: 800, color: "#fff8e8", marginBottom: 10 }}>
-                    Strict Filing &amp; Answer Windows — Never Guess a Deadline
+                    {isCriminal
+                      ? "15-Day DWI License Hearing Deadline & Art. 17.151 Release Timelines"
+                      : "Strict Filing & Answer Windows — Never Guess a Deadline"}
                   </div>
                   <p style={{ fontSize: 14.5, color: "#e2e8f0", lineHeight: 1.55, margin: "0 0 12px" }}>
-                    Texas sets 2-year limitations for most tort/DTPA/interference claims (CPRC § 16.003) and 4 years for contract, fraud, and fiduciary claims (§ 16.004). County/District Defendants must file an Answer by 10:00 a.m. on the Monday after 20 days from service (TRCP 99(b)).
+                    {isCriminal
+                      ? "In a DWI arrest, Tex. Transp. Code § 724.041 gives you strictly 15 calendar days from notice to request a DPS ALR hearing before license suspension triggers on day 40. Under CCP Art. 17.151, defendants held without the State ready for trial have mandatory PR bond / bail-reduction clocks (90d Felony, 30d Class A, 15d Class B, 5d Class C)."
+                      : "Texas sets 2-year limitations for most tort/DTPA/interference claims (CPRC § 16.003) and 4 years for contract, fraud, and fiduciary claims (§ 16.004). County/District Defendants must file an Answer by 10:00 a.m. on the Monday after 20 days from service (TRCP 99(b))."}
                   </p>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <button type="button" className="chip chip-mini chip-on" onClick={() => { setMapStationId("S03"); setEduTab("map"); }}>
@@ -918,14 +932,20 @@ export function Room2Orientation(props: {
             {slide === 2 ? (
               <div style={{ maxWidth: 740, margin: "0 auto", width: "100%" }}>
                 <div style={{ fontSize: 12, color: "#d4a843", fontWeight: 800, letterSpacing: 1, marginBottom: 10 }}>
-                  3 · EVIDENCE ADMISSIBILITY &amp; PRIVACY (TRE 408 · TRE 803(6) / 902(10) · TRCP 21c)
+                  {isCriminal
+                    ? "3 · MICHAEL MORTON ACT DISCOVERY & EVIDENCE VAULT (CCP ART. 39.14)"
+                    : "3 · EVIDENCE ADMISSIBILITY & PRIVACY (TRE 408 · TRE 803(6) / 902(10) · TRCP 21c)"}
                 </div>
                 <div style={{ background: "rgba(31,58,95,0.48)", border: "1.5px solid rgba(212,168,67,0.55)", borderRadius: 14, padding: "24px 26px" }}>
                   <div style={{ fontSize: 21, fontWeight: 800, color: "#fff8e8", marginBottom: 10 }}>
-                    Documents in Your Binder Are Not Trial Evidence Until Admitted
+                    {isCriminal
+                      ? "Right to Inspect Police Reports, Dash-Cam Video & Exculpatory Proof"
+                      : "Documents in Your Binder Are Not Trial Evidence Until Admitted"}
                   </div>
                   <p style={{ fontSize: 14.5, color: "#e2e8f0", lineHeight: 1.55, margin: "0 0 12px" }}>
-                    Keep settlement offers out of your damages ledger (TRE 408), scrub SSNs/bank numbers/minor names (TRCP 21c), and pair business records with a 14-day TRE 902(10) affidavit so they survive a hearsay objection at trial.
+                    {isCriminal
+                      ? "Under the Michael Morton Act (CCP Art. 39.14), the defense has the statutory right to inspect offense reports, officer notes, dash-cam/body-cam footage, lab calibration logs, and any exculpatory evidence (Art. 39.14(h)). Organize your defense timeline and witness proof in the Vault for counsel."
+                      : "Keep settlement offers out of your damages ledger (TRE 408), scrub SSNs/bank numbers/minor names (TRCP 21c), and pair business records with a 14-day TRE 902(10) affidavit so they survive a hearsay objection at trial."}
                   </p>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <button type="button" className="chip chip-mini chip-on" onClick={() => setEduTab("rehearsal")}>
@@ -939,14 +959,20 @@ export function Room2Orientation(props: {
             {slide === 3 ? (
               <div style={{ maxWidth: 740, margin: "0 auto", width: "100%" }}>
                 <div style={{ fontSize: 12, color: "#e8c46b", fontWeight: 800, letterSpacing: 1, marginBottom: 10 }}>
-                  4 · SERVICE, DISCOVERY TRAPS &amp; SUMMARY JUDGMENT (TRCP 103 · 194.2 · 198 · 166a)
+                  {isCriminal
+                    ? "4 · RECORD CLEARING · EXPUNCTION (CCP CH. 55A) VS. NONDISCLOSURE (GOV'T CODE CH. 411)"
+                    : "4 · SERVICE, DISCOVERY TRAPS & SUMMARY JUDGMENT (TRCP 103 · 194.2 · 198 · 166a)"}
                 </div>
                 <div style={{ background: "rgba(31,58,95,0.48)", border: "1.5px solid rgba(212,168,67,0.55)", borderRadius: 14, padding: "24px 26px" }}>
                   <div style={{ fontSize: 21, fontWeight: 800, color: "#fff8e8", marginBottom: 10 }}>
-                    The 4 Procedural Traps That End Cases Before Trial
+                    {isCriminal
+                      ? "Destroying Eligible Arrest Records vs. Sealing Deferred Adjudication"
+                      : "The 4 Procedural Traps That End Cases Before Trial"}
                   </div>
                   <p style={{ fontSize: 14.5, color: "#e2e8f0", lineHeight: 1.55, margin: "0 0 12px" }}>
-                    Never serve your own Citation (TRCP 103). Exchange Initial Disclosures within 30 days after Answer (TRCP 194.2), never ignore Requests for Admission past 30 days (TRCP 198 deemed admitted), and file Summary Judgment responses at least 7 days before the hearing (TRCP 166a(c)).
+                    {isCriminal
+                      ? "Expunction (CCP Ch. 55A, eff. Jan 1, 2025) destroys arrest records after dismissal, acquittal, no-bill, or Class C deferred disposition (filed in District Court). Order of Nondisclosure (Gov't Code Ch. 411, Subch. E-1) seals eligible deferred adjudication or first-time misdemeanor/DWI records from public background checks."
+                      : "Never serve your own Citation (TRCP 103). Exchange Initial Disclosures within 30 days after Answer (TRCP 194.2), never ignore Requests for Admission past 30 days (TRCP 198 deemed admitted), and file Summary Judgment responses at least 7 days before the hearing (TRCP 166a(c))."}
                   </p>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <button type="button" className="chip chip-mini chip-on" onClick={() => setEduTab("videos")}>

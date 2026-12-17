@@ -481,7 +481,11 @@ export function MyClerkKiosk(props: {
           }}
         >
           <span style={{ fontSize: 12.5, letterSpacing: 1.2, color: "#e8c46b", fontWeight: 700 }}>
-            ⚖️ TEXAS CIVIL INTAKE · ROLE, STORY &amp; PENDING CARDS
+            {(caseData.track || "civil") === "criminal"
+              ? "⚖️ TEXAS CRIMINAL & RECORD-CLEARING INTAKE · SUB-TRACK, STORY & PENDING CARDS"
+              : (caseData.track || "civil") === "family"
+                ? "👨‍👩‍👧 TEXAS FAMILY & CUSTODY INTAKE · ROLE, STORY & PENDING CARDS"
+                : "⚖️ TEXAS CIVIL INTAKE · ROLE, STORY & PENDING CARDS"}
           </span>
           <button
             type="button"
@@ -714,7 +718,35 @@ export function MyClerkKiosk(props: {
                     ) : (
                       <span className="chip chip-mini" style={{ opacity: 0.5, cursor: "default" }}>🚦 City Ticket · Soon</span>
                     )}
-                    <span className="chip chip-mini" style={{ opacity: 0.5, cursor: "default" }}>🛡️ Criminal · Soon</span>
+                    {enabledTracks.includes("criminal") ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className={caseData.track === "criminal" ? "chip chip-mini chip-on" : "chip chip-mini"}
+                        onClick={async () => {
+                          setBusy(true);
+                          setErr("");
+                          try {
+                            const updated = await api.saveS01(id, {
+                              track: "criminal",
+                              role: "defendant",
+                              court_tier: "district",
+                              unlock_prep: true,
+                            });
+                            setCase(updated);
+                            bumpGate();
+                          } catch (e) {
+                            setErr(e instanceof ApiError ? e.message : "Could not switch to Criminal track.");
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                      >
+                        ⚖️ Criminal &amp; Record-Clearing {caseData.track === "criminal" ? "(Active)" : ""}
+                      </button>
+                    ) : (
+                      <span className="chip chip-mini" style={{ opacity: 0.5, cursor: "default" }}>🛡️ Criminal · Soon</span>
+                    )}
                     <span className="chip chip-mini" style={{ opacity: 0.5, cursor: "default" }}>📜 Probate · Soon</span>
                   </div>
                 </div>

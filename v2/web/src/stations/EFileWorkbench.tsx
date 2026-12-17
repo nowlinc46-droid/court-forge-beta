@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, ApiError, type PreflightScanResult, type S08Data } from "../api";
+import { api, ApiError, type CriminalSummaryData, type PreflightScanResult, type S08Data } from "../api";
 import { DropZone } from "../input/cards";
 import { useUi } from "../store";
 import { MunicipalTicketWorkbench } from "./MunicipalTicketWorkbench";
@@ -64,6 +64,7 @@ export function EFileWorkbench(props: {
   const [err, setErr] = useState("");
   const [notice, setNotice] = useState("");
   const [polishedFacts, setPolishedFacts] = useState<string>("");
+  const [criminalSummary, setCriminalSummary] = useState<CriminalSummaryData | null>(null);
 
   const id = caseData?.id ?? "";
   const isDef = caseData?.role === "defendant";
@@ -81,6 +82,9 @@ export function EFileWorkbench(props: {
         setScanStep(d.preflight_scan.checks.length);
       }
     }).catch(() => null);
+    if ((caseData?.track || "civil") === "criminal") {
+      api.getCriminalSummary(id).then(setCriminalSummary).catch(() => null);
+    }
     api.getTruth(id).then((t) => {
       if (t?.money) {
         setLedgerTotal(Number(t.money.claimed_total || 0));
@@ -112,7 +116,9 @@ export function EFileWorkbench(props: {
 
   const isBc = ((caseData as { jurisdiction?: string })?.jurisdiction || "TX").toUpperCase() === "BC";
   const isFamilyTrack = (caseData.track || "civil") === "family";
+  const isCriminalTrack = (caseData.track || "civil") === "criminal";
   const familySub = (caseData.family_subtrack || "divorce").toLowerCase();
+  const criminalSub = (criminalSummary?.subtrack || "expunction").toLowerCase();
 
   const alreadyFiled =
     Boolean(caseData.cause_number) ||
@@ -152,6 +158,33 @@ export function EFileWorkbench(props: {
               ? [{ tab: "PKT-05", title: "Statement of Inability to Afford Costs", rule: "TRCP 145", pdfUrl: "/api/v2/library42/tx_04_statement_of_inability/pdf" }]
               : []),
           ]
+    : isCriminalTrack
+      ? criminalSub === "nondisclosure"
+        ? [
+            { tab: "PKT-01", title: "Petition for Order of Nondisclosure (Lead)", rule: "Tex. Gov't Code Ch. 411, Subch. E-1", pdfUrl: "/api/v2/library42/tx_crim_03_petition_for_nondisclosure/pdf", isLead: true },
+            { tab: "PKT-02", title: "Proposed Order of Nondisclosure", rule: "Tex. Gov't Code § 411.075", pdfUrl: "/api/v2/library42/tx_crim_04_order_of_nondisclosure/pdf" },
+            ...(feeMode === "fee_waiver"
+              ? [{ tab: "PKT-03", title: "Statement of Inability to Afford Costs", rule: "TRCP 145", pdfUrl: "/api/v2/library42/tx_04_statement_of_inability/pdf" }]
+              : []),
+          ]
+        : criminalSub === "defense_prep"
+          ? [
+              { tab: "PKT-01", title: "Affidavit of Indigency & Request for Appointed Counsel (Lead)", rule: "U.S. Const. Amend. VI; CCP Art. 26.04", pdfUrl: "/api/v2/library42/tx_crim_05_affidavit_of_indigency_counsel/pdf", isLead: true },
+              { tab: "PKT-02", title: "15-Day DWI ALR License Hearing Request (DPS)", rule: "Tex. Transp. Code §§ 724.041, 524.031", pdfUrl: "/api/v2/library42/tx_crim_06_alr_hearing_request/pdf" },
+              { tab: "PKT-03", title: "Michael Morton Act Discovery Request", rule: "Tex. Code Crim. Proc. Art. 39.14", pdfUrl: "/api/v2/library42/tx_crim_07_discovery_request_3914/pdf" },
+            ]
+          : criminalSub === "code_cure"
+            ? [
+                { tab: "PKT-01", title: "Municipal Code Compliance Proof & Dismissal Request (Lead)", rule: "Tex. Code Crim. Proc. Ch. 45A", pdfUrl: "/api/v2/library42/tx_crim_08_code_compliance_dismissal/pdf", isLead: true },
+              ]
+            : [
+                { tab: "PKT-01", title: "Petition for Expunction of Criminal Records (Lead)", rule: "Tex. Code Crim. Proc. Ch. 55A (District Court)", pdfUrl: "/api/v2/library42/tx_crim_01_petition_for_expunction/pdf", isLead: true },
+                { tab: "PKT-02", title: "Proposed Order of Expunction", rule: "Tex. Code Crim. Proc. Art. 55A.254", pdfUrl: "/api/v2/library42/tx_crim_02_order_of_expunction/pdf" },
+                { tab: "PKT-03", title: "Civil Case Information Sheet (CIS)", rule: "TRCP 78a", pdfUrl: "/api/v2/library42/tx_02_civil_case_info_sheet/pdf" },
+                ...(feeMode === "fee_waiver"
+                  ? [{ tab: "PKT-04", title: "Statement of Inability to Afford Costs", rule: "TRCP 145", pdfUrl: "/api/v2/library42/tx_04_statement_of_inability/pdf" }]
+                  : []),
+              ]
     : isDef
     ? [
         { tab: "PKT-01", title: "Original Answer (Lead Document)", rule: "TRCP 92–94", pdfUrl: "/api/v2/library42/tx_05_original_answer/pdf", isLead: true },
@@ -316,9 +349,11 @@ export function EFileWorkbench(props: {
                 ? isDef
                   ? "RESPONDENT FAMILY ANSWER PACKET"
                   : "PETITIONER TEXAS FAMILY PACKET"
-                : isDef
-                  ? "DEFENDANT ANSWER PACKET"
-                  : "PLAINTIFF PETITION PACKET"}
+                : isCriminalTrack
+                  ? `TEXAS CRIMINAL PACKET (${criminalSub.toUpperCase()})`
+                  : isDef
+                    ? "DEFENDANT ANSWER PACKET"
+                    : "PLAINTIFF PETITION PACKET"}
           </div>
           <div className="hint" style={{ margin: 0 }}>
             {isBc

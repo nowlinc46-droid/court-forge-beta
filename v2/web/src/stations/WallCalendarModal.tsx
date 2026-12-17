@@ -397,6 +397,19 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
                   </div>
                 ))}
               </div>
+            ) : criminalSummary?.subtrack === "code_cure" ? (
+              <div
+                style={{
+                  padding: "6px 10px",
+                  borderRadius: 8,
+                  background: "rgba(15,23,42,0.78)",
+                  border: "1px solid rgba(52,211,153,0.45)",
+                  fontSize: 11.5,
+                  color: "#d1fae5",
+                }}
+              >
+                <b>Municipal Code &amp; Ordinance Cure (CCP Ch. 45A):</b> Upload dated before/after compliance photos in Station 4 Evidence Vault &amp; submit your Code Compliance Dismissal Request before your court appearance date.
+              </div>
             ) : null}
           </div>
         ) : null}

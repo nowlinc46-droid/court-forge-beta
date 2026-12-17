@@ -637,7 +637,11 @@ export function App() {
               {caseData.caption ||
                 (((caseData as { jurisdiction?: string }).jurisdiction || "TX") === "BC"
                   ? "New BC Case"
-                  : "Texas Civil Case")}
+                  : (caseData.track || "civil") === "criminal"
+                    ? "Texas Criminal & Record-Clearing"
+                    : (caseData.track || "civil") === "family"
+                      ? "Texas Family & Custody"
+                      : "Texas Civil Case")}
             </b>
             {caseData.role || caseData.court_tier ? (
               <span style={{ fontSize: 11.5, color: "#cbd5e1", marginLeft: 6 }}>
