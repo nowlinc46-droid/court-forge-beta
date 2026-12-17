@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, ApiError, type CriminalSummaryData, type PreflightScanResult, type S08Data } from "../api";
+import { api, ApiError, type CriminalSummaryData, type EvictionSummaryData, type PreflightScanResult, type S08Data } from "../api";
 import { DropZone } from "../input/cards";
 import { useUi } from "../store";
 import { MunicipalTicketWorkbench } from "./MunicipalTicketWorkbench";
@@ -32,6 +32,17 @@ const FILING_CODES_FAMILY_PLAINTIFF = [
 const FILING_CODES_FAMILY_DEFENDANT = [
   "Respondent's Original Answer — Family",
   "Original Answer & Counterpetition — Family",
+];
+
+const FILING_CODES_EVICTION_LANDLORD = [
+  "Original Petition — Eviction (Forcible Detainer · TRCP 510.3)",
+  "Writ of Possession Request (Day 6 · TRCP 510.8)",
+];
+
+const FILING_CODES_EVICTION_TENANT = [
+  "Tenant's Original Answer — Eviction (TRCP 510.6)",
+  "5-Day Eviction Appeal Bond / Statement of Inability (TRCP 510.9)",
+  "Repair & Remedy Petition (TRCP 509) / Writ of Reentry (§ 92.009)",
 ];
 
 const FILING_CODES_BC_PLAINTIFF = [
@@ -76,6 +87,7 @@ export function EFileWorkbench(props: {
   const [notice, setNotice] = useState("");
   const [polishedFacts, setPolishedFacts] = useState<string>("");
   const [criminalSummary, setCriminalSummary] = useState<CriminalSummaryData | null>(null);
+  const [evictionSummary, setEvictionSummary] = useState<EvictionSummaryData | null>(null);
   const [companionOpen, setCompanionOpen] = useState(false);
 
   const id = caseData?.id ?? "";
@@ -96,6 +108,8 @@ export function EFileWorkbench(props: {
     }).catch(() => null);
     if ((caseData?.track || "civil") === "criminal") {
       api.getCriminalSummary(id).then(setCriminalSummary).catch(() => null);
+    } else if ((caseData?.track || "civil") === "eviction") {
+      api.getEvictionSummary(id).then(setEvictionSummary).catch(() => null);
     }
     api.getTruth(id).then((t) => {
       if (t?.money) {
@@ -143,8 +157,10 @@ export function EFileWorkbench(props: {
   const isBc = ((caseData as { jurisdiction?: string })?.jurisdiction || "TX").toUpperCase() === "BC";
   const isFamilyTrack = (caseData.track || "civil") === "family";
   const isCriminalTrack = (caseData.track || "civil") === "criminal";
+  const isEvictionTrack = (caseData.track || "civil") === "eviction";
   const familySub = (caseData.family_subtrack || "divorce").toLowerCase();
   const criminalSub = (criminalSummary?.subtrack || "expunction").toLowerCase();
+  const evictionSub = (evictionSummary?.subtrack || "landlord_eviction").toLowerCase();
 
   const alreadyFiled =
     Boolean(caseData.cause_number) ||
@@ -184,6 +200,27 @@ export function EFileWorkbench(props: {
               ? [{ tab: "PKT-05", title: "Statement of Inability to Afford Costs", rule: "TRCP 145", pdfUrl: "/api/v2/library42/tx_04_statement_of_inability/pdf" }]
               : []),
           ]
+    : isEvictionTrack
+      ? evictionSub === "tenant_defense"
+        ? [
+            { tab: "PKT-01", title: "Tenant's Eviction Answer & Statutory Defenses (Lead)", rule: "TRCP 510.6; Prop. Code §§ 24.005, 92.331", pdfUrl: "/api/v2/library42/tx_evict_03_tenant_eviction_answer/pdf", isLead: true },
+            { tab: "PKT-02", title: "5-Day Eviction Appeal Bond / Statement of Inability", rule: "TRCP 510.9 (Strict 5 Days)", pdfUrl: "/api/v2/library42/tx_evict_04_eviction_appeal_5day/pdf" },
+            ...(feeMode === "fee_waiver"
+              ? [{ tab: "PKT-03", title: "Statement of Inability to Afford Costs", rule: "TRCP 145", pdfUrl: "/api/v2/library42/tx_04_statement_of_inability/pdf" }]
+              : []),
+          ]
+        : evictionSub === "repair_remedy"
+          ? [
+              { tab: "PKT-01", title: "Tenant's Petition for Repair & Remedy (Lead)", rule: "Tex. Prop. Code § 92.056; TRCP 509.2", pdfUrl: "/api/v2/library42/tx_evict_05_repair_remedy_petition/pdf", isLead: true },
+            ]
+          : evictionSub === "lockout_deposit"
+            ? [
+                { tab: "PKT-01", title: "Sworn Application for Writ of Reentry (Lockout — Lead)", rule: "Tex. Prop. Code §§ 92.0081, 92.009", pdfUrl: "/api/v2/library42/tx_evict_06_writ_of_reentry_lockout/pdf", isLead: true },
+              ]
+            : [
+                { tab: "PKT-01", title: "Statutory 3-Day Notice to Vacate (Pre-Suit)", rule: "Tex. Prop. Code § 24.005", pdfUrl: "/api/v2/library42/tx_evict_01_notice_to_vacate_3day/pdf" },
+                { tab: "PKT-02", title: "Original Petition for Eviction & SCRA Affidavit (Lead)", rule: "TRCP 510.3; 50 U.S.C. § 3931", pdfUrl: "/api/v2/library42/tx_evict_02_eviction_petition_510/pdf", isLead: true },
+              ]
     : isCriminalTrack
       ? criminalSub === "nondisclosure"
         ? [
@@ -318,7 +355,9 @@ export function EFileWorkbench(props: {
     ? (isDef ? FILING_CODES_BC_DEFENDANT : FILING_CODES_BC_PLAINTIFF)
     : isFamilyTrack
       ? (isDef ? FILING_CODES_FAMILY_DEFENDANT : FILING_CODES_FAMILY_PLAINTIFF)
-      : (isDef ? FILING_CODES_DEFENDANT : isJp ? FILING_CODES_PLAINTIFF : [FILING_CODES_PLAINTIFF[0]]);
+      : isEvictionTrack
+        ? (evictionSub === "landlord_eviction" ? FILING_CODES_EVICTION_LANDLORD : FILING_CODES_EVICTION_TENANT)
+        : (isDef ? FILING_CODES_DEFENDANT : isJp ? FILING_CODES_PLAINTIFF : [FILING_CODES_PLAINTIFF[0]]);
 
   const ledgerAmt = ledgerTotal ?? 0;
   const isFamily = (caseData.track || "civil") === "family";
@@ -379,7 +418,9 @@ export function EFileWorkbench(props: {
                   : "PETITIONER TEXAS FAMILY PACKET"
                 : isCriminalTrack
                   ? `TEXAS CRIMINAL PACKET (${criminalSub.toUpperCase()})`
-                  : isDef
+                  : isEvictionTrack
+                    ? `TEXAS HOUSING & EVICTIONS PACKET (${evictionSub.replace("_", " ").toUpperCase()})`
+                    : isDef
                     ? "DEFENDANT ANSWER PACKET"
                     : "PLAINTIFF PETITION PACKET"}
           </div>
@@ -727,7 +768,7 @@ export function EFileWorkbench(props: {
           ) : null}
 
           {/* Visible Case Ledger Total BEFORE the scanner judges (Civil Track Only) */}
-          {!isFamilyTrack && !isCriminalTrack ? (
+          {!isFamilyTrack && !isCriminalTrack && !isEvictionTrack ? (
           <div
             style={{
               display: "flex",

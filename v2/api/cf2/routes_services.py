@@ -1618,6 +1618,8 @@ def _case_has_whop_entitlement(db: Session, case: Case, product_kind: str) -> bo
     email_norm = user.email.strip().lower()
     if product_kind == "family_suite":
         allowed = ("family_suite",)
+    elif product_kind == "eviction_suite":
+        allowed = ("eviction_suite", "civil_suite")
     elif product_kind == "civil_suite":
         allowed = ("civil_suite",)
     else:
@@ -2263,3 +2265,55 @@ def unlock_municipal_kit(case_id: str, db: Session = Depends(get_db)):
         "checkout_url": data.get("url"),
         "price_display": f"${price_cents / 100:.2f}",
     }
+
+
+# ---------------------------------------------------------------------------
+# Dedicated Texas Housing & Evictions Wing (TRCP 510 & Tex. Prop. Code Ch. 24/92)
+# ---------------------------------------------------------------------------
+@router.get("/eviction/summary")
+def get_eviction_summary(case_id: str, db: Session = Depends(get_db)):
+    from cf2.cartridges import tx_eviction
+
+    case = _case(db, case_id)
+    entitled = _case_has_whop_entitlement(db, case, "eviction_suite")
+    return tx_eviction.build_eviction_summary(case, has_whop_entitlement=entitled)
+
+
+class EvictionMetaIn(BaseModel):
+    subtrack: str | None = None
+    property_address: str | None = None
+    precinct: str | None = None
+    monthly_rent: float | None = None
+    unpaid_rent: float | None = None
+    notice_days: int | None = None
+    notice_to_vacate_date: str | None = None
+    notice_delivery_method: str | None = None
+    petition_filed_date: str | None = None
+    judgment_date: str | None = None
+    repair_notice_date: str | None = None
+    surrender_date: str | None = None
+    scra_checked: bool | None = None
+
+
+@router.put("/eviction/meta")
+def put_eviction_meta(case_id: str, body: EvictionMetaIn, db: Session = Depends(get_db)):
+    from cf2.cartridges import tx_eviction
+
+    case = _case(db, case_id)
+    m6 = dict(case.m6_state or {})
+    meta = dict(m6.get("eviction") or {})
+    updates = body.model_dump(exclude_none=True)
+    for k, v in updates.items():
+        meta[k] = v
+    sub = str(meta.get("subtrack") or "landlord_eviction").strip().lower()
+    if sub not in tx_eviction.TX_EVICTION_SUBTRACKS:
+        sub = "landlord_eviction"
+    meta["subtrack"] = sub
+    m6["eviction"] = meta
+    case.m6_state = m6
+    # All Texas Evictions, Repair & Remedy, and Writ of Reentry start in JP Court (Prop. Code § 24.004; TRCP 510)
+    if (case.track or "").lower() == "eviction" and not case.court_tier:
+        case.court_tier = "jp"
+    db.commit()
+    entitled = _case_has_whop_entitlement(db, case, "eviction_suite")
+    return tx_eviction.build_eviction_summary(case, has_whop_entitlement=entitled)

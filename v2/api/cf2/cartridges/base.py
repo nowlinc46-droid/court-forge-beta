@@ -74,7 +74,7 @@ def list_enabled_cartridges() -> list[dict[str, Any]]:
     return [_REGISTRY[c].to_public_dict() for c in enabled_jurisdiction_codes() if c in _REGISTRY]
 
 
-VALID_TRACKS = ("civil", "family", "municipal", "criminal")
+VALID_TRACKS = ("civil", "family", "municipal", "criminal", "eviction")
 
 
 def enabled_track_codes() -> list[str]:

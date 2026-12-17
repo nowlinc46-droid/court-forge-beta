@@ -6,6 +6,7 @@ import {
   type ClockCard,
   type CriminalSummaryData,
   type DeadlineAlertState,
+  type EvictionSummaryData,
   type FactCard,
   type FamilySummaryData,
   type S03Data,
@@ -69,6 +70,7 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
   const [alertState, setAlertState] = useState<DeadlineAlertState | null>(null);
   const [familySummary, setFamilySummary] = useState<FamilySummaryData | null>(null);
   const [criminalSummary, setCriminalSummary] = useState<CriminalSummaryData | null>(null);
+  const [evictionSummary, setEvictionSummary] = useState<EvictionSummaryData | null>(null);
   const [mailState, setMailState] = useState<CertifiedMailState | null>(null);
   const [mailOpen, setMailOpen] = useState(false);
   const [noticeKind, setNoticeKind] = useState("dtpa_60");
@@ -91,6 +93,8 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
       api.getFamilySummary(id).then(setFamilySummary).catch(() => null);
     } else if ((caseData?.track || "civil") === "criminal") {
       api.getCriminalSummary(id).then(setCriminalSummary).catch(() => null);
+    } else if ((caseData?.track || "civil") === "eviction") {
+      api.getEvictionSummary(id).then(setEvictionSummary).catch(() => null);
     }
   }, [id, todayIso, gateTick, caseData?.track]);
 
@@ -328,6 +332,124 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
             </button>
           </div>
         </div>
+
+        {(caseData?.track || "civil") === "eviction" ? (
+          <div
+            style={{
+              padding: "12px 20px",
+              background: "linear-gradient(90deg, rgba(6,78,59,0.34), rgba(30,58,138,0.28))",
+              borderBottom: "1px solid rgba(52,211,153,0.45)",
+              display: "flex",
+              flexDirection: "column",
+              gap: 8,
+              fontSize: 12.5,
+            }}
+          >
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <b style={{ color: "#6ee7b7" }}>
+                🏠 TEXAS HOUSING &amp; EVICTIONS CLOCKS · TRCP 510 ({(evictionSummary?.subtrack || "landlord_eviction").replace("_", " ").toUpperCase()})
+              </b>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                {(
+                  [
+                    ["landlord_eviction", "Landlord Eviction"],
+                    ["tenant_defense", "Tenant Defense / 5d Appeal"],
+                    ["repair_remedy", "Repair & Remedy (7d)"],
+                    ["lockout_deposit", "Lockout / Deposit (30d)"],
+                  ] as const
+                ).map(([sub, lbl]) => (
+                  <button
+                    key={sub}
+                    type="button"
+                    disabled={busy}
+                    className={(evictionSummary?.subtrack || "landlord_eviction") === sub ? "chip chip-mini chip-on" : "chip chip-mini"}
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        const res = await api.saveEvictionMeta(id, { subtrack: sub });
+                        setEvictionSummary(res);
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="chip chip-mini"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    setEvictionSummary(await api.saveEvictionMeta(id, { notice_to_vacate_date: selectedIso }));
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                📌 Set Notice to Vacate ({selectedIso})
+              </button>
+              <button
+                type="button"
+                className="chip chip-mini"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    setEvictionSummary(await api.saveEvictionMeta(id, { petition_filed_date: selectedIso }));
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                📌 Set Petition Filed ({selectedIso})
+              </button>
+              <button
+                type="button"
+                className="chip chip-mini"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    setEvictionSummary(await api.saveEvictionMeta(id, { judgment_date: selectedIso }));
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                ⚖️ Set JP Judgment — 5-Day Appeal ({selectedIso})
+              </button>
+            </div>
+            {(evictionSummary?.clocks || []).length > 0 ? (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                {(evictionSummary?.clocks || []).map((ck) => (
+                  <div
+                    key={ck.kind}
+                    style={{
+                      padding: "6px 10px",
+                      borderRadius: 8,
+                      background: ck.severity === "defect" ? "rgba(185,28,28,0.34)" : "rgba(15,23,42,0.78)",
+                      border: ck.severity === "defect" ? "1px solid #f87171" : "1px solid rgba(52,211,153,0.45)",
+                      color: ck.severity === "defect" ? "#fecaca" : "#f8fafc",
+                      fontSize: 11.5,
+                    }}
+                  >
+                    <b>{ck.label}:</b> {ck.due_display} <span style={{ color: "#93c5fd" }}>({ck.rule_cite})</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div style={{ fontSize: 11.5, color: "#cbd5e1" }}>
+                Tap any date on the calendar below, then click <b>Set Notice to Vacate</b>, <b>Set Petition Filed</b>, or <b>Set JP Judgment</b> to compute deterministic Texas TRCP 510 &amp; Prop. Code clocks.
+              </div>
+            )}
+          </div>
+        ) : null}
 
         {(caseData?.track || "civil") === "criminal" ? (
           <div
@@ -805,8 +927,8 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
             )}
           </div>
 
-          {/* Compact Stage 2 Clock Computation Strip (Civil Track Only — Family & Criminal have native top bars) */}
-          {(caseData.track || "civil") !== "family" && (caseData.track || "civil") !== "criminal" ? (
+          {/* Compact Stage 2 Clock Computation Strip (Civil Track Only — Family, Criminal & Eviction have native top bars) */}
+          {(caseData.track || "civil") !== "family" && (caseData.track || "civil") !== "criminal" && (caseData.track || "civil") !== "eviction" ? (
           <div
             style={{
               padding: 12,
@@ -1070,7 +1192,7 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
               </div>
             </div>
 
-            {(caseData.track || "civil") !== "family" && (caseData.track || "civil") !== "criminal" ? (
+            {(caseData.track || "civil") !== "family" && (caseData.track || "civil") !== "criminal" && (caseData.track || "civil") !== "eviction" ? (
             <div
               style={{
                 padding: "10px 12px",

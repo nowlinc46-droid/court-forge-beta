@@ -65,6 +65,15 @@ function getStationPersona(stationId: string, isBc: boolean, track: string, inHa
       pageTip: "5th/6th Amendment Guardrails Active — pick Expunction (Ch. 55A), Nondisclosure (Ch. 411), Defense Prep, or Code Cure.",
     };
   }
+  if (trk === "eviction" && (s === "S01" || s === "S02")) {
+    return {
+      title: "TEXAS HOUSING & EVICTIONS GUIDE",
+      icon: "🏠",
+      accent: "#34d399",
+      prop: "folio",
+      pageTip: "TRCP 510 & Prop. Code Ch. 24/92 — Landlord Eviction, Tenant Defense & 5-Day Appeal, Repair & Remedy, or Writ of Reentry.",
+    };
+  }
   if (trk === "family" && (s === "S01" || s === "S02")) {
     return {
       title: "TEXAS FAMILY & CUSTODY GUIDE",

@@ -17,7 +17,7 @@ services:
       - key: CF2_ENABLED_JURISDICTIONS
         value: "TX"
       - key: CF2_ENABLED_TRACKS
-        value: "civil,municipal,family"
+        value: "civil,municipal,family,eviction"
       - key: CF2_MAX_CASES_PER_USER
         value: "1"
       - key: CF2_DEV_EMAILS

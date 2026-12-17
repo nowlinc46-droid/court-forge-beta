@@ -163,8 +163,11 @@ def compile_case_binder_pdf(db: Session, case: Case) -> tuple[bytes, str]:
     trk_low = (case.track or "civil").lower()
     is_family = trk_low == "family" and not is_bc
     is_criminal = trk_low == "criminal" and not is_bc
+    is_eviction = trk_low == "eviction" and not is_bc
     crim_meta = dict((case.m6_state or {}).get("criminal") or {}) if is_criminal else {}
     crim_sub = str(crim_meta.get("subtrack") or "expunction").lower()
+    evict_meta = dict((case.m6_state or {}).get("eviction") or {}) if is_eviction else {}
+    evict_sub = str(evict_meta.get("subtrack") or "landlord_eviction").lower()
 
     # Unified deadline source of truth: merge live computed deadlines (with overrides) + persisted Clock rows
     live_deadlines = deadlines.compute_all_deadlines(db, case)
@@ -224,7 +227,11 @@ def compile_case_binder_pdf(db: Session, case: Case) -> tuple[bytes, str]:
             else (
                 "COURTFORGE TX — CRIMINAL DEFENSE PREP & RECORD-CLEARING BINDER"
                 if is_criminal
-                else "COURTFORGE TX — ORGANIZED CASE BINDER"
+                else (
+                    "COURTFORGE TX — HOUSING & EVICTIONS CASE BINDER (TRCP 510)"
+                    if is_eviction
+                    else "COURTFORGE TX — ORGANIZED CASE BINDER"
+                )
             )
         )
     )
@@ -265,7 +272,7 @@ def compile_case_binder_pdf(db: Session, case: Case) -> tuple[bytes, str]:
     family_row_label = (
         "FAMILY SUB-TRACK:"
         if is_family
-        else ("CRIMINAL SUB-TRACK:" if is_criminal else "CLAIMED TOTAL:")
+        else ("CRIMINAL SUB-TRACK:" if is_criminal else ("HOUSING SUB-TRACK:" if is_eviction else "CLAIMED TOTAL:"))
     )
     family_row_val = (
         f"{(case.family_subtrack or 'divorce').upper()} · Minor Children (TRCP 21c): {', '.join(minors_list) if minors_list else ('None' if not fmeta.get('has_children') else 'Initials Pending')}"
@@ -273,7 +280,11 @@ def compile_case_binder_pdf(db: Session, case: Case) -> tuple[bytes, str]:
         else (
             f"{crim_sub.upper()} · 5th/6th Amendment Guardrails Active (CCP Ch. 55A / Gov't Code Ch. 411 / Art. 26.04)"
             if is_criminal
-            else claimed_disp
+            else (
+                f"{evict_sub.upper()} · Justice Court (Tex. Prop. Code Ch. 24 / Ch. 92; TRCP 510)"
+                if is_eviction
+                else claimed_disp
+            )
         )
     )
     # Placeholders for jump portals (linked after all pages exist)
@@ -699,5 +710,5 @@ def compile_case_binder_pdf(db: Session, case: Case) -> tuple[bytes, str]:
     pdf_bytes = doc.tobytes(deflate=True)
     doc.close()
     safe_id = (case.cause_number or case.id[:8]).replace(" ", "_")
-    jur_tag = "BC" if is_bc else ("TX_Family" if is_family else ("TX_Criminal" if is_criminal else "TX"))
+    jur_tag = "BC" if is_bc else ("TX_Family" if is_family else ("TX_Criminal" if is_criminal else ("TX_Eviction" if is_eviction else "TX")))
     return pdf_bytes, f"CourtForge_{jur_tag}_Case_Binder_{safe_id}.pdf"

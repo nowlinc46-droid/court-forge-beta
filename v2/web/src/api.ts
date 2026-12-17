@@ -55,6 +55,35 @@ export interface CriminalClockItem {
   basis: string;
 }
 
+export interface EvictionClockItem {
+  kind: string;
+  label: string;
+  trigger_date: string;
+  due_date: string;
+  due_display: string;
+  days_left: number;
+  status: string;
+  severity: string;
+  rule_cite: string;
+  basis: string;
+  roll_note: string;
+}
+
+export interface EvictionSummaryData {
+  track: string;
+  subtrack: string;
+  subtrack_info: { code: string; label: string; side: string; cite: string; summary: string };
+  subtracks: { code: string; label: string; side: string; cite: string; summary: string }[];
+  meta: Record<string, unknown>;
+  clocks: EvictionClockItem[];
+  has_defect: boolean;
+  court_tier: string;
+  court_tier_note: string;
+  portals: { id: string; label: string; url: string; badge: string; note: string }[];
+  unlocked: boolean;
+  non_upl_notice: string;
+}
+
 export interface CriminalSummaryData {
   subtrack: string;
   subtrack_info: { label: string; court_requirement: string; cite: string; summary: string };
@@ -623,7 +652,7 @@ export interface GuideNavAction {
 export const api = {
   createCase: (track?: "civil" | "family" | "municipal" | "criminal") =>
     call<CaseData>(track ? `/cases?track=${encodeURIComponent(track)}` : "/cases", { method: "POST" }),
-  openTrackCase: (track: "civil" | "family" | "municipal" | "criminal", existingCaseId?: string | null) =>
+  openTrackCase: (track: "civil" | "family" | "municipal" | "criminal" | "eviction", existingCaseId?: string | null) =>
     call<CaseData>(
       `/cases/open-track?track=${encodeURIComponent(track)}${existingCaseId ? `&existing_case_id=${encodeURIComponent(existingCaseId)}` : ""}`,
       { method: "POST" },
@@ -895,6 +924,13 @@ export const api = {
   getAlerts: (id: string) => call<DeadlineAlertState>(`/cases/${id}/services/alerts`),
   getFamilySummary: (id: string) => call<FamilySummaryData>(`/cases/${id}/family/summary`),
   getCriminalSummary: (id: string) => call<CriminalSummaryData>(`/cases/${id}/criminal/summary`),
+  getEvictionSummary: (id: string) => call<EvictionSummaryData>(`/cases/${id}/eviction/summary`),
+  saveEvictionMeta: (id: string, body: Record<string, unknown>) =>
+    call<EvictionSummaryData>(`/cases/${id}/eviction/meta`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
   saveCriminalMeta: (id: string, body: Record<string, unknown>) =>
     call<CriminalSummaryData>(`/cases/${id}/criminal/meta`, {
       method: "PUT",

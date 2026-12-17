@@ -948,6 +948,87 @@ MUNICIPAL_TX_LIBRARY: list[dict[str, Any]] = [
     },
 ]
 
+EVICTION_TX_LIBRARY: list[dict[str, Any]] = [
+    {
+        "num": 1, "id": "tx_evict_01_notice_to_vacate_3day", "track": "eviction", "category": "foundation", "station": "S06",
+        "title": "Statutory 3-Day Notice to Vacate (Prop. Code § 24.005)", "rule": "Tex. Prop. Code § 24.005", "party": "Landlord",
+        "heading": "STATUTORY 3-DAY NOTICE TO VACATE (§ 24.005)",
+        "intro": "TO TENANT(S) AND ALL OCCUPANTS: Pursuant to Tex. Prop. Code § 24.005, Landlord demands that you vacate the leased premises within three (3) days (or the lease-specified notice period) after delivery of this notice, or an Eviction Suit may be filed in Justice Court:",
+        "sections": [
+            ("1. LEASED PREMISES ADDRESS, TENANT NAME(S) & LEASE DATE", 75),
+            ("2. REASON FOR NOTICE (UNPAID RENT AMOUNT / LEASE BREACH / HOLDOVER)", 85),
+            ("3. PROOF OF STATUTORY DELIVERY (IN PERSON, INSIDE DOOR, MAIL, OR § 24.005(f-1) AFFIXED)", 80),
+        ],
+        "checkboxes": ["Delivered in Person to Occupant >= 16 yrs", "Delivered by Regular / Certified Mail (§ 24.005(f))", "Posted Inside Main Entry Door", "3-Day Waiting Period Calendared Before Filing"],
+        "cos": False, "verification": False, "conference": False,
+    },
+    {
+        "num": 2, "id": "tx_evict_02_eviction_petition_510", "track": "eviction", "category": "foundation", "station": "S06",
+        "title": "Original Petition for Eviction & SCRA Affidavit", "rule": "TRCP 510.3; Tex. Prop. Code Ch. 24; 50 U.S.C. § 3931", "party": "Landlord",
+        "heading": "ORIGINAL PETITION FOR EVICTION (TRCP 510.3)",
+        "intro": "TO THE JUSTICE OF THE PEACE: Plaintiff (Landlord) files this Sworn Petition for Eviction (Forcible Detainer) under TRCP 510.3 and Tex. Prop. Code Ch. 24 in the precinct where the premises are located:",
+        "sections": [
+            ("1. PREMISES ADDRESS, TENANT(S) & MONTHLY RENT / UNPAID RENT ITEMIZATION", 80),
+            ("2. WRITTEN NOTICE TO VACATE DATE, DELIVERY METHOD & EXPIRATION (§ 24.005)", 80),
+            ("3. SCRA SERVICEMEMBERS CIVIL RELIEF ACT STATUS (50 U.S.C. § 3931) & RELIEF REQUESTED", 85),
+        ],
+        "checkboxes": ["3-Day Notice to Vacate Expired BEFORE Filing", "Premises Located in This JP Precinct (§ 24.004)", "SCRA Military Status Verified (50 U.S.C. § 3931)", "Requesting Possession + Unpaid Rent + Court Costs"],
+        "cos": False, "verification": True, "conference": False,
+    },
+    {
+        "num": 3, "id": "tx_evict_03_tenant_eviction_answer", "track": "eviction", "category": "foundation", "station": "S06",
+        "title": "Tenant's Eviction Answer & Statutory Defenses", "rule": "TRCP 510.6; Tex. Prop. Code §§ 24.005, 92.331", "party": "Tenant",
+        "heading": "TENANT'S EVICTION ANSWER & DEFENSES (TRCP 510.6)",
+        "intro": "TO THE JUSTICE OF THE PEACE: Defendant (Tenant) enters a General Denial and asserts the factual statutory defenses checked below under TRCP 510.6 and the Texas Property Code:",
+        "sections": [
+            ("1. GENERAL DENIAL & NOTICE TO VACATE DEFECTS (NO 3-DAY NOTICE / FILED PREMATURELY — § 24.005)", 85),
+            ("2. PAYMENT / TENDER, RETALIATION (§ 92.331), IMPROPER SERVICE (TRCP 510.4) OR HABITABILITY", 90),
+            ("3. REQUEST FOR JURY TRIAL (AT LEAST 3 DAYS BEFORE TRIAL — TRCP 510.7(b)) & RELIEF", 70),
+        ],
+        "checkboxes": ["Defective / Premature Notice to Vacate (§ 24.005)", "Rent Paid or Timely Tendered", "Retaliatory Eviction Defense (§ 92.331)", "Improper Citation Service (<6 Days Before Trial — TRCP 510.4)"],
+        "cos": True, "verification": False, "conference": False,
+    },
+    {
+        "num": 4, "id": "tx_evict_04_eviction_appeal_5day", "track": "eviction", "category": "trial_post_judgment", "station": "S15",
+        "title": "5-Day Eviction Appeal Bond / Statement of Inability", "rule": "TRCP 510.9 (STRICT 5 CALENDAR DAYS)", "party": "Both",
+        "heading": "5-DAY EVICTION APPEAL & RENT REGISTRY (TRCP 510.9)",
+        "intro": "Appellant timely appeals the Justice Court Eviction Judgment to the County Court at Law for a Trial De Novo within FIVE (5) CALENDAR DAYS of judgment under TRCP 510.9:",
+        "sections": [
+            ("1. JP JUDGMENT DATE, CAUSE NUMBER & METHOD OF PERFECTING APPEAL (BOND / CASH / TRCP 145)", 85),
+            ("2. NONPAYMENT RENT REGISTRY DEPOSIT (1 MONTH'S RENT WITHIN 5 DAYS — TRCP 510.9(c)(5))", 90),
+            ("3. NOTICE TO OPPOSING PARTY & REQUEST TO STAY WRIT OF POSSESSION PENDING APPEAL", 75),
+        ],
+        "checkboxes": ["Filed Within 5 Calendar Days of JP Judgment (TRCP 510.9)", "Statement of Inability to Afford Costs Attached (TRCP 145)", "1 Month Rent Registry Deposit Calendared (5 Days)", "Trial De Novo Requested in County Court at Law"],
+        "cos": True, "verification": False, "conference": False,
+    },
+    {
+        "num": 5, "id": "tx_evict_05_repair_remedy_petition", "track": "eviction", "category": "foundation", "station": "S06",
+        "title": "Tenant's Petition for Repair and Remedy (TRCP 509)", "rule": "Tex. Prop. Code § 92.056; TRCP 509.2", "party": "Tenant",
+        "heading": "TENANT PETITION FOR REPAIR & REMEDY (TRCP 509)",
+        "intro": "TO THE JUSTICE OF THE PEACE: Tenant files this Petition for Repair and Remedy under Tex. Prop. Code § 92.0563 and TRCP 509.2 seeking an order requiring Landlord to repair conditions materially affecting physical health or safety:",
+        "sections": [
+            ("1. PREMISES ADDRESS, LANDLORD NAME/ADDRESS & CURRENT RENT STATUS (NOT DELINQUENT)", 80),
+            ("2. CONDITION AFFECTING HEALTH OR SAFETY & DATES OF WRITTEN NOTICE(S) (7-DAY PRESUMPTION)", 90),
+            ("3. RELIEF REQUESTED (REPAIR ORDER, RENT REDUCTION, STATUTORY PENALTY & COURT COSTS)", 80),
+        ],
+        "checkboxes": ["Rent Current When Notice Given (§ 92.056(b))", "Written Notice Sent via Certified Mail / Tracking", "7-Day Reasonable Repair Window Elapsed (§ 92.056(d))", "Dated Photos of Condition Attached (EX-01+)"],
+        "cos": False, "verification": False, "conference": False,
+    },
+    {
+        "num": 6, "id": "tx_evict_06_writ_of_reentry_lockout", "track": "eviction", "category": "foundation", "station": "S06",
+        "title": "Sworn Application for Writ of Reentry (Lockout)", "rule": "Tex. Prop. Code §§ 92.0081, 92.009", "party": "Tenant",
+        "heading": "SWORN APPLICATION FOR WRIT OF REENTRY (§ 92.009)",
+        "intro": "TO THE JUSTICE OF THE PEACE: Tenant files this Sworn Complaint for Immediate Ex Parte Writ of Reentry under Tex. Prop. Code § 92.009 because Landlord unlawfully locked Tenant out of the leased premises (or shut off utilities under § 92.008):",
+        "sections": [
+            ("1. PREMISES ADDRESS, LANDLORD CONTACT & EXACT DATE/TIME OF LOCKOUT OR SHUTOFF", 85),
+            ("2. FACTS SHOWING UNLAWFUL LOCKOUT (NO NOTICE / REFUSAL TO PROVIDE KEY ON DEMAND — § 92.0081)", 95),
+            ("3. REQUEST FOR IMMEDIATE EX PARTE WRIT OF REENTRY SERVED BY CONSTABLE", 70),
+        ],
+        "checkboxes": ["Unlawful Lockout / Changed Locks (§ 92.0081)", "Unlawful Utility Shutoff (§ 92.008)", "Sworn Testimony Offered Under Oath (§ 92.009(b))", "Immediate Ex Parte Writ of Reentry Requested"],
+        "cos": False, "verification": True, "conference": False,
+    },
+]
+
 
 def get_library_42_spec(doc_id: str) -> dict[str, Any] | None:
     for d in LIBRARY_42:
@@ -963,6 +1044,9 @@ def get_library_42_spec(doc_id: str) -> dict[str, Any] | None:
         if d["id"] == doc_id:
             return d
     for d in MUNICIPAL_TX_LIBRARY:
+        if d["id"] == doc_id:
+            return d
+    for d in EVICTION_TX_LIBRARY:
         if d["id"] == doc_id:
             return d
     try:

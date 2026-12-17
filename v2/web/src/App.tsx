@@ -33,7 +33,7 @@ export function App() {
   const [kioskOpen, setKioskOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [trafficWindowOpen, setTrafficWindowOpen] = useState(false);
-  const [lockedWing, setLockedWing] = useState<"family" | "criminal" | "probate" | null>(null);
+  const [lockedWing, setLockedWing] = useState<"family" | "criminal" | "eviction" | "probate" | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
@@ -248,7 +248,7 @@ export function App() {
     setDemoTourSignal((n) => n + 1);
   };
 
-  const openIsolatedTrack = async (track: "civil" | "family" | "municipal" | "criminal") => {
+  const openIsolatedTrack = async (track: "civil" | "family" | "municipal" | "criminal" | "eviction") => {
     const trackKey = `cf2.caseId.${track}`;
     const savedTrackId = localStorage.getItem(trackKey);
     const c = await api.openTrackCase(track, savedTrackId).catch(() => null);
@@ -494,12 +494,26 @@ export function App() {
           }}
           familyEnabled={(auth?.enabled_tracks ?? ["civil", "municipal", "family"]).includes("family")}
           criminalEnabled={(auth?.enabled_tracks ?? ["civil", "municipal", "family"]).includes("criminal")}
+          evictionEnabled={(auth?.enabled_tracks ?? ["civil", "municipal", "family"]).includes("eviction")}
           onOpenLockedWing={async (w) => {
             setPanelOpen(false);
             setKioskOpen(false);
             setTrafficWindowOpen(false);
             const familyEnabled = (auth?.enabled_tracks ?? ["civil", "municipal", "family"]).includes("family");
             const criminalEnabled = (auth?.enabled_tracks ?? ["civil", "municipal", "family"]).includes("criminal");
+            const evictionEnabled = (auth?.enabled_tracks ?? ["civil", "municipal", "family"]).includes("eviction");
+            if (w === "eviction" && evictionEnabled) {
+              setLockedWing(null);
+              if (!demoMode) {
+                await openIsolatedTrack("eviction");
+              } else if (caseData && demoMode) {
+                setCase({ ...caseData, track: "eviction", court_tier: "jp" });
+              }
+              setHallView(false);
+              view("S01");
+              setKioskOpen(true);
+              return;
+            }
             if (w === "criminal" && criminalEnabled) {
               setLockedWing(null);
               if (!demoMode) {
@@ -740,9 +754,11 @@ export function App() {
                   ? "New BC Case"
                   : (caseData.track || "civil") === "criminal"
                     ? "Texas Criminal & Record-Clearing"
-                    : (caseData.track || "civil") === "family"
-                      ? "Texas Family & Custody"
-                      : "Texas Civil Case")}
+                    : (caseData.track || "civil") === "eviction"
+                      ? "Texas Housing & Evictions (TRCP 510)"
+                      : (caseData.track || "civil") === "family"
+                        ? "Texas Family & Custody"
+                        : "Texas Civil Case")}
             </b>
             {caseData.role || caseData.court_tier ? (
               <span style={{ fontSize: 11.5, color: "#cbd5e1", marginLeft: 6 }}>

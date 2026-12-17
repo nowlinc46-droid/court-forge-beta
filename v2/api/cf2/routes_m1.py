@@ -745,7 +745,7 @@ def compute_clocks(db: Session, case: Case) -> list[dict]:
 
 def _s03_out(case: Case, clock_list: list[dict]) -> dict:
     track = (case.track or "civil").lower()
-    is_non_civil = track in ("family", "criminal", "municipal")
+    is_non_civil = track in ("family", "criminal", "municipal", "eviction")
     state = _get_s03_state(case)
     fams = {} if is_non_civil else _claim_families_for(case)
     is_bc = (case.jurisdiction or "TX").upper() == "BC"

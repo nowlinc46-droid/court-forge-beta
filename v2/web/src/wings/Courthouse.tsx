@@ -550,6 +550,7 @@ export function Courthouse({
   onOpenLockedWing,
   familyEnabled = false,
   criminalEnabled = false,
+  evictionEnabled = false,
   onLaunchTrack,
 }: {
   overview: boolean;
@@ -561,9 +562,10 @@ export function Courthouse({
   onOpenKiosk?: () => void;
   onOpenGuide?: () => void;
   onOpenTrafficWindow?: () => void;
-  onOpenLockedWing?: (wingId: "family" | "criminal" | "probate") => void;
+  onOpenLockedWing?: (wingId: "family" | "criminal" | "eviction" | "probate") => void;
   familyEnabled?: boolean;
   criminalEnabled?: boolean;
+  evictionEnabled?: boolean;
   onLaunchTrack?: (role: "plaintiff" | "defendant") => void;
 }) {
   const { caseData, view, viewing } = useUi();
@@ -792,9 +794,24 @@ export function Courthouse({
             title: criminalEnabled ? "⚖️ CRIMINAL & RECORD-CLEARING" : "🔒 CRIMINAL & CODE WING",
             sub: criminalEnabled ? "Expunction Ch. 55A · Nondisclosure · Defense Prep · LIVE" : "Expunction · Nondisclosure · Defense Prep · Coming Soon",
           },
+          ...(evictionEnabled
+            ? [
+                {
+                  id: "eviction" as const,
+                  x: -4.88,
+                  z: -24.0,
+                  rotY: Math.PI / 2,
+                  title: "🏠 HOUSING & EVICTIONS WING",
+                  sub: "Landlord TRCP 510 · Tenant Defense · 5-Day Appeal · LIVE",
+                },
+              ]
+            : []),
         ]
       ).map((wing) => {
-        const isLiveWing = (wing.id === "family" && familyEnabled) || (wing.id === "criminal" && criminalEnabled);
+        const isLiveWing =
+          (wing.id === "family" && familyEnabled) ||
+          (wing.id === "criminal" && criminalEnabled) ||
+          (wing.id === "eviction" && evictionEnabled);
         return (
         <group
           key={wing.id}

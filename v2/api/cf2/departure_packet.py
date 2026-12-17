@@ -177,6 +177,73 @@ def resolve_ordered_packet_specs(
     trk = (track or "civil").lower()
     is_family = trk == "family"
     is_criminal = trk == "criminal"
+    is_eviction = trk == "eviction"
+
+    if jur == "TX" and is_eviction:
+        sub = (family_subtrack or "landlord_eviction").strip().lower()
+        if sub == "tenant_defense":
+            edocs = [
+                {
+                    "zip_name": "01_Tenants_Eviction_Answer_TRCP510_LEAD.pdf",
+                    "doc_id": "tx_evict_03_tenant_eviction_answer",
+                    "role_tag": "LEAD",
+                    "portal_code": "Tenant's Eviction Answer & Statutory Defenses (JP Court)",
+                    "rule": "TRCP 510.6; Tex. Prop. Code §§ 24.005, 92.331",
+                },
+                {
+                    "zip_name": "02_5_Day_Eviction_Appeal_TRCP510_9.pdf",
+                    "doc_id": "tx_evict_04_eviction_appeal_5day",
+                    "role_tag": "5-DAY CLOCK",
+                    "portal_code": "5-Day Eviction Appeal Bond / Statement of Inability",
+                    "rule": "TRCP 510.9 (Strict 5 Calendar Days)",
+                },
+            ]
+        elif sub == "repair_remedy":
+            edocs = [
+                {
+                    "zip_name": "01_Repair_and_Remedy_Petition_TRCP509_LEAD.pdf",
+                    "doc_id": "tx_evict_05_repair_remedy_petition",
+                    "role_tag": "LEAD",
+                    "portal_code": "Tenant's Petition for Repair and Remedy (JP Court)",
+                    "rule": "Tex. Prop. Code § 92.056; TRCP 509.2",
+                },
+            ]
+        elif sub == "lockout_deposit":
+            edocs = [
+                {
+                    "zip_name": "01_Application_for_Writ_of_Reentry_Lockout_LEAD.pdf",
+                    "doc_id": "tx_evict_06_writ_of_reentry_lockout",
+                    "role_tag": "EMERGENCY",
+                    "portal_code": "Sworn Application for Writ of Reentry (Unlawful Lockout)",
+                    "rule": "Tex. Prop. Code §§ 92.0081, 92.009",
+                },
+            ]
+        else:
+            edocs = [
+                {
+                    "zip_name": "01_Statutory_3_Day_Notice_to_Vacate_24_005.pdf",
+                    "doc_id": "tx_evict_01_notice_to_vacate_3day",
+                    "role_tag": "PRE-SUIT",
+                    "portal_code": "Statutory 3-Day Notice to Vacate (Serve BEFORE Filing)",
+                    "rule": "Tex. Prop. Code § 24.005",
+                },
+                {
+                    "zip_name": "02_Original_Petition_for_Eviction_TRCP510_LEAD.pdf",
+                    "doc_id": "tx_evict_02_eviction_petition_510",
+                    "role_tag": "LEAD",
+                    "portal_code": "Original Petition for Eviction (Forcible Detainer) & SCRA",
+                    "rule": "TRCP 510.3; 50 U.S.C. § 3931",
+                },
+            ]
+        if waiver:
+            edocs.append({
+                "zip_name": f"{len(edocs) + 1:02d}_Statement_of_Inability_TRCP145.pdf",
+                "doc_id": "tx_04_statement_of_inability",
+                "role_tag": "FEE WAIVER",
+                "portal_code": "Statement of Inability to Afford Payment of Court Costs",
+                "rule": "TRCP 145",
+            })
+        return edocs
 
     if jur == "TX" and is_criminal:
         sub = (family_subtrack or "expunction").strip().lower()
@@ -860,13 +927,18 @@ def build_departure_packet_zip(
     track = (case.track or "civil").lower()
     is_family = track == "family"
     is_criminal = track == "criminal"
+    is_eviction = track == "eviction"
     subtrack = (
         str(((case.m6_state or {}).get("criminal") or {}).get("subtrack") or "expunction").lower()
         if is_criminal
-        else (case.family_subtrack or "").lower()
+        else (
+            str(((case.m6_state or {}).get("eviction") or {}).get("subtrack") or "landlord_eviction").lower()
+            if is_eviction
+            else (case.family_subtrack or "").lower()
+        )
     )
     role = (case.role or "plaintiff").lower()
-    tier = (case.court_tier or ("supreme" if jur == "BC" else ("district" if is_family else "county"))).lower()
+    tier = (case.court_tier or ("supreme" if jur == "BC" else ("jp" if is_eviction else ("district" if is_family else "county")))).lower()
     eff_fee = fee_mode or case.fee_path or "pay_fee"
     eff_code = filing_code or _default_filing_code(jur, role, tier, track=track, family_subtrack=subtrack)
     eff_svc = service_method or ("eservice" if role == "defendant" else "constable")
@@ -891,7 +963,11 @@ def build_departure_packet_zip(
         else (
             "00_STEP_CARD_TX_Family_eFileTexas.pdf"
             if is_family
-            else ("00_STEP_CARD_TX_Criminal_eFileTexas.pdf" if is_criminal else "00_STEP_CARD_TX_eFileTexas.pdf")
+            else (
+                "00_STEP_CARD_TX_Criminal_eFileTexas.pdf"
+                if is_criminal
+                else ("00_STEP_CARD_TX_Eviction_JP.pdf" if is_eviction else "00_STEP_CARD_TX_eFileTexas.pdf")
+            )
         )
     )
 
@@ -903,6 +979,10 @@ def build_departure_packet_zip(
             pdf_bytes, _ = library_42.generate_library_42_pdf(sp["doc_id"], prefill=prefill)
             zf.writestr(sp["zip_name"], pdf_bytes)
 
-    prefix = f"CourtForge_{jur}_Family" if is_family else f"CourtForge_{jur}"
+    prefix = (
+        f"CourtForge_{jur}_Family"
+        if is_family
+        else (f"CourtForge_{jur}_Eviction" if is_eviction else f"CourtForge_{jur}")
+    )
     zip_filename = f"{prefix}_Attorney_Handoff_Brief_{_slug(case.county or tier)}.zip"
     return buf.getvalue(), zip_filename

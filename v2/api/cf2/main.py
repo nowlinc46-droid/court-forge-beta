@@ -270,6 +270,13 @@ def _init_track_case(user_id: str, track: str) -> Case:
             court_tier="district",
             m6_state={"criminal": {"subtrack": "expunction"}},
         )
+    if trk == "eviction":
+        return Case(
+            user_id=user_id,
+            track="eviction",
+            court_tier="jp",
+            m6_state={"eviction": {"subtrack": "landlord_eviction"}},
+        )
     return Case(user_id=user_id, track="civil")
 
 
