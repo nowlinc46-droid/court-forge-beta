@@ -780,7 +780,9 @@ export function Courthouse({
           { id: "probate" as const, x: -4.88, z: -24.4, rotY: Math.PI / 2, title: "🔒 PROBATE & ESTATES WING", sub: "Small Estate · Muniment · Coming Soon" },
           { id: "criminal" as const, x: 4.88, z: -20.2, rotY: -Math.PI / 2, title: "🔒 CRIMINAL & CODE WING", sub: "Misdemeanors · Code Cure · Coming Soon" },
         ]
-      ).map((wing) => (
+      ).map((wing) => {
+        const isLiveWing = wing.id === "family" && familyEnabled;
+        return (
         <group
           key={wing.id}
           position={[wing.x, 0, wing.z]}
@@ -803,34 +805,36 @@ export function Courthouse({
           {/* Brass Archway Cornice */}
           <mesh position={[0, 3.38, 0.14]}>
             <boxGeometry args={[2.8, 0.18, 0.28]} />
-            <meshStandardMaterial color="#d4a843" metalness={0.85} roughness={0.22} />
+            <meshStandardMaterial color={isLiveWing ? "#10b981" : "#d4a843"} metalness={0.82} roughness={0.22} />
           </mesh>
-          {/* Ornate Brass Hard-Gate Vertical Bars */}
-          {[-0.9, -0.45, 0, 0.45, 0.9].map((gx) => (
-            <mesh key={gx} position={[gx, 1.6, 0.18]}>
-              <cylinderGeometry args={[0.025, 0.025, 3.05, 10]} />
-              <meshStandardMaterial color="#e8c46b" metalness={0.88} roughness={0.22} />
-            </mesh>
-          ))}
-          {/* Horizontal Brass Gate Lock Bar */}
-          <mesh position={[0, 1.55, 0.2]}>
-            <boxGeometry args={[2.3, 0.1, 0.06]} />
-            <meshStandardMaterial color="#d4a843" metalness={0.88} roughness={0.22} />
-          </mesh>
-          {/* Burgundy Velvet Stanchion Rope Across Gate */}
-          <mesh position={[-1.1, 0.45, 0.48]}>
-            <cylinderGeometry args={[0.04, 0.05, 0.9, 10]} />
-            <meshStandardMaterial color="#d4a843" metalness={0.86} roughness={0.2} />
-          </mesh>
-          <mesh position={[1.1, 0.45, 0.48]}>
-            <cylinderGeometry args={[0.04, 0.05, 0.9, 10]} />
-            <meshStandardMaterial color="#d4a843" metalness={0.86} roughness={0.2} />
-          </mesh>
-          <mesh position={[0, 0.78, 0.48]} rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[0.028, 0.028, 2.2, 10]} />
-            <meshStandardMaterial color="#7f1d1d" roughness={0.8} />
-          </mesh>
-          {/* Advertising Hard-Gate Plaque */}
+          {/* Locked Gate Bars & Stanchion Rope (hidden once wing is LIVE) */}
+          {!isLiveWing ? (
+            <>
+              {[-0.9, -0.45, 0, 0.45, 0.9].map((gx) => (
+                <mesh key={gx} position={[gx, 1.6, 0.18]}>
+                  <cylinderGeometry args={[0.025, 0.025, 3.05, 10]} />
+                  <meshStandardMaterial color="#e8c46b" metalness={0.88} roughness={0.22} />
+                </mesh>
+              ))}
+              <mesh position={[0, 1.55, 0.2]}>
+                <boxGeometry args={[2.3, 0.1, 0.06]} />
+                <meshStandardMaterial color="#d4a843" metalness={0.88} roughness={0.22} />
+              </mesh>
+              <mesh position={[-1.1, 0.45, 0.48]}>
+                <cylinderGeometry args={[0.04, 0.05, 0.9, 10]} />
+                <meshStandardMaterial color="#d4a843" metalness={0.86} roughness={0.2} />
+              </mesh>
+              <mesh position={[1.1, 0.45, 0.48]}>
+                <cylinderGeometry args={[0.04, 0.05, 0.9, 10]} />
+                <meshStandardMaterial color="#d4a843" metalness={0.86} roughness={0.2} />
+              </mesh>
+              <mesh position={[0, 0.78, 0.48]} rotation={[0, 0, Math.PI / 2]}>
+                <cylinderGeometry args={[0.028, 0.028, 2.2, 10]} />
+                <meshStandardMaterial color="#7f1d1d" roughness={0.8} />
+              </mesh>
+            </>
+          ) : null}
+          {/* Wing Sign Plaque (Green when LIVE, Gold when Coming Soon) */}
           <Html position={[0, 3.78, 0.22]} center distanceFactor={11} zIndexRange={[10, 0]}>
             <div
               onClick={(e) => {
@@ -840,21 +844,22 @@ export function Courthouse({
               style={{
                 padding: "5px 10px",
                 borderRadius: 8,
-                background: "rgba(18, 24, 38, 0.94)",
-                border: "1.5px solid #d4a843",
-                boxShadow: "0 8px 20px rgba(0,0,0,0.6)",
+                background: isLiveWing ? "rgba(6, 78, 59, 0.95)" : "rgba(18, 24, 38, 0.94)",
+                border: isLiveWing ? "1.5px solid #34d399" : "1.5px solid #d4a843",
+                boxShadow: isLiveWing ? "0 8px 22px rgba(16, 185, 129, 0.45)" : "0 8px 20px rgba(0,0,0,0.6)",
                 textAlign: "center",
                 cursor: "pointer",
                 whiteSpace: "nowrap",
                 userSelect: "none",
               }}
             >
-              <div style={{ fontSize: 10.5, fontWeight: 900, color: "#f2c14e", letterSpacing: 0.6 }}>{wing.title}</div>
-              <div style={{ fontSize: 8.5, fontWeight: 700, color: "#cbd5e1", marginTop: 1 }}>{wing.sub}</div>
+              <div style={{ fontSize: 10.5, fontWeight: 900, color: isLiveWing ? "#6ee7b7" : "#f2c14e", letterSpacing: 0.6 }}>{wing.title}</div>
+              <div style={{ fontSize: 8.5, fontWeight: 700, color: isLiveWing ? "#d1fae5" : "#cbd5e1", marginTop: 1 }}>{wing.sub}</div>
             </div>
           </Html>
         </group>
-      ))}
+        );
+      })}
 
       {MAP.stations
         .filter((s) => !["S01", "S05", "S06", "S07", "S08", "S09", "S10"].includes(s.id))
