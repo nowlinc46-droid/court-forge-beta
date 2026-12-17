@@ -208,7 +208,7 @@ export function SideWingFurniture({
                   sid: "S08",
                   bx: -2.4,
                   badge: "WINDOW 1 · eFILE & 6-GATE SCANNER",
-                  sub: "Inspect PDF · Departure Packet · Drop Receipt",
+                  sub: "Inspect PDF · Attorney Handoff / Brief · Drop Receipt",
                   accent: "#f2c14e",
                 },
                 {

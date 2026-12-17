@@ -17,7 +17,7 @@ services:
       - key: CF2_ENABLED_JURISDICTIONS
         value: "TX"
       - key: CF2_ENABLED_TRACKS
-        value: "civil,municipal"
+        value: "civil,municipal,family"
       - key: CF2_MAX_CASES_PER_USER
         value: "1"
       - key: CF2_DEV_EMAILS
@@ -43,6 +43,8 @@ services:
       - key: STRIPE_SECRET_KEY
         sync: false
       - key: CF2_WHOP_WEBHOOK_SECRET
+        sync: false
+      - key: CF2_WHOP_FAMILY_URL
         sync: false
       - key: CF2_PARTNER_DSC_URL
         sync: false

@@ -93,8 +93,8 @@ function getStationPersona(stationId: string, isBc: boolean, isMunicipal: boolea
       accent: "#fbbf24",
       prop: "packet",
       pageTip: isBc
-        ? "Pick CRT, Small Claims, or Supreme Court, polish facts & grab your Departure Packet."
-        : "Pick your court tier, polish your facts, and grab your Departure Packet (.zip).",
+        ? "Pick CRT, Small Claims, or Supreme Court, polish facts & grab your Attorney Handoff / Brief."
+        : "Pick your court tier, polish your facts, and grab your Attorney Handoff / Brief (.zip).",
     };
   }
   if (s === "S09" || s === "S10") {

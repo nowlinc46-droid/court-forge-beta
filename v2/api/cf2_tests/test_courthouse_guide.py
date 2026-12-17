@@ -44,7 +44,7 @@ def test_courthouse_guide_status_and_guided_questions(monkeypatch: pytest.Monkey
         g8 = client.get(f"/api/v2/cases/{cid}/guide/status?station_id=S08")
         assert g8.status_code == 200
         assert "COUNTY" in g8.json()["greeting"]
-        assert "Download Departure Packet" in g8.json()["primary_action"]["label"]
+        assert "Download Attorney Handoff / Brief" in g8.json()["primary_action"]["label"]
 
         # 5. Defendant with exhibits but no Answer clock -> prompts S03 Clocks & Defendant question
         cid_def = client.post("/api/v2/cases").json()["id"]

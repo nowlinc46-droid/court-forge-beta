@@ -26,7 +26,7 @@ declare global {
 export function AuthGateModal(props: {
   auth: AuthMeData;
   forced?: boolean;
-  intendedTrack?: "civil" | "municipal" | null;
+  intendedTrack?: "civil" | "municipal" | "family" | null;
   onClose: () => void;
   onAuthenticated: (activeCaseId: string) => void;
   onEnterDemo?: () => void;
@@ -117,9 +117,11 @@ export function AuthGateModal(props: {
   const headerBrand =
     props.intendedTrack === "municipal"
       ? "🚦 SIGN IN FOR FREE CITY TICKET"
-      : props.intendedTrack === "civil"
-        ? "⚖️ SIGN IN FOR TEXAS CIVIL COURTHOUSE"
-        : "⚖️ COURTFORGE TX · SIGN IN OR DEMO PREVIEW";
+      : props.intendedTrack === "family"
+        ? "👨‍👩‍👧 SIGN IN FOR TEXAS FAMILY & CUSTODY"
+        : props.intendedTrack === "civil"
+          ? "⚖️ SIGN IN FOR TEXAS CIVIL COURTHOUSE"
+          : "⚖️ COURTFORGE TX · SIGN IN OR DEMO PREVIEW";
 
   const submitPasswordAuth = async () => {
     setErr("");

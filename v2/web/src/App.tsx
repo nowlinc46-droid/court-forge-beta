@@ -37,15 +37,15 @@ export function App() {
   const [auth, setAuth] = useState<AuthMeData | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
-  const [intendedTrack, setIntendedTrack] = useState<"civil" | "municipal" | null>(() => {
+  const [intendedTrack, setIntendedTrack] = useState<"civil" | "municipal" | "family" | null>(() => {
     try {
       const qsTrack = new URLSearchParams(window.location.search).get("track")?.trim().toLowerCase();
-      if (qsTrack === "municipal" || qsTrack === "civil") {
+      if (qsTrack === "municipal" || qsTrack === "civil" || qsTrack === "family") {
         sessionStorage.setItem("cf2.intendedTrack", qsTrack);
         return qsTrack;
       }
       const stored = sessionStorage.getItem("cf2.intendedTrack");
-      return stored === "municipal" || stored === "civil" ? stored : null;
+      return stored === "municipal" || stored === "civil" || stored === "family" ? stored : null;
     } catch {
       return null;
     }
@@ -70,7 +70,7 @@ export function App() {
         const qsCase = params.get("case");
         const qsTrack = params.get("track")?.trim().toLowerCase();
         const qsMode = params.get("mode")?.trim().toLowerCase();
-        if (qsTrack === "municipal" || qsTrack === "civil") {
+        if (qsTrack === "municipal" || qsTrack === "civil" || qsTrack === "family") {
           try {
             sessionStorage.setItem("cf2.intendedTrack", qsTrack);
           } catch {
@@ -125,7 +125,7 @@ export function App() {
             : (() => {
                 try {
                   const s = sessionStorage.getItem("cf2.intendedTrack");
-                  return s === "municipal" || s === "civil" ? s : null;
+                  return s === "municipal" || s === "civil" || s === "family" ? s : null;
                 } catch {
                   return null;
                 }
@@ -138,6 +138,17 @@ export function App() {
             // ignore
           }
           setIntendedTrack(null);
+          setGuideOpen(true);
+        } else if (activeIntent === "family") {
+          c = (await api.saveS01(c.id, { track: "family", role: "plaintiff", court_tier: "district", unlock_prep: true }).catch(() => null)) || c;
+          try {
+            sessionStorage.removeItem("cf2.intendedTrack");
+          } catch {
+            // ignore
+          }
+          setIntendedTrack(null);
+          setHallView(false);
+          setKioskOpen(true);
           setGuideOpen(true);
         } else if (activeIntent === "civil") {
           c = (await api.saveS01(c.id, { track: "civil" }).catch(() => null)) || c;
@@ -882,6 +893,17 @@ export function App() {
                     // ignore
                   }
                   setIntendedTrack(null);
+                  setGuideOpen(true);
+                } else if (intendedTrack === "family") {
+                  c = (await api.saveS01(c.id, { track: "family", role: "plaintiff", court_tier: "district", unlock_prep: true }).catch(() => null)) || c;
+                  try {
+                    sessionStorage.removeItem("cf2.intendedTrack");
+                  } catch {
+                    // ignore
+                  }
+                  setIntendedTrack(null);
+                  setHallView(false);
+                  setKioskOpen(true);
                   setGuideOpen(true);
                 } else if (intendedTrack === "civil") {
                   c = (await api.saveS01(c.id, { track: "civil" }).catch(() => null)) || c;

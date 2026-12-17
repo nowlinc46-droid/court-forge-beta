@@ -502,9 +502,9 @@ export function EFileWorkbench(props: {
               className="tap"
               disabled
               style={{ textAlign: "center", fontSize: 12.5, opacity: 0.6, cursor: "not-allowed" }}
-              title="Select a valid court tier above before downloading your Departure Packet"
+              title="Select a valid court tier above before downloading your Attorney Handoff / Brief"
             >
-              🔒 Select a Valid Court Tier Above to Unlock Departure Packet (.zip)
+              🔒 Select a Valid Court Tier Above to Unlock Attorney Handoff / Brief (.zip)
             </button>
           ) : (
             <a
@@ -513,7 +513,7 @@ export function EFileWorkbench(props: {
               download
               style={{ textAlign: "center", fontSize: 13 }}
             >
-              📦 Download Departure Packet (.zip · Ordered PDFs + Step Card)
+              📦 Download Attorney Handoff / Brief (.zip · Ordered PDFs + Step Card)
             </a>
           )}
           <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>

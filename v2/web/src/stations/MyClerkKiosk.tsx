@@ -719,7 +719,7 @@ export function MyClerkKiosk(props: {
                   </div>
                 </div>
                 <div style={{ color: "#dbeafe", lineHeight: 1.4 }}>
-                  <b>How it works:</b> (1) Choose your side below and speak, type, or drop papers · (2) Tap <b>✓ Accept</b> or <b>✕ Cut</b> on extracted facts, clocks &amp; evidence · (3) Leave with your <b>eFile Departure Packet (.zip + Step Card)</b> and <b>Trial-Ready Case Binder (.pdf)</b>.
+                  <b>How it works:</b> (1) Choose your side below and speak, type, or drop papers · (2) Tap <b>✓ Accept</b> or <b>✕ Cut</b> on extracted facts, clocks &amp; evidence · (3) Leave with your <b>eFile Attorney Handoff / Brief (.zip + Step Card)</b> and <b>Trial-Ready Case Binder (.pdf)</b>.
                 </div>
                 <div style={{ fontSize: 11, color: "#94a3b8" }}>
                   Clerical prep &amp; court-rules education — nothing is saved until you tap Accept.

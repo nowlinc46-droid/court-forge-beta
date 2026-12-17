@@ -60,12 +60,12 @@ def tier_violation_for_case(db: Session, case: Case, target_tier: str | None = N
     tier = (target_tier if target_tier is not None else (case.court_tier or "")).strip().lower()
     if not tier:
         return (
-            "Select a valid court tier (BC Supreme Court, Small Claims, or CRT) before downloading your Departure Packet."
+            "Select a valid court tier (BC Supreme Court, Small Claims, or CRT) before downloading your Attorney Handoff / Brief."
             if jur == "BC"
             else (
-                "Select District Court or County Court at Law before downloading your Texas Family Departure Packet."
+                "Select District Court or County Court at Law before downloading your Texas Family Attorney Handoff / Brief."
                 if is_family
-                else "Select a valid court tier (JP, County Court, or District Court) before downloading your Departure Packet."
+                else "Select a valid court tier (JP, County Court, or District Court) before downloading your Attorney Handoff / Brief."
             )
         )
     if jur == "TX" and is_family and tier == "jp":
@@ -728,5 +728,5 @@ def build_departure_packet_zip(
             zf.writestr(sp["zip_name"], pdf_bytes)
 
     prefix = f"CourtForge_{jur}_Family" if is_family else f"CourtForge_{jur}"
-    zip_filename = f"{prefix}_Departure_Packet_{_slug(case.county or tier)}.zip"
+    zip_filename = f"{prefix}_Attorney_Handoff_Brief_{_slug(case.county or tier)}.zip"
     return buf.getvalue(), zip_filename

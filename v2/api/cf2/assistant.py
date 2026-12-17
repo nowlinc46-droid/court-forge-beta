@@ -33,7 +33,7 @@ ASSISTANT_SYSTEM = (
     "(b) Clocks / Wall Calendar (S03): deterministic Texas statutory clocks (Answer Deadline, limitations) and .ics phone calendar export; "
     "(c) Evidence Vault (S04): 'Auto-Label & OCR All Photos (Vision Batch)' button to index & transcribe all uploaded photos/PDFs at once, "
     "'Cross-Compare All Docs' button to flag side-by-side record discrepancies as PENDING cards, and 1-click Audio/Video Transcript PDF; "
-    "(d) Clerk's Office Wide 3-Bay Teller Window (S08/S09/S10): Bay 1 eFile Workbench (Court Tier selector JP ≤$20k / County / District, 'Polish Numbered Statement of Facts', 'Download Departure Packet (.zip)', 'Compile Case Binder (.pdf)'), Bay 2 Citations & Return of Service (S09), and Bay 3 Answer & Default Docket (S10); "
+    "(d) Clerk's Office Wide 3-Bay Teller Window (S08/S09/S10): Bay 1 eFile Workbench (Court Tier selector JP ≤$20k / County / District, 'Polish Numbered Statement of Facts', 'Download Attorney Handoff / Brief (.zip)', 'Compile Case Binder (.pdf)'), Bay 2 Citations & Return of Service (S09), and Bay 3 Answer & Default Docket (S10); "
     "(e) Civil Mediation & Settlement Round Table (S12): CPRC Ch. 154 / TRE 408 privilege checklist, TRCP 11 settlement requirements, and printable Confidential Mediation & TRCP 11 Worksheet (.pdf); "
     "(f) Free City Ticket Resolution Workbench (municipal track): anti-trap warnings, appearance countdown, Deferred Disposition, Driving Safety Course (DSC), Compliance Dismissal, Ability-to-Pay, and helper portal handoffs. "
     "RULES: (1) Never give legal advice, predict outcomes, or tell the user which claim, defense, or strategy to choose — "
@@ -55,7 +55,7 @@ ASSISTANT_SYSTEM_BC = (
     "(c) Evidence Vault (S04): 'Auto-Label & OCR All Photos (Vision Batch)' button to index & transcribe all uploaded photos/PDFs at once, "
     "'Cross-Compare All Docs' button to flag side-by-side record discrepancies as PENDING cards, and 1-click Audio/Video Transcript PDF; "
     "(d) Filing Workbench (S08): BC Court Tier selector (CRT ≤$5,000, Provincial Small Claims ≤$35,000, BC Supreme Court >$35,000), "
-    "'Polish Numbered Statement of Facts', 'Download Departure Packet (.zip)' (ordered PDFs + Printable CSO/Registry Step Card), "
+    "'Polish Numbered Statement of Facts', 'Download Attorney Handoff / Brief (.zip)' (ordered PDFs + Printable CSO/Registry Step Card), "
     "and 'Compile Case Binder (.pdf)' (Bates-stamped PDF). "
     "RULES: (1) Never give legal advice or tell the user which claim, defence, or strategy to choose — "
     "present neutral options so the user decides. (2) Never guess or compute statutory deadlines; tell the user "
@@ -90,7 +90,7 @@ _NAV_TARGETS: list[tuple[tuple[str, ...], str, str, str]] = [
     (("evidence vault", "vault", "exhibit", "upload photo", "vision batch", "ocr"), "station", "S04", "Walk to Evidence Vault (S04) →"),
     (("calendar", "deadline", "clocks", "limitations", "wall calendar"), "station", "S03", "Open Statutory Wall Calendar (S03) →"),
     (("law library", "library", "rule book", "case law", "due process", "projection screen"), "station", "S05", "Enter Law Library & Due Process Screen (S05) →"),
-    (("efile", "pre-flight", "preflight", "scanner", "departure packet", "petition", "clerk's window", "clerk window", "clerks office", "clerk's office"), "station", "S08", "Open Clerk's Window · eFile & Scanner (S08) →"),
+    (("efile", "pre-flight", "preflight", "scanner", "attorney handoff", "brief", "departure packet", "petition", "clerk's window", "clerk window", "clerks office", "clerk's office"), "station", "S08", "Open Clerk's Window · eFile & Scanner (S08) →"),
     (("return of service", "constable", "process server", "registered agent", "service of"), "station", "S09", "Open Clerk's Window · Service & Citations (S09) →"),
     (("default judgment", "opposing answer", "post-service", "scra"), "station", "S10", "Open Clerk's Window · Answer & Default Docket (S10) →"),
     (("appeal", "writ of execution", "abstract of judgment", "exit door", "final judgment"), "station", "S15", "Open Post-Judgment Exit Doors (S15) →"),
@@ -265,7 +265,7 @@ _STATION_QUESTIONS_BC: dict[str, list[str]] = {
         "What is the difference between CRT, Small Claims, and BC Supreme Court?",
     ],
     "S08": [
-        "How do I file my Departure Packet on Court Services Online (CSO) or at the Registry?",
+        "How do I file my Attorney Handoff / Brief on Court Services Online (CSO) or at the Registry?",
         "Why is CRT or Small Claims locked or unlocked for my claim amount?",
         "What filed receipt do I need to bring back after filing?",
     ],
@@ -386,12 +386,12 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
         if st_key == "S08" and case.court_tier:
             greeting = (
                 f"You’re in Filing Workbench with {tier_display} selected ({accepted_facts} accepted fact(s), {len(exhibits)} exhibit(s)). "
-                f"Next, polish your Statement of Facts and download your Departure Packet (.zip) to file on {portal_name}."
+                f"Next, polish your Statement of Facts and download your Attorney Handoff / Brief (.zip) to file on {portal_name}."
             )
-            primary = {"label": "Download Departure Packet (.zip) Here", "station_id": "S08", "hint": "Ordered PDFs + Printable Step Card"}
+            primary = {"label": "Download Attorney Handoff / Brief (.zip) Here", "station_id": "S08", "hint": "Ordered PDFs + Printable Step Card"}
         else:
-            greeting = f"Your record has {accepted_facts} accepted fact(s) and {len(exhibits)} exhibit(s). Next, check your court tier and grab your Departure Packet (.zip)."
-            primary = {"label": "Open Filing Workbench & Departure Packet →", "station_id": "S08", "hint": "Ordered PDFs + Printable Step Card"}
+            greeting = f"Your record has {accepted_facts} accepted fact(s) and {len(exhibits)} exhibit(s). Next, check your court tier and grab your Attorney Handoff / Brief (.zip)."
+            primary = {"label": "Open Filing Workbench & Attorney Handoff / Brief →", "station_id": "S08", "hint": "Ordered PDFs + Printable Step Card"}
     elif not return_on_file and case.role != "defendant":
         svc_doc = "Affidavit of Personal Service" if is_bc else "signed Return of Service"
         greeting = f"Your claim is on file! Next, serve the opposing party and drop your {svc_doc} so your Response clock starts."
