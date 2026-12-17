@@ -1,7 +1,16 @@
-import { useEffect, useRef, useState } from "react";
-import type { S02Data } from "../api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { api, type ExhibitCard, type S02Data } from "../api";
+import {
+  buildRehearsalScenarios,
+  STATION_TRAPS,
+  TEXAS_EDU_VIDEOS,
+  TEXAS_RULE_GLOSSARY,
+} from "../edu/lawLibraryTheater";
 import { canSpeak, speak, stopSpeaking } from "../edu/speak";
+import { MAP, stationById } from "../map";
 import { useUi } from "../store";
+
+export type EduScreenTab = "briefing" | "map" | "rehearsal" | "videos";
 
 const SLIDE_SAFETY_MS = 32000;
 
@@ -18,6 +27,8 @@ const fmtMoney = (n: number) =>
 export function Room2Orientation(props: {
   mode: "slideshow" | "matrix";
   variant?: "civil" | "due_process";
+  initialTab?: EduScreenTab;
+  initialStationId?: string;
   matrixStatus?: "loading" | "ready";
   matrixData?: S02Data | null;
   onComplete: () => void;
@@ -29,12 +40,39 @@ export function Room2Orientation(props: {
   const { caseData } = useUi();
   const isDueProcess = props.variant === "due_process" || (!props.variant && caseData?.track === "municipal");
   const isFamily = !isDueProcess && caseData?.track === "family";
+  const [eduTab, setEduTab] = useState<EduScreenTab>(props.initialTab ?? "briefing");
+  const [mapStationId, setMapStationId] = useState<string>(props.initialStationId || caseData?.current_station || "S01");
+  const [activeRuleKey, setActiveRuleKey] = useState<string | null>(null);
+  const [vaultExhibits, setVaultExhibits] = useState<ExhibitCard[]>([]);
+  const [rehearsalIdx, setRehearsalIdx] = useState(0);
+  const [rehearsalPick, setRehearsalPick] = useState<number | null>(null);
+  const [activeVideoId, setActiveVideoId] = useState<string | null>(null);
   const [slide, setSlide] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const [paused, setPaused] = useState(Boolean(props.initialTab && props.initialTab !== "briefing"));
   const [speaking, setSpeaking] = useState(false);
   const [pulseStep, setPulseStep] = useState(0);
   const [rolledIn, setRolledIn] = useState(false);
   const doneRef = useRef(false);
+
+  useEffect(() => {
+    if (props.initialTab) {
+      setEduTab(props.initialTab);
+      if (props.initialTab !== "briefing") setPaused(true);
+    }
+    if (props.initialStationId) {
+      setMapStationId(props.initialStationId);
+    }
+  }, [props.initialTab, props.initialStationId]);
+
+  useEffect(() => {
+    if (props.mode !== "slideshow" || !caseData?.id) return;
+    api.getS04(caseData.id).then((d) => setVaultExhibits(d.exhibits || [])).catch(() => null);
+  }, [props.mode, caseData?.id]);
+
+  const rehearsalScenarios = useMemo(
+    () => buildRehearsalScenarios(vaultExhibits),
+    [vaultExhibits],
+  );
 
   // Smooth motorized projection-screen roll-down entrance (no abrupt jump)
   useEffect(() => {
@@ -77,16 +115,16 @@ export function Room2Orientation(props: {
         ]
       : [
         isDef
-          ? "Welcome to the Law Library and Workspace. You chose the Defendant track. Here is the five-step Texas workflow from your story to filing at the Clerk's Office."
-          : "Welcome to the Law Library and Workspace. You chose the Plaintiff track. Here is the five-step Texas workflow from your story to filing at the Clerk's Office.",
-        "Next, at the Desk Computer, simply speak your story in your own words or drop the papers you have. Minimal typing — just tell who is involved, what happened, when, and how much.",
-        "CourtForge: pro se first — organize your case and pre-flight your filing. Our mission is simple: give everyday Texans both complete case organization and eFileTexas pre-flight verification as equal partners, at an unbeatable price.",
-        "Required Texas notice under Texas Government Code section 81 point 101: CourtForge is self-help legal software and is not a substitute for the advice of an attorney. Built-in guardrails keep you in control — blank fillable forms, privacy redaction checks, and side-by-side eFile pre-flight — so you produce a clean, self-established, file-ready output.",
+          ? "Texas Civil Due Process, Slide One: Burden of Proof and Due Order of Pleading. As a Defendant, the Plaintiff must prove every legal element of their claim. Before filing a plain Answer, check whether you need a Special Appearance under Rule 120a or a Motion to Transfer Venue under Rule 86, because filing an Answer first waives both."
+          : "Texas Civil Due Process, Slide One: Elements and Court Jurisdiction. Every Texas civil claim has strict statutory elements and dollar caps: Justice Court up to twenty thousand dollars, County Court at Law up to two hundred fifty thousand dollars, District Court above that, and Texas Business Court for major governance or commercial disputes under Chapter 25A.",
+        "Slide Two: Statutory Clocks and Limitations Traps. Under Civil Practice and Remedies Code Chapter 16, most tort claims carry a two-year window and contract, fraud, or fiduciary claims carry four years. Defendants in County or District Court must answer by ten a.m. on the Monday after twenty days from service under Rule 99 b.",
+        "Slide Three: Evidence Admissibility and Privacy. Documents in your binder are not trial evidence until formally offered and admitted. Settlement offers are isolated under Rule 408, sensitive data must be redacted under Rule 21c, and business records should be paired with a fourteen-day Rule 902 ten affidavit.",
+        "Slide Four: Service, Discovery Traps, and Summary Judgment. You cannot serve your own citation under Rule 103. After an Answer, thirty-day Initial Disclosures apply under Rule 194 point 2, unanswered Requests for Admission are deemed admitted under Rule 198, and Summary Judgment responses are due at least seven days before the hearing under Rule 166a c.",
       ];
 
-  // Auto-narrate each slide & advance smoothly to the next slide (or straight into Desk PC after slide 4)
+  // Auto-narrate each slide & advance smoothly to the next slide (only when on the Briefing tab)
   useEffect(() => {
-    if (props.mode !== "slideshow" || paused) return;
+    if (props.mode !== "slideshow" || eduTab !== "briefing" || paused) return;
     let advanced = false;
     const goNext = () => {
       if (advanced) return;
@@ -118,7 +156,7 @@ export function Room2Orientation(props: {
       setSpeaking(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.mode, slide, paused, props.alreadyDone]);
+  }, [props.mode, eduTab, slide, paused, props.alreadyDone]);
 
   // Pulse indicator while LLM maps the backend matrix in Act 2
   useEffect(() => {
@@ -188,20 +226,48 @@ export function Room2Orientation(props: {
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: 8,
             padding: "10px 16px",
             background: "linear-gradient(90deg, #1f3350, #2c2117)",
             borderBottom: "1px solid rgba(212,168,67,0.45)",
           }}
         >
-          <span style={{ fontSize: 12, letterSpacing: 1.2, color: "#e8c46b", fontWeight: 700 }}>
+          <span style={{ fontSize: 12, letterSpacing: 1.1, color: "#e8c46b", fontWeight: 800 }}>
             {props.mode === "matrix"
               ? `CORE MATRIX OUTPUT · ${trackLabel}`
-              : isDueProcess
-                ? `LAW LIBRARY PROJECTION SCREEN · TEXAS DUE PROCESS · SLIDE ${slide + 1} / 4`
-                : `LAW LIBRARY SLIDESHOW · ${trackLabel} · SLIDE ${slide + 1} / 4`}
+              : `📺 LAW LIBRARY EDUCATION SCREEN · ${trackLabel}`}
           </span>
+          {props.mode === "slideshow" ? (
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }} role="tablist" aria-label="Law Library Education Tabs">
+              {(
+                [
+                  ["briefing", "📺 Briefing"],
+                  ["map", "🗺️ Courthouse Map"],
+                  ["rehearsal", `🎙️ Rehearsal (${vaultExhibits.length} EX)`],
+                  ["videos", "🎬 Texas Videos"],
+                ] as [EduScreenTab, string][]
+              ).map(([tabKey, tabLbl]) => (
+                <button
+                  key={tabKey}
+                  type="button"
+                  role="tab"
+                  aria-selected={eduTab === tabKey}
+                  className={eduTab === tabKey ? "chip chip-mini chip-on" : "chip chip-mini"}
+                  onClick={() => {
+                    stopSpeaking();
+                    setSpeaking(false);
+                    setEduTab(tabKey);
+                    if (tabKey !== "briefing") setPaused(true);
+                  }}
+                >
+                  {tabLbl}
+                </button>
+              ))}
+            </div>
+          ) : null}
           <div style={{ display: "flex", gap: 8 }}>
-            {props.mode === "slideshow" ? (
+            {props.mode === "slideshow" && eduTab === "briefing" ? (
               <>
                 <button type="button" className="chip chip-mini" onClick={() => setPaused((p) => !p)}>
                   {paused ? "▶ Play" : "⏸ Pause"}
@@ -209,12 +275,14 @@ export function Room2Orientation(props: {
                 <button type="button" className="chip chip-mini" onClick={narrateSlides}>
                   {speaking ? "⏹ Mute" : "🔊 Audio"}
                 </button>
-                <button type="button" className="chip chip-mini chip-on" onClick={finishSlideshow}>
-                  Skip →
-                </button>
               </>
             ) : null}
-            {(props.mode === "matrix" && props.matrixStatus === "ready") || (props.alreadyDone && props.onDismiss) ? (
+            {props.mode === "slideshow" ? (
+              <button type="button" className="chip chip-mini chip-on" onClick={finishSlideshow}>
+                Continue →
+              </button>
+            ) : null}
+            {props.onDismiss ? (
               <button
                 type="button"
                 className="chip chip-mini"
@@ -229,8 +297,451 @@ export function Room2Orientation(props: {
           </div>
         </div>
 
-        {/* ==================== ACT 1: AUTO-PLAYING 4-SLIDE VISUAL SLIDESHOW ==================== */}
-        {props.mode === "slideshow" && isDueProcess ? (
+        {/* ==================== TAB 2: INTERACTIVE COURTHOUSE MAP (LINKED TO 3D STATIONS) ==================== */}
+        {props.mode === "slideshow" && eduTab === "map" ? (() => {
+          const selStation = stationById(mapStationId) ?? MAP.stations[0];
+          const trapInfo = STATION_TRAPS[selStation.id];
+          const unlockedSet = new Set(caseData?.unlocked ?? ["S01"]);
+          const heardSet = new Set(caseData?.edu_heard ?? []);
+          const wings: { title: string; ids: string[] }[] = [
+            { title: "1 · Front Door & Intake", ids: ["S01", "S02", "S03"] },
+            { title: "2 · Evidence & Law Library", ids: ["S04", "S05", "S06", "S07"] },
+            { title: "3 · Clerk's Office & Service", ids: ["S08", "S09", "S10"] },
+            { title: "4 · Courtroom, Mediation & Appeal", ids: ["S11", "S12", "S13", "S14", "S15"] },
+          ];
+          const matchingVideos = TEXAS_EDU_VIDEOS.filter((v) => v.stationId === selStation.id);
+          return (
+            <div
+              style={{
+                flex: 1,
+                overflowY: "auto",
+                padding: "20px min(4vw, 36px) 28px",
+                background: "radial-gradient(circle at top right, rgba(34,62,102,0.42), rgba(11,15,24,0.99))",
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
+                gap: 18,
+                alignItems: "start",
+              }}
+            >
+              {/* Left: Clickable 15-Station Texas Courthouse Map */}
+              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                <div style={{ fontSize: 12, color: "#e8c46b", fontWeight: 800, letterSpacing: 1 }}>
+                  🗺️ INTERACTIVE TEXAS COURTHOUSE MAP — TAP ANY STATION TO LEARN OR WALK THERE
+                </div>
+                {wings.map((w) => (
+                  <div
+                    key={w.title}
+                    style={{
+                      padding: "11px 12px",
+                      borderRadius: 10,
+                      background: "rgba(18, 26, 40, 0.9)",
+                      border: "1px solid rgba(212,168,67,0.3)",
+                    }}
+                  >
+                    <div style={{ fontSize: 11, fontWeight: 800, color: "#93c5fd", marginBottom: 8, letterSpacing: 0.6 }}>
+                      {w.title}
+                    </div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                      {w.ids.map((sid) => {
+                        const st = stationById(sid);
+                        if (!st) return null;
+                        const isSel = sid === selStation.id;
+                        const isCur = sid === caseData?.current_station;
+                        const isHeard = heardSet.has(sid);
+                        const isUnlocked = unlockedSet.has(sid);
+                        return (
+                          <button
+                            key={sid}
+                            type="button"
+                            className={isSel ? "chip chip-mini chip-on" : "chip chip-mini"}
+                            style={{
+                              borderColor: isSel ? "#f2c14e" : isCur ? "#34d399" : undefined,
+                              opacity: isUnlocked || isSel ? 1 : 0.78,
+                            }}
+                            onClick={() => {
+                              setMapStationId(sid);
+                              setActiveRuleKey(null);
+                            }}
+                          >
+                            {isHeard ? "✓ " : isCur ? "● " : ""}
+                            {STATION_TRAPS[sid]?.shortLabel || `${st.n} · ${st.stage}`}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Right: Selected Station Lesson, Pre-Trial Trap, Rule Popovers & 1-Tap Walk Button */}
+              <div
+                style={{
+                  padding: "18px 20px",
+                  borderRadius: 12,
+                  background: "rgba(22, 33, 52, 0.94)",
+                  border: "1.5px solid rgba(212,168,67,0.55)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 12,
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                  <div>
+                    <div style={{ fontSize: 11, fontWeight: 800, color: "#d4a843", letterSpacing: 0.8 }}>
+                      STATION {selStation.n} ({selStation.id})
+                    </div>
+                    <h3 style={{ margin: "2px 0 0", fontSize: 19, color: "#fff8e8" }}>{selStation.stage}</h3>
+                  </div>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      className="chip chip-mini"
+                      onClick={() => {
+                        const txt = `${selStation.stage}. ${selStation.edu.what} Why it matters: ${selStation.edu.why} If missed: ${selStation.edu.missed}`;
+                        speak(txt);
+                      }}
+                    >
+                      🔊 Hear Lesson
+                    </button>
+                    {props.onJumpStation ? (
+                      <button
+                        type="button"
+                        className="chip chip-mini chip-on"
+                        onClick={() => {
+                          stopSpeaking();
+                          props.onJumpStation?.(selStation.id);
+                        }}
+                      >
+                        🚶 Walk to {selStation.id} →
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div style={{ display: "grid", gap: 8, fontSize: 13.5, color: "#e2e8f0", lineHeight: 1.5 }}>
+                  <div><b style={{ color: "#93c5fd" }}>What it is:</b> {selStation.edu.what}</div>
+                  <div><b style={{ color: "#86efac" }}>Why it matters:</b> {selStation.edu.why}</div>
+                  <div><b style={{ color: "#fca5a5" }}>If missed:</b> {selStation.edu.missed}</div>
+                  <div><b style={{ color: "#fde68a" }}>Your options:</b> {selStation.edu.options}</div>
+                </div>
+
+                {trapInfo ? (
+                  <div
+                    style={{
+                      padding: "10px 12px",
+                      borderRadius: 9,
+                      background: "rgba(185, 28, 28, 0.2)",
+                      border: "1px solid rgba(248, 113, 113, 0.55)",
+                      color: "#fecaca",
+                      fontSize: 13,
+                    }}
+                  >
+                    <b>⚠ Top Pre-Trial Trap at {selStation.id}:</b> {trapInfo.trap}
+                  </div>
+                ) : null}
+
+                {/* Clickable Texas Rule Popovers */}
+                {trapInfo && trapInfo.cites.length > 0 ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                    <div style={{ fontSize: 11, fontWeight: 800, color: "#cbd5e1", letterSpacing: 0.6 }}>
+                      TAP ANY TEXAS RULE FOR PLAIN-ENGLISH TRANSLATION:
+                    </div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                      {trapInfo.cites.map((ck) => (
+                        <button
+                          key={ck}
+                          type="button"
+                          className={activeRuleKey === ck ? "chip chip-mini chip-on" : "chip chip-mini"}
+                          onClick={() => setActiveRuleKey((prev) => (prev === ck ? null : ck))}
+                        >
+                          📖 {TEXAS_RULE_GLOSSARY[ck]?.cite || ck}
+                        </button>
+                      ))}
+                    </div>
+                    {activeRuleKey && TEXAS_RULE_GLOSSARY[activeRuleKey] ? (
+                      <div
+                        style={{
+                          padding: "10px 12px",
+                          borderRadius: 8,
+                          background: "rgba(10, 16, 29, 0.92)",
+                          border: "1px solid #d4a843",
+                          fontSize: 12.5,
+                          color: "#f1f5f9",
+                        }}
+                      >
+                        <div style={{ fontWeight: 800, color: "#f2c14e", marginBottom: 4 }}>
+                          {TEXAS_RULE_GLOSSARY[activeRuleKey].cite} — {TEXAS_RULE_GLOSSARY[activeRuleKey].title}
+                        </div>
+                        <p style={{ margin: "0 0 6px" }}>{TEXAS_RULE_GLOSSARY[activeRuleKey].plain}</p>
+                        <div style={{ color: "#fde68a", fontSize: 12 }}>
+                          <b>Trap to Avoid:</b> {TEXAS_RULE_GLOSSARY[activeRuleKey].trap}
+                        </div>
+                        <a
+                          href={TEXAS_RULE_GLOSSARY[activeRuleKey].url}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{ display: "inline-block", marginTop: 6, color: "#93c5fd", fontWeight: 700, fontSize: 12 }}
+                        >
+                          Official Texas Rule / Statute Source ↗
+                        </a>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {matchingVideos.length > 0 ? (
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, paddingTop: 6, borderTop: "1px solid rgba(255,255,255,0.1)" }}>
+                    <span style={{ fontSize: 12, color: "#cbd5e1" }}>
+                      🎬 {matchingVideos.length} official Texas video{matchingVideos.length === 1 ? "" : "s"} linked to {selStation.id}
+                    </span>
+                    <button
+                      type="button"
+                      className="chip chip-mini chip-on"
+                      onClick={() => {
+                        setEduTab("videos");
+                        setActiveVideoId(matchingVideos[0].id);
+                      }}
+                    >
+                      Watch Video →
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          );
+        })() : null}
+
+        {/* ==================== TAB 3: 1-MINUTE COURTROOM REHEARSAL (REAL EXHIBITS) ==================== */}
+        {props.mode === "slideshow" && eduTab === "rehearsal" ? (() => {
+          const sc = rehearsalScenarios[rehearsalIdx] ?? rehearsalScenarios[0];
+          return (
+            <div
+              style={{
+                flex: 1,
+                overflowY: "auto",
+                padding: "24px min(6vw, 56px) 28px",
+                background: "radial-gradient(circle at top right, rgba(34,62,102,0.42), rgba(11,15,24,0.99))",
+                display: "flex",
+                flexDirection: "column",
+                gap: 16,
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+                <div>
+                  <div style={{ fontSize: 12, color: "#e8c46b", fontWeight: 800, letterSpacing: 1 }}>
+                    🎙️ 1-MINUTE TEXAS COURTROOM REHEARSAL · {vaultExhibits.length > 0 ? `USING YOUR ${vaultExhibits.length} VAULT EXHIBIT(S)` : "SAMPLE DRILL (UPLOAD EXHIBITS IN S04 TO PERSONALIZE)"}
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  {rehearsalScenarios.map((item, idx) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={idx === rehearsalIdx ? "chip chip-mini chip-on" : "chip chip-mini"}
+                      onClick={() => {
+                        stopSpeaking();
+                        setRehearsalIdx(idx);
+                        setRehearsalPick(null);
+                      }}
+                    >
+                      Drill {idx + 1}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div
+                style={{
+                  maxWidth: 780,
+                  margin: "0 auto",
+                  width: "100%",
+                  background: "rgba(22, 33, 52, 0.94)",
+                  border: "1.5px solid rgba(212,168,67,0.55)",
+                  borderRadius: 14,
+                  padding: "22px 24px",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 14,
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                  <span style={{ fontSize: 11.5, fontWeight: 800, color: "#f2c14e", letterSpacing: 0.8 }}>{sc.badge}</span>
+                  <div style={{ display: "flex", gap: 6 }}>
+                    <button type="button" className="chip chip-mini" onClick={() => speak(sc.script)}>
+                      🔊 Hear Exact Courtroom Script
+                    </button>
+                    <button
+                      type="button"
+                      className="chip chip-mini"
+                      onClick={() => {
+                        setMapStationId(sc.stationId);
+                        setEduTab("map");
+                      }}
+                    >
+                      🗺️ View {sc.stationId} on Map
+                    </button>
+                  </div>
+                </div>
+                <h3 style={{ margin: 0, fontSize: 20, color: "#fff8e8" }}>{sc.title}</h3>
+                <p style={{ margin: 0, fontSize: 14.5, color: "#e2e8f0", lineHeight: 1.5 }}>{sc.prompt}</p>
+
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {sc.choices.map((ch, idx) => {
+                    const picked = rehearsalPick === idx;
+                    return (
+                      <button
+                        key={ch.label}
+                        type="button"
+                        onClick={() => setRehearsalPick(idx)}
+                        style={{
+                          textAlign: "left",
+                          padding: "12px 14px",
+                          borderRadius: 10,
+                          cursor: "pointer",
+                          color: "#f8fafc",
+                          fontSize: 13.5,
+                          fontWeight: 600,
+                          background: picked
+                            ? ch.correct
+                              ? "rgba(22, 163, 74, 0.25)"
+                              : "rgba(220, 38, 38, 0.24)"
+                            : "rgba(255,255,255,0.05)",
+                          border: picked
+                            ? ch.correct
+                              ? "1.5px solid #4ade80"
+                              : "1.5px solid #f87171"
+                            : "1px solid rgba(148,163,184,0.3)",
+                        }}
+                      >
+                        {picked ? (ch.correct ? "✓ " : "✕ ") : "○ "}
+                        {ch.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {rehearsalPick !== null ? (
+                  <div
+                    style={{
+                      padding: "12px 14px",
+                      borderRadius: 10,
+                      background: sc.choices[rehearsalPick].correct ? "rgba(20,83,45,0.35)" : "rgba(127,29,29,0.35)",
+                      border: sc.choices[rehearsalPick].correct ? "1px solid #4ade80" : "1px solid #f87171",
+                      fontSize: 13.5,
+                      color: "#f8fafc",
+                    }}
+                  >
+                    <b>{sc.choices[rehearsalPick].correct ? "✓ Right Procedural Move:" : "⚠ Watch Out:"}</b>{" "}
+                    {sc.choices[rehearsalPick].feedback}
+                    <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px solid rgba(255,255,255,0.14)", fontSize: 13, color: "#fde68a" }}>
+                      <b>Suggested Courtroom Script:</b> &ldquo;{sc.script}&rdquo;
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          );
+        })() : null}
+
+        {/* ==================== TAB 4: OFFICIAL TEXAS VIDEO LIBRARY (INLINE THEATER) ==================== */}
+        {props.mode === "slideshow" && eduTab === "videos" ? (
+          <div
+            style={{
+              flex: 1,
+              overflowY: "auto",
+              padding: "20px min(4vw, 36px) 28px",
+              background: "radial-gradient(circle at top right, rgba(34,62,102,0.42), rgba(11,15,24,0.99))",
+              display: "flex",
+              flexDirection: "column",
+              gap: 16,
+            }}
+          >
+            <div style={{ fontSize: 12, color: "#e8c46b", fontWeight: 800, letterSpacing: 1 }}>
+              🎬 OFFICIAL TEXAS COURT &amp; eFILE VIDEO LIBRARY — PLAY INLINE OR JUMP TO ITS MAP STATION
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 14 }}>
+              {TEXAS_EDU_VIDEOS.map((vid) => {
+                const playing = activeVideoId === vid.id && Boolean(vid.youtubeId);
+                return (
+                  <div
+                    key={vid.id}
+                    style={{
+                      padding: 16,
+                      borderRadius: 12,
+                      background: "rgba(22, 33, 52, 0.94)",
+                      border: playing ? "1.5px solid #f2c14e" : "1px solid rgba(148,163,184,0.28)",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 10,
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                      <span style={{ fontSize: 11, fontWeight: 800, color: "#6ee7b7" }}>{vid.source}</span>
+                      <span style={{ fontSize: 11, color: "#f2c14e", fontWeight: 700 }}>{vid.stationLabel}</span>
+                    </div>
+                    <div style={{ fontSize: 15.5, fontWeight: 800, color: "#fff8e8" }}>{vid.title}</div>
+                    <p style={{ margin: 0, fontSize: 13, color: "#cbd5e1", lineHeight: 1.45 }}>{vid.summary}</p>
+                    {playing && vid.youtubeId ? (
+                      <div style={{ position: "relative", paddingTop: "56.25%", borderRadius: 8, overflow: "hidden", background: "#000" }}>
+                        <iframe
+                          title={vid.title}
+                          src={`https://www.youtube-nocookie.com/embed/${vid.youtubeId}?rel=0`}
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowFullScreen
+                          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }}
+                        />
+                      </div>
+                    ) : null}
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: "auto", paddingTop: 4 }}>
+                      {vid.youtubeId ? (
+                        <button
+                          type="button"
+                          className={playing ? "chip chip-mini" : "chip chip-mini chip-on"}
+                          onClick={() => setActiveVideoId(playing ? null : vid.id)}
+                        >
+                          {playing ? "⏹ Close Player" : "▶ Play Inside Screen"}
+                        </button>
+                      ) : null}
+                      <a
+                        className="chip chip-mini doc-link"
+                        href={vid.externalUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Open Official Source ↗
+                      </a>
+                      <button
+                        type="button"
+                        className="chip chip-mini"
+                        onClick={() => {
+                          setMapStationId(vid.stationId);
+                          setEduTab("map");
+                        }}
+                      >
+                        🗺️ {vid.stationId} on Map
+                      </button>
+                      {props.onJumpStation ? (
+                        <button
+                          type="button"
+                          className="chip chip-mini"
+                          onClick={() => {
+                            stopSpeaking();
+                            props.onJumpStation?.(vid.stationId);
+                          }}
+                        >
+                          🚶 Go to {vid.stationId}
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
+        {/* ==================== ACT 1: AUTO-PLAYING 4-SLIDE VISUAL SLIDESHOW (TAB 1) ==================== */}
+        {props.mode === "slideshow" && eduTab === "briefing" && isDueProcess ? (
           <div
             style={{
               flex: 1,
@@ -337,13 +848,13 @@ export function Room2Orientation(props: {
               </button>
             </div>
           </div>
-        ) : props.mode === "slideshow" ? (
+        ) : props.mode === "slideshow" && eduTab === "briefing" ? (
           <div
             style={{
               flex: 1,
               minHeight: 360,
-              padding: "42px min(7vw, 72px) 28px",
-              background: "radial-gradient(circle at top right, rgba(42,74,120,0.38), rgba(11,15,24,0.99))",
+              padding: "36px min(7vw, 72px) 28px",
+              background: "radial-gradient(circle at top right, rgba(42,74,120,0.42), rgba(11,15,24,0.99))",
               display: "flex",
               flexDirection: "column",
               justifyContent: "space-between",
@@ -351,156 +862,90 @@ export function Room2Orientation(props: {
             }}
           >
             {slide === 0 ? (
-              <div>
-                <div style={{ fontSize: 12, color: "#d4a843", fontWeight: 700, letterSpacing: 1, marginBottom: 14 }}>
-                  1 · BY-THE-BOOK TEXAS WORKFLOW
+              <div style={{ maxWidth: 740, margin: "0 auto", width: "100%" }}>
+                <div style={{ fontSize: 12, color: "#d4a843", fontWeight: 800, letterSpacing: 1, marginBottom: 10 }}>
+                  1 · TEXAS CIVIL DUE PROCESS · ELEMENTS &amp; COURT JURISDICTION (TRCP 47 · CH. 25A)
                 </div>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 10 }}>
-                  {[
-                    { icon: "📄", label: isDef ? "Answer Track" : "Petition Track" },
-                    { icon: "🎙️", label: "Tell Your Story" },
-                    { icon: "📂", label: "Organized Binder" },
-                    { icon: "🔍", label: "eFile Pre-Flight" },
-                    { icon: "🏛️", label: "Clerk Filing" },
-                  ].map((node, i) => (
-                    <div
-                      key={node.label}
-                      style={{
-                        background: "rgba(212,168,67,0.12)",
-                        border: "1px solid rgba(212,168,67,0.5)",
-                        borderRadius: 10,
-                        padding: "18px 8px",
-                        textAlign: "center",
-                      }}
-                    >
-                      <div style={{ fontSize: 30, marginBottom: 8 }}>{node.icon}</div>
-                      <div style={{ fontSize: 11, color: "#d4a843", fontWeight: 700 }}>STEP {i + 1}</div>
-                      <div style={{ fontSize: 13, fontWeight: 600, marginTop: 4 }}>{node.label}</div>
-                    </div>
-                  ))}
+                <div style={{ background: "rgba(31,58,95,0.48)", border: "1.5px solid rgba(212,168,67,0.55)", borderRadius: 14, padding: "24px 26px" }}>
+                  <div style={{ fontSize: 21, fontWeight: 800, color: "#fff8e8", marginBottom: 10 }}>
+                    {isDef ? "Burden of Proof & Due Order of Pleading (TRCP 120a / 86)" : "Match Every Fact to Statutory Elements & the Right Texas Court"}
+                  </div>
+                  <p style={{ fontSize: 14.5, color: "#e2e8f0", lineHeight: 1.55, margin: "0 0 12px" }}>
+                    {isDef
+                      ? "The Plaintiff carries the burden to prove every element of their claim. Before filing a plain Answer, check whether you must file a Special Appearance (TRCP 120a) or Motion to Transfer Venue (TRCP 86) first."
+                      : "Every Texas lawsuit must sit in a court with jurisdiction over your dollar amount: Justice Court (≤$20k), County Court at Law (≤$250k), District Court (>$250k), or Texas Business Court (Ch. 25A qualifying commercial/governance disputes)."}
+                  </p>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <button type="button" className="chip chip-mini chip-on" onClick={() => { setMapStationId("S01"); setEduTab("map"); }}>
+                      🗺️ Open Court Tier on Map
+                    </button>
+                  </div>
                 </div>
               </div>
             ) : null}
 
             {slide === 1 ? (
-              <div>
-                <div style={{ fontSize: 12, color: "#d4a843", fontWeight: 700, letterSpacing: 1, marginBottom: 18 }}>
-                  2 · TELL YOUR STORY (MINIMAL TYPING)
+              <div style={{ maxWidth: 740, margin: "0 auto", width: "100%" }}>
+                <div style={{ fontSize: 12, color: "#d4a843", fontWeight: 800, letterSpacing: 1, marginBottom: 10 }}>
+                  2 · STATUTORY CLOCKS &amp; LIMITATIONS TRAPS (CPRC CH. 16 · TRCP 99(b) · TRCP 4)
                 </div>
-                <div
-                  style={{
-                    maxWidth: 520,
-                    margin: "0 auto",
-                    background: "rgba(31,58,95,0.48)",
-                    border: "1px solid rgba(212,168,67,0.55)",
-                    borderRadius: 14,
-                    padding: "32px 28px",
-                    textAlign: "center",
-                  }}
-                >
-                  <div style={{ fontSize: 44, marginBottom: 12 }}>🎙️ · 📎</div>
-                  <div style={{ fontSize: 20, fontWeight: 700, color: "#fff8e8" }}>Speak Your Story or Drop Papers</div>
-                  <div style={{ fontSize: 14, color: "#d5deec", marginTop: 10 }}>
-                    Who is involved · What happened · Key dates · Dollar amounts
+                <div style={{ background: "rgba(31,58,95,0.48)", border: "1.5px solid rgba(212,168,67,0.55)", borderRadius: 14, padding: "24px 26px" }}>
+                  <div style={{ fontSize: 21, fontWeight: 800, color: "#fff8e8", marginBottom: 10 }}>
+                    Strict Filing &amp; Answer Windows — Never Guess a Deadline
+                  </div>
+                  <p style={{ fontSize: 14.5, color: "#e2e8f0", lineHeight: 1.55, margin: "0 0 12px" }}>
+                    Texas sets 2-year limitations for most tort/DTPA/interference claims (CPRC § 16.003) and 4 years for contract, fraud, and fiduciary claims (§ 16.004). County/District Defendants must file an Answer by 10:00 a.m. on the Monday after 20 days from service (TRCP 99(b)).
+                  </p>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <button type="button" className="chip chip-mini chip-on" onClick={() => { setMapStationId("S03"); setEduTab("map"); }}>
+                      🗺️ View Clock Rules on Map
+                    </button>
                   </div>
                 </div>
               </div>
             ) : null}
 
             {slide === 2 ? (
-              <div>
-                <div style={{ fontSize: 12, color: "#d4a843", fontWeight: 700, letterSpacing: 1.2, marginBottom: 10 }}>
-                  3 · COURTFORGE — MOTTO, MISSION &amp; FEATURES
+              <div style={{ maxWidth: 740, margin: "0 auto", width: "100%" }}>
+                <div style={{ fontSize: 12, color: "#d4a843", fontWeight: 800, letterSpacing: 1, marginBottom: 10 }}>
+                  3 · EVIDENCE ADMISSIBILITY &amp; PRIVACY (TRE 408 · TRE 803(6) / 902(10) · TRCP 21c)
                 </div>
-                <div
-                  style={{
-                    background: "rgba(31,58,95,0.42)",
-                    border: "1px solid rgba(212,168,67,0.55)",
-                    borderRadius: 12,
-                    padding: "16px 20px",
-                    marginBottom: 14,
-                  }}
-                >
-                  <div style={{ fontSize: 19, fontWeight: 700, color: "#fff8e8" }}>
-                    &ldquo;Pro Se First. Organize Your Case. Pre-Flight Your Filing.&rdquo;
+                <div style={{ background: "rgba(31,58,95,0.48)", border: "1.5px solid rgba(212,168,67,0.55)", borderRadius: 14, padding: "24px 26px" }}>
+                  <div style={{ fontSize: 21, fontWeight: 800, color: "#fff8e8", marginBottom: 10 }}>
+                    Documents in Your Binder Are Not Trial Evidence Until Admitted
                   </div>
-                  <div style={{ fontSize: 13.5, color: "#d5deec", marginTop: 6, lineHeight: 1.45 }}>
-                    <b>Mission:</b> Give everyday Texans <b>both</b> complete case organization (timeline, deadlines &amp; claim-to-proof binder) and real eFileTexas pre-flight verification as equal partners — built pro se first at an unbeatable price.
+                  <p style={{ fontSize: 14.5, color: "#e2e8f0", lineHeight: 1.55, margin: "0 0 12px" }}>
+                    Keep settlement offers out of your damages ledger (TRE 408), scrub SSNs/bank numbers/minor names (TRCP 21c), and pair business records with a 14-day TRE 902(10) affidavit so they survive a hearsay objection at trial.
+                  </p>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <button type="button" className="chip chip-mini chip-on" onClick={() => setEduTab("rehearsal")}>
+                      🎙️ Practice Offering Your Exhibits
+                    </button>
                   </div>
-                </div>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
-                  {[
-                    "✓ Clean 1–2 Page Fillable Texas Court Forms",
-                    "✓ Side-by-Side eFileTexas Rejection Pre-Flight",
-                    "✓ Voice-First Raw Story Intake (Minimal Typing)",
-                    "✓ Automated Texas Deadlines & Pre-Suit Clocks",
-                    "✓ 500 MB Organized Evidence & Video Binder",
-                    "✓ Gated Supporting Docs, Service & Courtroom Prep",
-                  ].map((item) => (
-                    <div
-                      key={item}
-                      style={{
-                        background: "rgba(95,174,110,0.14)",
-                        border: "1px solid rgba(95,174,110,0.5)",
-                        borderRadius: 10,
-                        padding: "12px 14px",
-                        fontSize: 13.5,
-                        fontWeight: 600,
-                      }}
-                    >
-                      {item}
-                    </div>
-                  ))}
                 </div>
               </div>
             ) : null}
 
             {slide === 3 ? (
-              <div>
-                <div style={{ fontSize: 12, color: "#e8c46b", fontWeight: 700, letterSpacing: 1.2, marginBottom: 12 }}>
-                  4 · ROLE, DUTY &amp; QUALITY GUARDRAILS (TEX. GOV&apos;T CODE § 81.101(c))
+              <div style={{ maxWidth: 740, margin: "0 auto", width: "100%" }}>
+                <div style={{ fontSize: 12, color: "#e8c46b", fontWeight: 800, letterSpacing: 1, marginBottom: 10 }}>
+                  4 · SERVICE, DISCOVERY TRAPS &amp; SUMMARY JUDGMENT (TRCP 103 · 194.2 · 198 · 166a)
                 </div>
-                {/* Part 1: Conspicuous Required Texas Legal Software Notice */}
-                <div
-                  style={{
-                    background: "rgba(180,58,58,0.16)",
-                    border: "1.5px solid rgba(224,108,108,0.65)",
-                    borderRadius: 12,
-                    padding: "16px 20px",
-                    marginBottom: 14,
-                  }}
-                >
-                  <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: 0.8, color: "#ffb4b4", marginBottom: 6 }}>
-                    REQUIRED TEXAS LEGAL SOFTWARE NOTICE
+                <div style={{ background: "rgba(31,58,95,0.48)", border: "1.5px solid rgba(212,168,67,0.55)", borderRadius: 14, padding: "24px 26px" }}>
+                  <div style={{ fontSize: 21, fontWeight: 800, color: "#fff8e8", marginBottom: 10 }}>
+                    The 4 Procedural Traps That End Cases Before Trial
                   </div>
-                  <div style={{ fontSize: 15, fontWeight: 700, color: "#fff8e8", lineHeight: 1.45 }}>
-                    CourtForge is self-help legal software and is NOT a substitute for the advice of an attorney.
+                  <p style={{ fontSize: 14.5, color: "#e2e8f0", lineHeight: 1.55, margin: "0 0 12px" }}>
+                    Never serve your own Citation (TRCP 103). Exchange Initial Disclosures within 30 days after Answer (TRCP 194.2), never ignore Requests for Admission past 30 days (TRCP 198 deemed admitted), and file Summary Judgment responses at least 7 days before the hearing (TRCP 166a(c)).
+                  </p>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <button type="button" className="chip chip-mini chip-on" onClick={() => setEduTab("videos")}>
+                      🎬 Watch Official Texas eFile Videos
+                    </button>
+                    <button type="button" className="chip chip-mini" onClick={() => setEduTab("map")}>
+                      🗺️ Explore Full 15-Station Map
+                    </button>
                   </div>
-                  <div style={{ fontSize: 13, color: "#e5d8d0", marginTop: 6, lineHeight: 1.45 }}>
-                    <b>Your Duty:</b> You decide which Texas rules apply, fill and sign your own forms, and submit your own filings through eFileTexas.
-                  </div>
-                </div>
-                {/* Part 2: Brief Statement on Guardrails for Self-Established File-Ready Output */}
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
-                  {[
-                    { title: "🛡️ Blank Fillable Forms", sub: "You author & sign your own 1–2 page Texas PDF (TRCP 57)" },
-                    { title: "🔍 eFile Pre-Flight Checks", sub: "Verifies searchable Letter PDF, TRCP 21c privacy & signature" },
-                    { title: "⚖️ Clean Self-Established Output", sub: "Offers isolated (TRE 408) & neutral rule checks for clerk-ready filing" },
-                  ].map((item) => (
-                    <div
-                      key={item.title}
-                      style={{
-                        background: "rgba(95,174,110,0.13)",
-                        border: "1px solid rgba(95,174,110,0.48)",
-                        borderRadius: 10,
-                        padding: "14px 12px",
-                        textAlign: "center",
-                      }}
-                    >
-                      <div style={{ fontSize: 14, fontWeight: 700, color: "#d8f5de" }}>{item.title}</div>
-                      <div style={{ fontSize: 12, color: "#dfd8c8", marginTop: 6, lineHeight: 1.4 }}>{item.sub}</div>
-                    </div>
-                  ))}
                 </div>
               </div>
             ) : null}
@@ -527,7 +972,7 @@ export function Room2Orientation(props: {
                 ))}
               </div>
               <span style={{ fontSize: 12, color: "#c9c0ae" }}>
-                {paused ? "Paused" : "Opening Wall Calendar automatically…"}
+                {paused ? "Paused · Switch tabs above anytime" : "Narrating Due Process Briefing…"}
               </span>
             </div>
           </div>

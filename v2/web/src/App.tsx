@@ -11,7 +11,7 @@ import { CourthouseGuideDrawer } from "./components/CourthouseGuideDrawer";
 import { EFileWorkbench } from "./stations/EFileWorkbench";
 import { MunicipalTicketWorkbench } from "./stations/MunicipalTicketWorkbench";
 import { MyClerkKiosk } from "./stations/MyClerkKiosk";
-import { Room2Orientation } from "./stations/Room2Orientation";
+import { Room2Orientation, type EduScreenTab } from "./stations/Room2Orientation";
 import { S04Vault } from "./stations/S04/S04Vault";
 import { StationPanel } from "./stations/StationPanel";
 import { WallCalendarModal } from "./stations/WallCalendarModal";
@@ -27,6 +27,8 @@ export function App() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [focusScreen, setFocusScreen] = useState(false);
   const [orientationOpen, setOrientationOpen] = useState(false);
+  const [eduScreenTab, setEduScreenTab] = useState<EduScreenTab>("briefing");
+  const [eduScreenStationId, setEduScreenStationId] = useState<string | undefined>(undefined);
   const [kioskOpen, setKioskOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [trafficWindowOpen, setTrafficWindowOpen] = useState(false);
@@ -793,16 +795,40 @@ export function App() {
             onClose={() => setPanelOpen(false)}
             onGate={(passed) => send({ type: "GATE", passed })}
             onSynced={(station) => send({ type: "SYNC", station })}
+            onOpenEduScreen={(sid) => {
+              setPanelOpen(false);
+              setEduScreenStationId(sid);
+              setEduScreenTab("map");
+              setFocusScreen(true);
+              setOrientationOpen(true);
+            }}
           />
         )
       ) : null}
       {orientationOpen ? (
         <Room2Orientation
           mode="slideshow"
+          initialTab={eduScreenTab}
+          initialStationId={eduScreenStationId}
           alreadyDone={orientDone}
           onDismiss={() => {
             setOrientationOpen(false);
             setFocusScreen(false);
+            setEduScreenTab("briefing");
+          }}
+          onJumpStation={(sid) => {
+            setOrientationOpen(false);
+            setFocusScreen(false);
+            setEduScreenTab("briefing");
+            setHallView(false);
+            if (sid === "S01" || sid === "S02") {
+              setPanelOpen(false);
+              view("S01");
+              setKioskOpen(true);
+            } else {
+              view(sid);
+              setPanelOpen(true);
+            }
           }}
           onComplete={() => {
             if (orientKey) localStorage.setItem(orientKey, "1");
@@ -811,6 +837,7 @@ export function App() {
             }
             setOrientationOpen(false);
             setFocusScreen(false);
+            setEduScreenTab("briefing");
             if (!viewing || viewing === "S01" || viewing === "S02") {
               view("S03");
             }
