@@ -33,6 +33,7 @@ export function App() {
   const [lockedWing, setLockedWing] = useState<"family" | "criminal" | "probate" | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
   const [auth, setAuth] = useState<AuthMeData | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
@@ -520,6 +521,34 @@ export function App() {
                   }}
                 >
                   {confirmDelete ? "⚠ Tap again to wipe case & vault" : "🗑️ Delete my data"}
+                </button>
+              ) : null}
+              {auth?.authenticated && !demoMode ? (
+                <button
+                  type="button"
+                  className={"tool" + (confirmDeleteAccount ? " tool-warn" : "")}
+                  style={{ textAlign: "left" }}
+                  onClick={async () => {
+                    if (!confirmDeleteAccount) {
+                      setConfirmDeleteAccount(true);
+                      window.setTimeout(() => setConfirmDeleteAccount(false), 4500);
+                      return;
+                    }
+                    setConfirmDeleteAccount(false);
+                    setSettingsMenuOpen(false);
+                    await api.deleteAccount().catch(() => null);
+                    localStorage.removeItem(CASE_KEY);
+                    const me = await api.getAuthMe().catch(() => null);
+                    setAuth(me);
+                    useUi.setState({ caseData: null });
+                    setPanelOpen(false);
+                    setKioskOpen(false);
+                    setTrafficWindowOpen(false);
+                    setHallView(true);
+                    setAuthModalOpen(true);
+                  }}
+                >
+                  {confirmDeleteAccount ? "⚠ Tap again to permanently delete account" : "🧨 Delete account"}
                 </button>
               ) : null}
             </div>
