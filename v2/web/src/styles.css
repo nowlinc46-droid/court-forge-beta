@@ -128,9 +128,9 @@ html, body, #root { margin: 0; height: 100%; background: var(--bg); }
     flex-wrap: wrap;
     border-radius: 12px;
   }
-  .float-tools { top: 56px; left: 10px; gap: 6px; }
+  .float-tools { top: 90px; left: 10px; gap: 6px; }
   .tool { padding: 6px 10px; font-size: 0.78rem; }
-  .nameplate { top: 96px; left: 10px; max-width: calc(100vw - 20px); font-size: 0.75rem; padding: 5px 10px; }
+  .nameplate { top: 132px; left: 10px; max-width: calc(100vw - 20px); font-size: 0.75rem; padding: 5px 10px; }
   .tag { font-size: 10.5px; padding: 3px 7px; max-width: 44vw; overflow: hidden; text-overflow: ellipsis; }
   .wing-sign { font-size: 11px; padding: 4px 9px; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; }
 }

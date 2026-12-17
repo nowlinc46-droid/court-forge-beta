@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import time
 from collections import defaultdict
@@ -17,7 +18,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from cf2 import machine, registry
-from cf2.db import API_ROOT, get_db, init_db
+from cf2.db import API_ROOT, SessionLocal, get_db, init_db
 from cf2.models import (
     Case,
     CaseClaim,
@@ -88,6 +89,26 @@ _HEAVY_SUFFIXES = (
     "/auth/login",
     "/auth/google",
 )
+
+
+_CASE_PATH_RE = re.compile(r"^/api/v2/cases/([^/]+)(?:/|$)")
+
+
+@app.middleware("http")
+async def _case_ownership_guard(request: Request, call_next):
+    if auth_required():
+        m = _CASE_PATH_RE.match(request.url.path)
+        if m:
+            cid = m.group(1)
+            if cid != DEMO_CASE_ID:
+                with SessionLocal() as db:
+                    user = get_current_user(request, db)
+                    if not user:
+                        return JSONResponse({"detail": "Sign in to access this case."}, status_code=401)
+                    case = db.get(Case, cid)
+                    if case and case.user_id and case.user_id != user.id and not is_dev_user(user):
+                        return JSONResponse({"detail": "You do not have access to this case."}, status_code=403)
+    return await call_next(request)
 
 
 @app.middleware("http")
