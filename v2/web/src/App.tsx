@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api, type AuthMeData } from "./api";
 import { caseMachine } from "./machine/caseMachine";
 import { canSpeak, speak } from "./edu/speak";
+import { setReviewHighlighterVisible } from "./edu/reviewHighlighter";
 import { CLOSED, COURTHOUSE_ROOMS, stationsInRoom } from "./map";
 import { AuthGateModal } from "./components/AuthGateModal";
 import { BetaDisclaimerGate } from "./components/BetaDisclaimerGate";
@@ -56,6 +57,7 @@ export function App() {
   const [jurisdictions, setJurisdictions] = useState<{ code: string; short_label: string }[]>([]);
   const [binderModalOpen, setBinderModalOpen] = useState(false);
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
+  const [showStudyBar, setShowStudyBar] = useState(false);
   const [loadError, setLoadError] = useState("");
 
   const orientKey = caseData ? `cf2.r2orient.${caseData.id}` : "";
@@ -704,6 +706,19 @@ export function App() {
                   {confirmDelete ? "⚠ Tap again to wipe case & vault" : "🗑️ Delete my data"}
                 </button>
               ) : null}
+              <button
+                type="button"
+                className="tool"
+                style={{ textAlign: "left" }}
+                onClick={() => {
+                  const next = !showStudyBar;
+                  setShowStudyBar(next);
+                  setReviewHighlighterVisible(next);
+                  setSettingsMenuOpen(false);
+                }}
+              >
+                {showStudyBar ? "✓ Hide Study & Highlight Bar" : "📌 Show Study & Highlight Bar"}
+              </button>
               {auth?.authenticated && !demoMode ? (
                 <button
                   type="button"

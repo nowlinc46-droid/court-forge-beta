@@ -89,6 +89,14 @@ function deriveAspectLabel(el: HTMLElement, idx: number): string {
   return `Section #${idx + 1}`;
 }
 
+export function setReviewHighlighterVisible(visible: boolean): void {
+  if (typeof document === "undefined") return;
+  const root = document.getElementById("cf-rev-hl-root");
+  if (root) {
+    root.style.display = visible ? "" : "none";
+  }
+}
+
 export function initReviewHighlighter(): void {
   if (typeof document === "undefined" || document.getElementById("cf-rev-hl-root")) return;
 
@@ -250,6 +258,7 @@ export function initReviewHighlighter(): void {
 
   const root = document.createElement("div");
   root.id = "cf-rev-hl-root";
+  root.style.display = "none";
   root.innerHTML = `
     <div id="cf-rev-hl-overlay"><svg id="cf-rev-hl-svg"></svg></div>
     <div id="cf-rev-pins"></div>

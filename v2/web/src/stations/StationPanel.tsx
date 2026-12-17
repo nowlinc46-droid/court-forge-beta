@@ -137,20 +137,9 @@ export function StationPanel(props: {
         ) : null}
       </div>
       <h2>{s.stage}</h2>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-        <p className="where" style={{ margin: 0 }}>
-          {homeRoom.name} · <em>{s.element}</em>
-        </p>
-        {props.onOpenEduScreen ? (
-          <button
-            type="button"
-            className="chip chip-mini chip-on"
-            onClick={() => props.onOpenEduScreen?.(s.id)}
-          >
-            📺 Learn on Law Library Screen
-          </button>
-        ) : null}
-      </div>
+      <p className="where">
+        {homeRoom.name} · <em>{s.element}</em>
+      </p>
       <div className="room-substations" role="navigation" aria-label={`${homeRoom.name} stations`}>
         {roomStations.map((rs) => {
           const rst = statusOf(caseData, rs.id);
@@ -395,6 +384,7 @@ export function StationPanel(props: {
         </section>
       ) : null}
 
+      {!props.onOpenEduScreen ? (
       <section className="guide-box">
         <div className="edu-head">
           <h3>Texas Guide (AI)</h3>
@@ -508,6 +498,7 @@ export function StationPanel(props: {
           );
         })() : null}
       </section>
+      ) : null}
 
       <p className="disclaimer">{MAP.disclaimer}</p>
     </aside>

@@ -972,7 +972,7 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
                 <b style={{ color: "#e8c46b" }}>🔔 Deadline Alerts (Email &amp; SMS)</b>
                 <span style={{ fontSize: 10.5, color: "#93c5fd" }}>
-                  {alertState?.channels.email === "live" || alertState?.channels.sms === "live" ? "Live" : "Sandbox ($0)"}
+                  {alertState?.channels.email === "live" || alertState?.channels.sms === "live" ? "Active" : "Included"}
                 </span>
               </div>
               <div style={{ fontSize: 11, color: "#cbd5e1" }}>
@@ -1055,7 +1055,7 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
                 <b style={{ color: "#e8c46b" }}>{isBc ? "📬 Registered Mail (Canada Post Proof)" : "📬 Certified Mail (Return Receipt)"}</b>
                 <span style={{ fontSize: 10.5, color: "#93c5fd" }}>
-                  {mailState?.mode === "live" ? mailState.price_display : `${mailState?.price_display || "$19.00"} · Sandbox`}
+                  {mailState?.mode === "live" ? mailState.price_display : `${mailState?.price_display || "$19.00"} · Preview`}
                 </span>
               </div>
               <div style={{ fontSize: 11, color: "#cbd5e1" }}>

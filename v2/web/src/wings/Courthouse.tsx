@@ -784,7 +784,6 @@ export function Courthouse({
       title: familyEnabled ? "👨‍👩‍👧 FAMILY & CUSTODY WING" : "🔒 FAMILY & CUSTODY WING",
       sub: familyEnabled ? "Divorce · SAPCR · TRO · Minor Shield · LIVE" : "Divorce · SAPCR · Minor Shield · Opening Next",
     },
-          { id: "probate" as const, x: -4.88, z: -24.4, rotY: Math.PI / 2, title: "🔒 PROBATE & ESTATES WING", sub: "Small Estate · Muniment · Coming Soon" },
           {
             id: "criminal" as const,
             x: 4.88,
