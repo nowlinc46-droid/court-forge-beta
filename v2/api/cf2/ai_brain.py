@@ -128,6 +128,17 @@ def build_case_context(db: Session, case: Case, station_id: str | None = None, c
             f"missing_spouse={bool(fmeta.get('missing_spouse'))}, "
             f"net_monthly_resources={fmeta.get('net_monthly_resources') or 0}"
         )
+    if (case.track or "civil").lower() == "criminal":
+        crim = dict((case.m6_state or {}).get("criminal") or {})
+        lines.append(
+            "TEXAS CRIMINAL & RECORD-CLEARING MATTER (5th/6th Amend. Guardrails Active): "
+            f"subtrack={crim.get('subtrack') or 'expunction'}, "
+            f"offense_level={crim.get('offense_level') or 'class_a_b'}, "
+            f"disposition={crim.get('disposition') or 'unset'}, "
+            f"arrest_date={crim.get('arrest_date') or 'unset'}, "
+            f"alr_notice_date={crim.get('alr_notice_date') or 'unset'}, "
+            f"is_dwi={bool(crim.get('is_dwi'))}"
+        )
     live_deadlines = deadlines.compute_all_deadlines(db, case)
     clock_strs: list[str] = []
     seen_c: set[str] = set()
@@ -153,11 +164,12 @@ def generate_text(
     system_prompt: str,
     user_prompt: str,
     *,
-    max_tokens: int = 4096,
+    max_tokens: int = 8192,
     temperature: float = 0.5,
     timeout: float = 45.0,
     history: list[dict[str, str]] | None = None,
     model_override: str | None = None,
+    enable_search: bool = False,
 ) -> tuple[str, str]:
     """Call the unified Gemini model (with automatic fallback from Pro to Flash) and return (text, model_name)."""
     key = api_key()
@@ -168,11 +180,11 @@ def generate_text(
     candidates = [requested_m] if requested_m == default_m else [requested_m, default_m]
 
     contents: list[dict] = []
-    for turn in (history or [])[-10:]:
+    for turn in (history or [])[-24:]:
         role = "model" if turn.get("role") == "model" else "user"
         txt = (turn.get("text") or "").strip()
         if txt:
-            contents.append({"role": role, "parts": [{"text": txt[:2000]}]})
+            contents.append({"role": role, "parts": [{"text": txt[:4000]}]})
     contents.append({"role": "user", "parts": [{"text": user_prompt}]})
 
     for model in candidates:
@@ -182,7 +194,7 @@ def generate_text(
             gen_cfg["thinkingConfig"] = {"thinkingBudget": 1024}
         elif "2.5" in model:
             gen_cfg["thinkingConfig"] = {"thinkingBudget": 512}
-        payload = {
+        base_payload: dict = {
             "systemInstruction": {"parts": [{"text": system_prompt}]},
             "contents": contents,
             "generationConfig": gen_cfg,
@@ -193,16 +205,18 @@ def generate_text(
                 {"category": "HARM_CATEGORY_DANGEROUS_CONTENT", "threshold": "BLOCK_ONLY_HIGH"},
             ],
         }
-        try:
-            r = httpx.post(url, params={"key": key}, json=payload, timeout=timeout)
-            if r.status_code == 200:
-                data = r.json()
-                parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
-                txt = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
-                if txt:
-                    return txt, model
-        except Exception:
-            continue
+        attempts = [{**base_payload, "tools": [{"google_search": {}}]}, base_payload] if enable_search else [base_payload]
+        for payload in attempts:
+            try:
+                r = httpx.post(url, params={"key": key}, json=payload, timeout=timeout)
+                if r.status_code == 200:
+                    data = r.json()
+                    parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                    txt = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+                    if txt:
+                        return txt, model
+            except Exception:
+                continue
     return "", ""
 
 

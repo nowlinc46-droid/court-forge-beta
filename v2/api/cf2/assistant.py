@@ -9,6 +9,7 @@ Available at every station (S01-S15) with full TRCP 21c-redacted case context:
 from __future__ import annotations
 
 import base64
+import os
 
 import httpx
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -36,7 +37,8 @@ ASSISTANT_SYSTEM = (
     "(d) Clerk's Office Wide 3-Bay Teller Window (S08/S09/S10): Bay 1 eFile Workbench (Court Tier selector JP ≤$20k / County / District, 'Polish Numbered Statement of Facts', 'Download Attorney Handoff / Brief (.zip)', 'Compile Case Binder (.pdf)'), Bay 2 Citations & Return of Service (S09), and Bay 3 Answer & Default Docket (S10); "
     "(e) Civil Mediation & Settlement Round Table (S12): CPRC Ch. 154 / TRE 408 privilege checklist, TRCP 11 settlement requirements, and printable Confidential Mediation & TRCP 11 Worksheet (.pdf); "
     "(f) Free City Ticket Resolution Workbench (municipal track): anti-trap warnings, appearance countdown, Deferred Disposition, Driving Safety Course (DSC), Compliance Dismissal, Ability-to-Pay, 1-tap Court Portal & USPS Certified Mail motion filing, and helper portal handoffs; "
-    "(g) Texas Family & Custody Wing (family track): Divorce (Title 1 — Agreed or Contested), SAPCR Custody/Support (Title 5), TRO / Protective Orders (TRCP 680), automatic TRCP 21c minor-initials redaction, 2025-2026 § 154.125 ($11,700 cap + low-income + multi-household + Medical/Dental) estimator, Expanded SPO (<=50 mi, § 153.3171), 9 fillable Texas Family PDFs, and inline Remote Online Notary (RON). "
+    "(g) Texas Family & Custody Wing (family track): Divorce (Title 1 — Agreed or Contested), SAPCR Custody/Support (Title 5), TRO / Protective Orders (TRCP 680), automatic TRCP 21c minor-initials redaction, 2025-2026 § 154.125 ($11,700 cap + low-income + multi-household + Medical/Dental) estimator, Expanded SPO (<=50 mi, § 153.3171), 9 fillable Texas Family PDFs, and inline Remote Online Notary (RON); "
+    "(h) Texas Criminal Defense Prep & Record-Clearing Wing (criminal track): Expunction (CCP Ch. 55A, eff. Jan 1, 2025), Order of Nondisclosure (Gov't Code Ch. 411 Subch. E-1), Active Charge Defense Prep (5th/6th Amendment shields, 15-Day DWI ALR clock under Transp. Code § 724.041, Art. 26.04 Court-Appointed Counsel Indigency Affidavit, Art. 39.14 Michael Morton discovery), and Municipal Code Cure (CCP Ch. 45A). NEVER encourage waiving counsel on any charge carrying jail risk. "
     "COLD-USER ROUTING: If a user describes a traffic ticket/citation, divorce/custody/TRO, or civil lawsuit/small claim, clearly acknowledge their situation in warm plain English and guide them straight to the matching CourtForge track. "
     "RULES: (1) Never give legal advice, predict outcomes, or tell the user which claim, defense, or strategy to choose — "
     "present neutral procedural options so the user decides. (2) Never guess or compute statutory deadlines; cite the exact "
@@ -153,15 +155,19 @@ def ask_station_assistant(case_id: str, body: AskIn, db: Session = Depends(get_d
     model_override = "gemini-2.5-pro" if tier_norm == "pro" else None
 
     if ai_brain.api_key():
+        env_guide_model = (os.getenv("CF2_GUIDE_MODEL") or "").strip() or None
+        eff_model_override = model_override or env_guide_model
+        enable_search = (os.getenv("CF2_GUIDE_SEARCH") or "off").strip().lower() in ("1", "true", "on", "yes")
         prompt = f"CASE CONTEXT (REDACTED):\n{ctx}\n\nUSER QUESTION:\n{q_clean}"
         sys_prompt = ASSISTANT_SYSTEM_BC if is_bc else ASSISTANT_SYSTEM
         answer, model = ai_brain.generate_text(
             sys_prompt,
             prompt,
-            max_tokens=4096,
+            max_tokens=8192,
             temperature=0.5,
             history=safe_history,
-            model_override=model_override,
+            model_override=eff_model_override,
+            enable_search=enable_search,
         )
         if answer:
             return {
@@ -314,6 +320,7 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
     is_bc = (case.jurisdiction or "TX").upper() == "BC"
     is_family = (case.track or "civil").lower() == "family"
     is_municipal = (case.track or "civil").lower() == "municipal"
+    is_criminal = (case.track or "civil").lower() == "criminal"
     role_word = (
         "Traffic Defendant"
         if is_municipal
@@ -341,7 +348,35 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
     has_s15_judgment = any(f.station_id == "S15" and f.doc_type == "final_judgment" for f in filings)
 
     # Determine ONE calm, crystal-clear next step
-    if is_municipal:
+    if is_criminal:
+        crim_meta = dict(m6.get("criminal") or {})
+        crim_sub = str(crim_meta.get("subtrack") or "expunction").lower()
+        if crim_sub == "defense_prep":
+            greeting = (
+                "Welcome to Texas Criminal Defense Prep! Keep Fifth Amendment caution in mind (avoid typing admissions) "
+                "and do NOT waive your Sixth Amendment right to counsel (CCP Art. 26.04). Check your 15-Day DWI ALR & Art. 17.151 clocks in S03, "
+                "or grab your Indigency Affidavit & Defense Attorney Handoff / Brief in S08."
+            )
+            primary = {"label": "Open Criminal Clocks (15d ALR & Art. 17.151) →", "station_id": "S03", "hint": "5th/6th Amend. Guardrails Active"}
+        elif crim_sub == "nondisclosure":
+            greeting = (
+                "Welcome to Texas Record Sealing (Order of Nondisclosure · Gov't Code Ch. 411, Subch. E-1)! "
+                "Verify your statutory waiting period in S03, then download your Petition & Proposed Order of Nondisclosure in S08."
+            )
+            primary = {"label": "Check Nondisclosure Waiting Period (S03) →", "station_id": "S03", "hint": "Gov't Code §§ 411.072–411.074"}
+        elif crim_sub == "code_cure":
+            greeting = (
+                "Welcome to Municipal Code Cure (CCP Ch. 45A)! Upload dated before/after compliance photos in S04 Evidence Vault, "
+                "then grab your Code Compliance Dismissal Request in S08."
+            )
+            primary = {"label": "Upload Dated Cure Photos (S04 Vault) →", "station_id": "S04", "hint": "Before/After Compliance Proof"}
+        else:
+            greeting = (
+                "Welcome to Texas Expunction (CCP Ch. 55A, eff. Jan 1, 2025)! Verify your waiting period in S03 "
+                "and prepare your District Court Petition & Proposed Order of Expunction in S08."
+            )
+            primary = {"label": "Verify Ch. 55A Expunction Clock (S03) →", "station_id": "S03", "hint": "District Court (Art. 55A.251)"}
+    elif is_municipal:
         if not mun_pending_map and not mun_meta.get("ticket_confirmed") and not mun_meta.get("citation_number"):
             greeting = (
                 "Welcome to Free City Ticket Intake! Drop a photo or PDF of your ticket (top & bottom halves if long) "
@@ -465,6 +500,12 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
             "Why shouldn't I just pay my traffic ticket online?",
             "Am I eligible for Deferred Disposition (Art. 45A.302) or Driving Safety Course (Art. 45A.352)?",
             "What is the difference between pleading No Contest vs. Not Guilty?",
+        ]
+    elif is_criminal:
+        questions = [
+            "What is the difference between Expunction (CCP Ch. 55A) and Order of Nondisclosure (Gov't Code Ch. 411)?",
+            "How does the strict 15-day DWI ALR license hearing deadline work (Tex. Transp. Code § 724.041)?",
+            "How do I request a court-appointed attorney under CCP Art. 26.04 without waiving my rights?",
         ]
     elif is_family:
         questions = [
