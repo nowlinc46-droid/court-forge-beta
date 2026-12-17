@@ -1609,10 +1609,13 @@ class MunicipalMetaIn(BaseModel):
 
 
 def _case_has_whop_entitlement(db: Session, case: Case, product_kind: str) -> bool:
-    """Check if the case owner's email holds a verified WhopEntitlement (even if purchased before account creation)."""
+    """Check if the case owner's email holds a verified WhopEntitlement (or VIP/Dev beta comp)."""
     if not case.user_id:
         return False
+    from cf2.routes_auth import is_vip_user
     user = db.get(User, case.user_id)
+    if user and is_vip_user(user):
+        return True
     if not user or not user.email:
         return False
     email_norm = user.email.strip().lower()

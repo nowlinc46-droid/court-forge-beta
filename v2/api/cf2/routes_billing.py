@@ -61,7 +61,10 @@ def is_binder_unlocked(db: Session, case_id: str) -> bool:
     if case and (case.m6_state or {}).get("binder_paid"):
         return True
     if case and case.user_id:
+        from cf2.routes_auth import is_vip_user
         user = db.get(User, case.user_id)
+        if user and is_vip_user(user):
+            return True
         if user and user.email:
             trk_low = (case.track or "civil").lower()
             allowed_kinds = (

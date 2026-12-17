@@ -101,6 +101,21 @@ def is_dev_user(user: User | None) -> bool:
     return user.email.strip().lower() in dev_emails()
 
 
+def vip_emails() -> set[str]:
+    """Comma-separated VIP beta tester emails (paid access across all wings, normal per-user case privacy)."""
+    raw = os.getenv("CF2_VIP_EMAILS")
+    if raw is None:
+        raw = "ramking0913@gmail.com"
+    return {e.strip().lower() for e in raw.split(",") if e.strip()}
+
+
+def is_vip_user(user: User | None) -> bool:
+    if not user or not user.email:
+        return False
+    email_low = user.email.strip().lower()
+    return email_low in vip_emails() or email_low in dev_emails()
+
+
 def _hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
     dk = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=16384, r=8, p=1, dklen=32)
