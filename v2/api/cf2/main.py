@@ -82,6 +82,11 @@ _RATE_BUCKETS: dict[str, list[float]] = defaultdict(list)
 _HEAVY_SUFFIXES = (
     "/story",
     "/assistant",
+    "/guide/ask",
+    "/municipal/scan-ticket",
+    "/exhibits",
+    "/cross-compare",
+    "/polish-facts",
     "/preflight/inspect",
     "/auth/request-link",
     "/auth/verify",
@@ -129,7 +134,8 @@ async def _demo_readonly_guard(request: Request, call_next):
 async def _beta_rate_limit(request: Request, call_next):
     limit = int((os.getenv("CF2_RATE_LIMIT_PER_MIN") or "15").strip() or "15")
     if limit > 0 and request.method == "POST" and any(request.url.path.endswith(s) for s in _HEAVY_SUFFIXES):
-        ip = request.client.host if request.client else "unknown"
+        xff = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+        ip = xff or (request.client.host if request.client else "unknown")
         now = time.time()
         bucket = [t for t in _RATE_BUCKETS[ip] if now - t < 60.0]
         if len(bucket) >= limit:
@@ -137,11 +143,36 @@ async def _beta_rate_limit(request: Request, call_next):
         bucket.append(now)
         _RATE_BUCKETS[ip] = bucket
     return await call_next(request)
+
+
+@app.middleware("http")
+async def _security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), geolocation=(), microphone=(self)")
+    if request.headers.get("x-forwarded-proto") == "https" or request.url.scheme == "https":
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
+
+
+_ALLOWED_ORIGINS = [
+    "http://127.0.0.1:5190",
+    "http://localhost:5190",
+    "https://courtforge.iconintelligenceent.com",
+    "https://courtforge-tx-beta.onrender.com",
+]
+_pub_origin = (os.getenv("CF2_PUBLIC_ORIGIN") or "").strip().rstrip("/")
+if _pub_origin and _pub_origin not in _ALLOWED_ORIGINS:
+    _ALLOWED_ORIGINS.append(_pub_origin)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://127.0.0.1:5190", "http://localhost:5190"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_ALLOWED_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", "X-Requested-With"],
 )
 
 

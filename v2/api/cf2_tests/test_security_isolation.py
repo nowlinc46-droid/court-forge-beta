@@ -77,3 +77,23 @@ def test_cross_user_isolation_and_unauthenticated_rejection(monkeypatch: pytest.
         assert del_acc.status_code == 200
         assert client_a.get("/api/v2/auth/me").json()["authenticated"] is False
         assert client_a.get(f"/api/v2/cases/{cid_a}").status_code in (401, 403, 404)
+
+
+def test_security_headers_and_xff_rate_limit(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("CF2_AUTH_REQUIRED", "off")
+    monkeypatch.setenv("CF2_RATE_LIMIT_PER_MIN", "2")
+    with TestClient(app) as client:
+        r = client.get("/healthz", headers={"X-Forwarded-Proto": "https"})
+        assert r.status_code == 200
+        assert r.headers.get("x-content-type-options") == "nosniff"
+        assert r.headers.get("x-frame-options") == "SAMEORIGIN"
+        assert r.headers.get("referrer-policy") == "strict-origin-when-cross-origin"
+        assert "microphone=(self)" in (r.headers.get("permissions-policy") or "")
+        assert "max-age=31536000" in (r.headers.get("strict-transport-security") or "")
+
+        cid = client.post("/api/v2/cases").json()["id"]
+        hdr = {"X-Forwarded-For": "203.0.113.99"}
+        assert client.post(f"/api/v2/cases/{cid}/assistant", json={"station": "S01", "question": "What is my next step?"}, headers=hdr).status_code != 429
+        assert client.post(f"/api/v2/cases/{cid}/assistant", json={"station": "S01", "question": "How does service work?"}, headers=hdr).status_code != 429
+        blocked = client.post(f"/api/v2/cases/{cid}/assistant", json={"station": "S01", "question": "spam"}, headers=hdr)
+        assert blocked.status_code == 429
