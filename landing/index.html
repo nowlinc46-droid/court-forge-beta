@@ -161,7 +161,7 @@
       <div class="brand">⚖️ <span>COURTFORGE TX</span> · Pro Se Courthouse</div>
       <div style="display:flex; gap:10px; flex-wrap:wrap;">
         <a class="btn btn-outline" href="#tracks">Tracks &amp; Pricing</a>
-        <a class="btn btn-gold" href="https://courtforge-tx-beta.onrender.com/">Enter the Courthouse →</a>
+        <a class="btn btn-gold" href="/">Enter the Courthouse →</a>
       </div>
     </div>
   </nav>
@@ -176,9 +176,9 @@
         exact statutory deadline clocks, pre-filled Departure Packets, and Bates-stamped Trial Binders.
       </p>
       <div class="cta-row">
-        <a class="btn btn-gold" href="https://courtforge-tx-beta.onrender.com/?track=civil">🏛️ Enter Texas Beta Courthouse →</a>
-        <a class="btn btn-outline" href="https://courtforge-tx-beta.onrender.com/?track=municipal">🚦 Start Free City Ticket ($0) →</a>
-        <a class="btn btn-outline" href="https://courtforge-tx-beta.onrender.com/?mode=demo">🎬 Watch 6-Beat Demo</a>
+        <a class="btn btn-gold" href="/?track=civil">🏛️ Enter Texas Beta Courthouse →</a>
+        <a class="btn btn-outline" href="/?track=municipal">🚦 Start Free City Ticket ($0) →</a>
+        <a class="btn btn-outline" href="/?mode=demo">🎬 Watch 6-Beat Demo</a>
       </div>
       <div class="wake-status">
         <span class="dot" id="wake-dot"></span>
@@ -212,7 +212,7 @@
             <li>Optional <b>$20 one-time kit</b> for pre-filled printable motions &amp; 90d/180d tracking</li>
           </ul>
           <div style="margin-top:auto; padding-top:12px; display:flex; flex-direction:column; gap:8px;">
-            <a class="btn btn-gold" style="width:100%;" href="https://courtforge-tx-beta.onrender.com/?track=municipal">🚦 Start Free Ticket Resolution ($0) →</a>
+            <a class="btn btn-gold" style="width:100%;" href="/?track=municipal">🚦 Start Free Ticket Resolution ($0) →</a>
             <a class="btn btn-outline" style="width:100%; font-size:13px;" href="https://whop.com/courtforge-pro-se-courthouse/products/traffic-ticket-full-resolution-kit/">📦 Get Full Ticket Kit ($20 One-Time) →</a>
           </div>
         </div>
@@ -259,7 +259,7 @@
         (Tex. Gov&apos;t Code § 81.101(c)) — <b>not a law firm and not legal advice</b>.
       </p>
       <p style="margin:0;">
-        Ready to step inside? <a href="https://courtforge-tx-beta.onrender.com/?track=civil" style="color:var(--gold); font-weight:700;">Launch CourtForge TX Beta →</a>
+        Ready to step inside? <a href="/?track=civil" style="color:var(--gold); font-weight:700;">Launch CourtForge TX Beta →</a>
       </p>
     </div>
   </footer>
@@ -269,7 +269,7 @@
     (function wakeRender() {
       const dot = document.getElementById("wake-dot");
       const txt = document.getElementById("wake-text");
-      fetch("https://courtforge-tx-beta.onrender.com/healthz", { mode: "no-cors", cache: "no-store" })
+      fetch("/healthz", { cache: "no-store" })
         .then(() => {
           if (dot) dot.classList.add("ready");
           if (txt) txt.textContent = "Live Courthouse server awake & ready — click Enter to launch instantly.";
