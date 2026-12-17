@@ -73,7 +73,7 @@ def is_binder_unlocked(db: Session, case_id: str) -> bool:
                 else (
                     ("criminal_suite",)
                     if trk_low == "criminal"
-                    else (("eviction_suite", "civil_suite") if trk_low == "eviction" else ("civil_suite",))
+                    else (("eviction_suite",) if trk_low == "eviction" else ("civil_suite",))
                 )
             )
             ent = db.scalar(
@@ -210,11 +210,26 @@ def start_binder_checkout(case_id: str, db: Session = Depends(get_db)):
                 "download_url": f"/api/v2/cases/{case.id}/binder.pdf",
             }
         from cf2.cartridges import tx_municipal
-        whop_url = (os.getenv("CF2_WHOP_CIVIL_URL") or tx_municipal.WHOP_CIVIL_SUITE_URL).strip()
+        trk_low = (case.track or "civil").lower()
+        if trk_low == "family":
+            whop_url = (
+                os.getenv("CF2_WHOP_FAMILY_URL")
+                or "https://whop.com/courtforge-pro-se-courthouse/texas-family-custody-suite"
+            ).strip()
+            price_disp = "$129.00"
+        elif trk_low == "eviction":
+            whop_url = (
+                os.getenv("CF2_WHOP_EVICTION_URL")
+                or "https://whop.com/courtforge-pro-se-courthouse/texas-housing-evictions-pass-trcp-510/"
+            ).strip()
+            price_disp = "$49.00"
+        else:
+            whop_url = (os.getenv("CF2_WHOP_CIVIL_URL") or tx_municipal.WHOP_CIVIL_SUITE_URL).strip()
+            price_disp = binder_price_display()
         return {
             "status": "pending",
             "unlocked": False,
-            "price_display": binder_price_display(),
+            "price_display": price_disp,
             "checkout_url": whop_url,
         }
 

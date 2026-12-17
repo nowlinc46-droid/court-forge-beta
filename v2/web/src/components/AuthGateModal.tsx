@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, type AuthMeData, type PublicCalcResult } from "../api";
+import { api, ApiError, type AuthMeData } from "../api";
 
 declare global {
   interface Window {
@@ -18,10 +18,9 @@ declare global {
 }
 
 /**
- * Clean Beta Entry Gate:
+ * Clean Entry Gate:
  * - Tab 1: Google 1-Tap Sign-In + Email & Password (zero email-server dependency) + optional Magic Code.
- * - Tab 2: Free Public Texas Limitations & Answer Deadline Calculator.
- * - Tab 3: Read-Only Interactive Demo Preview (synthetic Texas JP sample — zero DB writes, zero PII, zero AI burn).
+ * - Tab 2: Read-Only Interactive Demo Preview (synthetic Texas sample — zero DB writes, zero PII, zero AI burn).
  */
 export function AuthGateModal(props: {
   auth: AuthMeData;
@@ -31,13 +30,7 @@ export function AuthGateModal(props: {
   onAuthenticated: (activeCaseId: string) => void;
   onEnterDemo?: () => void;
 }) {
-  const [mode, setMode] = useState<"signin" | "demo" | "calc">("signin");
-  const [calcKind, setCalcKind] = useState<"limitations" | "answer">("limitations");
-  const [calcFam, setCalcFam] = useState("debt_contract");
-  const [calcDate, setCalcDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [calcAmt, setCalcAmt] = useState("15000");
-  const [calcTier, setCalcTier] = useState("county");
-  const [calcRes, setCalcRes] = useState<PublicCalcResult | null>(null);
+  const [mode, setMode] = useState<"signin" | "demo">("signin");
   const [step, setStep] = useState<"email" | "code">("email");
   const [authMethod, setAuthMethod] = useState<"register" | "login" | "magic">("register");
   const [email, setEmail] = useState("");
@@ -222,7 +215,7 @@ export function AuthGateModal(props: {
           ) : null}
         </div>
 
-        {/* Mode Switcher: Real Case Sign-In vs Free Public Calculator vs Demo Preview */}
+        {/* Mode Switcher: Real Case Sign-In vs Demo Preview */}
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           <button
             type="button"
@@ -234,14 +227,6 @@ export function AuthGateModal(props: {
           </button>
           <button
             type="button"
-            className={mode === "calc" ? "chip chip-mini chip-on" : "chip chip-mini"}
-            style={{ flex: 1 }}
-            onClick={() => setMode("calc")}
-          >
-            🧮 Free Calculator
-          </button>
-          <button
-            type="button"
             className={mode === "demo" ? "chip chip-mini chip-on" : "chip chip-mini"}
             style={{ flex: 1 }}
             onClick={() => setMode("demo")}
@@ -250,117 +235,7 @@ export function AuthGateModal(props: {
           </button>
         </div>
 
-        {mode === "calc" ? (
-          <div style={{ display: "flex", flexDirection: "column", gap: 9, fontSize: 12.5 }}>
-            <div style={{ display: "flex", gap: 6 }}>
-              <button
-                type="button"
-                className={calcKind === "limitations" ? "chip chip-mini chip-on" : "chip chip-mini"}
-                style={{ flex: 1 }}
-                onClick={() => { setCalcKind("limitations"); setCalcRes(null); }}
-              >
-                ⚖️ Court Tier &amp; Limitations
-              </button>
-              <button
-                type="button"
-                className={calcKind === "answer" ? "chip chip-mini chip-on" : "chip chip-mini"}
-                style={{ flex: 1 }}
-                onClick={() => { setCalcKind("answer"); setCalcRes(null); }}
-              >
-                🛡️ Served Answer Deadline
-              </button>
-            </div>
-            {calcKind === "limitations" ? (
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                <select
-                  aria-label="Claim family"
-                  value={calcFam}
-                  onChange={(e) => setCalcFam(e.target.value)}
-                  style={{ gridColumn: "1 / -1", padding: "7px 9px", borderRadius: 7, background: "#0f172a", color: "#f8fafc", border: "1px solid rgba(148,163,184,0.35)" }}
-                >
-                  <option value="debt_contract">Breach of Contract / Unpaid Debt (4 yr)</option>
-                  <option value="dtpa">Deceptive Trade Practices — DTPA (2 yr)</option>
-                  <option value="personal_injury">Personal Injury / Premises Liability (2 yr)</option>
-                  <option value="security_deposit">Security Deposit Bad Faith (4 yr)</option>
-                  <option value="defamation_tx">Defamation / Libel (1 yr)</option>
-                </select>
-                <input
-                  type="date"
-                  aria-label="Incident date"
-                  value={calcDate}
-                  onChange={(e) => setCalcDate(e.target.value)}
-                  style={{ padding: "7px 9px", borderRadius: 7, background: "#0f172a", color: "#f8fafc", border: "1px solid rgba(148,163,184,0.35)" }}
-                />
-                <input
-                  type="number"
-                  aria-label="Claimed amount in dollars"
-                  placeholder="Amount ($)"
-                  value={calcAmt}
-                  onChange={(e) => setCalcAmt(e.target.value)}
-                  style={{ padding: "7px 9px", borderRadius: 7, background: "#0f172a", color: "#f8fafc", border: "1px solid rgba(148,163,184,0.35)" }}
-                />
-              </div>
-            ) : (
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                <select
-                  aria-label="Court tier"
-                  value={calcTier}
-                  onChange={(e) => setCalcTier(e.target.value)}
-                  style={{ padding: "7px 9px", borderRadius: 7, background: "#0f172a", color: "#f8fafc", border: "1px solid rgba(148,163,184,0.35)" }}
-                >
-                  <option value="jp">Justice Court (JP · 14 days)</option>
-                  <option value="county">County Court at Law (Mon after 20d)</option>
-                  <option value="district">District Court (Mon after 20d)</option>
-                </select>
-                <input
-                  type="date"
-                  aria-label="Date served"
-                  value={calcDate}
-                  onChange={(e) => setCalcDate(e.target.value)}
-                  style={{ padding: "7px 9px", borderRadius: 7, background: "#0f172a", color: "#f8fafc", border: "1px solid rgba(148,163,184,0.35)" }}
-                />
-              </div>
-            )}
-            <button
-              type="button"
-              className="tap tap-go"
-              disabled={busy}
-              onClick={async () => {
-                setBusy(true);
-                setErr("");
-                try {
-                  const res = await api.runPublicCalculator({
-                    mode: calcKind,
-                    jurisdiction: "TX",
-                    claim_family: calcFam,
-                    incident_date: calcDate,
-                    amount: Number(calcAmt || 0),
-                    court_tier: calcTier,
-                    served_date: calcDate,
-                  });
-                  setCalcRes(res);
-                } catch (e) {
-                  setErr(e instanceof ApiError ? e.message : "Could not calculate deadline.");
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              ⏰ Calculate Exact Court Deadline (Free)
-            </button>
-            {calcRes ? (
-              <div style={{ padding: "10px 12px", borderRadius: 9, background: "rgba(34,197,94,0.12)", border: "1px solid rgba(74,222,128,0.45)", display: "flex", flexDirection: "column", gap: 4 }}>
-                <b style={{ color: "#86efac" }}>{calcRes.label}: {calcRes.due_date}</b>
-                <div style={{ color: "#e2e8f0" }}><b>Court Tier:</b> {calcRes.tier_summary}</div>
-                <div style={{ fontSize: 11.5, color: "#cbd5e1" }}><b>Rule:</b> {calcRes.rule_cite}{calcRes.roll_note ? ` · ${calcRes.roll_note}` : ""}</div>
-                <div style={{ fontSize: 10.5, color: "#94a3b8" }}>{calcRes.disclaimer}</div>
-                <button type="button" className="chip chip-mini chip-on" style={{ marginTop: 4 }} onClick={() => setMode("signin")}>
-                  Start My Case in CourtForge →
-                </button>
-              </div>
-            ) : null}
-          </div>
-        ) : mode === "demo" ? (
+        {mode === "demo" ? (
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             <p style={{ margin: 0, fontSize: 13, color: "#cbd5e1", lineHeight: 1.5 }}>
               <b>Sample Case (Read-Only Demo · Zero Data Saved):</b> See how CourtForge TX takes a plain-English

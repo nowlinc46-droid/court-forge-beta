@@ -1622,7 +1622,7 @@ def _case_has_whop_entitlement(db: Session, case: Case, product_kind: str) -> bo
     if product_kind == "family_suite":
         allowed = ("family_suite",)
     elif product_kind == "eviction_suite":
-        allowed = ("eviction_suite", "civil_suite")
+        allowed = ("eviction_suite",)
     elif product_kind == "civil_suite":
         allowed = ("civil_suite",)
     else:
@@ -1699,6 +1699,8 @@ async def whop_payment_webhook(request: Request, db: Session = Depends(get_db)):
 
     if any(k in prod_blob for k in ("family", "divorce", "custody", "sapcr")):
         kind = "family_suite"
+    elif any(k in prod_blob for k in ("eviction", "housing", "landlord", "tenant")):
+        kind = "eviction_suite"
     elif "civil" in prod_blob or "suite" in prod_blob or amt_cents >= 5000:
         kind = "civil_suite"
     elif "ticket" in prod_blob or "traffic" in prod_blob or "municipal" in prod_blob or amt_cents >= 1000:
@@ -1735,8 +1737,14 @@ async def whop_payment_webhook(request: Request, db: Session = Depends(get_db)):
                     m6["binder_paid"] = True
                     c.m6_state = m6
                     unlocked_cases += 1
+            elif kind == "eviction_suite":
+                if ctrack == "eviction":
+                    m6["binder_paid"] = True
+                    m6["eviction_suite_paid"] = True
+                    c.m6_state = m6
+                    unlocked_cases += 1
             elif kind == "civil_suite":
-                if ctrack != "family":
+                if ctrack not in ("family", "eviction"):
                     m6["binder_paid"] = True
                     m6["municipal_kit_paid"] = True
                     c.m6_state = m6
