@@ -680,6 +680,32 @@ FAMILY_TX_LIBRARY: list[dict[str, Any]] = [
         "checkboxes": ["<= 50 Miles — Expanded SPO Default (§ 153.3171)", "51–100 Miles — Standard SPO (§ 153.312)", "> 100 Miles — Over-100-Mile SPO (§ 153.313)", "Minor Children Identified by Initials Only (TRCP 21c)"],
         "cos": False, "verification": False, "conference": False,
     },
+    {
+        "num": 10, "id": "tx_fam_10_uncontested_proveup_script", "track": "family", "category": "trial_post_judgment", "station": "S12",
+        "title": "Uncontested Texas Divorce / SAPCR Prove-Up Hearing Script", "rule": "Tex. Fam. Code §§ 6.301, 6.702, 153.002", "party": "Petitioner",
+        "heading": "UNCONTESTED TEXAS PROVE-UP HEARING SCRIPT",
+        "intro": "Clerical bench testimony organizer for an uncontested Texas Divorce or SAPCR prove-up hearing (after the 60-day wait under Tex. Fam. Code § 6.702, unless waived under § 6.702(c)). Confirm local court prove-up procedures (in-person vs. Zoom) before your hearing:",
+        "sections": [
+            ("1. SWORN IDENTITY & RESIDENCY (Name, 6 Months TX / 90 Days County — § 6.301; Marriage / UCCJEA Date)", 80),
+            ("2. GROUNDS, SERVICE/WAIVER & 60-DAY WAIT (Insupportability § 6.001; Waiver Signed Post-Filing § 6.4035)", 85),
+            ("3. CHILDREN (INITIALS ONLY — TRCP 21c), BEST INTEREST (§ 153.002), SUPPORT & PROPERTY DIVISION", 95),
+        ],
+        "checkboxes": ["60-Day Wait Elapsed (§ 6.702)", "Signed Final Decree + BVS Form VS-165 Ready", "Waiver of Service Signed AFTER Filing (§ 6.4035)", "Minor Children Identified by Initials Only (TRCP 21c)"],
+        "cos": False, "verification": False, "conference": False,
+    },
+    {
+        "num": 11, "id": "tx_fam_11_support_and_espo_summary", "track": "family", "category": "foundation", "station": "S06",
+        "title": "Texas Guideline Child Support & Expanded SPO Summary Sheet", "rule": "Tex. Fam. Code §§ 154.125, 154.129, 154.181, 153.3171", "party": "Both",
+        "heading": "TEXAS CHILD SUPPORT & EXPANDED SPO SUMMARY",
+        "intro": "Clerical summary of Texas statutory guideline child support (§§ 154.125, 154.129; $11,700/mo net resources cap eff. Sept 1, 2025), medical/dental reasonable-cost caps (§§ 154.181–154.1825), and Expanded Standard Possession Order (§ 153.3171):",
+        "sections": [
+            ("1. GUIDELINE CHILD SUPPORT CALCULATION (Obligor Net Monthly Resources, Child Count, Rate %, Monthly Amount)", 90),
+            ("2. MEDICAL (9% CAP) & DENTAL (1.5% CAP) SUPPORT + INCOME WITHHOLDING ORDER (§ 158.001)", 80),
+            ("3. EXPANDED SPO DEFAULT (<= 50 MILES — § 153.3171) & HOLIDAY / SUMMER SCHEDULE NOTES", 90),
+        ],
+        "checkboxes": ["$11,700/mo Statutory Cap Checked (§ 154.125(a-1))", "Medical (9%) & Dental (1.5%) Caps Noted", "Income Withholding Order (IWO — § 158.001) Flagged", "Expanded SPO Default (<= 50 Miles — § 153.3171)"],
+        "cos": False, "verification": False, "conference": False,
+    },
 
     # ── TEXAS CRIMINAL DEFENSE PREP & RECORD-CLEARING FORMS (1–8) ──
     {
@@ -906,6 +932,19 @@ MUNICIPAL_TX_LIBRARY: list[dict[str, Any]] = [
         ],
         "checkboxes": ["Plea of Not Guilty Entered", "Request Pre-Trial Conference", "Art. 39.14 Video & Radar Calibration Logs Requested"],
         "cos": True, "verification": False, "conference": False,
+    },
+    {
+        "num": 6, "id": "tx_mun_06_warrant_recall_safe_harbor", "track": "municipal", "category": "foundation", "station": "S08",
+        "title": "Motion to Recall Capias/FTA Warrant & Set Safe-Harbor Hearing", "rule": "Tex. Code Crim. Proc. Arts. 45A.107, 45A.251", "party": "Defendant",
+        "heading": "MOTION TO RECALL WARRANT (SAFE HARBOR ART. 45A.107)",
+        "intro": "Pursuant to Texas Safe-Harbor law (Tex. Code Crim. Proc. Art. 45A.107), a defendant who voluntarily appears in good faith to resolve a Class C fine-only citation or capias/FTA warrant is entitled to have the warrant recalled and a hearing set without arrest on that warrant:",
+        "sections": [
+            ("1. CITATION / CAUSE NUMBER, MUNICIPAL / JP COURT & ORIGINAL APPEARANCE DATE", 75),
+            ("2. GOOD-FAITH VOLUNTARY APPEARANCE & REQUEST TO RECALL WARRANT (CCP ART. 45A.107)", 85),
+            ("3. REQUESTED RESOLUTION PATH (DEFERRED / DSC / ABILITY-TO-PAY ART. 45A.251 / TRIAL SETTING)", 80),
+        ],
+        "checkboxes": ["Voluntarily Appearing in Good Faith (Art. 45A.107 Safe Harbor)", "Request Immediate Recall of Capias / FTA Warrant", "Request Ability-to-Pay Inquiry if Fine Cannot Be Paid (Art. 45A.251)"],
+        "cos": False, "verification": False, "conference": False,
     },
 ]
 

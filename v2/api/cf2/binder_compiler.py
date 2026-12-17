@@ -13,7 +13,7 @@ import fitz
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from cf2 import clocks, deadlines
+from cf2 import clocks, deadlines, vault_storage
 from cf2.models import Case, CaseClaim, CaseConflict, CaseStatement, Clock, Exhibit, Fact, Party
 
 # Standard US Letter in points (8.5 x 11 inches)
@@ -103,10 +103,10 @@ def _draw_running_chrome(doc: fitz.Document, page_bates: list[str], caption: str
         page.insert_text(((PAGE_W - pw) / 2.0 + 36, fy + 16), pg_txt, fontsize=8, fontname="hebo", color=TEXT_DARK)
 
         # Right red-bordered Bates stamp box
-        box = fitz.Rect(PAGE_W - MARGIN_X - 96, fy + 5, PAGE_W - MARGIN_X, fy + 22)
+        box = fitz.Rect(PAGE_W - MARGIN_X - 104, fy + 5, PAGE_W - MARGIN_X, fy + 22)
         page.draw_rect(box, color=RED_ACCENT, fill=WHITE, width=0.9)
-        bw = fitz.get_text_length(bates, fontname="hebo", fontsize=8)
-        page.insert_text((box.x0 + (box.width - bw) / 2.0, box.y0 + 11.5), bates, fontsize=8, fontname="hebo", color=RED_ACCENT)
+        bw = fitz.get_text_length(bates, fontname="hebo", fontsize=7.8)
+        page.insert_text((box.x0 + (box.width - bw) / 2.0, box.y0 + 11.5), bates, fontsize=7.8, fontname="hebo", color=RED_ACCENT)
 
 
 def _new_page(doc: fitz.Document, page_bates: list[str], bates_code: str) -> fitz.Page:
@@ -529,11 +529,12 @@ def compile_case_binder_pdf(db: Session, case: Case) -> tuple[bytes, str]:
     if not exhibits:
         p8.insert_text((MARGIN_X, y), "No exhibits uploaded yet. Upload files in Room 2 Evidence Binder.", fontsize=9, fontname="helv", color=MUTED)
     else:
-        for idx, ex in enumerate(exhibits[:10], start=1):
+        for idx, ex in enumerate(exhibits[:15], start=1):
             if y > PAGE_H - 120:
-                p8 = _new_page(doc, page_bates, f"CF-EX-{idx:03d}")
-                y = _section_header(p8, f"Section 8: Formal Exhibits Register (Cont.)", "Uploaded evidentiary files")
-            code = f"EXHIBIT {ex.locker_no or idx:02d}"
+                p8 = _new_page(doc, page_bates, f"CF-EX-IDX-{idx:02d}")
+                y = _section_header(p8, "Section 8: Formal Exhibits Register (Cont.)", "Uploaded evidentiary files")
+            ex_no = ex.locker_no or idx
+            code = f"EXHIBIT {ex_no:02d}"
             auth = "TRE 902(10) Business Records" if ex.affidavit_type == "business_records" else ("TRE 901 Sworn Affidavit" if ex.affidavit else "Live Testimony (TRE 901)")
             y = _draw_kv_table(
                 p8,
@@ -543,6 +544,88 @@ def compile_case_binder_pdf(db: Session, case: Case) -> tuple[bytes, str]:
                     ("AUTHENTICATION:", f"{auth} · Proof note: {ex.proof_note or 'None added'}"),
                 ],
             )
+
+        # Physically append uploaded PDF & image exhibits behind Bates-stamped divider sheets
+        # Cap per-exhibit pages (15) and total appended exhibits (15) to keep binder fast & eFile-sized.
+        max_pages_per_exhibit = 15
+        for idx, ex in enumerate(exhibits[:15], start=1):
+            local_path = vault_storage.ensure_local(ex.storage_key) if ex.storage_key else None
+            if not local_path or not local_path.is_file():
+                continue
+            fname_low = (ex.filename or local_path.name or "").lower()
+            mime_low = (ex.mime or "").lower()
+            is_pdf = mime_low == "application/pdf" or fname_low.endswith(".pdf")
+            is_img = bool(ex.is_image) or mime_low.startswith("image/") or fname_low.endswith((".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff"))
+            if not is_pdf and not is_img:
+                continue
+
+            ex_no = ex.locker_no or idx
+            ex_tag = f"CF-EX-{ex_no:03d}"
+            auth = "TRE 902(10) Business Records" if ex.affidavit_type == "business_records" else ("TRE 901 Sworn Affidavit" if ex.affidavit else "Live Testimony (TRE 901)")
+
+            # Exhibit Bates Divider Sheet
+            div_pg = _new_page(doc, page_bates, f"{ex_tag}-DIV")
+            div_box = fitz.Rect(MARGIN_X + 24, 210, PAGE_W - MARGIN_X - 24, 490)
+            div_pg.draw_rect(div_box, color=NAVY, fill=LIGHT_BG, width=1.6)
+            div_pg.draw_rect(fitz.Rect(div_box.x0, div_box.y0, div_box.x1, div_box.y0 + 48), color=NAVY, fill=NAVY)
+            div_pg.insert_text((div_box.x0 + 20, div_box.y0 + 31), f"EXHIBIT {ex_no:02d}  ·  BATES DIVIDER ({ex_tag})", fontsize=15, fontname="hebo", color=WHITE)
+            div_pg.insert_textbox(
+                fitz.Rect(div_box.x0 + 20, div_box.y0 + 66, div_box.x1 - 20, div_box.y0 + 140),
+                _clip(ex.label or ex.filename or f"Exhibit {ex_no:02d}", 180),
+                fontsize=12.5,
+                fontname="hebo",
+                color=NAVY,
+            )
+            div_pg.insert_textbox(
+                fitz.Rect(div_box.x0 + 20, div_box.y0 + 148, div_box.x1 - 20, div_box.y1 - 20),
+                f"Filename: {ex.filename or 'Uploaded File'}\n"
+                f"Authentication Basis: {auth}\n"
+                f"Proof Note: {_clip(ex.proof_note or 'None added', 220)}\n"
+                f"Source: User-uploaded Vault exhibit ({ex.size_bytes:,} bytes)",
+                fontsize=9.5,
+                fontname="helv",
+                color=TEXT_DARK,
+            )
+
+            try:
+                raw_bytes = local_path.read_bytes()
+                content_rect = fitz.Rect(MARGIN_X, 54, PAGE_W - MARGIN_X, PAGE_H - 58)
+                if is_pdf:
+                    src = fitz.open(stream=raw_bytes, filetype="pdf")
+                    try:
+                        total_src = len(src)
+                        for pno in range(min(total_src, max_pages_per_exhibit)):
+                            ep = _new_page(doc, page_bates, f"{ex_tag}-P{pno + 1:02d}")
+                            ep.draw_rect(content_rect, color=BORDER, width=0.6)
+                            ep.show_pdf_page(content_rect, src, pno, keep_proportion=True)
+                        if total_src > max_pages_per_exhibit:
+                            ep_note = _new_page(doc, page_bates, f"{ex_tag}-TRN")
+                            ep_note.insert_textbox(
+                                fitz.Rect(MARGIN_X + 16, 180, PAGE_W - MARGIN_X - 16, 320),
+                                f"EXHIBIT {ex_no:02d} CONTINUATION NOTICE:\n\n"
+                                f"This exhibit contains {total_src} total pages. The first {max_pages_per_exhibit} pages are merged above to keep "
+                                "this Case Binder under Texas eFile size limits. The complete original PDF remains archived in your CourtForge Vault.",
+                                fontsize=10,
+                                fontname="helv",
+                                color=SLATE,
+                            )
+                    finally:
+                        src.close()
+                elif is_img:
+                    ep = _new_page(doc, page_bates, f"{ex_tag}-P01")
+                    ep.draw_rect(content_rect, color=BORDER, width=0.6)
+                    ep.insert_image(content_rect, stream=raw_bytes, keep_proportion=True)
+            except Exception:
+                # Never abort binder compilation if a single uploaded binary is corrupted or password-locked
+                err_pg = _new_page(doc, page_bates, f"{ex_tag}-ERR")
+                err_pg.insert_textbox(
+                    fitz.Rect(MARGIN_X + 16, 180, PAGE_W - MARGIN_X - 16, 300),
+                    f"EXHIBIT {ex_no:02d} ({ex.filename or 'File'}) could not be embedded inline (e.g., encrypted PDF or unsupported image encoding). "
+                    "The original file remains preserved in your CourtForge Vault for direct eFile attachment.",
+                    fontsize=9.5,
+                    fontname="helv",
+                    color=SLATE,
+                )
 
     # ---- SECTION 9: APPENDIX & NON-UPL PROVENANCE ----
     p9 = _new_page(doc, page_bates, "CF-APP-001")

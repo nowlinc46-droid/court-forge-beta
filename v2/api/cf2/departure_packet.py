@@ -350,10 +350,24 @@ def resolve_ordered_packet_specs(
                 "portal_code": "Waiver of Service (Sign ONLY AFTER Petition is Filed)",
                 "rule": "Tex. Fam. Code § 6.4035",
             },
+            {
+                "zip_name": "06_Uncontested_ProveUp_Hearing_Script.pdf",
+                "doc_id": "tx_fam_10_uncontested_proveup_script",
+                "role_tag": "HEARING SCRIPT",
+                "portal_code": "Uncontested Texas Prove-Up Hearing Script (10-Point Bench Checklist)",
+                "rule": "Tex. Fam. Code §§ 6.301, 6.702, 153.002",
+            },
+            {
+                "zip_name": "07_Guideline_Child_Support_and_ESPO_Summary.pdf",
+                "doc_id": "tx_fam_11_support_and_espo_summary",
+                "role_tag": "WORKSHEET",
+                "portal_code": "Texas Guideline Child Support & Expanded SPO Summary Sheet",
+                "rule": "Tex. Fam. Code §§ 154.125, 154.129, 154.181, 153.3171",
+            },
         ]
         if waiver:
             fdocs.append({
-                "zip_name": "06_Statement_of_Inability_TRCP145.pdf",
+                "zip_name": "08_Statement_of_Inability_TRCP145.pdf",
                 "doc_id": "tx_04_statement_of_inability",
                 "role_tag": "FEE WAIVER",
                 "portal_code": "Statement of Inability to Afford Payment of Court Costs",
@@ -784,6 +798,53 @@ def _build_user_accepted_prefill(
         pf["section_3"] = f"Minor child(ren) (initials only, TRCP 21c): {minors_str}" if doc_id == "tx_fam_01_original_petition_divorce" else facts_block
         pf["opt_2"] = bool(fmeta.get("has_children"))
         pf["opt_4"] = bool(fmeta.get("family_violence_flag"))
+    elif doc_id == "tx_fam_10_uncontested_proveup_script":
+        fmeta = dict(case.family_meta or {})
+        minors = fmeta.get("minor_initials") or []
+        minors_str = ", ".join(str(m) for m in minors) if minors else ("No minor children" if not fmeta.get("has_children") else "Minor child(ren) initials per TRCP 21c")
+        pf["section_1"] = (
+            f"Petitioner: {pf['plaintiff_name'] or 'Petitioner'}. County: {case.county or 'TBD'}, Texas. "
+            f"Residency confirmed (6 mos TX / 90 days County — § 6.301): {'Yes' if fmeta.get('residency_confirmed') else 'Confirm at hearing'}."
+        )
+        pf["section_2"] = (
+            "Grounds: Marriage has become insupportable because of discord or conflict of personalities (§ 6.001). "
+            "Confirm Petition was filed at least 60 days prior (§ 6.702) and Respondent signed Waiver of Service AFTER filing (§ 6.4035) or filed an Answer."
+        )
+        pf["section_3"] = (
+            f"Minor child(ren) (initials only, TRCP 21c): {minors_str}. "
+            "Confirm parenting plan, child support, medical/dental support, and property/debt division are fair, equitable, and in the child(ren)'s best interest (§ 153.002)."
+        )
+        pf["opt_4"] = True
+    elif doc_id == "tx_fam_11_support_and_espo_summary":
+        from cf2.cartridges import tx_family
+        fmeta = dict(case.family_meta or {})
+        net_res = float(fmeta.get("net_monthly_resources") or fmeta.get("obligor_net_monthly") or 0.0)
+        child_cnt = int(
+            fmeta.get("num_children")
+            or fmeta.get("children_count")
+            or (len(fmeta.get("minor_initials") or []) or (1 if fmeta.get("has_children") else 0))
+        )
+        other_cnt = int(fmeta.get("other_household_children") or 0)
+        calc = tx_family.compute_guideline_support(net_res, child_cnt, other_cnt)
+        pf["section_1"] = (
+            f"Obligor Net Monthly Resources: ${calc['net_monthly_resources']:,.2f} "
+            f"(Capped at ${calc['statutory_cap']:,.0f}/mo eff. {calc['cap_effective_date']}). "
+            f"Children Before Court: {calc['num_children']} (Other Household: {calc['other_household_children']}). "
+            f"Guideline Rate: {calc['rate_pct']:.2f}% -> Estimated Monthly Support: ${calc['estimated_monthly_support']:,.2f}/mo ({calc['rule_cite']})."
+        )
+        pf["section_2"] = (
+            f"Medical Support Reasonable-Cost Cap (9% — § 154.181(e)): ${calc['medical_reasonable_cost_cap']:,.2f}/mo. "
+            f"Dental Support Reasonable-Cost Cap (1.5% — § 154.1825): ${calc['dental_reasonable_cost_cap']:,.2f}/mo. "
+            "Income Withholding Order (IWO) generally required under Tex. Fam. Code § 158.001."
+        )
+        pf["section_3"] = (
+            "Expanded SPO Default (<= 50 Miles — Tex. Fam. Code § 153.3171): 1st, 3rd, and 5th weekends from Friday school dismissal "
+            "through Monday school drop-off; Thursday overnight during school term; alternating holidays & 30-day extended summer possession."
+        )
+        pf["opt_1"] = bool(calc["cap_applied"])
+        pf["opt_2"] = True
+        pf["opt_3"] = True
+        pf["opt_4"] = True
     return pf
 
 

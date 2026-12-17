@@ -1832,6 +1832,69 @@ def download_municipal_resolution_kit(case_id: str, door: str = "", db: Session 
     )
 
     parties = list(db.scalars(select(Party).where(Party.case_id == case.id)).all())
+    meta_dict = dict(summary.get("meta") or {})
+    cite_no = str(meta_dict.get("citation_number") or case.cause_number or "See Ticket").strip()
+    court_city = str(meta_dict.get("court_city") or case.county or "Texas Municipal / JP Court").strip()
+    app_date_str = str(summary.get("appearance_date") or "").strip()
+
+    # Build deterministic RFC 5545 .ics calendar reminders for 90-day DSC & 180-day Deferred Disposition completion
+    from datetime import date as _date, datetime as _dt, timedelta as _td, timezone as _tz
+    try:
+        anchor_day = _date.fromisoformat(app_date_str[:10]) if app_date_str else _date.today()
+    except ValueError:
+        anchor_day = _date.today()
+    dsc_due = anchor_day + _td(days=90)
+    dsc_warn = dsc_due - _td(days=7)
+    def_due = anchor_day + _td(days=180)
+    def_warn = def_due - _td(days=7)
+    dtstamp = _dt.now(_tz.utc).strftime("%Y%m%dT%H%M%SZ")
+
+    def _ics_event(uid_suffix: str, day: _date, title: str, desc: str) -> str:
+        d_start = day.strftime("%Y%m%d")
+        d_end = (day + _td(days=1)).strftime("%Y%m%d")
+        return (
+            "BEGIN:VEVENT\r\n"
+            f"UID:courtforge-{case.id[:8]}-{uid_suffix}@courtforge.local\r\n"
+            f"DTSTAMP:{dtstamp}\r\n"
+            f"DTSTART;VALUE=DATE:{d_start}\r\n"
+            f"DTEND;VALUE=DATE:{d_end}\r\n"
+            f"SUMMARY:{title}\r\n"
+            f"DESCRIPTION:{desc}\r\n"
+            "END:VEVENT\r\n"
+        )
+
+    ics_content = (
+        "BEGIN:VCALENDAR\r\n"
+        "VERSION:2.0\r\n"
+        "PRODID:-//CourtForge TX//Municipal Probation Reminders//EN\r\n"
+        "CALSCALE:GREGORIAN\r\n"
+        + _ics_event(
+            "dsc-7d",
+            dsc_warn,
+            f"7-Day Warning: TX Driving Safety Course Due ({cite_no})",
+            f"Verify your TDLR course certificate + DPS Type 3A driving record are filed with {court_city} within 90 days (CCP Art. 45A.355).",
+        )
+        + _ics_event(
+            "dsc-90d",
+            dsc_due,
+            f"90-Day Deadline: TX Driving Safety Course Proof ({cite_no})",
+            f"90-day Driving Safety Course completion deadline for citation {cite_no} in {court_city} (CCP Arts. 45A.351-45A.359). Confirm exact date on your court order.",
+        )
+        + _ics_event(
+            "def-7d",
+            def_warn,
+            f"7-Day Warning: TX Deferred Disposition Ends ({cite_no})",
+            f"Check that all Deferred Disposition conditions (special expense fee, no new moving violations) are satisfied for {cite_no} in {court_city} (CCP Art. 45A.305).",
+        )
+        + _ics_event(
+            "def-180d",
+            def_due,
+            f"180-Day Milestone: TX Deferred Disposition Completion ({cite_no})",
+            f"Confirm final dismissal order off your driving record for citation {cite_no} in {court_city} (CCP Arts. 45A.301-45A.307). Confirm exact deferral length on your court order.",
+        )
+        + "END:VCALENDAR\r\n"
+    )
+
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("00_STEP_CARD_TX_Traffic_Ticket.pdf", card.tobytes(deflate=True))
@@ -1839,6 +1902,20 @@ def download_municipal_resolution_kit(case_id: str, door: str = "", db: Session 
             pf = departure_packet._build_user_accepted_prefill(db, case, parties, 0.0, doc_id)
             pdf_bytes, _ = library_42.generate_library_42_pdf(doc_id, prefill=pf)
             zf.writestr(f"{idx:02d}_{doc_id}.pdf", pdf_bytes)
+        # Bonus 05: Safe-Harbor Motion to Recall Capias/FTA Warrant (CCP Arts. 45A.107, 45A.251)
+        warrant_pf = departure_packet._build_user_accepted_prefill(db, case, parties, 0.0, "tx_mun_06_warrant_recall_safe_harbor")
+        warrant_pf["section_1"] = f"Citation / Cause #: {cite_no} | Court: {court_city} | Appearance Date: {app_date_str or 'See Ticket'}"
+        warrant_pf["section_2"] = (
+            "Defendant voluntarily appears in good faith under Texas Safe-Harbor law (Tex. Code Crim. Proc. Art. 45A.107) "
+            "and respectfully requests immediate recall of any Capias / Failure-to-Appear warrant and a court setting."
+        )
+        warrant_pf["section_3"] = f"Requested Resolution Path: {door_obj['title']} ({door_obj['rule']})."
+        warrant_pf["opt_1"] = True
+        warrant_pf["opt_2"] = True
+        warrant_pdf, _ = library_42.generate_library_42_pdf("tx_mun_06_warrant_recall_safe_harbor", prefill=warrant_pf)
+        zf.writestr("05_Motion_to_Recall_Warrant_Safe_Harbor_45A107.pdf", warrant_pdf)
+        # Bonus 06: 90-Day DSC & 180-Day Deferred Disposition Calendar Reminders (.ics)
+        zf.writestr("06_Probation_Completion_Reminders.ics", ics_content.encode("utf-8"))
 
     db.add(ServiceOrder(case_id=case.id, service_kind="municipal_kit", status="downloaded", payload={"door": door_obj["id"]}))
     db.commit()
