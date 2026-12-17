@@ -367,37 +367,73 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
             )
             primary = {"label": "Open Free Traffic Ticket Resolution →", "station_id": "S08", "hint": "Free Text Resolution · $20 Optional Full Kit"}
     elif not case.role:
-        greeting = "Welcome to CourtForge! Let’s keep this simple: open Texas Civil Intake and tap whether you are starting a claim (Plaintiff) or were served (Defendant)."
-        primary = {"label": "Open Texas Civil Intake & Choose Your Side →", "station_id": "S01", "hint": "Step 1 of 7 · Civil Intake"}
-    elif not facts and not exhibits:
-        greeting = f"Great — you’re on the {role_word} track. Next, speak, type, or drop your case papers in Texas Civil Intake so I can organize your timeline."
-        primary = {"label": "Tell Your Story or Drop Papers →", "station_id": "S02", "hint": "Nothing saves until you tap Accept"}
-    elif pending_parties + pending_facts > 0 and accepted_facts == 0:
-        greeting = f"You have {pending_parties + pending_facts} PENDING card(s) ready in Civil Intake. Tap ✓ Accept on the true ones and ✕ Cut on anything extra."
-        primary = {"label": f"Review {pending_parties + pending_facts} Pending Cards →", "station_id": "S02", "hint": "Your Accept taps build your real record"}
-    elif case.role == "defendant" and not has_answer_clock and not filed_lead:
-        deadline_name = "Response / Reply Deadline" if is_bc else "Answer Deadline"
         greeting = (
-            f"You’re on the {role_word} track and your {deadline_name} clock isn’t set yet. "
-            f"Open Clocks (S03) and enter the date you were served so you know your exact due date."
+            "Welcome to CourtForge TX! Tell me in one sentence whether you’re here for a Traffic Ticket, "
+            "Divorce / Custody, or a Civil Lawsuit — or open Intake to choose your track and side."
         )
-        primary = {"label": f"Open Clocks & Compute {deadline_name} →", "station_id": "S03", "hint": "Protects against Default Judgment"}
+        primary = {"label": "Choose Your Track & Side (Intake) →", "station_id": "S01", "hint": "Ticket · Family · Civil"}
     elif unindexed_media >= 2 and st_key == "S04":
         greeting = f"You have {unindexed_media} unindexed photo(s)/PDF(s) in your Vault. Tap 'Auto-Label & OCR All Photos' to index them in one click."
         primary = {"label": "Stay in Vault & Run Vision Batch", "station_id": "S04", "hint": "Auto-labels & extracts PENDING quotes"}
-    elif not filed_lead:
-        if st_key == "S08" and case.court_tier:
+    elif not facts and not exhibits:
+        intake_label = "Family & Custody Intake" if is_family else "Texas Civil Intake"
+        if st_key == "S08" and case.court_tier and not filed_lead:
             greeting = (
                 f"You’re in Filing Workbench with {tier_display} selected ({accepted_facts} accepted fact(s), {len(exhibits)} exhibit(s)). "
                 f"Next, polish your Statement of Facts and download your Attorney Handoff / Brief (.zip) to file on {portal_name}."
             )
             primary = {"label": "Download Attorney Handoff / Brief (.zip) Here", "station_id": "S08", "hint": "Ordered PDFs + Printable Step Card"}
         else:
-            greeting = f"Your record has {accepted_facts} accepted fact(s) and {len(exhibits)} exhibit(s). Next, check your court tier and grab your Attorney Handoff / Brief (.zip)."
-            primary = {"label": "Open Filing Workbench & Attorney Handoff / Brief →", "station_id": "S08", "hint": "Ordered PDFs + Printable Step Card"}
+            greeting = (
+                f"Great — you’re on the {role_word} track. Next, speak, type, or drop your case papers in {intake_label} "
+                + ("(minor names auto-redact to TRCP 21c initials)." if is_family else "so I can organize your timeline.")
+            )
+            primary = {"label": f"Open {intake_label} & Tell Your Story →", "station_id": "S02", "hint": "Nothing saves until you tap Accept"}
+    elif pending_parties + pending_facts > 0 and accepted_facts == 0:
+        intake_label = "Family & Custody Intake" if is_family else "Civil Intake"
+        greeting = f"You have {pending_parties + pending_facts} PENDING card(s) ready in {intake_label}. Tap ✓ Accept on the true ones and ✕ Cut on anything extra."
+        primary = {"label": f"Review {pending_parties + pending_facts} Pending Cards →", "station_id": "S02", "hint": "Your Accept taps build your real record"}
+    elif case.role == "defendant" and not has_answer_clock and not filed_lead and st_key != "S08":
+        deadline_name = "Response / Reply Deadline" if is_bc else "Answer Deadline"
+        greeting = (
+            f"You’re on the {role_word} track and your {deadline_name} clock isn’t set yet. "
+            f"Open Clocks (S03) and enter the date you were served so you know your exact due date."
+        )
+        primary = {"label": f"Open Clocks & Compute {deadline_name} →", "station_id": "S03", "hint": "Protects against Default Judgment"}
+    elif not filed_lead:
+        if st_key == "S08" and case.court_tier:
+            greeting = (
+                f"You’re in {'Family ' if is_family else ''}Filing Workbench with {tier_display} selected ({accepted_facts} accepted fact(s), {len(exhibits)} exhibit(s)). "
+                f"Next, polish your Statement of Facts and download your Attorney Handoff / Brief (.zip) to file on {portal_name}."
+            )
+            primary = {"label": "Download Attorney Handoff / Brief (.zip) Here", "station_id": "S08", "hint": "Ordered PDFs + Printable Step Card"}
+        elif is_family and not clocks_rows and st_key not in ("S03", "S04", "S08"):
+            greeting = (
+                "Your Family facts are on file! Next, open the Wall Calendar (S03) to check your 60-day Divorce wait (§ 6.702), "
+                "§ 154.125 ($11,700 cap) Support Estimator, and Expanded SPO (≤50 mi)."
+            )
+            primary = {"label": "Open Family Clocks & Support Estimator (S03) →", "station_id": "S03", "hint": "Step 3 · Clocks, Support & SPO"}
+        elif not is_bc and not is_family and case.role == "plaintiff" and not clocks_rows and not case.incident_on and st_key not in ("S03", "S04", "S08"):
+            greeting = (
+                f"You have {accepted_facts} accepted fact(s)! Next, open Statutory Clocks (S03) to lock in your Texas "
+                "limitations and pre-suit notice deadlines before preparing your filing."
+            )
+            primary = {"label": "Open Statutory Clocks & Deadlines (S03) →", "station_id": "S03", "hint": "Step 3 · Limitations & Pre-Suit Clocks"}
+        elif accepted_facts > 0 and not exhibits and not getattr(case, "vault_deferred", False) and st_key not in ("S04", "S08"):
+            greeting = (
+                "Your timeline and clocks are ready! Next, step into Evidence Vault (S04) to upload your proof "
+                "(or tap 'No Exhibits Yet' to move straight to your Attorney Handoff / Brief)."
+            )
+            primary = {"label": "Open Evidence Vault (S04) →", "station_id": "S04", "hint": "Step 4 · Upload Proof or Defer"}
+        else:
+            greeting = (
+                f"Your {'Family ' if is_family else ''}record has {accepted_facts} accepted fact(s) and {len(exhibits)} exhibit(s). "
+                "Next, check your court tier and grab your Attorney Handoff / Brief (.zip)."
+            )
+            primary = {"label": f"Open {'Family ' if is_family else ''}Filing Workbench & Attorney Handoff / Brief →", "station_id": "S08", "hint": "Ordered PDFs + Printable Step Card"}
     elif not return_on_file and case.role != "defendant":
-        svc_doc = "Affidavit of Personal Service" if is_bc else "signed Return of Service"
-        greeting = f"Your claim is on file! Next, serve the opposing party and drop your {svc_doc} so your Response clock starts."
+        svc_doc = "Affidavit of Personal Service" if is_bc else ("Post-Filing Waiver (§ 6.4035) or Return of Service" if is_family else "signed Return of Service")
+        greeting = f"Your {'petition' if is_family else 'claim'} is on file! Next, serve the opposing party and drop your {svc_doc} so your Response clock starts."
         primary = {"label": "Open Service of Process (S09) →", "station_id": "S09", "hint": "Arms the opposing party's Response Clock"}
     elif not has_s10_action and case.role != "defendant":
         greeting = "Service is on file! Next, check Clerk Window Bay 3 (S10) to log either the opposing Answer (unlocks Discovery) or a Default Judgment packet if the deadline passed."
@@ -406,8 +442,12 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
         greeting = "A signed Final Judgment is on file! Open Post-Judgment Exit Doors (S15) for Appeal deadlines, New Trial, or Enforcement."
         primary = {"label": "Open Post-Judgment Exit Doors (S15) →", "station_id": "S15", "hint": "Door A: Settlement · B: Appeal · C: Enforcement"}
     else:
-        greeting = "Your case is moving forward cleanly. Review Discovery, Civil Mediation (S12), or compile your updated Trial-Ready Case Binder (.pdf) anytime."
-        primary = {"label": "Open Courtroom & Civil Mediation (S11–S12) →", "station_id": "S11", "hint": "Discovery, Mediation, Trial Prep & Binder"}
+        if is_family:
+            greeting = "Your Family case is moving forward cleanly. Review 30-day Financial Disclosures (TRCP 194.2(c)), Mediation, Prove-Up, or compile your Family Case Binder (.pdf) anytime."
+            primary = {"label": "Open Family Mediation & Prove-Up (S11–S12) →", "station_id": "S11", "hint": "Disclosures, Mediation, Prove-Up & Binder"}
+        else:
+            greeting = "Your case is moving forward cleanly. Review Discovery, Civil Mediation (S12), or compile your updated Trial-Ready Case Binder (.pdf) anytime."
+            primary = {"label": "Open Courtroom & Civil Mediation (S11–S12) →", "station_id": "S11", "hint": "Discovery, Mediation, Trial Prep & Binder"}
 
     q_map = _STATION_QUESTIONS_BC if is_bc else _STATION_QUESTIONS
     questions = list(
@@ -425,6 +465,12 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
             "Why shouldn't I just pay my traffic ticket online?",
             "Am I eligible for Deferred Disposition (Art. 45A.302) or Driving Safety Course (Art. 45A.352)?",
             "What is the difference between pleading No Contest vs. Not Guilty?",
+        ]
+    elif is_family:
+        questions = [
+            "Why is Justice Court locked for Divorce & SAPCR cases (Tex. Gov't Code § 27.031)?",
+            "How do the 60-day Divorce wait (§ 6.702) and Post-Filing Waiver rule (§ 6.4035) work?",
+            "How does the 2025 $11,700 cap (§ 154.125) and Expanded SPO (≤50 mi, § 153.3171) work?",
         ]
     elif not is_bc and st_key == "S03" and case.role == "defendant":
         questions[1] = "How is my Texas Answer Deadline calculated from the date I was served?"
