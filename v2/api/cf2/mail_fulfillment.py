@@ -54,6 +54,11 @@ NOTICE_TYPES: dict[str, dict[str, str]] = {
         "rule": "TRCP 21a / BCSC Rule 4-2",
         "heading": "FORMAL SERVICE COPY — CERTIFIED MAIL",
     },
+    "municipal_motion": {
+        "label": "Texas Municipal / JP Written Plea & Motion",
+        "rule": "Tex. Code Crim. Proc. Art. 45A.151",
+        "heading": "WRITTEN PLEA & MOTION TRANSMITTAL — TEXAS MUNICIPAL / JP COURT",
+    },
 }
 
 NOTICE_TYPES_BC: dict[str, dict[str, str]] = {

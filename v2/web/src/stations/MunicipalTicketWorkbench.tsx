@@ -812,6 +812,48 @@ export function MunicipalTicketWorkbench() {
                   >
                     ✒️ Notarize DSC Affidavit (RON) ↗
                   </button>
+                  {meta.court_website ? (
+                    <a
+                      className="chip chip-mini doc-link"
+                      href={
+                        String(meta.court_website).startsWith("http")
+                          ? String(meta.court_website)
+                          : `https://${String(meta.court_website).replace(/^\/+/, "")}`
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      🌐 Open {String(meta.court_name || "Court")} Portal ↗
+                    </a>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="chip chip-mini"
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      setErr("");
+                      try {
+                        const res = await api.sendCertifiedMail(id, {
+                          notice_kind: "municipal_motion",
+                          recipient_name: String(meta.court_name || "Texas Municipal / JP Court Clerk"),
+                          recipient_address: String(meta.court_address || meta.court_city || "Texas Municipal Court"),
+                          sender_name: "Defendant (Pro Se)",
+                          sender_address: String(meta.court_city || "Texas"),
+                          summary_note: `Citation #${String(meta.citation_number || "Pending")} · ${selectedDoor?.title || "Written Plea & Motion"} (CCP Art. 45A.151).`,
+                        });
+                        setNotice(
+                          `✓ Certified Mail (${res.mode.toUpperCase()}) queued to ${String(meta.court_name || "Court Clerk")} · Tracking: ${res.tracking_number} · Proof PDF filed in Vault.`,
+                        );
+                      } catch (e) {
+                        setErr(e instanceof ApiError ? e.message : "Could not dispatch Certified Mail to Court Clerk.");
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    📬 Mail Motion to Court Clerk (USPS Certified RRR)
+                  </button>
                 </div>
 
                 {/* Document-Gated T08–T10 Tracker ("No Document, No Green") */}
