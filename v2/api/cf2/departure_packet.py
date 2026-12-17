@@ -923,6 +923,9 @@ def _build_user_accepted_prefill(
             pf["court_name"] = court_lbl
         if cite_no:
             pf["cause_number"] = cite_no
+        # Never put "Austin Municipal Court" into COUNTY OF _____, TEXAS
+        if any(tok in (pf.get("county_name") or "").lower() for tok in ("municipal", "court", "city of", "precinct")):
+            pf["county_name"] = ""
         if doc_id == "tx_mun_01_deferred_disposition":
             pf["section_1"] = f"Citation #: {cite_no or 'See Ticket'} | Court: {court_lbl} | Offense: {viol} | Appearance Date: {app_dt}"
             pf["section_2"] = (

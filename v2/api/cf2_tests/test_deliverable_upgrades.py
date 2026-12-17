@@ -167,16 +167,16 @@ def test_deliverable_c_ticket_warrant_motion_and_ics_reminders(monkeypatch: pyte
         assert kres.status_code == 200, kres.text
         zf = zipfile.ZipFile(io.BytesIO(kres.content))
         names = set(zf.namelist())
-        assert "05_Motion_to_Recall_Warrant_Safe_Harbor_45A107.pdf" in names
+        assert "05_Motion_to_Recall_Warrant_Safe_Harbor_45A104.pdf" in names
         assert "06_Probation_Completion_Reminders.ics" in names
 
-        w_bytes = zf.read("05_Motion_to_Recall_Warrant_Safe_Harbor_45A107.pdf")
+        w_bytes = zf.read("05_Motion_to_Recall_Warrant_Safe_Harbor_45A104.pdf")
         assert w_bytes.startswith(b"%PDF-")
         dw = fitz.open(stream=w_bytes, filetype="pdf")
         w_txt = "\n".join(p.get_text("text") for p in dw)
         w_fields = " ".join(str(w.field_value or "") for p in dw for w in (p.widgets() or []))
         dw.close()
-        assert "45A.107" in (w_txt + w_fields)
+        assert "45A.104" in (w_txt + w_fields)
         assert "TX-2026-88412" in (w_txt + w_fields)
 
         ics_txt = zf.read("06_Probation_Completion_Reminders.ics").decode("utf-8")

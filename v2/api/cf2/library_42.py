@@ -873,15 +873,20 @@ COLLECTION_BC_LIBRARY: list[dict[str, Any]] = [
 MUNICIPAL_TX_LIBRARY: list[dict[str, Any]] = [
     {
         "num": 1, "id": "tx_mun_01_deferred_disposition", "track": "municipal", "category": "foundation", "station": "S08",
-        "title": "Request for Deferred Disposition (CCP Art. 45A.302)", "rule": "Tex. Code Crim. Proc. Arts. 45A.301–45A.307", "party": "Defendant",
-        "heading": "PLEA OF NO CONTEST & REQUEST FOR DEFERRED DISPOSITION (CCP ART. 45A.302)",
-        "intro": "Defendant enters a plea of No Contest (Nolo Contendere), waives jury trial, and respectfully requests Deferred Disposition under Tex. Code Crim. Proc. Art. 45A.302 (formerly Art. 45.051) so that upon completion of deferral conditions the citation may be dismissed off Defendant's driving record (Art. 45A.305):",
+        "title": "Request for Deferred Disposition (CCP Art. 45A.302)", "rule": "Tex. Code Crim. Proc. Arts. 45A.301-45A.307", "party": "Defendant",
+        "heading": "PLEA OF NO CONTEST & REQUEST FOR DEFERRED DISPOSITION",
+        "intro": "Defendant enters a plea of No Contest (Nolo Contendere), waives jury trial, and requests Deferred Disposition under Tex. Code Crim. Proc. Art. 45A.302 so the citation may be dismissed off Defendant's driving record upon completion (Art. 45A.305):",
         "sections": [
-            ("1. CITATION NUMBER, MUNICIPAL / JP COURT & OFFENSE DESCRIPTION", 75),
-            ("2. DEFENDANT DECLARATION (NON-CDL / NOT ACTIVE WORK ZONE W/ WORKERS — ART. 45A.301)", 75),
-            ("3. REQUEST FOR 90–180 DAY DEFERRAL & SPECIAL EXPENSE FEE TERMS", 80),
+            ("1. CITATION NUMBER, COURT & OFFENSE DESCRIPTION", 72),
+            ("2. STATUTORY ELIGIBILITY (NON-CDL / NOT ACTIVE WORK ZONE - ART. 45A.301)", 72),
+            ("3. REQUEST FOR 90-180 DAY DEFERRAL & SPECIAL EXPENSE FEE TERMS", 72),
         ],
-        "checkboxes": ["Plea of No Contest Entered", "I do NOT hold a Commercial Driver's License (CDL)", "Request Dismissal Upon Completion (Art. 45A.305)"],
+        "checkboxes": [
+            "Plea of No Contest (Nolo Contendere) & Waiver of Jury Trial",
+            "I do NOT hold a Commercial Driver's License (CDL)",
+            "Request Dismissal Upon Completion (CCP Art. 45A.305)",
+            "Driver Under Age 25 - Mandatory DSC Condition Noted (CCP Art. 45A.304)",
+        ],
         "cos": False, "verification": False, "conference": False,
     },
     {
@@ -935,15 +940,15 @@ MUNICIPAL_TX_LIBRARY: list[dict[str, Any]] = [
     },
     {
         "num": 6, "id": "tx_mun_06_warrant_recall_safe_harbor", "track": "municipal", "category": "foundation", "station": "S08",
-        "title": "Motion to Recall Capias/FTA Warrant & Set Safe-Harbor Hearing", "rule": "Tex. Code Crim. Proc. Arts. 45A.107, 45A.251", "party": "Defendant",
-        "heading": "MOTION TO RECALL WARRANT (SAFE HARBOR ART. 45A.107)",
-        "intro": "Pursuant to Texas Safe-Harbor law (Tex. Code Crim. Proc. Art. 45A.107), a defendant who voluntarily appears in good faith to resolve a Class C fine-only citation or capias/FTA warrant is entitled to have the warrant recalled and a hearing set without arrest on that warrant:",
+        "title": "Motion to Recall Warrant & Set Safe-Harbor Hearing", "rule": "Tex. Code Crim. Proc. Arts. 45A.104, 45A.251, 45A.259", "party": "Defendant",
+        "heading": "MOTION TO RECALL WARRANT (SAFE HARBOR ART. 45A.104)",
+        "intro": "Under Texas Safe-Harbor law (Tex. Code Crim. Proc. Art. 45A.104 & Art. 45A.259), Defendant voluntarily appears in good faith to resolve a Class C citation/warrant and requests warrant recall and a docket setting:",
         "sections": [
-            ("1. CITATION / CAUSE NUMBER, MUNICIPAL / JP COURT & ORIGINAL APPEARANCE DATE", 75),
-            ("2. GOOD-FAITH VOLUNTARY APPEARANCE & REQUEST TO RECALL WARRANT (CCP ART. 45A.107)", 85),
-            ("3. REQUESTED RESOLUTION PATH (DEFERRED / DSC / ABILITY-TO-PAY ART. 45A.251 / TRIAL SETTING)", 80),
+            ("1. CITATION / CAUSE NUMBER, COURT & ORIGINAL APPEARANCE DATE", 72),
+            ("2. VOLUNTARY GOOD-FAITH APPEARANCE & WARRANT RECALL (ART. 45A.104)", 78),
+            ("3. REQUESTED RESOLUTION PATH (DEFERRED / DSC / ABILITY-TO-PAY / TRIAL)", 74),
         ],
-        "checkboxes": ["Voluntarily Appearing in Good Faith (Art. 45A.107 Safe Harbor)", "Request Immediate Recall of Capias / FTA Warrant", "Request Ability-to-Pay Inquiry if Fine Cannot Be Paid (Art. 45A.251)"],
+        "checkboxes": ["Voluntarily Appearing in Good Faith (Art. 45A.104 Safe Harbor)", "Request Immediate Recall of Arrest / Capias Warrant", "Request Ability-to-Pay Inquiry if Fine Cannot Be Paid (Art. 45A.251)"],
         "cos": False, "verification": False, "conference": False,
     },
 ]
@@ -1124,14 +1129,38 @@ def _add_check(page: fitz.Page, name: str, x: float, y: float, checked: bool = F
     page.add_widget(w)
 
 
-def _footer(page: fitz.Page, num: int, rule: str, is_bc: bool = False, is_family: bool = False) -> None:
+def _pdf_safe(s: str) -> str:
+    """Normalize Unicode punctuation that WinAnsi PDF base-14 fonts render as '?'."""
+    return (
+        str(s or "")
+        .replace("\u2014", " - ")
+        .replace("\u2013", "-")
+        .replace("\u2264", "<=")
+        .replace("\u2265", ">=")
+        .replace("\u2018", "'")
+        .replace("\u2019", "'")
+        .replace("\u201c", '"')
+        .replace("\u201d", '"')
+        .replace("\u2026", "...")
+    )
+
+
+def _footer(page: fitz.Page, num: int, rule: str, is_bc: bool = False, is_family: bool = False, track: str = "civil") -> None:
     # Minimalist, clean court layout — keep footer unobtrusive at bottom margin
+    trk = (track or ("family" if is_family else "civil")).lower()
+    rule_clean = _pdf_safe(rule)
     if is_bc:
-        txt = f"BC Supreme Court Drafting Worksheet ({rule}) — NOT an Official Prescribed Form (BC Legal Profession Act, s. 15)"
-    elif is_family:
-        txt = f"Texas Family Form #{num:02d} ({rule}) — Blank Fillable Template (Tex. Gov't Code § 81.101(c))"
+        txt = f"BC Supreme Court Drafting Worksheet ({rule_clean}) - NOT an Official Prescribed Form (BC Legal Profession Act, s. 15)"
+    elif trk == "family" or is_family:
+        txt = f"Texas Family Form #{num:02d} ({rule_clean}) - Blank Fillable Template (Tex. Gov't Code § 81.101(c))"
+    elif trk == "municipal":
+        txt = f"Texas Municipal / JP Form #{num:02d} ({rule_clean}) - Self-Help Template (Tex. Gov't Code § 81.101(c))"
+    elif trk == "eviction":
+        txt = f"Texas Housing & Eviction Form #{num:02d} ({rule_clean}) - Self-Help Template (Tex. Gov't Code § 81.101(c))"
+    elif trk == "criminal":
+        txt = f"Texas Criminal Form #{num:02d} ({rule_clean}) - Self-Help Template (Tex. Gov't Code § 81.101(c))"
     else:
-        txt = f"Texas Civil Form #{num:02d} ({rule}) — Blank Fillable Template (Tex. Gov't Code § 81.101(c))"
+        txt = f"Texas Civil Form #{num:02d} ({rule_clean}) - Blank Fillable Template (Tex. Gov't Code § 81.101(c))"
     page.insert_text(
         (72, 768),
         txt,
@@ -1158,7 +1187,9 @@ def generate_library_42_pdf(doc_id: str, prefill: dict[str, Any] | None = None) 
     m = 72.0
 
     is_bc = (spec.get("jurisdiction") or "TX").upper() == "BC"
-    is_family = (spec.get("track") or "civil").lower() == "family"
+    track_name = (spec.get("track") or "civil").lower()
+    is_family = track_name == "family"
+    is_municipal = track_name == "municipal"
     if is_bc:
         # Flag 2 Honesty Banner: clearly label generated BC PDFs as Drafting Worksheets
         p1.draw_rect(fitz.Rect(m, 34, 540, 58), color=(0.75, 0.25, 0.1), fill=(1.0, 0.94, 0.88), width=1.0)
@@ -1187,49 +1218,70 @@ def generate_library_42_pdf(doc_id: str, prefill: dict[str, Any] | None = None) 
         _add_text(p1, "county_name", fitz.Rect(148, 89, 310, 106), value=_pv("county_name"))
         p1.insert_text((316, 102), ", TEXAS", fontsize=11.5, fontname="tibo")
 
-        p1.insert_text((370, 124), "CASE NO.:", fontsize=10.5, fontname="tibo")
-        _add_text(p1, "cause_number", fitz.Rect(432, 111, 540, 128), value=_pv("cause_number"))
+        p1.insert_text((352 if is_municipal else 370, 124), "CITATION / NO.:" if is_municipal else "CASE NO.:", fontsize=10.5, fontname="tibo")
+        _add_text(p1, "cause_number", fitz.Rect(436 if is_municipal else 432, 111, 540, 128), value=_pv("cause_number"))
 
-        p1.insert_text((m, 144), "PETITIONER:" if is_family else "PLAINTIFF:", fontsize=10.5, fontname="tibo")
-        _add_text(p1, "plaintiff_name", fitz.Rect(148 if is_family else 140, 131, 355, 148), value=_pv("plaintiff_name"))
-        p1.insert_text((m, 166), "RESPONDENT:" if is_family else "DEFENDANT:", fontsize=10.5, fontname="tibo")
-        _add_text(p1, "defendant_name", fitz.Rect(156 if is_family else 150, 153, 355, 170), value=_pv("defendant_name"))
+        if is_municipal:
+            p1.insert_text((m, 144), "THE STATE OF TEXAS", fontsize=10.5, fontname="tibo")
+            p1.insert_text((m, 155), "v.", fontsize=9.5, fontname="tiro")
+            p1.insert_text((m, 168), "DEFENDANT:", fontsize=10.5, fontname="tibo")
+            _add_text(p1, "defendant_name", fitz.Rect(150, 155, 355, 172), value=_pv("defendant_name"))
+        else:
+            p1.insert_text((m, 144), "PETITIONER:" if is_family else "PLAINTIFF:", fontsize=10.5, fontname="tibo")
+            _add_text(p1, "plaintiff_name", fitz.Rect(148 if is_family else 140, 131, 355, 148), value=_pv("plaintiff_name"))
+            p1.insert_text((m, 166), "RESPONDENT:" if is_family else "DEFENDANT:", fontsize=10.5, fontname="tibo")
+            _add_text(p1, "defendant_name", fitz.Rect(156 if is_family else 150, 153, 355, 170), value=_pv("defendant_name"))
 
-    # ── 2. Clean Bold Document Heading ──
-    p1.insert_textbox(fitz.Rect(m, 182, 540, 206), spec["heading"], fontsize=13.5, fontname="tibo", align=0)
-    p1.insert_textbox(fitz.Rect(m, 208, 540, 236), spec["intro"], fontsize=10, fontname="tiro", align=0)
+    # ── 2. Clean Bold Document Heading & Intro (auto-sized so PyMuPDF NEVER clips 1- or 2-line titles) ──
+    heading_txt = _pdf_safe(spec["heading"])
+    intro_txt = _pdf_safe(spec["intro"])
+    h_fs = 11.5 if len(heading_txt) > 54 else 12.5
+    h_box_h = 34.0 if len(heading_txt) > 54 else 24.0
+    h_rem = p1.insert_textbox(fitz.Rect(m, 178, 540, 178 + h_box_h), heading_txt, fontsize=h_fs, fontname="tibo", align=0)
+    if h_rem < 0:
+        h_box_h = 44.0
+        p1.insert_textbox(fitz.Rect(m, 178, 540, 178 + h_box_h), heading_txt, fontsize=10.5, fontname="tibo", align=0)
+    intro_y = 178.0 + h_box_h + 2.0
+    intro_h = 44.0 if len(intro_txt) > 150 else 34.0
+    i_rem = p1.insert_textbox(fitz.Rect(m, intro_y, 540, intro_y + intro_h), intro_txt, fontsize=9.3, fontname="tiro", align=0)
+    if i_rem < 0:
+        intro_h = 56.0
+        p1.insert_textbox(fitz.Rect(m, intro_y, 540, intro_y + intro_h), intro_txt, fontsize=8.8, fontname="tiro", align=0)
 
-    y = 242.0
+    y = intro_y + intro_h + 6.0
     cur_page = p1
 
     # ── 3. Concise Checkboxes ──
     if spec.get("checkboxes"):
         for idx, cb_label in enumerate(spec["checkboxes"]):
             if y > 710:
-                _footer(cur_page, spec["num"], spec["rule"], is_bc=is_bc)
+                _footer(cur_page, spec["num"], spec["rule"], is_bc=is_bc, is_family=is_family, track=track_name)
                 cur_page = pdf.new_page(width=612, height=792)
                 y = 72.0
             _add_check(cur_page, f"opt_{idx + 1}", m, y, checked=_pb(f"opt_{idx + 1}"))
-            cur_page.insert_text((m + 18, y + 10), cb_label, fontsize=10, fontname="tiro")
-            y += 18.0
-        y += 6.0
+            cur_page.insert_text((m + 18, y + 10), _pdf_safe(cb_label), fontsize=9.8, fontname="tiro")
+            y += 17.5
+        y += 5.0
 
-    # ── 4. Concise Fillable Sections (capped compactly so documents stay 1-2 pages) ──
+    # ── 4. Concise Fillable Sections (wrapped headers so ZERO text ever overflows right margin x=540) ──
     for idx, (sec_label, raw_h) in enumerate(spec["sections"], start=1):
-        box_h = min(raw_h, 88)
-        if y + box_h + 22 > 730:
-            _footer(cur_page, spec["num"], spec["rule"], is_bc=is_bc, is_family=is_family)
+        sec_clean = _pdf_safe(sec_label)
+        est_lines = 2 if fitz.get_text_length(sec_clean, fontname="tibo", fontsize=9.6) > (540 - m) else 1
+        lbl_h = 25.0 if est_lines > 1 else 14.0
+        box_h = min(raw_h, 80)
+        if y + lbl_h + box_h + 14 > 732:
+            _footer(cur_page, spec["num"], spec["rule"], is_bc=is_bc, is_family=is_family, track=track_name)
             cur_page = pdf.new_page(width=612, height=792)
             y = 72.0
-        cur_page.insert_text((m, y), sec_label, fontsize=10.5, fontname="tibo")
-        y += 6.0
-        _add_text(cur_page, f"section_{idx}", fitz.Rect(m, y, 540, y + box_h), multiline=True, value=_pv(f"section_{idx}"))
-        y += box_h + 14.0
+        cur_page.insert_textbox(fitz.Rect(m, y, 540, y + lbl_h + 4), sec_clean, fontsize=9.6, fontname="tibo", align=0)
+        y += lbl_h + 2.0
+        _add_text(cur_page, f"section_{idx}", fitz.Rect(m, y, 540, y + box_h), multiline=True, value=_pdf_safe(_pv(f"section_{idx}")))
+        y += box_h + 11.0
 
     # ── 5. Compact Signature / Declaration / Certificate of Service (keeps total <= 2 pages) ──
     needed = 110 + (95 if spec.get("verification") else 0) + (55 if spec.get("conference") else 0) + (80 if spec.get("cos") else 0)
     if y + min(needed, 160) > 730 and len(pdf) < 2:
-        _footer(cur_page, spec["num"], spec["rule"], is_bc=is_bc, is_family=is_family)
+        _footer(cur_page, spec["num"], spec["rule"], is_bc=is_bc, is_family=is_family, track=track_name)
         cur_page = pdf.new_page(width=612, height=792)
         y = 72.0
 
@@ -1282,7 +1334,7 @@ def generate_library_42_pdf(doc_id: str, prefill: dict[str, Any] | None = None) 
         cur_page.insert_text((m, y + 10), "Date & Recipient:", fontsize=9.5, fontname="tiro")
         _add_text(cur_page, "cert_service", fitz.Rect(150, y - 2, 540, y + 13))
 
-    _footer(cur_page, spec["num"], spec["rule"], is_bc=is_bc, is_family=is_family)
+    _footer(cur_page, spec["num"], spec["rule"], is_bc=is_bc, is_family=is_family, track=track_name)
     if is_bc:
         filename = f"BC_{spec['num']:02d}_{spec['id'].split('_', 2)[-1]}_DraftingWorksheet.pdf"
     elif is_family:

@@ -1824,21 +1824,23 @@ def download_municipal_resolution_kit(case_id: str, door: str = "", db: Session 
     pg = card.new_page(width=612, height=792)
     m = 48.0
     pg.draw_rect(fitz.Rect(m, 36, 612 - m, 88), color=(0.11, 0.21, 0.36), fill=(0.11, 0.21, 0.36))
-    pg.insert_text((m + 12, 56), "COURTFORGE — TRAFFIC TICKET RESOLUTION STEP CARD", fontsize=12, fontname="hebo", color=(1, 1, 1))
+    pg.insert_text((m + 12, 56), "COURTFORGE - TRAFFIC TICKET RESOLUTION STEP CARD", fontsize=12, fontname="hebo", color=(1, 1, 1))
     pg.insert_text(
         (m + 12, 74),
-        f"Door: {door_obj['title']}  |  Citation: {summary['meta'].get('citation_number') or 'On Ticket'}  |  {door_obj['rule']}",
+        f"Door: {door_obj['title']}  |  Citation: {summary['meta'].get('citation_number') or 'On Ticket'}  |  {door_obj['rule']}".replace("\u2014", "-").replace("\u2013", "-"),
         fontsize=8.3,
         fontname="helv",
         color=(0.88, 0.93, 0.99),
     )
-    steps_txt = "\n\n".join(door_obj["free_roadmap_steps"])
+    steps_txt = "\n\n".join(door_obj["free_roadmap_steps"]).replace("\u2014", " - ").replace("\u2013", "-")
     pg.insert_textbox(
         fitz.Rect(m, 108, 612 - m, 520),
-        f"PLEA / ACTION REQUIRED: {door_obj['plea']}\n"
-        f"APPEARANCE DATE: {summary.get('appearance_date') or 'Check printed ticket'}\n\n"
-        f"STEP-BY-STEP TICKET RESOLUTION:\n\n{steps_txt}\n\n"
-        "Non-UPL Notice (Tex. Gov't Code § 81.101(c)): Clerical preparation & neutral procedural resolution only — not legal advice.",
+        (
+            f"PLEA / ACTION REQUIRED: {door_obj['plea']}\n"
+            f"APPEARANCE DATE: {summary.get('appearance_date') or 'Check printed ticket'}\n\n"
+            f"STEP-BY-STEP TICKET RESOLUTION:\n\n{steps_txt}\n\n"
+            "Non-UPL Notice (Tex. Gov't Code § 81.101(c)): Clerical preparation & neutral procedural resolution only - not legal advice."
+        ).replace("\u2014", " - ").replace("\u2013", "-"),
         fontsize=9.6,
         fontname="helv",
         color=(0.12, 0.14, 0.18),
@@ -1847,7 +1849,7 @@ def download_municipal_resolution_kit(case_id: str, door: str = "", db: Session 
     parties = list(db.scalars(select(Party).where(Party.case_id == case.id)).all())
     meta_dict = dict(summary.get("meta") or {})
     cite_no = str(meta_dict.get("citation_number") or case.cause_number or "See Ticket").strip()
-    court_city = str(meta_dict.get("court_city") or case.county or "Texas Municipal / JP Court").strip()
+    court_city = str(meta_dict.get("court_name") or meta_dict.get("court_city") or case.county or "Texas Municipal / JP Court").strip()
     app_date_str = str(summary.get("appearance_date") or "").strip()
 
     # Build deterministic RFC 5545 .ics calendar reminders for 90-day DSC & 180-day Deferred Disposition completion
@@ -1915,18 +1917,18 @@ def download_municipal_resolution_kit(case_id: str, door: str = "", db: Session 
             pf = departure_packet._build_user_accepted_prefill(db, case, parties, 0.0, doc_id)
             pdf_bytes, _ = library_42.generate_library_42_pdf(doc_id, prefill=pf)
             zf.writestr(f"{idx:02d}_{doc_id}.pdf", pdf_bytes)
-        # Bonus 05: Safe-Harbor Motion to Recall Capias/FTA Warrant (CCP Arts. 45A.107, 45A.251)
+        # Bonus 05: Safe-Harbor Motion to Recall Arrest / Capias Warrant (CCP Arts. 45A.104, 45A.251, 45A.259)
         warrant_pf = departure_packet._build_user_accepted_prefill(db, case, parties, 0.0, "tx_mun_06_warrant_recall_safe_harbor")
         warrant_pf["section_1"] = f"Citation / Cause #: {cite_no} | Court: {court_city} | Appearance Date: {app_date_str or 'See Ticket'}"
         warrant_pf["section_2"] = (
-            "Defendant voluntarily appears in good faith under Texas Safe-Harbor law (Tex. Code Crim. Proc. Art. 45A.107) "
-            "and respectfully requests immediate recall of any Capias / Failure-to-Appear warrant and a court setting."
+            "Defendant voluntarily appears in good faith under Texas Safe-Harbor law (Tex. Code Crim. Proc. Art. 45A.104 & Art. 45A.259) "
+            "and respectfully requests immediate recall of any Arrest / Capias / FTA warrant and a docket setting."
         )
         warrant_pf["section_3"] = f"Requested Resolution Path: {door_obj['title']} ({door_obj['rule']})."
         warrant_pf["opt_1"] = True
         warrant_pf["opt_2"] = True
         warrant_pdf, _ = library_42.generate_library_42_pdf("tx_mun_06_warrant_recall_safe_harbor", prefill=warrant_pf)
-        zf.writestr("05_Motion_to_Recall_Warrant_Safe_Harbor_45A107.pdf", warrant_pdf)
+        zf.writestr("05_Motion_to_Recall_Warrant_Safe_Harbor_45A104.pdf", warrant_pdf)
         # Bonus 06: 90-Day DSC & 180-Day Deferred Disposition Calendar Reminders (.ics)
         zf.writestr("06_Probation_Completion_Reminders.ics", ics_content.encode("utf-8"))
 
