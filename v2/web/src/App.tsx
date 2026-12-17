@@ -248,6 +248,22 @@ export function App() {
     setDemoTourSignal((n) => n + 1);
   };
 
+  const openIsolatedTrack = async (track: "civil" | "family" | "municipal" | "criminal") => {
+    const trackKey = `cf2.caseId.${track}`;
+    const savedTrackId = localStorage.getItem(trackKey);
+    const c = await api.openTrackCase(track, savedTrackId).catch(() => null);
+    if (!c) return null;
+    localStorage.setItem(CASE_KEY, c.id);
+    localStorage.setItem(trackKey, c.id);
+    resetBadges();
+    setCase(c);
+    send({ type: "SET_POSTURE", posture: c.posture || "" });
+    send({ type: "SYNC", station: c.current_station });
+    view(c.current_station !== CLOSED ? c.current_station : "S01");
+    bumpGate();
+    return c;
+  };
+
   const canMove = (evt?: string) =>
     snap.can(evt ? { type: "BRANCH", event: evt } : { type: "NEXT" });
 
@@ -293,11 +309,7 @@ export function App() {
                 type="button"
                 className="tool"
                 onClick={async () => {
-                  const updated = await api.saveS01(caseData.id, { track: "civil" }).catch(() => null);
-                  if (updated) {
-                    setCase(updated);
-                    bumpGate();
-                  }
+                  await openIsolatedTrack("civil");
                   setHallView(true);
                   setKioskOpen(false);
                 }}
@@ -453,6 +465,9 @@ export function App() {
             setPanelOpen(false);
             if (demoMode && hallView && (caseData?.track || "civil") !== "civil") {
               await loadDemoTrack("civil", { openKiosk: true, openHall: false });
+            } else if (!demoMode && hallView && (caseData?.track || "civil") !== "civil") {
+              await openIsolatedTrack("civil");
+              setKioskOpen(true);
             } else {
               setKioskOpen(true);
             }
@@ -469,18 +484,11 @@ export function App() {
             setLockedWing(null);
             if (demoMode) {
               await loadDemoTrack("municipal");
-            } else if (caseData) {
-              const updated = await api
-                .saveS01(caseData.id, { track: "municipal" })
-                .catch(() => null);
-              if (updated) {
-                setCase(updated);
-                bumpGate();
-              } else {
+            } else {
+              const isolated = await openIsolatedTrack("municipal");
+              if (!isolated) {
                 setTrafficWindowOpen(true);
               }
-            } else {
-              setTrafficWindowOpen(true);
             }
             api.trackEvent("ticket_window_open", "hall_booth", ((caseData as { jurisdiction?: string } | null)?.jurisdiction || "TX"));
           }}
@@ -494,19 +502,8 @@ export function App() {
             const criminalEnabled = (auth?.enabled_tracks ?? ["civil", "municipal", "family"]).includes("criminal");
             if (w === "criminal" && criminalEnabled) {
               setLockedWing(null);
-              if (caseData && !demoMode) {
-                const updated = await api
-                  .saveS01(caseData.id, {
-                    track: "criminal",
-                    court_tier: "district",
-                  })
-                  .catch(() => null);
-                if (updated) {
-                  setCase(updated);
-                  bumpGate();
-                } else {
-                  setCase({ ...caseData, track: "criminal", court_tier: "district" });
-                }
+              if (!demoMode) {
+                await openIsolatedTrack("criminal");
               } else if (caseData && demoMode) {
                 setCase({ ...caseData, track: "criminal", court_tier: "district" });
               }
@@ -517,25 +514,8 @@ export function App() {
             }
             if (w === "family" && familyEnabled) {
               setLockedWing(null);
-              if (caseData && !demoMode) {
-                const updated = await api
-                  .saveS01(caseData.id, {
-                    track: "family",
-                    family_subtrack: caseData.family_subtrack || "divorce",
-                    court_tier: caseData.court_tier === "county" ? "county" : "district",
-                  })
-                  .catch(() => null);
-                if (updated) {
-                  setCase(updated);
-                  bumpGate();
-                } else {
-                  setCase({
-                    ...caseData,
-                    track: "family",
-                    family_subtrack: caseData.family_subtrack || "divorce",
-                    court_tier: caseData.court_tier === "county" ? "county" : "district",
-                  });
-                }
+              if (!demoMode) {
+                await openIsolatedTrack("family");
               } else if (demoMode) {
                 await loadDemoTrack("family", { openKiosk: true, openHall: false });
                 api.trackEvent("family_wing_open", "hall_wing", ((caseData as { jurisdiction?: string } | null)?.jurisdiction || "TX"));

@@ -621,7 +621,13 @@ export interface GuideNavAction {
 }
 
 export const api = {
-  createCase: () => call<CaseData>("/cases", { method: "POST" }),
+  createCase: (track?: "civil" | "family" | "municipal" | "criminal") =>
+    call<CaseData>(track ? `/cases?track=${encodeURIComponent(track)}` : "/cases", { method: "POST" }),
+  openTrackCase: (track: "civil" | "family" | "municipal" | "criminal", existingCaseId?: string | null) =>
+    call<CaseData>(
+      `/cases/open-track?track=${encodeURIComponent(track)}${existingCaseId ? `&existing_case_id=${encodeURIComponent(existingCaseId)}` : ""}`,
+      { method: "POST" },
+    ),
   getCase: (id: string) => call<CaseData>(`/cases/${id}`),
   deleteCase: (id: string) => call<{ deleted: boolean; case_id: string }>(`/cases/${id}`, { method: "DELETE" }),
   flagAiOutput: (id: string, category = "extraction_error", note = "") =>

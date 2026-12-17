@@ -65,6 +65,7 @@ export function EFileWorkbench(props: {
   const [notice, setNotice] = useState("");
   const [polishedFacts, setPolishedFacts] = useState<string>("");
   const [criminalSummary, setCriminalSummary] = useState<CriminalSummaryData | null>(null);
+  const [companionOpen, setCompanionOpen] = useState(false);
 
   const id = caseData?.id ?? "";
   const isDef = caseData?.role === "defendant";
@@ -309,7 +310,7 @@ export function EFileWorkbench(props: {
     (crtLockedByLedger && tier === "crt") ||
     (smallClaimsLockedByLedger && tier === "small_claims");
   const trcp47Band =
-    !isBc && !isFamily && !isJp && ledgerAmt > 0
+    !isBc && !isFamily && !isCriminalTrack && !isJp && ledgerAmt > 0
       ? ledgerAmt > 1_000_000
         ? "TRCP 47(c)(4) · Over $1,000,000 (Level 2/3 Discovery)"
         : ledgerAmt > 250_000
@@ -357,8 +358,8 @@ export function EFileWorkbench(props: {
           </div>
           <div className="hint" style={{ margin: 0 }}>
             {isBc
-              ? "Left: your BC drafting packet & live scanner bar · Right: pre-answered BC CSO rail (tap any step to change)"
-              : "Left: your stacked packet & live scanner bar · Right: pre-answered eFileTexas rail (tap any step to change)"}
+              ? "Left: your BC drafting packet & live scanner bar · Right: BC CSO Checklist (tap any step to change)"
+              : "Left: your stacked packet & live scanner bar · Right: eFileTexas Checklist (tap any step to change)"}
           </div>
         </div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -384,7 +385,7 @@ export function EFileWorkbench(props: {
                   `Locked: ledger ($${ledgerAmt.toLocaleString("en-US")}) exceeds standard $250,000 Texas County Court at Law cap (Tex. Gov't Code § 25.0003) — select District Court or Texas Business Court`,
                 ],
                 ["district", "District Court", false, ""],
-                ...(!isFamily
+                ...(!isFamily && (ledgerAmt >= 1_000_000 || tier === "business")
                   ? ([["business", "Business Court (Ch. 25A)", false, ""]] as const)
                   : ([] as const)),
               ] as const)
@@ -637,58 +638,69 @@ export function EFileWorkbench(props: {
                 fontSize: 12,
               }}
             >
-              <b style={{ color: "#e8c46b", fontSize: 11.5 }}>
-                📎 Companion Proof Uploads (Separate from Lead Petition Receipt)
-              </b>
-              {(
-                [
-                  ...(!isJp ? [["civil_case_info_sheet", "Civil Case Information Sheet (TRCP 78a)", "civil_case_info_sheet"]] : []),
-                  [
-                    feeMode === "fee_waiver" ? "inability_statement" : "fee_receipt",
-                    feeMode === "fee_waiver" ? "Signed Statement of Inability" : "Filing Fee Payment Receipt",
-                    "fee_or_inability",
-                  ],
-                  ["petition_exhibits", "Petition Exhibits (optional, separate from S04 Vault)", "petition_exhibits"],
-                ] as [string, string, string][]
-              ).map(([docKind, lbl, gateId]) => {
-                const row = (s08?.packet_gates ?? []).find((g) => g.id === gateId);
-                return (
-                  <div key={docKind} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", gap: 6, alignItems: "center" }}>
-                      <span>
-                        {row?.satisfied ? "✓ " : "○ "}
-                        <b>{lbl}</b>
-                      </span>
-                      <span className="rule" style={{ fontSize: 10.5 }}>
-                        {row?.status || "UNTESTED"}
-                      </span>
-                    </div>
-                    <DropZone
-                      busy={busy}
-                      label={`Drop ${lbl} (.pdf / photo)`}
-                      accept=".pdf,.txt,image/*"
-                      onFile={async (f) => {
-                        setBusy(true);
-                        setErr("");
-                        try {
-                          const next = await api.uploadS08Companion(id, docKind, f);
-                          setS08(next);
-                          setNotice(next.notice);
-                          bumpGate();
-                        } catch (e) {
-                          setErr(e instanceof ApiError ? e.message : "Could not upload companion document.");
-                        } finally {
-                          setBusy(false);
-                        }
-                      }}
-                    />
-                  </div>
-                );
-              })}
+              <button
+                type="button"
+                className="chip chip-mini"
+                style={{ alignSelf: "flex-start" }}
+                onClick={() => setCompanionOpen((v) => !v)}
+              >
+                {companionOpen ? "▾ 📎 Companion Proof Uploads" : "▸ 📎 Companion Proof Uploads"}
+              </button>
+              {companionOpen ? (
+                <>
+                  {(
+                    [
+                      ...(!isJp ? [["civil_case_info_sheet", "Civil Case Information Sheet (TRCP 78a)", "civil_case_info_sheet"]] : []),
+                      [
+                        feeMode === "fee_waiver" ? "inability_statement" : "fee_receipt",
+                        feeMode === "fee_waiver" ? "Signed Statement of Inability" : "Filing Fee Payment Receipt",
+                        "fee_or_inability",
+                      ],
+                      ["petition_exhibits", "Petition Exhibits (optional, separate from S04 Vault)", "petition_exhibits"],
+                    ] as [string, string, string][]
+                  ).map(([docKind, lbl, gateId]) => {
+                    const row = (s08?.packet_gates ?? []).find((g) => g.id === gateId);
+                    const statusLabel = !row?.status || row.status === "UNTESTED" ? "Not Uploaded" : row.status;
+                    return (
+                      <div key={docKind} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", gap: 6, alignItems: "center" }}>
+                          <span>
+                            {row?.satisfied ? "✓ " : "○ "}
+                            <b>{lbl}</b>
+                          </span>
+                          <span className="rule" style={{ fontSize: 10.5 }}>
+                            {statusLabel}
+                          </span>
+                        </div>
+                        <DropZone
+                          busy={busy}
+                          label={`Drop ${lbl} (.pdf / photo)`}
+                          accept=".pdf,.txt,image/*"
+                          onFile={async (f) => {
+                            setBusy(true);
+                            setErr("");
+                            try {
+                              const next = await api.uploadS08Companion(id, docKind, f);
+                              setS08(next);
+                              setNotice(next.notice);
+                              bumpGate();
+                            } catch (e) {
+                              setErr(e instanceof ApiError ? e.message : "Could not upload companion document.");
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                        />
+                      </div>
+                    );
+                  })}
+                </>
+              ) : null}
             </div>
           ) : null}
 
-          {/* Visible Case Ledger Total BEFORE the scanner judges */}
+          {/* Visible Case Ledger Total BEFORE the scanner judges (Civil Track Only) */}
+          {!isFamilyTrack && !isCriminalTrack ? (
           <div
             style={{
               display: "flex",
@@ -716,7 +728,7 @@ export function EFileWorkbench(props: {
                   ? "⛔ Ledger Cross-Check Mismatch"
                   : isDef
                     ? "🛡️ Defendant Ledger (Counterclaim Damages)"
-                    : "💰 Case Ledger Total (Scanner Target)"}
+                    : "💰 Claimed Total"}
               </div>
               <div style={{ fontSize: 11, color: totalMismatch ? "#fecaca" : "#cbd5e1" }}>
                 {totalMismatch
@@ -741,6 +753,7 @@ export function EFileWorkbench(props: {
               ) : null}
             </div>
           </div>
+          ) : null}
 
           {/* Physical Inspection Scanner Counter */}
           <div
@@ -869,7 +882,7 @@ export function EFileWorkbench(props: {
           }}
         >
           <b style={{ fontSize: 12, letterSpacing: 0.9, color: "#e8c46b" }}>
-            📋 {isBc ? "BC COURT SERVICES ONLINE (CSO) RAIL (PRE-ANSWERED · TAP TO CHANGE)" : "eFILETEXAS VERTICAL RAIL (PRE-ANSWERED · TAP TO CHANGE)"}
+            📋 {isBc ? "BC Court Services Online (CSO) Checklist" : "eFileTexas Checklist"}
           </b>
 
           {/* 1. Filing Code */}

@@ -60,6 +60,7 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
   const [facts, setFacts] = useState<FactCard[]>([]);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [draftNote, setDraftNote] = useState("");
+  const [noteOpen, setNoteOpen] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
   const [quickClaim, setQuickClaim] = useState("debt_contract");
   const [busy, setBusy] = useState(false);
@@ -95,6 +96,7 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
 
   useEffect(() => {
     setDraftNote(notes[selectedIso] ?? "");
+    setNoteOpen(false);
     setSavedFlash(false);
   }, [selectedIso, notes]);
 
@@ -717,11 +719,6 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
               gap: 10,
             }}
           >
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <b style={{ color: "#f2c14e", fontSize: 13.5 }}>📝 Daily Notes · {selectedIso}</b>
-              {savedFlash ? <span style={{ fontSize: 12, color: "#86efac" }}>✓ Saved</span> : null}
-            </div>
-
             {dayItems.clocks.map((ck, i) => (
               <div
                 key={`ck-${i}`}
@@ -755,37 +752,61 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
               </div>
             ))}
 
-            <textarea
-              data-optional-edit
-              rows={2}
-              value={draftNote}
-              onChange={(e) => setDraftNote(e.target.value)}
-              placeholder={`Add a daily note for ${selectedIso}…`}
-              style={{ width: "100%", borderRadius: 8, padding: 10, fontSize: 13.5 }}
-            />
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-              {notes[selectedIso] ? (
-                <button
-                  type="button"
-                  className="chip chip-mini"
-                  onClick={() => {
-                    setDraftNote("");
-                    const next = { ...notes };
-                    delete next[selectedIso];
-                    setNotes(next);
-                    saveNotes(id, next);
-                  }}
-                >
-                  Clear Note
+            {noteOpen || Boolean(notes[selectedIso]) ? (
+              <>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                  <b style={{ color: "#f2c14e", fontSize: 13.5 }}>📝 Daily Notes · {selectedIso}</b>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    {savedFlash ? <span style={{ fontSize: 12, color: "#86efac" }}>✓ Saved</span> : null}
+                    {!notes[selectedIso] ? (
+                      <button type="button" className="chip chip-mini" onClick={() => setNoteOpen(false)}>
+                        Hide
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+                <textarea
+                  data-optional-edit
+                  rows={2}
+                  value={draftNote}
+                  onChange={(e) => setDraftNote(e.target.value)}
+                  placeholder={`Add a daily note for ${selectedIso}…`}
+                  style={{ width: "100%", borderRadius: 8, padding: 10, fontSize: 13.5 }}
+                />
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                  {notes[selectedIso] ? (
+                    <button
+                      type="button"
+                      className="chip chip-mini"
+                      onClick={() => {
+                        setDraftNote("");
+                        const next = { ...notes };
+                        delete next[selectedIso];
+                        setNotes(next);
+                        saveNotes(id, next);
+                        setNoteOpen(false);
+                      }}
+                    >
+                      Clear Note
+                    </button>
+                  ) : null}
+                  <button type="button" className="chip chip-mini chip-on" onClick={handleSaveNote}>
+                    💾 Save Note
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                <button type="button" className="chip chip-mini" onClick={() => setNoteOpen(true)}>
+                  📝 Add Note for {selectedIso}
                 </button>
-              ) : null}
-              <button type="button" className="chip chip-mini chip-on" onClick={handleSaveNote}>
-                💾 Save Note
-              </button>
-            </div>
+                {savedFlash ? <span style={{ fontSize: 12, color: "#86efac" }}>✓ Saved</span> : null}
+              </div>
+            )}
           </div>
 
-          {/* Compact Stage 2 Clock Computation Strip (Tap Calendar Day + Accept/Cut -> Stage 2 Green) */}
+          {/* Compact Stage 2 Clock Computation Strip (Civil Track Only — Family & Criminal have native top bars) */}
+          {(caseData.track || "civil") !== "family" && (caseData.track || "civil") !== "criminal" ? (
           <div
             style={{
               padding: 12,
@@ -954,8 +975,11 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
               </div>
             ) : null}
           </div>
+          ) : (
+            err ? <p className="error" style={{ margin: 0 }}>{err}</p> : null
+          )}
 
-          {/* Service #2: Automated Deadline Alerts (Resend Email + Twilio SMS) & Service #1: 1-Click Certified Mail (Lob) */}
+          {/* Service #2: Automated Deadline Alerts (Resend Email + optional SMS when live) & Service #1: 1-Click Certified Mail (Lob) */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 10 }}>
             <div
               style={{
@@ -970,7 +994,9 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
               }}
             >
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-                <b style={{ color: "#e8c46b" }}>🔔 Deadline Alerts (Email &amp; SMS)</b>
+                <b style={{ color: "#e8c46b" }}>
+                  {alertState?.channels.sms === "live" ? "🔔 Deadline Alerts (Email & SMS)" : "🔔 Deadline Alerts (Email)"}
+                </b>
                 <span style={{ fontSize: 10.5, color: "#93c5fd" }}>
                   {alertState?.channels.email === "live" || alertState?.channels.sms === "live" ? "Active" : "Included"}
                 </span>
@@ -980,7 +1006,9 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
               </div>
               <div style={{ fontSize: 11.5, color: "#e2e8f0", background: "rgba(15,23,42,0.55)", padding: "6px 8px", borderRadius: 6 }}>
                 <div>Email: <b>{alertState?.email || "Add in Clerk Kiosk"}</b></div>
-                <div>SMS: <b>{alertState?.phone || "Add in Clerk Kiosk"}</b></div>
+                {alertState?.channels.sms === "live" ? (
+                  <div>SMS: <b>{alertState?.phone || "Add in Clerk Kiosk"}</b></div>
+                ) : null}
               </div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                 <button
@@ -1001,28 +1029,30 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
                 >
                   {alertState?.email_opt_in ? "✓ Email On" : "○ Email Off"}
                 </button>
-                <button
-                  type="button"
-                  className={alertState?.sms_opt_in ? "chip chip-mini chip-on" : "chip chip-mini"}
-                  disabled={busy}
-                  onClick={async () => {
-                    setBusy(true);
-                    setSvcNotice("");
-                    try {
-                      const next = await api.saveAlerts(id, { phone: alertState?.phone || "", sms_opt_in: !alertState?.sms_opt_in });
-                      setAlertState(next);
-                      setSvcNotice(next.sms_opt_in ? "✓ SMS deadline alerts enabled." : "SMS alerts paused.");
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                >
-                  {alertState?.sms_opt_in ? "✓ SMS On" : "○ SMS Off"}
-                </button>
+                {alertState?.channels.sms === "live" ? (
+                  <button
+                    type="button"
+                    className={alertState?.sms_opt_in ? "chip chip-mini chip-on" : "chip chip-mini"}
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      setSvcNotice("");
+                      try {
+                        const next = await api.saveAlerts(id, { phone: alertState?.phone || "", sms_opt_in: !alertState?.sms_opt_in });
+                        setAlertState(next);
+                        setSvcNotice(next.sms_opt_in ? "✓ SMS deadline alerts enabled." : "SMS alerts paused.");
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    {alertState?.sms_opt_in ? "✓ SMS On" : "○ SMS Off"}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="chip chip-mini"
-                  disabled={busy || (!alertState?.email_opt_in && !alertState?.sms_opt_in)}
+                  disabled={busy || (!alertState?.email_opt_in && !(alertState?.channels.sms === "live" && alertState?.sms_opt_in))}
                   onClick={async () => {
                     setBusy(true);
                     setSvcNotice("");

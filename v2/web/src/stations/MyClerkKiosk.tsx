@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, type CaseGraphData, type PendingParseResult, type S02Data, type S03Data, type S04Data } from "../api";
+import { api, ApiError, type CaseGraphData, type CriminalSummaryData, type PendingParseResult, type S02Data, type S03Data, type S04Data } from "../api";
 import { speak, stopSpeaking } from "../edu/speak";
 import { DropZone } from "../input/cards";
 import { DateTap } from "../input/DateTap";
@@ -39,6 +39,7 @@ export function MyClerkKiosk(props: {
   const [jurisdictions, setJurisdictions] = useState<{ code: string; short_label: string }[]>([]);
   const [dismissedJurSug, setDismissedJurSug] = useState("");
   const [copied, setCopied] = useState(false);
+  const [criminalSummary, setCriminalSummary] = useState<CriminalSummaryData | null>(null);
 
   useEffect(() => {
     void api
@@ -82,6 +83,12 @@ export function MyClerkKiosk(props: {
       void refreshReview(false);
     }
   }, [caseData?.id, caseData?.unlocked.length, refreshReview]);
+
+  useEffect(() => {
+    if (id && caseData?.track === "criminal") {
+      void api.getCriminalSummary(id).then(setCriminalSummary).catch(() => null);
+    }
+  }, [id, caseData?.track]);
 
   if (!caseData) return null;
 
@@ -509,19 +516,23 @@ export function MyClerkKiosk(props: {
               padding: "10px 14px",
               borderRadius: 10,
               background: "rgba(18, 25, 38, 0.92)",
-              border: caseData.role ? "1px solid rgba(74,222,128,0.45)" : "1.5px solid #f2c14e",
+              border: caseData.role || caseData.track === "criminal" ? "1px solid rgba(74,222,128,0.45)" : "1.5px solid #f2c14e",
             }}
           >
             <div>
               <div style={{ fontSize: 11.5, fontWeight: 800, color: "#f2c14e", letterSpacing: 0.6 }}>
-                1 · SELECT YOUR ROLE FIRST (NEVER GUESSED)
+                {caseData.track === "criminal"
+                  ? "1 · SELECT YOUR CRIMINAL SUB-TRACK"
+                  : "1 · SELECT YOUR ROLE FIRST (NEVER GUESSED)"}
               </div>
               <div style={{ fontSize: 11.5, color: "#cbd5e1" }}>
-                {caseData.role === "defendant"
-                  ? "🛡️ Defendant track active — Answer Deadline & Default Warning armed."
-                  : caseData.role === "plaintiff"
-                    ? "⚔️ Plaintiff track active — Limitations & Damages Ledger armed."
-                    : "Tap one button below before speaking, typing, or dropping papers."}
+                {caseData.track === "criminal"
+                  ? "Choose your Texas criminal or record-clearing path below before speaking, typing, or dropping papers."
+                  : caseData.role === "defendant"
+                    ? "🛡️ Defendant track active — Answer Deadline & Default Warning armed."
+                    : caseData.role === "plaintiff"
+                      ? "⚔️ Plaintiff track active — Limitations & Damages Ledger armed."
+                      : "Tap one button below before speaking, typing, or dropping papers."}
               </div>
             </div>
             {jurisdictions.length > 1 ? (
@@ -559,7 +570,8 @@ export function MyClerkKiosk(props: {
                 })}
               </div>
             ) : null}
-            {s02?.pending_jurisdiction &&
+            {jurisdictions.length > 1 &&
+            s02?.pending_jurisdiction &&
             s02.pending_jurisdiction.code !== ((caseData as { jurisdiction?: string }).jurisdiction || "TX") &&
             dismissedJurSug !== s02.pending_jurisdiction.code ? (
               <div
@@ -732,6 +744,41 @@ export function MyClerkKiosk(props: {
                 </div>
               </div>
             ) : null}
+            {caseData.track === "criminal" ? (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 8, width: "100%" }}>
+                {(
+                  [
+                    ["expunction", "Expunction · Ch. 55A"],
+                    ["nondisclosure", "Nondisclosure · Ch. 411"],
+                    ["defense_prep", "Active Defense Prep"],
+                    ["code_cure", "City Code Cure"],
+                  ] as const
+                ).map(([subtrack, label]) => (
+                  <button
+                    key={subtrack}
+                    type="button"
+                    disabled={busy}
+                    className={(criminalSummary?.subtrack || "expunction") === subtrack ? "chip chip-on" : "chip"}
+                    style={{ padding: "10px 12px", fontWeight: 700, fontSize: 12.5 }}
+                    onClick={async () => {
+                      setBusy(true);
+                      setErr("");
+                      try {
+                        const res = await api.saveCriminalMeta(id, { subtrack });
+                        setCriminalSummary(res);
+                        bumpGate();
+                      } catch (e) {
+                        setErr(e instanceof ApiError ? e.message : "Could not update criminal sub-track.");
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : (
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
               <button
                 type="button"
@@ -814,6 +861,7 @@ export function MyClerkKiosk(props: {
                 </span>
               </button>
             </div>
+            )}
             {caseData.track === "family" ? (
               <div
                 style={{
@@ -959,7 +1007,7 @@ export function MyClerkKiosk(props: {
           </div>
 
           {/* Defendant Fast-Path: 1-Tap Date Served + PENDING Served Petition Drop */}
-          {caseData.role === "defendant" ? (
+          {caseData.role === "defendant" && caseData.track !== "criminal" ? (
             <div
               style={{
                 padding: "12px 14px",
@@ -1131,8 +1179,8 @@ export function MyClerkKiosk(props: {
               borderRadius: 12,
               background: "rgba(31,58,95,0.32)",
               border: "1px solid rgba(212,168,67,0.5)",
-              opacity: caseData.role ? 1 : 0.5,
-              pointerEvents: caseData.role ? "auto" : "none",
+              opacity: caseData.role || caseData.track === "criminal" ? 1 : 0.5,
+              pointerEvents: caseData.role || caseData.track === "criminal" ? "auto" : "none",
             }}
           >
             <button
@@ -1454,7 +1502,7 @@ export function MyClerkKiosk(props: {
                     </div>
                   ))}
 
-                  {statements.map((st) => (
+                  {statements.length > 0 ? statements.map((st) => (
                     <div
                       key={st.id}
                       style={{
@@ -1484,9 +1532,9 @@ export function MyClerkKiosk(props: {
                         </button>
                       </div>
                     </div>
-                  ))}
+                  )) : null}
 
-                  {conflicts.map((cf) => (
+                  {conflicts.length > 0 ? conflicts.map((cf) => (
                     <div
                       key={cf.id}
                       style={{
@@ -1519,7 +1567,7 @@ export function MyClerkKiosk(props: {
                         </button>
                       </div>
                     </div>
-                  ))}
+                  )) : null}
 
                   {exhibits.map((ex) => (
                     <div

@@ -256,23 +256,79 @@ def get_jurisdictions():
     return {"enabled": list_enabled_cartridges(), "tracks": enabled_track_codes()}
 
 
+def _init_track_case(user_id: str, track: str) -> Case:
+    trk = (track or "civil").strip().lower()
+    if trk == "family":
+        return Case(user_id=user_id, track="family", family_subtrack="divorce", court_tier="district")
+    if trk == "municipal":
+        return Case(user_id=user_id, track="municipal", role="defendant")
+    if trk == "criminal":
+        return Case(
+            user_id=user_id,
+            track="criminal",
+            role="defendant",
+            court_tier="district",
+            m6_state={"criminal": {"subtrack": "expunction"}},
+        )
+    return Case(user_id=user_id, track="civil")
+
+
 @app.post("/api/v2/cases", status_code=201)
-def create_case(request: Request, db: Session = Depends(get_db)):
+def create_case(request: Request, track: str = "civil", db: Session = Depends(get_db)):
     user = get_current_user(request, db)
     if auth_required() and not user:
         raise HTTPException(401, "Sign in with your Magic Link to create a case.")
+    trk = (track or "civil").strip().lower()
+    if trk not in enabled_track_codes():
+        raise HTTPException(422, f"Court track '{trk}' is not enabled on this server.")
     if user and not is_dev_user(user):
         max_cases = int((os.getenv("CF2_MAX_CASES_PER_USER") or "1").strip() or "1")
-        existing = list(db.scalars(select(Case).where(Case.user_id == user.id)).all())
+        existing = list(
+            db.scalars(select(Case).where(Case.user_id == user.id, Case.track == trk)).all()
+        )
         if max_cases > 0 and len(existing) >= max_cases:
             raise HTTPException(
                 402,
                 {
-                    "detail": "Beta accounts include 1 full case with unlimited edits, scans, and Binder recompiles.",
+                    "detail": "Beta accounts include 1 full case per track with unlimited edits, scans, and Binder recompiles.",
                     "active_case_id": existing[0].id,
                 },
             )
-    case = Case(user_id=user.id if user else "")
+    case = _init_track_case(user.id if user else "", trk)
+    db.add(case)
+    db.commit()
+    return _case_out(db, case)
+
+
+@app.post("/api/v2/cases/open-track")
+def open_or_create_track_case(
+    request: Request,
+    track: str = "civil",
+    existing_case_id: str | None = None,
+    db: Session = Depends(get_db),
+):
+    """Return an isolated Case strictly scoped to `track` (eliminates cross-track party/exhibit/clock bleed)."""
+    user = get_current_user(request, db)
+    if auth_required() and not user:
+        raise HTTPException(401, "Sign in with your Magic Link to open a track.")
+    trk = (track or "civil").strip().lower()
+    if trk not in enabled_track_codes():
+        raise HTTPException(422, f"Court track '{trk}' is not enabled on this server.")
+
+    # 1. If authenticated, reuse the user's existing case for this exact track
+    if user:
+        owned = db.scalar(
+            select(Case).where(Case.user_id == user.id, Case.track == trk).order_by(Case.created_at.desc())
+        )
+        if owned:
+            return _case_out(db, owned)
+    # 2. If unauthenticated local mode, reuse the caller's saved per-track case ID if it matches `trk`
+    elif existing_case_id and existing_case_id not in DEMO_CASE_IDS:
+        cand = db.get(Case, existing_case_id)
+        if cand and (cand.track or "civil").lower() == trk:
+            return _case_out(db, cand)
+
+    case = _init_track_case(user.id if user else "", trk)
     db.add(case)
     db.commit()
     return _case_out(db, case)
