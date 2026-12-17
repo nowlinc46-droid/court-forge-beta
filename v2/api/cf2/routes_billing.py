@@ -63,7 +63,12 @@ def is_binder_unlocked(db: Session, case_id: str) -> bool:
     if case and case.user_id:
         user = db.get(User, case.user_id)
         if user and user.email:
-            required_kind = "family_suite" if (case.track or "civil").lower() == "family" else "civil_suite"
+            trk_low = (case.track or "civil").lower()
+            required_kind = (
+                "family_suite"
+                if trk_low == "family"
+                else ("criminal_suite" if trk_low == "criminal" else "civil_suite")
+            )
             ent = db.scalar(
                 select(WhopEntitlement).where(
                     WhopEntitlement.email == user.email.strip().lower(),

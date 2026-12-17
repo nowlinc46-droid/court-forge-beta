@@ -4,6 +4,7 @@ import {
   ApiError,
   type CertifiedMailState,
   type ClockCard,
+  type CriminalSummaryData,
   type DeadlineAlertState,
   type FactCard,
   type FamilySummaryData,
@@ -66,6 +67,7 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
   const [svcNotice, setSvcNotice] = useState("");
   const [alertState, setAlertState] = useState<DeadlineAlertState | null>(null);
   const [familySummary, setFamilySummary] = useState<FamilySummaryData | null>(null);
+  const [criminalSummary, setCriminalSummary] = useState<CriminalSummaryData | null>(null);
   const [mailState, setMailState] = useState<CertifiedMailState | null>(null);
   const [mailOpen, setMailOpen] = useState(false);
   const [noticeKind, setNoticeKind] = useState("dtpa_60");
@@ -86,6 +88,8 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
     api.getS02(id).then((d2) => setFacts(d2.facts || [])).catch(() => null);
     if ((caseData?.track || "civil") === "family") {
       api.getFamilySummary(id).then(setFamilySummary).catch(() => null);
+    } else if ((caseData?.track || "civil") === "criminal") {
+      api.getCriminalSummary(id).then(setCriminalSummary).catch(() => null);
     }
   }, [id, todayIso, gateTick, caseData?.track]);
 
@@ -322,6 +326,80 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
             </button>
           </div>
         </div>
+
+        {(caseData?.track || "civil") === "criminal" ? (
+          <div
+            style={{
+              padding: "12px 20px",
+              background: "linear-gradient(90deg, rgba(127,29,29,0.28), rgba(30,58,138,0.28))",
+              borderBottom: "1px solid rgba(248,113,113,0.45)",
+              display: "flex",
+              flexDirection: "column",
+              gap: 8,
+              fontSize: 12.5,
+            }}
+          >
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <b style={{ color: "#fca5a5" }}>
+                ⚖️ TEXAS CRIMINAL &amp; RECORD-CLEARING CLOCKS ({(criminalSummary?.subtrack || "expunction").toUpperCase()})
+              </b>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                {(
+                  [
+                    ["expunction", "Expunction (Ch. 55A)"],
+                    ["nondisclosure", "Nondisclosure (Ch. 411)"],
+                    ["defense_prep", "Active Defense Prep"],
+                    ["code_cure", "City Code Cure"],
+                  ] as const
+                ).map(([sub, lbl]) => (
+                  <button
+                    key={sub}
+                    type="button"
+                    disabled={busy}
+                    className={(criminalSummary?.subtrack || "expunction") === sub ? "chip chip-mini chip-on" : "chip chip-mini"}
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        const res = await api.saveCriminalMeta(id, { subtrack: sub, arrest_date: selectedIso <= todayIso ? selectedIso : todayIso });
+                        setCriminalSummary(res);
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {criminalSummary?.sixth_amendment_notice ? (
+              <div style={{ padding: "8px 10px", borderRadius: 8, background: "rgba(185,28,28,0.26)", border: "1px solid #f87171", color: "#fecaca", fontSize: 12 }}>
+                <b>🛡️ {criminalSummary.sixth_amendment_notice}</b>
+              </div>
+            ) : null}
+            <div style={{ fontSize: 11.5, color: "#fde68a" }}>
+              <b>5th Amendment Shield:</b> {criminalSummary?.fifth_amendment_notice || "Never type self-incriminating admissions into public worksheets (U.S. Const. Amend. V)."}
+            </div>
+            {(criminalSummary?.clocks || []).length > 0 ? (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                {(criminalSummary?.clocks || []).map((ck) => (
+                  <div
+                    key={ck.kind}
+                    style={{
+                      padding: "6px 10px",
+                      borderRadius: 8,
+                      background: "rgba(15,23,42,0.78)",
+                      border: "1px solid rgba(242,193,78,0.45)",
+                      fontSize: 11.5,
+                    }}
+                  >
+                    <b>{ck.label}:</b> {ck.due_display} <span style={{ color: "#93c5fd" }}>({ck.rule_cite})</span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         {(caseData?.track || "civil") === "family" ? (
           <div

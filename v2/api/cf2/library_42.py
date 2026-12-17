@@ -680,6 +680,109 @@ FAMILY_TX_LIBRARY: list[dict[str, Any]] = [
         "checkboxes": ["<= 50 Miles — Expanded SPO Default (§ 153.3171)", "51–100 Miles — Standard SPO (§ 153.312)", "> 100 Miles — Over-100-Mile SPO (§ 153.313)", "Minor Children Identified by Initials Only (TRCP 21c)"],
         "cos": False, "verification": False, "conference": False,
     },
+
+    # ── TEXAS CRIMINAL DEFENSE PREP & RECORD-CLEARING FORMS (1–8) ──
+    {
+        "num": 1, "id": "tx_crim_01_petition_for_expunction", "track": "criminal", "category": "foundation", "station": "S06",
+        "title": "Petition for Expunction of Criminal Records", "rule": "Tex. Code Crim. Proc. Ch. 55A (Arts. 55A.051–55A.253, eff. Jan 1, 2025)", "party": "Petitioner",
+        "heading": "PETITION FOR EXPUNCTION OF CRIMINAL RECORDS (CCP CH. 55A)",
+        "intro": "TO THE HONORABLE DISTRICT COURT JUDGE: Petitioner respectfully requests an Order of Expunction destroying all records and files relating to the arrest listed below under Tex. Code Crim. Proc. Ch. 55A:",
+        "sections": [
+            ("1. PETITIONER IDENTIFYING DETAILS (Name, Address; TRCP 21c Redact SSN/DL to Last 3 Digits)", 75),
+            ("2. ARREST DATE, OFFENSE ALLEGED, COUNTY, ARRESTING AGENCY & DISPOSITION (Acquittal / Dismissal / No-Bill)", 90),
+            ("3. STATUTORY BASIS (Art. 55A.051 Immediate or Art. 55A.052 Waiting Period Completed) & AGENCIES HOLDING RECORDS", 100),
+        ],
+        "checkboxes": ["Acquitted / Pardoned (Art. 55A.051)", "Dismissed / No Charges Filed — Waiting Period Met (Art. 55A.052)", "Class C Deferred Disposition Completed", "District Court Filing (Art. 55A.251)"],
+        "cos": False, "verification": True, "conference": False,
+    },
+    {
+        "num": 2, "id": "tx_crim_02_order_of_expunction", "track": "criminal", "category": "foundation", "station": "S06",
+        "title": "Proposed Order of Expunction", "rule": "Tex. Code Crim. Proc. Art. 55A.254", "party": "Petitioner",
+        "heading": "ORDER OF EXPUNCTION (CCP CH. 55A)",
+        "intro": "On this day the Court considered Petitioner's Petition for Expunction of Criminal Records. Finding that Petitioner is entitled to expunction under Tex. Code Crim. Proc. Ch. 55A, IT IS ORDERED that:",
+        "sections": [
+            ("1. ARREST RECORD IDENTIFIED FOR EXPUNCTION (Date of Arrest, Offense, Cause/TRN Ref.)", 95),
+            ("2. RESPONDENT AGENCIES ORDERED TO RETURN OR DESTROY RECORDS (DPS, County Clerk, DA, Arresting Agency)", 125),
+        ],
+        "checkboxes": ["GRANTED — Expunction Ordered", "DENIED"],
+        "cos": False, "verification": False, "conference": False, "judge_sig": True,
+    },
+    {
+        "num": 3, "id": "tx_crim_03_petition_for_nondisclosure", "track": "criminal", "category": "foundation", "station": "S06",
+        "title": "Petition for Order of Nondisclosure (Record Sealing)", "rule": "Tex. Gov't Code Ch. 411, Subch. E-1 (§§ 411.072–411.074)", "party": "Petitioner",
+        "heading": "PETITION FOR ORDER OF NONDISCLOSURE (GOV'T CODE CH. 411, SUBCH. E-1)",
+        "intro": "TO THE HONORABLE JUDGE OF THE SENTENCING COURT: Petitioner requests an Order of Nondisclosure prohibiting criminal justice agencies from disclosing the criminal history record below to the public:",
+        "sections": [
+            ("1. ORIGINAL CASE, OFFENSE, SENTENCING COURT & DATE OF DISCHARGE / COMPLETION", 85),
+            ("2. STATUTORY ELIGIBILITY & WAITING PERIOD (Immediate / 2-Year / 5-Year under §§ 411.072–411.0736)", 95),
+            ("3. CONFIRMATION OF NO § 411.074 DISQUALIFYING OFFENSES OR NEW CONVICTIONS DURING WAIT", 85),
+        ],
+        "checkboxes": ["Deferred Adjudication Misdemeanor (§ 411.0725)", "Deferred Adjudication Felony — 5 Yr Wait (§ 411.0725(e)(2))", "First-Time Misdemeanor / DWI (§ 411.073 / § 411.0731)", "No § 411.074 Disqualifying Offenses"],
+        "cos": True, "verification": True, "conference": False,
+    },
+    {
+        "num": 4, "id": "tx_crim_04_order_of_nondisclosure", "track": "criminal", "category": "foundation", "station": "S06",
+        "title": "Proposed Order of Nondisclosure", "rule": "Tex. Gov't Code § 411.075", "party": "Petitioner",
+        "heading": "ORDER OF NONDISCLOSURE OF CRIMINAL HISTORY RECORD INFORMATION",
+        "intro": "The Court finds that Petitioner satisfies the statutory requirements of Tex. Gov't Code Ch. 411, Subch. E-1, and that issuance of an Order of Nondisclosure is in the best interest of justice:",
+        "sections": [
+            ("1. OFFENSE, CAUSE NUMBER & DATE OF DISCHARGE COVERED BY THIS ORDER", 95),
+            ("2. DIRECTIVE TO CLERK & TEXAS DPS (Tex. Gov't Code § 411.075 Sealing & Notice)", 120),
+        ],
+        "checkboxes": ["GRANTED — Nondisclosure Ordered", "DENIED"],
+        "cos": False, "verification": False, "conference": False, "judge_sig": True,
+    },
+    {
+        "num": 5, "id": "tx_crim_05_affidavit_of_indigency_counsel", "track": "criminal", "category": "foundation", "station": "S06",
+        "title": "Affidavit of Indigency & Request for Court-Appointed Counsel", "rule": "U.S. Const. Amend. VI; Tex. Code Crim. Proc. Art. 1.051 & Art. 26.04", "party": "Defendant",
+        "heading": "AFFIDAVIT OF INDIGENCY & REQUEST FOR COURT-APPOINTED COUNSEL (CCP ART. 26.04)",
+        "intro": "I am the Defendant in the above-numbered criminal cause. I am financially unable to hire a private criminal defense attorney and respectfully request court-appointed counsel under the Sixth Amendment and CCP Art. 26.04:",
+        "sections": [
+            ("1. CHARGE(S), COURT, BOND STATUS & NEXT SCHEDULED SETTING DATE", 75),
+            ("2. MONTHLY INCOME, HOUSEHOLD SIZE & ESSENTIAL LIVING EXPENSES (Do NOT include case admissions)", 95),
+            ("3. ASSETS, DEPENDENTS & PUBLIC ASSISTANCE BENEFITS (SNAP / Medicaid / SSI / TANF)", 85),
+        ],
+        "checkboxes": ["Requesting Court-Appointed Counsel (Art. 26.04)", "Currently in Custody / Unable to Post Bond", "Released on Bond — Cannot Afford Private Counsel", "Do Not Waive Sixth Amendment Right to Counsel"],
+        "cos": False, "verification": True, "conference": False,
+    },
+    {
+        "num": 6, "id": "tx_crim_06_alr_hearing_request", "track": "criminal", "category": "foundation", "station": "S06",
+        "title": "15-Day DWI ALR License Hearing Request (DPS)", "rule": "Tex. Transp. Code §§ 724.041, 524.031 (STRICT 15-DAY DEADLINE)", "party": "Defendant",
+        "heading": "REQUEST FOR ADMINISTRATIVE LICENSE REVOCATION (ALR) HEARING — 15-DAY DEADLINE",
+        "intro": "TO THE TEXAS DEPARTMENT OF PUBLIC SAFETY (ALR PROGRAM): Within 15 calendar days of receiving a Notice of Suspension, I timely request an administrative hearing under Tex. Transp. Code § 724.041 / § 524.031:",
+        "sections": [
+            ("1. DRIVER NAME, DATE OF ARREST, NOTICE DATE, COUNTY & ARRESTING AGENCY (TRCP 21c Redact Full DL/SSN)", 85),
+            ("2. CONTACT ADDRESS, PHONE & EMAIL FOR HEARING NOTICE (Submit Online via DPS Portal or Certified Mail)", 90),
+            ("3. REQUEST FOR STAY OF SUSPENSION PENDING ALR HEARING & DISCOVERY UNDER 1 TAC § 159.105", 85),
+        ],
+        "checkboxes": ["Breath / Blood Refusal Notice (Ch. 724)", "Breath / Blood Test Failure Notice (Ch. 524)", "Submitted Within 15 Calendar Days of Notice"],
+        "cos": False, "verification": False, "conference": False,
+    },
+    {
+        "num": 7, "id": "tx_crim_07_discovery_request_3914", "track": "criminal", "category": "discovery", "station": "S11",
+        "title": "Michael Morton Act Discovery Request & Checklist", "rule": "Tex. Code Crim. Proc. Art. 39.14", "party": "Defendant",
+        "heading": "REQUEST FOR PRODUCTION & INSPECTION OF DISCOVERY (CCP ART. 39.14)",
+        "intro": "Pursuant to the Michael Morton Act, Tex. Code Crim. Proc. Art. 39.14, Defendant (through counsel or pro se where permitted) requests timely production and inspection of all discoverable State evidence:",
+        "sections": [
+            ("1. OFFENSE REPORTS, OFFICER NOTES, DASH-CAM / BODY-CAM VIDEO & 911 AUDIO", 90),
+            ("2. WITNESS STATEMENTS, LAB / CALIBRATION RECORDS & EXCULPATORY / IMPEACHMENT EVIDENCE (Art. 39.14(h))", 95),
+            ("3. PRESERVATION NOTICE (Request to Preserve All Digital Video & Audio Pending Review)", 75),
+        ],
+        "checkboxes": ["Offense & Arrest Reports", "Dash-Cam & Body-Cam Video", "Lab / Breathalyzer / Radar Calibration Logs", "Art. 39.14(h) Exculpatory Evidence"],
+        "cos": True, "verification": False, "conference": False,
+    },
+    {
+        "num": 8, "id": "tx_crim_08_code_compliance_dismissal", "track": "criminal", "category": "foundation", "station": "S06",
+        "title": "Municipal Code Compliance Proof & Dismissal Request", "rule": "Tex. Code Crim. Proc. Ch. 45A (eff. Jan 1, 2025)", "party": "Defendant",
+        "heading": "NOTICE OF CODE COMPLIANCE CURE & REQUEST FOR DISMISSAL (CCP CH. 45A)",
+        "intro": "TO THE MUNICIPAL / JUSTICE COURT: Defendant submits dated proof showing the cited municipal code or ordinance condition has been cured and respectfully requests dismissal or compliance review:",
+        "sections": [
+            ("1. CITATION NUMBER, ORDINANCE CITED & DATE OF INSPECTION / CURE", 80),
+            ("2. SUMMARY OF REMEDIAL WORK COMPLETED & ATTACHED DATED PHOTO / PERMIT EXHIBITS (EX-01+)", 110),
+        ],
+        "checkboxes": ["Before & After Dated Photos Attached", "City Inspector Re-Inspection Requested / Completed", "First-Time Code Citation"],
+        "cos": False, "verification": False, "conference": False,
+    },
 ]
 
 

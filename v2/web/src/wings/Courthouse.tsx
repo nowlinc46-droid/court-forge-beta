@@ -549,6 +549,7 @@ export function Courthouse({
   onOpenTrafficWindow,
   onOpenLockedWing,
   familyEnabled = false,
+  criminalEnabled = false,
   onLaunchTrack,
 }: {
   overview: boolean;
@@ -562,6 +563,7 @@ export function Courthouse({
   onOpenTrafficWindow?: () => void;
   onOpenLockedWing?: (wingId: "family" | "criminal" | "probate") => void;
   familyEnabled?: boolean;
+  criminalEnabled?: boolean;
   onLaunchTrack?: (role: "plaintiff" | "defendant") => void;
 }) {
   const { caseData, view, viewing } = useUi();
@@ -778,10 +780,17 @@ export function Courthouse({
       sub: familyEnabled ? "Divorce · SAPCR · TRO · Minor Shield · LIVE" : "Divorce · SAPCR · Minor Shield · Opening Next",
     },
           { id: "probate" as const, x: -4.88, z: -24.4, rotY: Math.PI / 2, title: "🔒 PROBATE & ESTATES WING", sub: "Small Estate · Muniment · Coming Soon" },
-          { id: "criminal" as const, x: 4.88, z: -20.2, rotY: -Math.PI / 2, title: "🔒 CRIMINAL & CODE WING", sub: "Misdemeanors · Code Cure · Coming Soon" },
+          {
+            id: "criminal" as const,
+            x: 4.88,
+            z: -20.2,
+            rotY: -Math.PI / 2,
+            title: criminalEnabled ? "⚖️ CRIMINAL & RECORD-CLEARING" : "🔒 CRIMINAL & CODE WING",
+            sub: criminalEnabled ? "Expunction Ch. 55A · Nondisclosure · Defense Prep · LIVE" : "Expunction · Nondisclosure · Defense Prep · Coming Soon",
+          },
         ]
       ).map((wing) => {
-        const isLiveWing = wing.id === "family" && familyEnabled;
+        const isLiveWing = (wing.id === "family" && familyEnabled) || (wing.id === "criminal" && criminalEnabled);
         return (
         <group
           key={wing.id}

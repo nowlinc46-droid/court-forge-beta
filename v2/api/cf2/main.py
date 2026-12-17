@@ -325,6 +325,15 @@ def save_s01(case_id: str, body: S01In, db: Session = Depends(get_db)):
                 case.family_subtrack = "divorce"
             if not body.court_tier and (not case.court_tier or case.court_tier == "jp"):
                 case.court_tier = "district"
+        elif trk == "criminal":
+            m6 = dict(case.m6_state or {})
+            crim = dict(m6.get("criminal") or {})
+            if not crim.get("subtrack"):
+                crim["subtrack"] = "expunction"
+            m6["criminal"] = crim
+            case.m6_state = m6
+            if not body.court_tier and (not case.court_tier or case.court_tier == "jp"):
+                case.court_tier = "district"
     if body.family_subtrack is not None:
         sub = body.family_subtrack.strip().lower()
         if sub not in ("", "divorce", "sapcr", "tro_po"):
@@ -388,6 +397,48 @@ def read_gate(case_id: str, station_id: str, db: Session = Depends(get_db)):
     missing = machine.evaluate_gate(db, case, station_id)
     db.commit()
     return {"station_id": station_id, "passed": not missing, "missing": missing}
+
+
+@app.get("/api/v2/cases/{case_id}/criminal/summary")
+def get_criminal_summary(case_id: str, db: Session = Depends(get_db)):
+    from cf2.cartridges import tx_criminal
+    case = _case(db, case_id)
+    crim_meta = dict((case.m6_state or {}).get("criminal") or {})
+    return tx_criminal.build_criminal_summary(crim_meta, subtrack=str(crim_meta.get("subtrack") or "expunction"))
+
+
+class CriminalMetaIn(BaseModel):
+    subtrack: str | None = None
+    offense_level: str | None = None
+    disposition: str | None = None
+    nondisclosure_category: str | None = None
+    arrest_date: str | None = None
+    discharge_date: str | None = None
+    alr_notice_date: str | None = None
+    is_dwi: bool | None = None
+    disqualifiers: list[str] | None = None
+
+
+@app.put("/api/v2/cases/{case_id}/criminal/meta")
+def update_criminal_meta(case_id: str, body: CriminalMetaIn, db: Session = Depends(get_db)):
+    from cf2.cartridges import tx_criminal
+    case = _case(db, case_id)
+    m6 = dict(case.m6_state or {})
+    crim = dict(m6.get("criminal") or {})
+    updates = body.model_dump(exclude_none=True)
+    if "subtrack" in updates:
+        sub = str(updates["subtrack"]).strip().lower()
+        if sub not in tx_criminal.CRIMINAL_SUBTRACKS:
+            raise HTTPException(422, f"Invalid criminal subtrack '{sub}'")
+        updates["subtrack"] = sub
+    crim.update(updates)
+    m6["criminal"] = crim
+    case.m6_state = m6
+    if crim.get("subtrack") == "expunction" and case.court_tier in ("", "jp", "county"):
+        case.court_tier = "district"
+    db.commit()
+    db.refresh(case)
+    return tx_criminal.build_criminal_summary(crim, subtrack=str(crim.get("subtrack") or "expunction"))
 
 
 @app.post("/api/v2/cases/{case_id}/advance")

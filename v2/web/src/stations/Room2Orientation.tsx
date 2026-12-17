@@ -40,6 +40,7 @@ export function Room2Orientation(props: {
   const { caseData } = useUi();
   const isDueProcess = props.variant === "due_process" || (!props.variant && caseData?.track === "municipal");
   const isFamily = !isDueProcess && caseData?.track === "family";
+  const isCriminal = !isDueProcess && caseData?.track === "criminal";
   const [eduTab, setEduTab] = useState<EduScreenTab>(props.initialTab ?? "briefing");
   const [mapStationId, setMapStationId] = useState<string>(props.initialStationId || caseData?.current_station || "S01");
   const [activeRuleKey, setActiveRuleKey] = useState<string | null>(null);
@@ -87,9 +88,11 @@ export function Room2Orientation(props: {
       ? isDef
         ? "TEXAS FAMILY · RESPONDENT BRIEFING"
         : "TEXAS FAMILY · PETITIONER BRIEFING"
-      : isDef
-        ? "DEFENDANT · ORIGINAL ANSWER"
-        : "PLAINTIFF · ORIGINAL PETITION";
+      : isCriminal
+        ? "TEXAS CRIMINAL & RECORD-CLEARING BRIEFING"
+        : isDef
+          ? "DEFENDANT · ORIGINAL ANSWER"
+          : "PLAINTIFF · ORIGINAL PETITION";
 
   const finishSlideshow = () => {
     if (doneRef.current) return;
@@ -113,6 +116,13 @@ export function Room2Orientation(props: {
           "Slide Three: The Sixty-Day Wait and Waiver of Service Trap. Texas Family Code Section 6 point 702 prohibits granting a Divorce before day sixty-one unless a family-violence exception applies. Under Section 6 point 4035, a Waiver of Service MUST be notarized and signed AFTER the Petition is filed — signing earlier makes it void.",
           "Slide Four: Financial Disclosures, Expanded Possession, and Support Math. Filing an Answer triggers mandatory thirty-day financial disclosures under Rule 194 point 2 c. When parents live fifty miles or less apart, Expanded Standard Possession under Section 153 point 3171 is the Texas default, and guideline child support uses the eleven-thousand-seven-hundred-dollar monthly cap effective September 2025.",
         ]
+      : isCriminal
+        ? [
+            "Texas Criminal Due Process, Slide One: Fifth and Sixth Amendment Rights. Under the Fifth Amendment you have the right to remain silent and never incriminate yourself. Under the Sixth Amendment and Texas Code of Criminal Procedure Articles 1 point 051 and 26 point 04, if you face potential jail or prison time, do not waive counsel — request a court-appointed attorney with an Affidavit of Indigency.",
+            "Slide Two: The First Fifteen Days and Bond Clocks. In a DWI arrest, Texas Transportation Code Section 724 point 041 gives you strictly fifteen calendar days from notice to request an ALR driver's license hearing. Under Article 17 point 151, defendants held in custody without the State ready for trial have mandatory personal-bond or bail-reduction timelines.",
+            "Slide Three: Right to Evidence under the Michael Morton Act. Under Code of Criminal Procedure Article 39 point 14, the defense has the statutory right to inspect offense reports, dash-cam and body-cam video, lab records, and any exculpatory evidence. Preserve your timeline and exhibits in the Vault for your defense attorney.",
+            "Slide Four: Clearing Your Texas Record. Expunction under Chapter 55A destroys arrest records after dismissal, acquittal, or no-bill. Order of Nondisclosure under Government Code Chapter 411 Subchapter E-1 seals eligible deferred adjudication or first-time misdemeanor records from public background checks.",
+          ]
       : [
         isDef
           ? "Texas Civil Due Process, Slide One: Burden of Proof and Due Order of Pleading. As a Defendant, the Plaintiff must prove every legal element of their claim. Before filing a plain Answer, check whether you need a Special Appearance under Rule 120a or a Motion to Transfer Venue under Rule 86, because filing an Answer first waives both."

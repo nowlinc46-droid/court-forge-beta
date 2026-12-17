@@ -382,11 +382,34 @@ export function App() {
             api.trackEvent("ticket_window_open", "hall_booth", ((caseData as { jurisdiction?: string } | null)?.jurisdiction || "TX"));
           }}
           familyEnabled={(auth?.enabled_tracks ?? ["civil", "municipal", "family"]).includes("family")}
+          criminalEnabled={(auth?.enabled_tracks ?? ["civil", "municipal", "family"]).includes("criminal")}
           onOpenLockedWing={async (w) => {
             setPanelOpen(false);
             setKioskOpen(false);
             setTrafficWindowOpen(false);
             const familyEnabled = (auth?.enabled_tracks ?? ["civil", "municipal", "family"]).includes("family");
+            const criminalEnabled = (auth?.enabled_tracks ?? ["civil", "municipal", "family"]).includes("criminal");
+            if (w === "criminal" && criminalEnabled) {
+              setLockedWing(null);
+              if (caseData && !demoMode) {
+                const updated = await api
+                  .saveS01(caseData.id, {
+                    track: "criminal",
+                    role: "defendant",
+                    court_tier: "district",
+                    unlock_prep: true,
+                  })
+                  .catch(() => null);
+                if (updated) {
+                  setCase(updated);
+                  bumpGate();
+                }
+              }
+              setHallView(false);
+              view("S01");
+              setKioskOpen(true);
+              return;
+            }
             if (w === "family" && familyEnabled) {
               setLockedWing(null);
               if (caseData && !demoMode) {

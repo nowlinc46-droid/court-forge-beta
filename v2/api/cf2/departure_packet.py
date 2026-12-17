@@ -56,7 +56,9 @@ def _slug(s: str) -> str:
 def tier_violation_for_case(db: Session, case: Case, target_tier: str | None = None) -> str | None:
     """Return a clear statutory violation message if target_tier (or case.court_tier) is missing or illegal for the ledger/claims."""
     jur = (case.jurisdiction or "TX").upper()
-    is_family = (case.track or "civil").lower() == "family"
+    trk = (case.track or "civil").lower()
+    is_family = trk == "family"
+    is_criminal = trk == "criminal"
     tier = (target_tier if target_tier is not None else (case.court_tier or "")).strip().lower()
     if not tier:
         return (
@@ -73,6 +75,20 @@ def tier_violation_for_case(db: Session, case: Case, target_tier: str | None = N
             "Texas Justice Courts and the Texas Business Court do not have Divorce, Custody (SAPCR), or Family Protective Order jurisdiction "
             "(Tex. Gov't Code §§ 27.031(b), 25A.004(g)) — select District Court or County Court at Law."
         )
+    if jur == "TX" and is_criminal:
+        crim = (case.m6_state or {}).get("criminal") or {}
+        sub = str(crim.get("subtrack") or "expunction").lower()
+        lvl = str(crim.get("offense_level") or "class_a_b").lower()
+        if sub == "expunction" and tier != "district":
+            return (
+                "Texas Expunction petitions under Tex. Code Crim. Proc. Ch. 55A (Art. 55A.251) must be filed in "
+                "Texas District Court — select District Court."
+            )
+        if sub == "defense_prep" and lvl != "class_c" and tier in ("jp", "business"):
+            return (
+                "Class A/B Misdemeanors and Felonies cannot be heard in Justice Court or Texas Business Court "
+                "(Tex. Code Crim. Proc. Art. 4.05, 4.07) — select County Court or District Court."
+            )
     ledger = deadlines.compute_money_ledger(db, case.id)
     claimed_total = float(ledger.get("claimed_total") or 0.0)
     if jur == "TX" and tier == "jp" and claimed_total > 20000.0:
@@ -158,7 +174,96 @@ def resolve_ordered_packet_specs(
     is_def = (role or "plaintiff").lower() == "defendant"
     is_jp = (court_tier or "county").lower() == "jp"
     waiver = (fee_mode or "pay_fee") == "fee_waiver"
-    is_family = (track or "civil").lower() == "family"
+    trk = (track or "civil").lower()
+    is_family = trk == "family"
+    is_criminal = trk == "criminal"
+
+    if jur == "TX" and is_criminal:
+        sub = (family_subtrack or "expunction").strip().lower()
+        if sub == "nondisclosure":
+            cdocs = [
+                {
+                    "zip_name": "01_Petition_for_Nondisclosure_LEAD.pdf",
+                    "doc_id": "tx_crim_03_petition_for_nondisclosure",
+                    "role_tag": "LEAD",
+                    "portal_code": "Petition for Order of Nondisclosure (Gov't Code Ch. 411, Subch. E-1)",
+                    "rule": "Tex. Gov't Code §§ 411.072–411.074",
+                },
+                {
+                    "zip_name": "02_Proposed_Order_of_Nondisclosure.pdf",
+                    "doc_id": "tx_crim_04_order_of_nondisclosure",
+                    "role_tag": "PROPOSED ORDER",
+                    "portal_code": "Proposed Order of Nondisclosure",
+                    "rule": "Tex. Gov't Code § 411.075",
+                },
+            ]
+        elif sub == "defense_prep":
+            cdocs = [
+                {
+                    "zip_name": "01_Affidavit_of_Indigency_Appointed_Counsel_LEAD.pdf",
+                    "doc_id": "tx_crim_05_affidavit_of_indigency_counsel",
+                    "role_tag": "6TH AMEND",
+                    "portal_code": "Affidavit of Indigency & Request for Court-Appointed Counsel",
+                    "rule": "U.S. Const. Amend. VI; CCP Art. 26.04",
+                },
+                {
+                    "zip_name": "02_DWI_15_Day_ALR_Hearing_Request.pdf",
+                    "doc_id": "tx_crim_06_alr_hearing_request",
+                    "role_tag": "15-DAY CLOCK",
+                    "portal_code": "DPS Administrative License Revocation (ALR) Hearing Request",
+                    "rule": "Tex. Transp. Code §§ 724.041, 524.031",
+                },
+                {
+                    "zip_name": "03_Michael_Morton_Discovery_Request_3914.pdf",
+                    "doc_id": "tx_crim_07_discovery_request_3914",
+                    "role_tag": "DISCOVERY",
+                    "portal_code": "Request for Discovery & Preservation (Michael Morton Act)",
+                    "rule": "Tex. Code Crim. Proc. Art. 39.14",
+                },
+            ]
+        elif sub == "code_cure":
+            cdocs = [
+                {
+                    "zip_name": "01_Municipal_Code_Compliance_Dismissal_LEAD.pdf",
+                    "doc_id": "tx_crim_08_code_compliance_dismissal",
+                    "role_tag": "LEAD",
+                    "portal_code": "Notice of Code Compliance Cure & Dismissal Request",
+                    "rule": "Tex. Code Crim. Proc. Ch. 45A",
+                },
+            ]
+        else:
+            cdocs = [
+                {
+                    "zip_name": "01_Petition_for_Expunction_Ch55A_LEAD.pdf",
+                    "doc_id": "tx_crim_01_petition_for_expunction",
+                    "role_tag": "LEAD",
+                    "portal_code": "Petition for Expunction of Criminal Records (District Court)",
+                    "rule": "Tex. Code Crim. Proc. Ch. 55A (Art. 55A.251)",
+                },
+                {
+                    "zip_name": "02_Proposed_Order_of_Expunction.pdf",
+                    "doc_id": "tx_crim_02_order_of_expunction",
+                    "role_tag": "PROPOSED ORDER",
+                    "portal_code": "Proposed Order of Expunction",
+                    "rule": "Tex. Code Crim. Proc. Art. 55A.254",
+                },
+                {
+                    "zip_name": "03_Civil_Case_Information_Sheet_TRCP78a.pdf",
+                    "doc_id": "tx_02_civil_case_info_sheet",
+                    "role_tag": "REQUIRED",
+                    "portal_code": "Civil Case Information Sheet (District Court)",
+                    "rule": "TRCP 78a",
+                },
+            ]
+        if waiver:
+            cdocs.append({
+                "zip_name": f"{len(cdocs) + 1:02d}_Statement_of_Inability_TRCP145.pdf",
+                "doc_id": "tx_04_statement_of_inability",
+                "role_tag": "FEE WAIVER",
+                "portal_code": "Statement of Inability to Afford Payment of Court Costs",
+                "rule": "TRCP 145",
+            })
+        return cdocs
 
     if jur == "TX" and is_family:
         sub = (family_subtrack or "divorce").strip().lower()
@@ -692,8 +797,13 @@ def build_departure_packet_zip(
     """Assemble the complete Departure Packet .zip: 00_STEP_CARD + ordered fillable PDFs."""
     jur = (case.jurisdiction or "TX").upper()
     track = (case.track or "civil").lower()
-    subtrack = (case.family_subtrack or "").lower()
     is_family = track == "family"
+    is_criminal = track == "criminal"
+    subtrack = (
+        str(((case.m6_state or {}).get("criminal") or {}).get("subtrack") or "expunction").lower()
+        if is_criminal
+        else (case.family_subtrack or "").lower()
+    )
     role = (case.role or "plaintiff").lower()
     tier = (case.court_tier or ("supreme" if jur == "BC" else ("district" if is_family else "county"))).lower()
     eff_fee = fee_mode or case.fee_path or "pay_fee"
@@ -717,7 +827,11 @@ def build_departure_packet_zip(
     step_card_name = (
         "00_STEP_CARD_BC_CSO.pdf"
         if jur == "BC"
-        else ("00_STEP_CARD_TX_Family_eFileTexas.pdf" if is_family else "00_STEP_CARD_TX_eFileTexas.pdf")
+        else (
+            "00_STEP_CARD_TX_Family_eFileTexas.pdf"
+            if is_family
+            else ("00_STEP_CARD_TX_Criminal_eFileTexas.pdf" if is_criminal else "00_STEP_CARD_TX_eFileTexas.pdf")
+        )
     )
 
     buf = io.BytesIO()

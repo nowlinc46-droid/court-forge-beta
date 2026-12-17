@@ -42,6 +42,33 @@ export interface MunicipalSummary {
   };
 }
 
+export interface CriminalClockItem {
+  kind: string;
+  label: string;
+  start_date: string;
+  due_date: string;
+  due_display: string;
+  days_left?: number;
+  expired?: boolean;
+  eligible_now?: boolean;
+  rule_cite: string;
+  basis: string;
+}
+
+export interface CriminalSummaryData {
+  subtrack: string;
+  subtrack_info: { label: string; court_requirement: string; cite: string; summary: string };
+  offense_level: string;
+  disposition: string;
+  carries_jail_risk: boolean;
+  sixth_amendment_notice: string;
+  fifth_amendment_notice: string;
+  clocks: CriminalClockItem[];
+  nondisclosure_disqualifiers_flagged: string[];
+  nondisclosure_disqualifiers_catalog: { id: string; label: string; cite: string }[];
+  meta: Record<string, unknown>;
+}
+
 export interface FamilySummaryData {
   track: string;
   family_subtrack: string;
@@ -860,6 +887,13 @@ export const api = {
   ) => call<CertifiedMailOrderResult>(`/cases/${id}/services/certified-mail`, json("POST", body)),
   getAlerts: (id: string) => call<DeadlineAlertState>(`/cases/${id}/services/alerts`),
   getFamilySummary: (id: string) => call<FamilySummaryData>(`/cases/${id}/family/summary`),
+  getCriminalSummary: (id: string) => call<CriminalSummaryData>(`/cases/${id}/criminal/summary`),
+  saveCriminalMeta: (id: string, body: Record<string, unknown>) =>
+    call<CriminalSummaryData>(`/cases/${id}/criminal/meta`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
   saveFamilyMeta: (
     id: string,
     body: FamilyMeta & { family_subtrack?: string },
