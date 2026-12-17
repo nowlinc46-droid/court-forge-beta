@@ -799,7 +799,7 @@ export function Courthouse({
                 {
                   id: "eviction" as const,
                   x: -4.88,
-                  z: -24.0,
+                  z: -24.4,
                   rotY: Math.PI / 2,
                   title: "🏠 HOUSING & EVICTIONS WING",
                   sub: "Landlord TRCP 510 · Tenant Defense · 5-Day Appeal · LIVE",

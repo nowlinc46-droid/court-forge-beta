@@ -488,9 +488,11 @@ export function MyClerkKiosk(props: {
           <span style={{ fontSize: 12.5, letterSpacing: 1.2, color: "#e8c46b", fontWeight: 700 }}>
             {(caseData.track || "civil") === "criminal"
               ? "⚖️ TEXAS CRIMINAL & RECORD-CLEARING INTAKE · SUB-TRACK, STORY & PENDING CARDS"
-              : (caseData.track || "civil") === "family"
-                ? "👨‍👩‍👧 TEXAS FAMILY & CUSTODY INTAKE · ROLE, STORY & PENDING CARDS"
-                : "⚖️ TEXAS CIVIL INTAKE · ROLE, STORY & PENDING CARDS"}
+              : (caseData.track || "civil") === "eviction"
+                ? "🏠 TEXAS HOUSING & EVICTIONS INTAKE · LANDLORD / TENANT & TRCP 510"
+                : (caseData.track || "civil") === "family"
+                  ? "👨‍👩‍👧 TEXAS FAMILY & CUSTODY INTAKE · ROLE, STORY & PENDING CARDS"
+                  : "⚖️ TEXAS CIVIL INTAKE · ROLE, STORY & PENDING CARDS"}
           </span>
           <button
             type="button"
@@ -523,12 +525,20 @@ export function MyClerkKiosk(props: {
               <div style={{ fontSize: 11.5, fontWeight: 800, color: "#f2c14e", letterSpacing: 0.6 }}>
                 {caseData.track === "criminal"
                   ? "1 · SELECT YOUR CRIMINAL SUB-TRACK"
-                  : "1 · SELECT YOUR ROLE FIRST (NEVER GUESSED)"}
+                  : caseData.track === "eviction"
+                    ? "1 · SELECT LANDLORD OR TENANT SIDE (TRCP 510)"
+                    : "1 · SELECT YOUR ROLE FIRST (NEVER GUESSED)"}
               </div>
               <div style={{ fontSize: 11.5, color: "#cbd5e1" }}>
                 {caseData.track === "criminal"
                   ? "Choose your Texas criminal or record-clearing path below before speaking, typing, or dropping papers."
-                  : caseData.track === "family"
+                  : caseData.track === "eviction"
+                    ? caseData.role === "defendant"
+                      ? "🛡️ Tenant side active — 3-Day Notice Defect Check, Answer & Strict 5-Day Appeal (TRCP 510.9) armed."
+                      : caseData.role === "plaintiff"
+                        ? "🏠 Landlord side active — 3-Day Notice to Vacate (§ 24.005), JP Eviction Petition & SCRA armed."
+                        : "Tap Landlord or Tenant below before speaking, typing, or dropping papers."
+                    : caseData.track === "family"
                     ? caseData.role === "defendant"
                       ? "🛡️ Respondent track active — Family Answer & 30-Day Financial Disclosures (TRCP 194.2(c)) armed."
                       : caseData.role === "plaintiff"
@@ -655,9 +665,11 @@ export function MyClerkKiosk(props: {
                   <b style={{ color: "#f2c14e", fontSize: 12.5 }}>
                     {(caseData.track || "civil") === "family"
                       ? "👨‍👩‍👧 Texas Family & Custody Check-In"
-                      : (caseData.track || "civil") === "criminal"
-                        ? "⚖️ Texas Criminal & Record-Clearing Check-In"
-                        : "⚖️ Texas Civil Check-In"}
+                      : (caseData.track || "civil") === "eviction"
+                        ? "🏠 Texas Housing & Evictions Check-In (TRCP 510)"
+                        : (caseData.track || "civil") === "criminal"
+                          ? "⚖️ Texas Criminal & Record-Clearing Check-In"
+                          : "⚖️ Texas Civil Check-In"}
                   </b>
                   <span className="chip chip-mini chip-on" style={{ cursor: "default" }}>
                     {(caseData.track || "civil") === "family"
@@ -812,17 +824,25 @@ export function MyClerkKiosk(props: {
                   }
                 }}
               >
-                <span style={{ fontSize: 22, lineHeight: 1 }}>{caseData.track === "family" ? "👨‍👩‍👧" : "⚖️"}</span>
+                <span style={{ fontSize: 22, lineHeight: 1 }}>
+                  {caseData.track === "family" ? "👨‍👩‍👧" : caseData.track === "eviction" ? "🏠" : "⚖️"}
+                </span>
                 <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                   <b style={{ fontSize: 13 }}>
-                    {caseData.track === "family" ? "I am filing (Petitioner)" : "I am suing (Plaintiff)"}
+                    {caseData.track === "family"
+                      ? "I am filing (Petitioner)"
+                      : caseData.track === "eviction"
+                        ? "I am the Landlord (Filing Eviction)"
+                        : "I am suing (Plaintiff)"}
                   </b>
                   <small style={{ opacity: 0.85 }}>
                     {caseData.track === "family"
                       ? "Original Petition · 60-Day Wait & Standing Orders"
-                      : ((caseData as { jurisdiction?: string }).jurisdiction || "TX") === "BC"
-                        ? "Notice of Civil Claim (Form 1)"
-                        : "Original Petition · Limitations & Damages"}
+                      : caseData.track === "eviction"
+                        ? "3-Day Notice (§ 24.005) · JP Eviction Petition (TRCP 510.3)"
+                        : ((caseData as { jurisdiction?: string }).jurisdiction || "TX") === "BC"
+                          ? "Notice of Civil Claim (Form 1)"
+                          : "Original Petition · Limitations & Damages"}
                   </small>
                 </span>
               </button>
@@ -855,14 +875,20 @@ export function MyClerkKiosk(props: {
                 <span style={{ fontSize: 22, lineHeight: 1 }}>🛡️</span>
                 <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                   <b style={{ fontSize: 13 }}>
-                    {caseData.track === "family" ? "I was served (Respondent)" : "I was served (Defendant)"}
+                    {caseData.track === "family"
+                      ? "I was served (Respondent)"
+                      : caseData.track === "eviction"
+                        ? "I am the Tenant (Defense / Repair / Lockout)"
+                        : "I was served (Defendant)"}
                   </b>
                   <small style={{ opacity: 0.85 }}>
                     {caseData.track === "family"
                       ? "Original Answer · 30d Financial Disclosures & Waiver Guard"
-                      : ((caseData as { jurisdiction?: string }).jurisdiction || "TX") === "BC"
-                        ? "Response to Civil Claim (Form 2 · 21d)"
-                        : "Original Answer · Answer Clock & Default Guard"}
+                      : caseData.track === "eviction"
+                        ? "Eviction Answer · Strict 5-Day Appeal · Repair & Writ of Reentry"
+                        : ((caseData as { jurisdiction?: string }).jurisdiction || "TX") === "BC"
+                          ? "Response to Civil Claim (Form 2 · 21d)"
+                          : "Original Answer · Answer Clock & Default Guard"}
                   </small>
                 </span>
               </button>

@@ -41,6 +41,7 @@ export function Room2Orientation(props: {
   const isDueProcess = props.variant === "due_process" || (!props.variant && caseData?.track === "municipal");
   const isFamily = !isDueProcess && caseData?.track === "family";
   const isCriminal = !isDueProcess && caseData?.track === "criminal";
+  const isEviction = !isDueProcess && caseData?.track === "eviction";
   const [eduTab, setEduTab] = useState<EduScreenTab>(props.initialTab ?? "briefing");
   const [mapStationId, setMapStationId] = useState<string>(props.initialStationId || caseData?.current_station || "S01");
   const [activeRuleKey, setActiveRuleKey] = useState<string | null>(null);
@@ -90,7 +91,9 @@ export function Room2Orientation(props: {
         : "TEXAS FAMILY · PETITIONER BRIEFING"
       : isCriminal
         ? "TEXAS CRIMINAL & RECORD-CLEARING BRIEFING"
-        : isDef
+        : isEviction
+          ? "TEXAS HOUSING & EVICTIONS BRIEFING (TRCP 510)"
+          : isDef
           ? "DEFENDANT · ORIGINAL ANSWER"
           : "PLAINTIFF · ORIGINAL PETITION";
 
@@ -1075,12 +1078,18 @@ export function Room2Orientation(props: {
                   {/* Matrix Panel 2: Facts & Damages Ledger / Family Support Summary */}
                   <div style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(212,168,67,0.4)", borderRadius: 10, padding: 14 }}>
                     <div style={{ fontSize: 11, color: "#d4a843", fontWeight: 700, marginBottom: 6 }}>
-                      {isFamily ? "TYPED FACTS & FAMILY SUMMARY" : "TYPED FACTS & DAMAGES LEDGER"}
+                      {isFamily
+                        ? "TYPED FACTS & FAMILY SUMMARY"
+                        : isEviction
+                          ? "TYPED FACTS & HOUSING TIMELINE (TRCP 510)"
+                          : "TYPED FACTS & DAMAGES LEDGER"}
                     </div>
                     <div style={{ fontSize: 14, fontWeight: 600 }}>
                       {isFamily
                         ? `${matrix.facts_count} Core Family Facts Confirmed`
-                        : `${matrix.facts_count} Core Facts · ${fmtMoney(matrix.claimed_total)} Claimed`}
+                        : isEviction
+                          ? `${matrix.facts_count} Core Housing / Lease Facts Confirmed`
+                          : `${matrix.facts_count} Core Facts · ${fmtMoney(matrix.claimed_total)} Claimed`}
                     </div>
                     <div style={{ fontSize: 12, color: "#c9d4e3", marginTop: 4 }}>
                       {matrix.offers_isolated > 0
