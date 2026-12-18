@@ -36,7 +36,7 @@ def _transcribe_media_file(path: Path, mime: str) -> tuple[list[tuple[str, str]]
             from google.genai import types
 
             client = genai.Client(api_key=api_key)
-            model = (os.getenv("GEMINI_MODEL") or "gemini-2.5-flash").strip()
+            model = (os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite").strip()
             raw = path.read_bytes()
             resp = client.models.generate_content(
                 model=model,

@@ -115,15 +115,27 @@ async def synthesize_tts(
 
 @router.get("/health")
 def health_check(db: Session = Depends(get_db)):
-    """Production health check: verifies SQLite WAL mode, Vault writability, and Gemini configuration."""
-    mode = db.execute(text("PRAGMA journal_mode")).scalar() or ""
+    """Production health check: verifies DB connectivity, Vault writability, and Gemini configuration."""
+    from cf2 import ai_brain
+
+    mode = "postgres"
+    try:
+        dialect = getattr(getattr(db, "bind", None), "dialect", None)
+        if dialect and dialect.name == "sqlite":
+            mode = str(db.execute(text("PRAGMA journal_mode")).scalar() or "").lower()
+        else:
+            db.execute(text("SELECT 1")).scalar()
+            mode = dialect.name if dialect else "ok"
+    except Exception:
+        mode = "unknown"
     vault = Path(os.environ.get("CF2_VAULT_DIR") or (API_ROOT / "data" / "vault"))
     vault.mkdir(parents=True, exist_ok=True)
     return {
         "status": "ok",
-        "db_journal_mode": str(mode).lower(),
+        "db_journal_mode": mode,
         "vault_writable": os.access(vault, os.W_OK),
         "gemini_configured": bool(resolve_gemini_api_key()),
+        "gemini_model": ai_brain.active_model(),
     }
 
 

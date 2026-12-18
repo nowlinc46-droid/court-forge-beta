@@ -22,8 +22,15 @@ from cf2 import clocks, deadlines, registry
 from cf2.models import Case, CaseClaim, CaseConflict, CaseStatement, Clock, Exhibit, Fact, Party
 
 
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+_RETIRED_MODEL_PREFIXES = ("gemini-1.5", "gemini-2.0", "gemini-2.5")
+
+
 def active_model() -> str:
-    return (settings.gemini_model or "gemini-2.5-flash").strip()
+    m = (settings.gemini_model or DEFAULT_GEMINI_MODEL).strip()
+    if not m or any(m.startswith(p) for p in _RETIRED_MODEL_PREFIXES):
+        return DEFAULT_GEMINI_MODEL
+    return m
 
 
 def api_key() -> str:
@@ -177,7 +184,12 @@ def generate_text(
         return "", ""
     default_m = active_model()
     requested_m = (model_override or "").strip() or default_m
-    candidates = [requested_m] if requested_m == default_m else [requested_m, default_m]
+    if any(requested_m.startswith(p) for p in _RETIRED_MODEL_PREFIXES):
+        requested_m = default_m
+    candidates: list[str] = []
+    for cand in (requested_m, default_m, DEFAULT_GEMINI_MODEL):
+        if cand and cand not in candidates:
+            candidates.append(cand)
 
     contents: list[dict] = []
     for turn in (history or [])[-24:]:
@@ -232,8 +244,8 @@ def generate_json(
     key = api_key()
     if not key:
         return None, ""
-    model = active_model()
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    default_m = active_model()
+    candidates = [default_m] if default_m == DEFAULT_GEMINI_MODEL else [default_m, DEFAULT_GEMINI_MODEL]
     payload = {
         "systemInstruction": {"parts": [{"text": system_prompt}]},
         "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
@@ -245,22 +257,24 @@ def generate_json(
             "responseMimeType": "application/json",
         },
     }
-    try:
-        r = httpx.post(url, params={"key": key}, json=payload, timeout=timeout)
-        if r.status_code != 200:
-            return None, ""
-        data = r.json()
-        parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
-        raw = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
-        if not raw:
-            return None, ""
-        if raw.startswith("```"):
-            raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.S).strip()
-        parsed = json.loads(raw)
-        if isinstance(parsed, dict):
-            return parsed, model
-    except Exception:
-        pass
+    for model in candidates:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        try:
+            r = httpx.post(url, params={"key": key}, json=payload, timeout=timeout)
+            if r.status_code != 200:
+                continue
+            data = r.json()
+            parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+            raw = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+            if not raw:
+                continue
+            if raw.startswith("```"):
+                raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.S).strip()
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                return parsed, model
+        except Exception:
+            continue
     return None, ""
 
 

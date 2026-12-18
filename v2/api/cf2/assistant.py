@@ -198,7 +198,7 @@ def ask_station_assistant(case_id: str, body: AskIn, db: Session = Depends(get_d
             safe_history.append({"role": role, "text": txt})
 
     tier_norm = (body.model_tier or "flash").strip().lower()
-    model_override = "gemini-2.5-pro" if tier_norm == "pro" else None
+    model_override = (os.getenv("CF2_GUIDE_PRO_MODEL") or "gemini-3.5-pro").strip() if tier_norm == "pro" else None
 
     if ai_brain.api_key():
         env_guide_model = (os.getenv("CF2_GUIDE_MODEL") or "").strip() or None

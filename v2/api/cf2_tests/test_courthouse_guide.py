@@ -92,7 +92,7 @@ def test_courthouse_guide_pro_model_tier_and_flash_fallback(monkeypatch: pytest.
 
     def _fake_post(url: str, **kwargs):
         called_urls.append(url)
-        if "gemini-2.5-pro" in url:
+        if "-pro" in url:
             return _FakeResp(429, "")  # Simulate Pro quota exhausted -> auto-fallback to Flash
         return _FakeResp(200, "Neutral Texas procedural steps under TRCP.")
 
@@ -108,7 +108,7 @@ def test_courthouse_guide_pro_model_tier_and_flash_fallback(monkeypatch: pytest.
         data = res.json()
         assert data["provider"] == "gemini"
         assert "flash" in data["model"]
-        assert any("gemini-2.5-pro" in u for u in called_urls)
+        assert any("-pro" in u for u in called_urls)
         assert any("flash" in u for u in called_urls)
 
 
