@@ -77,6 +77,8 @@ export interface EvictionSummaryData {
   meta: Record<string, unknown>;
   clocks: EvictionClockItem[];
   has_defect: boolean;
+  squatter_blocked?: boolean;
+  pre_2026?: boolean;
   court_tier: string;
   court_tier_note: string;
   portals: { id: string; label: string; url: string; badge: string; note: string }[];

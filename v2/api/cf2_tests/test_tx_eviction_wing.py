@@ -57,22 +57,29 @@ def test_eviction_wing_isolation_clocks_defects_packets_and_binder(monkeypatch: 
         assert kinds["tx_evict_premature_filing_defect"]["severity"] == "defect"
         assert "tx_evict_trial_window" in kinds
         assert "tx_evict_5day_appeal" in kinds
-        assert "1,650.00" in kinds["tx_evict_5day_appeal"]["basis"]
+        assert "tx_evict_rent_registry_5day" in kinds
+        assert "1,650.00" in kinds["tx_evict_rent_registry_5day"]["basis"]
         assert "tx_evict_writ_of_possession" in kinds
         assert "tx_evict_repair_7day" in kinds
         assert "tx_evict_deposit_30day" in kinds
 
-        # 4. Verify all 4 sub-track Departure Packet .zips compile cleanly
+        # 4. Verify all 5 sub-track Departure Packet .zips compile cleanly
         expected_by_subtrack = {
             "landlord_eviction": {
                 "00_STEP_CARD_TX_Eviction_JP.pdf",
-                "01_Statutory_3_Day_Notice_to_Vacate_24_005.pdf",
-                "02_Original_Petition_for_Eviction_TRCP510_LEAD.pdf",
+                "01_Statutory_Notice_Pay_or_Vacate_24_005.pdf",
+                "02_Sworn_Original_Petition_Eviction_TRCP510_LEAD.pdf",
             },
             "tenant_defense": {
                 "00_STEP_CARD_TX_Eviction_JP.pdf",
                 "01_Tenants_Eviction_Answer_TRCP510_LEAD.pdf",
-                "02_5_Day_Eviction_Appeal_TRCP510_9.pdf",
+                "02_5_Day_Sworn_Eviction_Appeal_TRCP510.pdf",
+            },
+            "squatter": {
+                "00_STEP_CARD_TX_Eviction_JP.pdf",
+                "01_Sworn_Eviction_Petition_Squatter_TRCP510_LEAD.pdf",
+                "02_Sworn_Motion_Summary_Disposition_Squatter_SB38.pdf",
+                "03_Proposed_Order_Summary_Disposition_Possession.pdf",
             },
             "repair_remedy": {
                 "00_STEP_CARD_TX_Eviction_JP.pdf",

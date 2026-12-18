@@ -55,8 +55,9 @@ def test_nav_action_routes_housing_and_evictions(client):
 
 def test_eviction_all_four_subtracks_guide_playbooks_zero_civil_bleed(client):
     cases = [
-        ("landlord_eviction", "plaintiff", "3-Day Notice", "SCRA"),
-        ("tenant_defense", "defendant", "TRCP 510", "5-calendar-day"),
+        ("landlord_eviction", "plaintiff", "Notice to Pay or Vacate", "24.005"),
+        ("tenant_defense", "defendant", "TRCP 510", "5-day eviction appeal"),
+        ("squatter", "plaintiff", "Summary Disposition", "4-day"),
         ("repair_remedy", "plaintiff", "Repair & Remedy", "92.056"),
         ("lockout_deposit", "plaintiff", "Writ of Reentry", "92.009"),
     ]

@@ -283,6 +283,62 @@ def _eviction_ladder(s: dict[str, Any]) -> list[GuideGate]:
                 deliverables=["Return of Service proof"],
             ),
         ]
+    if sub == "squatter":
+        return [
+            GuideGate(
+                id="evict_squatter_intake",
+                station_id="S02",
+                title="Ownership & Unauthorized Entry Facts",
+                guide_says=(
+                    "Welcome to Texas Squatter / Unauthorized Occupant Summary Disposition (SB 38 · TRCP 510 eff. Jan 1, 2026)! "
+                    "Start in Housing Intake (S02) to confirm ownership/control and verify the occupant NEVER had a lease, subtenancy, family relation, or lawful entry."
+                ),
+                hint="Step 1 · Ownership & No Lawful Entry",
+                passed=has_facts,
+                missing="Accept your ownership & unauthorized-occupant facts in Housing Intake (S02).",
+                handoff_line="Facts confirmed! Walking you to Wall Calendar (S03) for the 4-day Summary Disposition response clock.",
+                deliverables=["Confirmed ownership & unauthorized occupancy facts"],
+            ),
+            GuideGate(
+                id="evict_squatter_clocks",
+                station_id="S03",
+                title="4-Day Summary Disposition & Eligibility Guard",
+                guide_says=(
+                    "Open Wall Calendar (S03) to confirm the occupant had NO lease/lawful entry and arm the 4-day Summary Disposition response window "
+                    "(TRCP 510 eff. Jan 1, 2026; § 24.0042 rollover)."
+                ),
+                hint="Step 2 · 4-Day Occupant Response Clock",
+                passed=has_clocks or bool(s["evict_meta"].get("petition_filed_date")) or s["filed_lead"] or s["return_on_file"],
+                missing="Confirm eligibility and set your Petition date on Wall Calendar (S03).",
+                handoff_line="Eligibility & 4-day clock armed! Walking you to Filing Workbench (S08) for your Squatter Summary Disposition Packet.",
+                deliverables=["Non-tenant eligibility check", "4-day summary disposition clock + .ics"],
+            ),
+            GuideGate(
+                id="evict_squatter_filing",
+                station_id="S08",
+                title="Squatter Summary Disposition Packet (.zip)",
+                guide_says=(
+                    "Open Filing Workbench (S08) for your Sworn Eviction Petition, Sworn Motion for Summary Disposition (SB 38), "
+                    "Proposed Order Granting Summary Disposition, SCRA Affidavit, and Citation Request."
+                ),
+                hint="Step 3 · Petition + Sworn Motion + Order",
+                passed=s["filed_lead"],
+                missing="Download your Squatter Summary Disposition Packet and upload your filed receipt in S08.",
+                handoff_line="Filed! Walking you to Constable Service (S09).",
+                deliverables=["Sworn Petition", "Sworn Motion for Summary Disposition", "Proposed Summary Disposition Order", "SCRA Affidavit", "Citation Request"],
+            ),
+            GuideGate(
+                id="evict_squatter_service",
+                station_id="S09",
+                title="Constable Service (≥4 Days Before Trial)",
+                guide_says="Track service in S09 — citation must be served at least 4 days before trial (another trained officer may serve if constable backlog exceeds 5 business days).",
+                hint="Step 4 · ≥4 Days Before Trial",
+                passed=s["return_on_file"],
+                missing="Upload your signed Return of Service in S09.",
+                handoff_line="Service on file! Proceed to S15 for Judgment & Writ of Possession.",
+                deliverables=["Return of Service proof", "Writ of Possession clock (§ 24.0061)"],
+            ),
+        ]
     if sub == "tenant_defense":
         return [
             GuideGate(
@@ -290,56 +346,56 @@ def _eviction_ladder(s: dict[str, Any]) -> list[GuideGate]:
                 station_id="S02",
                 title="Trial Date & Statutory Defenses",
                 guide_says=(
-                    "Welcome to Texas Eviction Defense (Tenant · TRCP 510)! Start in Housing Intake (S02) to log your notice date, "
-                    "JP trial date, and factual defenses (premature 3-day notice § 24.005, payment/tender, retaliation § 92.331, or improper service)."
+                    "Welcome to Texas Eviction Defense (Tenant · TRCP 510 eff. Jan 1, 2026)! Start in Housing Intake (S02) to log your notice date, "
+                    "JP trial date, and factual defenses (missing first-time-late Pay-or-Vacate, CARES 30-day, <4-day citation service, payment/tender, or retaliation § 92.331 — no JP counterclaims)."
                 ),
                 hint="Step 1 · Trial Date & Defenses",
                 passed=has_facts,
                 missing="Accept your Tenant defense facts in Housing Intake (S02).",
-                handoff_line="Defenses logged! Walking you to Wall Calendar (S03) for TRCP 510 Trial & 5-Day Appeal clocks.",
+                handoff_line="Defenses logged! Walking you to Wall Calendar (S03) for TRCP 510 Trial, Citation >= 4d & 5-Day Appeal clocks.",
                 deliverables=["Tenant defense timeline"],
             ),
             GuideGate(
                 id="evict_tenant_clocks",
                 station_id="S03",
-                title="TRCP 510 Trial & 5-Day Appeal Clocks",
+                title="TRCP 510 Trial, 4-Day Service & 5-Day Appeal Clocks",
                 guide_says=(
-                    "Open Wall Calendar (S03) to confirm your JP Eviction Trial Date (TRCP 510.4 — 10–21 days from filing) "
-                    "and your strict 5-Calendar-Day Appeal clock (TRCP 510.9)."
+                    "Open Wall Calendar (S03) to verify citation service (>= 4 days before trial), JP trial window (10–21 days), "
+                    "strict 5-day sworn appeal deadline, and ALL-residential rent registry deposit (TRCP 510 eff. Jan 1, 2026)."
                 ),
-                hint="Step 2 · Strict 5-Day Appeal Rule",
+                hint="Step 2 · 4-Day Service & 5-Day Sworn Appeal",
                 passed=has_clocks,
                 missing="Compute your TRCP 510 trial & 5-day appeal deadline on Wall Calendar (S03).",
-                handoff_line="TRCP 510 clocks armed! Walking you to Filing Workbench (S08) for your Answer & 5-Day Appeal Packet.",
-                deliverables=["5-day appeal clock (TRCP 510.9)", "1-month rent registry reminder (.ics)"],
+                handoff_line="TRCP 510 clocks armed! Walking you to Filing Workbench (S08) for your Answer & 5-Day Sworn Appeal Packet.",
+                deliverables=["5-day sworn appeal clock (TRCP 510)", "All-residential rent registry reminder (.ics)"],
             ),
             GuideGate(
                 id="evict_tenant_filing",
                 station_id="S08",
-                title="Tenant Defense & Appeal Packet (.zip)",
+                title="Tenant Defense & Sworn Appeal Packet (.zip)",
                 guide_says=(
-                    "Open Filing Workbench (S08) for your Tenant's Eviction Answer (TRCP 510.6), 5-Day Appeal form, "
+                    "Open Filing Workbench (S08) for your Tenant's Eviction Answer (TRCP 510), 5-Day Sworn Appeal (good-faith defense + rent registry), "
                     "Certificate of Service (TRCP 21a), and TRCP 145 Pauper's Appeal Waiver."
                 ),
-                hint="Step 3 · Answer, COS & TRCP 145",
+                hint="Step 3 · Answer, Sworn Appeal & TRCP 145",
                 passed=s["filed_lead"],
                 missing="Download your Tenant Defense packet and upload your filed receipt in S08.",
                 handoff_line="Answer filed! Walking you to Post-Judgment / 5-Day Appeal Door (S15).",
-                deliverables=["Tenant Eviction Answer (TRCP 510.6)", "5-Day Appeal (TRCP 510.9)", "Certificate of Service (TRCP 21a)", "TRCP 145 Waiver"],
+                deliverables=["Tenant Eviction Answer (TRCP 510)", "5-Day Sworn Appeal (TRCP 510)", "Certificate of Service (TRCP 21a)", "TRCP 145 Waiver"],
             ),
             GuideGate(
                 id="evict_tenant_appeal",
                 station_id="S15",
-                title="5-Day Eviction Appeal Window",
+                title="5-Day Sworn Appeal & Rent Registry",
                 guide_says=(
-                    "Keep your strict FIVE (5) CALENDAR DAY Appeal Bond / TRCP 145 Pauper's Appeal ready in S15 "
-                    "(TRCP 510.9) before a Writ of Possession can issue on Day 6 (TRCP 510.8(d))."
+                    "Keep your strict 5-day Sworn Appeal (good-faith meritorious defense) and ALL-residential rent registry deposit ready in S15 "
+                    "(TRCP 510 eff. Jan 1, 2026 — missed registry payment allows immediate Writ without a hearing)."
                 ),
-                hint="Step 4 · TRCP 510.9 Strict 5 Days",
+                hint="Step 4 · 5-Day Sworn Appeal + Registry",
                 passed=s["has_s15_judgment"],
                 missing="Log JP Judgment or Appeal perfection in S15 if judgment is entered.",
                 handoff_line="Tenant Eviction Defense workflow complete!",
-                deliverables=["TRCP 510.9 Trial De Novo Appeal Packet"],
+                deliverables=["TRCP 510 Trial De Novo Sworn Appeal Packet"],
             ),
         ]
     # landlord_eviction
@@ -347,66 +403,72 @@ def _eviction_ladder(s: dict[str, Any]) -> list[GuideGate]:
         GuideGate(
             id="evict_ll_intake",
             station_id="S02",
-            title="Lease, Rent & 3-Day Notice Facts",
+            title="Lease, Rent & Notice Facts (§ 24.005)",
             guide_says=(
-                "Welcome to Texas Housing & Evictions (Landlord · TRCP 510)! Start in Housing Intake (S02) to log the premises, "
-                "unpaid rent, and 3-Day Notice to Vacate date (Tex. Prop. Code § 24.005 — notice MUST expire before filing)."
+                "Welcome to Texas Housing & Evictions (Landlord · SB 38 / TRCP 510 eff. Jan 1, 2026)! Start in Housing Intake (S02) to log the premises, "
+                "all adult lease-obligated tenants, unpaid rent, CARES 30-day status, and Notice to Pay or Vacate / Notice to Vacate date (§ 24.005)."
             ),
-            hint="Step 1 · 3-Day Notice & Lease Facts",
+            hint="Step 1 · Notice & Lease Facts",
             passed=has_facts,
-            missing="Accept your Landlord lease, rent, and 3-Day Notice facts in Housing Intake (S02).",
-            handoff_line="Lease & notice facts confirmed! Walking you to Wall Calendar (S03) Premature-Filing Guard.",
+            missing="Accept your Landlord lease, rent, and Notice facts in Housing Intake (S02).",
+            handoff_line="Lease & notice facts confirmed! Walking you to Wall Calendar (S03) Premature-Filing & Pay-or-Vacate Guard.",
             deliverables=["Confirmed Landlord/Tenant parties", "Notice delivery timeline"],
         ),
         GuideGate(
             id="evict_ll_clocks",
             station_id="S03",
-            title="3-Day Notice Guard & TRCP 510 Clocks",
+            title="Notice Guard (§ 24.0042) & TRCP 510 Clocks",
             guide_says=(
-                "Open Wall Calendar (S03) to verify your 3-Day Notice to Vacate expiration (§ 24.005 — premature filing is a fatal defect), "
-                "10–21 day JP trial window, and Day-6 Writ of Possession clock."
+                "Open Wall Calendar (S03) to verify your Notice expiration with § 24.0042 rollover (3d / lease / 30d CARES), "
+                "first-time-late Pay-or-Vacate compliance (§ 24.005), 10–21 day trial window, and Day-6 Writ clock."
             ),
-            hint="Step 2 · Premature-Filing Guard",
+            hint="Step 2 · Premature-Filing & CARES Guard",
             passed=has_clocks or bool(s["evict_meta"].get("notice_to_vacate_date")) or bool(s["evict_meta"].get("petition_filed_date")) or bool(s["evict_meta"].get("notice_delivered_on")) or bool(s["evict_meta"].get("filed_on")) or s["filed_lead"] or s["return_on_file"],
-            missing="Compute your 3-Day Notice & TRCP 510 clocks on Wall Calendar (S03).",
+            missing="Compute your Notice & TRCP 510 clocks on Wall Calendar (S03).",
             handoff_line="Notice clock verified! Walking you to Filing Workbench (S08) for your 5-PDF Landlord Packet.",
-            deliverables=["Premature-filing defect check", "TRCP 510 clocks + .ics"],
+            deliverables=["Premature-filing & Pay-or-Vacate check", "TRCP 510 clocks + .ics"],
         ),
         GuideGate(
             id="evict_ll_filing",
             station_id="S08",
             title="Landlord Eviction Packet (.zip)",
             guide_says=(
-                "Open Filing Workbench (S08) to download your complete Landlord Eviction Packet (.zip): 3-Day Notice, TRCP 510.3 Petition, "
-                "standalone SCRA Military Affidavit (50 U.S.C. § 3931), Citation Request (TRCP 510.4), and Proposed Eviction Judgment."
+                "Open Filing Workbench (S08) to download your complete Landlord Eviction Packet (.zip): Notice to Pay or Vacate / Vacate, "
+                "Sworn TRCP 510 Petition, standalone SCRA Affidavit (50 U.S.C. § 3931), Citation Request, and Proposed Eviction Judgment."
             ),
             hint="Step 3 · Petition + SCRA + Citation + Judgment",
             passed=s["filed_lead"],
             missing="Download your Landlord Eviction Packet and upload your filed Petition receipt in S08.",
             handoff_line="Eviction Petition filed! Walking you to Constable Service (S09).",
-            deliverables=["3-Day Notice", "TRCP 510.3 Petition", "Standalone SCRA Affidavit", "Citation Request", "Proposed Eviction Judgment"],
+            deliverables=["Notice to Pay or Vacate / Vacate", "Sworn TRCP 510 Petition", "Standalone SCRA Affidavit", "Citation Request", "Proposed Eviction Judgment"],
         ),
         GuideGate(
             id="evict_ll_service",
             station_id="S09",
-            title="Constable Service (≥6 Days Before Trial)",
-            guide_says="Your Eviction Petition is filed! Track Constable service in S09 — citation must be served at least 6 days before trial (TRCP 510.4).",
-            hint="Step 4 · ≥6 Days Before Trial",
+            title="Constable Service (≥4 Days Before Trial)",
+            guide_says=(
+                "Your Eviction Petition is filed! Track Constable service in S09 — citation must be served at least 4 days before trial "
+                "(TRCP 510 eff. Jan 1, 2026; another trained officer may serve if constable backlog exceeds 5 business days)."
+            ),
+            hint="Step 4 · ≥4 Days Before Trial",
             passed=s["return_on_file"],
             missing="Upload your signed Return of Service from the Constable in S09.",
             handoff_line="Service on file! Walking you to Evidence Vault (S04) & Writ of Possession (S15).",
-            deliverables=["Return of Service proof", "Day-6 Writ of Possession clock (TRCP 510.8(d))"],
+            deliverables=["Return of Service proof", "Day-6 Writ of Possession clock (TRCP 510)"],
         ),
         GuideGate(
             id="evict_ll_post",
             station_id="S15",
             title="Judgment & Day-6 Writ of Possession",
-            guide_says="Service is complete! After trial & judgment, a Writ of Possession may issue on Day 6 following the 5-day appeal window (TRCP 510.8(d)).",
-            hint="Step 5 · TRCP 510.8(d) Day-6 Writ",
+            guide_says=(
+                "Service is complete! After trial & judgment, a Writ of Possession may issue on Day 6 following the 5-day appeal window "
+                "(or immediately without a hearing if Tenant misses a rent registry payment — TRCP 510 eff. Jan 1, 2026)."
+            ),
+            hint="Step 5 · Day-6 Writ / Registry Enforcement",
             passed=s["has_s15_judgment"],
             missing="Log your JP Eviction Judgment in S15 once signed.",
             handoff_line="Landlord Eviction workflow complete!",
-            deliverables=["Writ of Possession clock (TRCP 510.8(d))"],
+            deliverables=["Writ of Possession clock (Tex. Prop. Code § 24.0061)"],
         ),
     ]
 

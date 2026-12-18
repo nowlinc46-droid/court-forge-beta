@@ -487,17 +487,23 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
                 "Why must my rent be current when I send my written repair notice (§ 92.056(b))?",
                 "What relief can a JP judge order in a Repair & Remedy judgment (§ 92.0563)?",
             ]
+        elif evict_sub == "squatter":
+            questions = [
+                "Who qualifies for Squatter / Unauthorized Occupant Summary Disposition under SB 38 & TRCP 510 (eff. Jan 1, 2026)?",
+                "How does the 4-day occupant response window work when filing a Sworn Motion for Summary Disposition?",
+                "Why is Summary Disposition barred against tenants, subtenants, family members, or anyone who entered lawfully?",
+            ]
         elif evict_sub == "tenant_defense":
             questions = [
-                "How does the strict 5-calendar-day eviction appeal clock work (TRCP 510.9)?",
-                "How do I appeal an eviction without a cash bond using a TRCP 145 Statement of Inability (TRCP 510.9(c))?",
-                "What makes a Landlord's 3-Day Notice to Vacate defective under Tex. Prop. Code § 24.005?",
+                "How does the 5-day eviction appeal + sworn good-faith defense + all-residential rent registry rule work (TRCP 510 eff. Jan 1, 2026)?",
+                "What makes a Landlord's notice defective (first-time-late Pay-or-Vacate, CARES 30-day, or unauthorized electronic delivery — § 24.005)?",
+                "Why must citation be served at least 4 days before trial and why are counterclaims barred in JP eviction (§ 24.004(c))?",
             ]
         else:
             questions = [
-                "Why is filing an Eviction Petition before the 3-Day Notice expires a fatal defect (§ 24.005)?",
-                "Why do Texas JP courts require a standalone SCRA Military Status Affidavit (50 U.S.C. § 3931)?",
-                "When can a Landlord request a Writ of Possession after winning judgment (TRCP 510.8(d))?",
+                "When must a Landlord use a Notice to Pay Rent or Vacate vs. Notice to Vacate under 2026 § 24.005?",
+                "How do the § 24.0042 weekend/holiday rollover and CARES Act 30-day rule affect when I can file?",
+                "What is required for citation service (>= 4 days before trial) and a Day-6 Writ of Possession (TRCP 510 eff. Jan 1, 2026)?",
             ]
     elif is_family:
         fam_sub = s["fam_sub"]
@@ -546,6 +552,7 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
         sub_label = {
             "landlord_eviction": "Landlord Eviction",
             "tenant_defense": "Tenant Defense & 5-Day Appeal",
+            "squatter": "Squatter Summary Disposition",
             "repair_remedy": "Repair & Remedy",
             "lockout_deposit": "Lockout Writ of Reentry",
         }.get(evict_sub, "Housing & Evictions")

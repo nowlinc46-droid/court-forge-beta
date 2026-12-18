@@ -2383,8 +2383,19 @@ class EvictionMetaIn(BaseModel):
     unpaid_rent: float | None = None
     notice_days: int | None = None
     notice_to_vacate_date: str | None = None
-    notice_delivery_method: str | None = None
+    notice_type: str | None = None  # "pay_or_vacate" | "notice_to_vacate"
+    delivery_method: str | None = None  # "in_person" | "mail" | "posted_inside" | "commercial" | "electronic"
+    notice_delivery_method: str | None = None  # legacy alias for delivery_method
+    lease_allows_electronic: bool | None = None
+    covered_property: bool | None = None
+    prior_late: bool | None = None
+    ground: str | None = None  # "nonpayment" | "lease_violation" | "holdover" | "squatter"
+    tenants_on_lease: list[str] | None = None
+    attorney_fees_sought: bool | None = None
+    had_lawful_entry: bool | None = None
     petition_filed_date: str | None = None
+    citation_served_date: str | None = None
+    trial_date: str | None = None
     judgment_date: str | None = None
     repair_notice_date: str | None = None
     surrender_date: str | None = None
@@ -2399,6 +2410,8 @@ def put_eviction_meta(case_id: str, body: EvictionMetaIn, db: Session = Depends(
     m6 = dict(case.m6_state or {})
     meta = dict(m6.get("eviction") or {})
     updates = body.model_dump(exclude_none=True)
+    if "notice_delivery_method" in updates and "delivery_method" not in updates:
+        updates["delivery_method"] = updates["notice_delivery_method"]
     for k, v in updates.items():
         meta[k] = v
     sub = str(meta.get("subtrack") or "landlord_eviction").strip().lower()
@@ -2407,7 +2420,7 @@ def put_eviction_meta(case_id: str, body: EvictionMetaIn, db: Session = Depends(
     meta["subtrack"] = sub
     m6["eviction"] = meta
     case.m6_state = m6
-    # All Texas Evictions, Repair & Remedy, and Writ of Reentry start in JP Court (Prop. Code § 24.004; TRCP 510)
+    # All Texas Evictions, Squatter Summary Disposition, Repair & Remedy, and Writ of Reentry start in JP Court (Prop. Code § 24.004; TRCP 510)
     if (case.track or "").lower() == "eviction" and not case.court_tier:
         case.court_tier = "jp"
     db.commit()

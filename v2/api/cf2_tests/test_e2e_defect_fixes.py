@@ -137,5 +137,5 @@ def test_eviction_post_judgment_is_5_day_appeal():
 
     pj = clocks.post_judgment_clocks("jp", date(2026, 11, 2), eviction=True)
     appeal = next(c for c in pj if c.kind == "appeal")
-    assert "510.9" in appeal.rule_cite and (appeal.due_date - date(2026, 11, 2)).days in (5, 6, 7)
+    assert "TRCP 510" in appeal.rule_cite and (appeal.due_date - date(2026, 11, 2)).days in (5, 6, 7)
     assert not any("505.3" in c.rule_cite or "506.1" in c.rule_cite for c in pj)

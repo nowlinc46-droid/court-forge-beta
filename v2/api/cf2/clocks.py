@@ -424,13 +424,13 @@ def is_eviction_case(case: Any) -> bool:
 
 
 def eviction_trial_bound(served_on: date) -> ClockResult:
-    """Eviction defendant clock: trial is set 10–21 days after the petition is filed (TRCP 510.4(a)(10))."""
+    """Eviction defendant clock: trial is set 10–21 days after the petition is filed (TRCP 510 eff. Jan 1, 2026)."""
     due, _, note = roll_non_court_day(served_on + timedelta(days=21))
     return ClockResult(
         "answer", "Eviction trial — appear on the trial date printed on your citation (latest possible date)", served_on, due,
-        "TRCP 510.4(a)(10); TRCP 510",
-        "JP eviction trials are set 10 to 21 days after the petition is filed. The petition was filed on or before the day "
-        "you were served, so trial can be no later than this date. Check the exact trial date on your citation.",
+        "TRCP 510 (eff. Jan 1, 2026); Tex. Prop. Code § 24.0042",
+        "JP eviction trials are set 10 to 21 days after the petition is filed, and citation must be served at least 4 days before trial. "
+        "The petition was filed on or before the day you were served, so trial can be no later than this date. Check the exact trial date on your citation.",
         note.strip(),
     )
 
@@ -441,15 +441,15 @@ def eviction_post_judgment_clocks(judgment_on: date) -> list[ClockResult]:
     return [
         ClockResult(
             "appeal", "Door B · STRICT 5-Day Eviction Appeal to County Court (Trial De Novo)", judgment_on, appeal_due,
-            "TRCP 510.9(a), 510.9(c)(5)",
-            "Appeal bond, cash deposit, or Statement of Inability must be filed within 5 days after the JP eviction judgment is signed. "
-            "No motion for new trial is permitted in eviction cases (TRCP 510.8(e)).",
+            "TRCP 510 (eff. Jan 1, 2026); Tex. Prop. Code § 24.0042",
+            "Appeal bond, cash deposit, or Statement of Inability plus a sworn good-faith meritorious defense statement must be filed within 5 days after JP judgment. "
+            "ALL residential appeals require paying rent into the court registry (first period due within 5 days; missed payment allows immediate writ without a hearing). No motion for new trial is permitted.",
             appeal_note.strip(),
         ),
         ClockResult(
             "enforcement", "Door C · Earliest Writ of Possession (Day 6)", judgment_on, writ_due,
-            "TRCP 510.8(d); Tex. Prop. Code § 24.0061",
-            "A writ of possession may not issue before the 6th day after judgment.",
+            "TRCP 510 (eff. Jan 1, 2026); Tex. Prop. Code § 24.0061",
+            "A writ of possession may not issue before the 6th day after judgment (or immediately without a hearing if a rent registry payment is missed). Another trained officer may execute if constable backlog exceeds 5 business days.",
             writ_note.strip(),
         ),
     ]

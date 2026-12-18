@@ -188,14 +188,14 @@ def resolve_ordered_packet_specs(
                     "doc_id": "tx_evict_03_tenant_eviction_answer",
                     "role_tag": "LEAD",
                     "portal_code": "Tenant's Eviction Answer & Statutory Defenses (JP Court)",
-                    "rule": "TRCP 510.6; Tex. Prop. Code §§ 24.005, 92.331",
+                    "rule": "TRCP 510 (eff. Jan 1, 2026); Tex. Prop. Code §§ 24.004, 24.005, 92.331",
                 },
                 {
-                    "zip_name": "02_5_Day_Eviction_Appeal_TRCP510_9.pdf",
+                    "zip_name": "02_5_Day_Sworn_Eviction_Appeal_TRCP510.pdf",
                     "doc_id": "tx_evict_04_eviction_appeal_5day",
                     "role_tag": "5-DAY CLOCK",
-                    "portal_code": "5-Day Eviction Appeal Bond / Statement of Inability",
-                    "rule": "TRCP 510.9 (Strict 5 Calendar Days)",
+                    "portal_code": "5-Day Sworn Eviction Appeal & Residential Rent Registry",
+                    "rule": "TRCP 510 (eff. Jan 1, 2026 — Strict 5 Days + Sworn Defense)",
                 },
                 {
                     "zip_name": "03_Certificate_of_Service_TRCP21a.pdf",
@@ -209,7 +209,45 @@ def resolve_ordered_packet_specs(
                     "doc_id": "tx_04_statement_of_inability",
                     "role_tag": "PAUPER APPEAL",
                     "portal_code": "Statement of Inability to Afford Costs (Pauper's Appeal Bond Waiver)",
-                    "rule": "TRCP 145 & TRCP 510.9(c)",
+                    "rule": "TRCP 145 & TRCP 510 (eff. Jan 1, 2026)",
+                },
+            ]
+        elif sub == "squatter":
+            edocs = [
+                {
+                    "zip_name": "01_Sworn_Eviction_Petition_Squatter_TRCP510_LEAD.pdf",
+                    "doc_id": "tx_evict_02_eviction_petition_510",
+                    "role_tag": "LEAD",
+                    "portal_code": "Sworn Original Petition for Eviction (Unauthorized Occupant)",
+                    "rule": "TRCP 510 (eff. Jan 1, 2026); Tex. Prop. Code Ch. 24 (SB 38)",
+                },
+                {
+                    "zip_name": "02_Sworn_Motion_Summary_Disposition_Squatter_SB38.pdf",
+                    "doc_id": "tx_evict_08_squatter_summary_disposition",
+                    "role_tag": "SUMMARY DISP",
+                    "portal_code": "Sworn Motion for Summary Disposition (4-Day Occupant Response)",
+                    "rule": "Tex. Prop. Code Ch. 24 (SB 38); TRCP 510 (eff. Jan 1, 2026)",
+                },
+                {
+                    "zip_name": "03_Proposed_Order_Summary_Disposition_Possession.pdf",
+                    "doc_id": "tx_evict_09_proposed_summary_disposition_order",
+                    "role_tag": "PROPOSED ORDER",
+                    "portal_code": "Proposed Order Granting Summary Disposition & Possession",
+                    "rule": "TRCP 510 (eff. Jan 1, 2026)",
+                },
+                {
+                    "zip_name": "04_SCRA_Military_Status_Affidavit_50USC3931.pdf",
+                    "doc_id": "tx_10_military_status_affidavit",
+                    "role_tag": "REQUIRED",
+                    "portal_code": "Servicemembers Civil Relief Act (SCRA) Military Status Affidavit",
+                    "rule": "50 U.S.C. § 3931 (Required Before Default)",
+                },
+                {
+                    "zip_name": "05_Request_for_Citation_TRCP510.pdf",
+                    "doc_id": "tx_03_request_for_citation",
+                    "role_tag": "SERVICE",
+                    "portal_code": "Request for Issuance of Citation (>= 4 Days Before Trial)",
+                    "rule": "TRCP 510 (eff. Jan 1, 2026)",
                 },
             ]
         elif sub == "repair_remedy":
@@ -256,18 +294,18 @@ def resolve_ordered_packet_specs(
         else:
             edocs = [
                 {
-                    "zip_name": "01_Statutory_3_Day_Notice_to_Vacate_24_005.pdf",
+                    "zip_name": "01_Statutory_Notice_Pay_or_Vacate_24_005.pdf",
                     "doc_id": "tx_evict_01_notice_to_vacate_3day",
                     "role_tag": "PRE-SUIT",
-                    "portal_code": "Statutory 3-Day Notice to Vacate (Serve BEFORE Filing)",
-                    "rule": "Tex. Prop. Code § 24.005",
+                    "portal_code": "Notice to Pay Rent or Vacate / Notice to Vacate (Serve BEFORE Filing)",
+                    "rule": "Tex. Prop. Code §§ 24.0042, 24.005 (SB 38); 15 U.S.C. § 9058(c)",
                 },
                 {
-                    "zip_name": "02_Original_Petition_for_Eviction_TRCP510_LEAD.pdf",
+                    "zip_name": "02_Sworn_Original_Petition_Eviction_TRCP510_LEAD.pdf",
                     "doc_id": "tx_evict_02_eviction_petition_510",
                     "role_tag": "LEAD",
-                    "portal_code": "Original Petition for Eviction (Forcible Detainer) & SCRA",
-                    "rule": "TRCP 510.3; 50 U.S.C. § 3931",
+                    "portal_code": "Sworn Original Petition for Eviction (Forcible Detainer) & SCRA",
+                    "rule": "TRCP 510 (eff. Jan 1, 2026); 50 U.S.C. § 3931",
                 },
                 {
                     "zip_name": "03_SCRA_Military_Status_Affidavit_50USC3931.pdf",
@@ -277,18 +315,18 @@ def resolve_ordered_packet_specs(
                     "rule": "50 U.S.C. § 3931 (Required Before Default)",
                 },
                 {
-                    "zip_name": "04_Request_for_Citation_TRCP510_4.pdf",
+                    "zip_name": "04_Request_for_Citation_TRCP510.pdf",
                     "doc_id": "tx_03_request_for_citation",
                     "role_tag": "SERVICE",
-                    "portal_code": "Request for Issuance of Eviction Citation (Constable Service)",
-                    "rule": "TRCP 510.4",
+                    "portal_code": "Request for Issuance of Eviction Citation (>= 4 Days Before Trial)",
+                    "rule": "TRCP 510 (eff. Jan 1, 2026)",
                 },
                 {
-                    "zip_name": "05_Proposed_Eviction_Judgment_TRCP510_8.pdf",
+                    "zip_name": "05_Proposed_Eviction_Judgment_TRCP510.pdf",
                     "doc_id": "tx_17_proposed_judgment",
                     "role_tag": "PROPOSED JUDGMENT",
                     "portal_code": "Proposed Eviction Judgment (Possession & Unpaid Rent)",
-                    "rule": "TRCP 510.8",
+                    "rule": "TRCP 510 (eff. Jan 1, 2026)",
                 },
             ]
         if waiver and not any(d["doc_id"] == "tx_04_statement_of_inability" for d in edocs):

@@ -369,7 +369,7 @@ export function EFileWorkbench(props: {
     : isFamilyTrack
       ? (isDef ? FILING_CODES_FAMILY_DEFENDANT : FILING_CODES_FAMILY_PLAINTIFF)
       : isEvictionTrack
-        ? (evictionSub === "landlord_eviction" ? FILING_CODES_EVICTION_LANDLORD : FILING_CODES_EVICTION_TENANT)
+        ? (evictionSub === "landlord_eviction" || evictionSub === "squatter" ? FILING_CODES_EVICTION_LANDLORD : FILING_CODES_EVICTION_TENANT)
         : (isDef ? FILING_CODES_DEFENDANT : isJp ? FILING_CODES_PLAINTIFF : [FILING_CODES_PLAINTIFF[0]]);
 
   const ledgerAmt = ledgerTotal ?? 0;

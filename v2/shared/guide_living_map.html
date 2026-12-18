@@ -266,76 +266,105 @@ const TRACKS = {
     label: "🏠 Housing & Evictions ($49)",
     subtracks: {
       landlord_eviction: {
-        label: "Landlord Eviction (TRCP 510)",
+        label: "Landlord Eviction (SB 38 / TRCP 510)",
         nodes: [
           {
             id: "ENTRY", station: "/welcome → /?track=eviction", title: "Landing & Isolated Housing Entry",
-            guideSays: "Welcome to Texas Housing & Evictions (Landlord · TRCP 510)! Isolated JP case opened — zero Civil DTPA bleed.",
+            guideSays: "Welcome to Texas Housing & Evictions (Landlord · SB 38 / TRCP 510 eff. Jan 1, 2026)! Isolated JP case opened — zero Civil DTPA bleed.",
             gateProof: "User clicks Housing CTA, 🏠 Grand Hall door, or says 'eviction' / '3-day notice' in Guide.",
             blocker: "Sign-in (or Read-Only Eviction Demo).",
             nextHandoff: "Guide opens Housing Intake (S02).",
             deliverables: ["Isolated eviction case (JP tier)", "Eviction Demo available"]
           },
           {
-            id: "S02", station: "S02 · Housing Intake", title: "Lease, Unpaid Rent & 3-Day Notice Facts",
-            guideSays: "Log the premises, unpaid rent, and 3-Day Notice to Vacate delivery date (§ 24.005 — must expire BEFORE filing).",
+            id: "S02", station: "S02 · Housing Intake", title: "Lease, All Tenants, CARES & Notice Facts",
+            guideSays: "Log the premises, all adult lease-obligated tenants, unpaid rent, CARES 30-day status, first-time-late Pay-or-Vacate vs. Vacate, and delivery method (§ 24.005).",
             gateProof: "Confirmed landlord/tenant party cards + notice & rent facts accepted.",
             blocker: "Blank party name or unaccepted PENDING cards.",
-            nextHandoff: "✓ Facts confirmed — Guide walks you to Wall Calendar (S03) Premature-Filing Guard.",
+            nextHandoff: "✓ Facts confirmed — Guide walks you to Wall Calendar (S03) Premature-Filing & Pay-or-Vacate Guard.",
             deliverables: ["Confirmed Landlord/Tenant parties", "Notice delivery timeline"]
           },
           {
-            id: "S03", station: "S03 · TRCP 510 Clocks", title: "3-Day Notice Guard & 10–21d Trial Window",
-            guideSays: "Verify your 3-Day Notice expired BEFORE filing (fatal defect guard), plus your 10–21 day JP trial window.",
+            id: "S03", station: "S03 · TRCP 510 Clocks", title: "Notice Guard (§ 24.0042) & 10–21d Trial Window",
+            guideSays: "Verify your Notice expired after § 24.0042 weekend/holiday rollover (3d / lease / 30d CARES) and first-time-late Pay-or-Vacate compliance, plus your 10–21 day JP trial window.",
             gateProof: "TRCP 510 clocks computed & exported to .ics.",
-            blocker: "Premature filing detected (<3 days) or notice date missing.",
+            blocker: "Premature filing detected, missing Pay-or-Vacate, or unauthorized electronic delivery.",
             nextHandoff: "✓ Clocks verified — Guide walks you to Filing Workbench (S08) for the full 5-PDF Landlord Packet.",
-            deliverables: ["Premature-filing defect check", "TRCP 510 clocks + .ics"]
+            deliverables: ["Premature-filing & CARES 30-day check", "TRCP 510 clocks + .ics"]
           },
           {
             id: "S08", station: "S08 · Clerk Workbench", title: "Landlord Eviction Packet (.zip)",
-            guideSays: "Download your complete §-caption Landlord Eviction Packet: 3-Day Notice, Petition, standalone SCRA Affidavit, Citation Request & Proposed Judgment.",
+            guideSays: "Download your complete §-caption Landlord Eviction Packet: Notice to Pay or Vacate / Vacate, Sworn Petition, standalone SCRA Affidavit, Citation Request & Proposed Judgment.",
             gateProof: "Departure Packet downloaded & eFile/JP Clerk receipt uploaded.",
             blocker: "Missing file-stamped Petition receipt.",
             nextHandoff: "✓ Petition filed — Guide advances to Constable Service (S09).",
-            deliverables: ["3-Day Notice (§ 24.005)", "TRCP 510.3 Petition", "Standalone SCRA Affidavit (50 U.S.C. § 3931)", "Citation Request (TRCP 510.4)", "Proposed Eviction Judgment (TRCP 510.8)"]
+            deliverables: ["Notice to Pay or Vacate / Vacate (§ 24.005)", "Sworn TRCP 510 Petition", "Standalone SCRA Affidavit (50 U.S.C. § 3931)", "Citation Request (TRCP 510)", "Proposed Eviction Judgment (TRCP 510)"]
           },
           {
-            id: "S09", station: "S09 · Constable Service", title: "Service at Least 6 Days Before Trial (TRCP 510.4)",
-            guideSays: "Track Constable service — citation must be served at least 6 days before your JP trial date.",
+            id: "S09", station: "S09 · Constable Service", title: "Service at Least 4 Days Before Trial (TRCP 510)",
+            guideSays: "Track Constable service — citation must be served at least 4 days before your JP trial date (another trained officer may serve if constable backlog exceeds 5 business days).",
             gateProof: "Signed Return of Service uploaded & confirmed.",
-            blocker: "No Return of Service on file.",
+            blocker: "No Return of Service on file or <4 days before trial.",
             nextHandoff: "✓ Service complete — Guide walks you to Trial Evidence (S04) & Day-6 Writ of Possession (S15).",
-            deliverables: ["Return of Service log", "Day-6 Writ of Possession clock (TRCP 510.8(d))"]
+            deliverables: ["Return of Service log", "Day-6 Writ of Possession clock (§ 24.0061)"]
+          }
+        ]
+      },
+      squatter: {
+        label: "Squatter / Unauthorized Occupant (4d Summary)",
+        nodes: [
+          {
+            id: "S02", station: "S02 · Housing Intake", title: "Ownership & Unauthorized Entry Facts (SB 38)",
+            guideSays: "Confirm ownership/control and verify the occupant entered without consent and NEVER had a lease, subtenancy, family relation, or lawful entry.",
+            gateProof: "Confirmed ownership & non-tenant facts.",
+            blocker: "Blocked if occupant ever had a lease, subtenancy, family relation, or lawful entry.",
+            nextHandoff: "✓ Eligible — Guide walks you to Wall Calendar (S03) for the 4-day Summary Disposition clock.",
+            deliverables: ["Sworn ownership & unauthorized entry facts"]
+          },
+          {
+            id: "S03", station: "S03 · 4-Day Summary Clock", title: "4-Day Occupant Response Window (TRCP 510)",
+            guideSays: "Arm the 4-day occupant response window (§ 24.0042 rollover) for your Sworn Motion for Summary Disposition.",
+            gateProof: "Eligibility verified & 4-day clock armed.",
+            blocker: "Had lawful entry toggle active.",
+            nextHandoff: "✓ Clock armed — Guide walks you to Filing Workbench (S08) for your 5-PDF Squatter Packet.",
+            deliverables: ["4-day summary disposition response clock + .ics"]
+          },
+          {
+            id: "S08", station: "S08 · Clerk Workbench", title: "Squatter Summary Disposition Packet (.zip)",
+            guideSays: "Download your Sworn Eviction Petition, Sworn Motion for Summary Disposition (SB 38), Proposed Summary Disposition Order, SCRA Affidavit, and Citation Request.",
+            gateProof: "Packet downloaded & filed receipt uploaded.",
+            blocker: "Missing filed receipt.",
+            nextHandoff: "✓ Filed — Guide advances to Constable Service (S09, >= 4 days before trial).",
+            deliverables: ["Sworn Eviction Petition", "Sworn Motion for Summary Disposition", "Proposed Order Granting Summary Disposition", "SCRA Affidavit", "Citation Request"]
           }
         ]
       },
       tenant_defense: {
-        label: "Tenant Defense & 5-Day Appeal",
+        label: "Tenant Defense & 5-Day Sworn Appeal",
         nodes: [
           {
             id: "S02", station: "S02 · Housing Intake", title: "Trial Date & Statutory Defenses",
-            guideSays: "Log your JP trial date and factual defenses (defective 3-day notice § 24.005, payment/tender, retaliation § 92.331, improper service).",
+            guideSays: "Log your JP trial date and factual defenses (missing first-time-late Pay-or-Vacate, CARES 30-day, <4-day citation service, payment/tender, retaliation § 92.331 — no JP counterclaims).",
             gateProof: "Confirmed Tenant/Landlord parties & defense facts.",
             blocker: "Unconfirmed PENDING cards.",
-            nextHandoff: "✓ Defenses logged — Guide walks you to Wall Calendar (S03) for TRCP 510 Trial & 5-Day Appeal clocks.",
+            nextHandoff: "✓ Defenses logged — Guide walks you to Wall Calendar (S03) for TRCP 510 Trial, 4-Day Service & 5-Day Sworn Appeal clocks.",
             deliverables: ["Tenant defense timeline (never generic Civil Answer prompt)"]
           },
           {
-            id: "S03", station: "S03 · TRCP 510 Clocks", title: "JP Trial Date & Strict 5-Calendar-Day Appeal",
-            guideSays: "Lock in your JP eviction trial date (TRCP 510.4) and strict 5-calendar-day appeal deadline (TRCP 510.9 — no Motion for New Trial in eviction).",
+            id: "S03", station: "S03 · TRCP 510 Clocks", title: "4-Day Service, Trial & 5-Day Sworn Appeal + Registry",
+            guideSays: "Verify citation service (>= 4 days before trial), JP trial window, strict 5-day sworn appeal (good-faith defense), and ALL-residential rent registry deposit.",
             gateProof: "TRCP 510 clocks active in Wall Calendar & .ics.",
             blocker: "Service/trial date not entered.",
-            nextHandoff: "✓ Clocks armed — Guide walks you to Filing Workbench (S08) for Answer + 5-Day Appeal + TRCP 145.",
-            deliverables: ["5-day appeal clock (TRCP 510.9(a))", "1-month rent registry reminder (TRCP 510.9(c)(5))"]
+            nextHandoff: "✓ Clocks armed — Guide walks you to Filing Workbench (S08) for Answer + 5-Day Sworn Appeal + TRCP 145.",
+            deliverables: ["5-day sworn appeal clock (TRCP 510)", "All-residential rent registry reminder (5d — missed payment allows immediate writ)"]
           },
           {
-            id: "S08", station: "S08 · Clerk Workbench", title: "Tenant Defense & Pauper's Appeal Packet (.zip)",
-            guideSays: "Download your §-caption Tenant Answer, 5-Day Appeal, Certificate of Service (TRCP 21a), and TRCP 145 Pauper's Appeal Waiver.",
+            id: "S08", station: "S08 · Clerk Workbench", title: "Tenant Defense & Sworn Appeal Packet (.zip)",
+            guideSays: "Download your §-caption Tenant Answer (with § 24.004(c) no-counterclaim note), 5-Day Sworn Appeal, Certificate of Service (TRCP 21a), and TRCP 145 Pauper's Appeal Waiver.",
             gateProof: "Packet downloaded & filed before trial / within 5 days of judgment.",
             blocker: "Missing filed Answer or Appeal receipt.",
-            nextHandoff: "✓ Filed! Keep your 5-day appeal window & Exhibit Binder (S04) ready for Trial De Novo.",
-            deliverables: ["Tenant Eviction Answer (TRCP 510.6)", "5-Day Eviction Appeal (TRCP 510.9)", "Certificate of Service (TRCP 21a)", "TRCP 145 Statement of Inability"]
+            nextHandoff: "✓ Filed! Keep your 5-day sworn appeal & rent registry + Exhibit Binder (S04) ready for Trial De Novo.",
+            deliverables: ["Tenant Eviction Answer (TRCP 510)", "5-Day Sworn Eviction Appeal (TRCP 510)", "Certificate of Service (TRCP 21a)", "TRCP 145 Statement of Inability"]
           }
         ]
       },

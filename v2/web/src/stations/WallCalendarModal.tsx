@@ -347,13 +347,14 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
           >
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
               <b style={{ color: "#6ee7b7" }}>
-                🏠 TEXAS HOUSING &amp; EVICTIONS CLOCKS · TRCP 510 ({(evictionSummary?.subtrack || "landlord_eviction").replace("_", " ").toUpperCase()})
+                🏠 TEXAS HOUSING &amp; EVICTIONS · SB 38 / TRCP 510 (EFF. 2026) · {(evictionSummary?.subtrack || "landlord_eviction").replace("_", " ").toUpperCase()}
               </b>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                 {(
                   [
                     ["landlord_eviction", "Landlord Eviction"],
                     ["tenant_defense", "Tenant Defense / 5d Appeal"],
+                    ["squatter", "Squatter (4d Summary)"],
                     ["repair_remedy", "Repair & Remedy (7d)"],
                     ["lockout_deposit", "Lockout / Deposit (30d)"],
                   ] as const
@@ -366,7 +367,7 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
                     onClick={async () => {
                       setBusy(true);
                       try {
-                        const res = await api.saveEvictionMeta(id, { subtrack: sub });
+                        const res = await api.saveEvictionMeta(id, { subtrack: sub, ...(sub === "squatter" ? { ground: "squatter" } : {}) });
                         setEvictionSummary(res);
                       } finally {
                         setBusy(false);
@@ -378,6 +379,129 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
                 ))}
               </div>
             </div>
+            {/* SB 38 / CARES Act 1-Tap Compliance Screens */}
+            {["landlord_eviction", "tenant_defense", "squatter"].includes(evictionSummary?.subtrack || "landlord_eviction") ? (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", fontSize: 11.5 }}>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className={evictionSummary?.meta?.covered_property ? "chip chip-mini chip-on" : "chip chip-mini"}
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      const next = !evictionSummary?.meta?.covered_property;
+                      setEvictionSummary(await api.saveEvictionMeta(id, { covered_property: next, notice_days: next ? 30 : 3 }));
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  {evictionSummary?.meta?.covered_property ? "✓ CARES Covered (30d Notice)" : "CARES Covered Property? (30d)"}
+                </button>
+                {(evictionSummary?.subtrack || "landlord_eviction") === "squatter" ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className={evictionSummary?.meta?.had_lawful_entry ? "chip chip-mini chip-on" : "chip chip-mini"}
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        setEvictionSummary(await api.saveEvictionMeta(id, { had_lawful_entry: !evictionSummary?.meta?.had_lawful_entry }));
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    {evictionSummary?.meta?.had_lawful_entry ? "⚠️ Had Lease/Lawful Entry (Blocked)" : "No Lease / Never Lawful Entry"}
+                  </button>
+                ) : (
+                  <>
+                    {(
+                      [
+                        ["pay_or_vacate", "Notice: Pay or Vacate"],
+                        ["notice_to_vacate", "Notice: Vacate Only"],
+                      ] as const
+                    ).map(([nt, lbl]) => (
+                      <button
+                        key={nt}
+                        type="button"
+                        disabled={busy}
+                        className={(evictionSummary?.meta?.notice_type || "pay_or_vacate") === nt ? "chip chip-mini chip-on" : "chip chip-mini"}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            setEvictionSummary(await api.saveEvictionMeta(id, { notice_type: nt }));
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className={evictionSummary?.meta?.prior_late === false ? "chip chip-mini chip-on" : "chip chip-mini"}
+                      onClick={async () => {
+                        setBusy(true);
+                        try {
+                          const nextPriorLate = evictionSummary?.meta?.prior_late === false ? true : false;
+                          setEvictionSummary(await api.saveEvictionMeta(id, { prior_late: nextPriorLate }));
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    >
+                      {evictionSummary?.meta?.prior_late === false ? "First-Time Late (Pay-or-Vacate Req.)" : "Prior Late Month: Yes"}
+                    </button>
+                    {(
+                      [
+                        ["in_person", "In Person"],
+                        ["mail", "Mail"],
+                        ["posted_inside", "Inside Door"],
+                        ["commercial", "FedEx/UPS"],
+                        ["electronic", "Electronic"],
+                      ] as const
+                    ).map(([dm, lbl]) => (
+                      <button
+                        key={dm}
+                        type="button"
+                        disabled={busy}
+                        className={evictionSummary?.meta?.delivery_method === dm ? "chip chip-mini chip-on" : "chip chip-mini"}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            setEvictionSummary(await api.saveEvictionMeta(id, { delivery_method: dm }));
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                    {evictionSummary?.meta?.delivery_method === "electronic" ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className={evictionSummary?.meta?.lease_allows_electronic ? "chip chip-mini chip-on" : "chip chip-mini"}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            setEvictionSummary(await api.saveEvictionMeta(id, { lease_allows_electronic: !evictionSummary?.meta?.lease_allows_electronic }));
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                      >
+                        {evictionSummary?.meta?.lease_allows_electronic ? "✓ Written Lease Allows Electronic" : "⚠️ Lease Allows Electronic?"}
+                      </button>
+                    ) : null}
+                  </>
+                )}
+              </div>
+            ) : null}
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               <button
                 type="button"
@@ -392,7 +516,7 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
                   }
                 }}
               >
-                📌 Set Notice to Vacate ({selectedIso})
+                📌 Set Notice Date ({selectedIso})
               </button>
               <button
                 type="button"
@@ -416,13 +540,43 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
                 onClick={async () => {
                   setBusy(true);
                   try {
+                    setEvictionSummary(await api.saveEvictionMeta(id, { citation_served_date: selectedIso }));
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                📌 Set Citation Served ({selectedIso})
+              </button>
+              <button
+                type="button"
+                className="chip chip-mini"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    setEvictionSummary(await api.saveEvictionMeta(id, { trial_date: selectedIso }));
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                📌 Set Trial Date ({selectedIso})
+              </button>
+              <button
+                type="button"
+                className="chip chip-mini"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
                     setEvictionSummary(await api.saveEvictionMeta(id, { judgment_date: selectedIso }));
                   } finally {
                     setBusy(false);
                   }
                 }}
               >
-                ⚖️ Set JP Judgment — 5-Day Appeal ({selectedIso})
+                ⚖️ Set JP Judgment — 5d Appeal ({selectedIso})
               </button>
             </div>
             {(evictionSummary?.clocks || []).length > 0 ? (
