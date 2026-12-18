@@ -157,6 +157,25 @@ _ORG_SUFFIXES = (
 )
 
 
+_TIER_LIMIT_RE = re.compile(
+    r"(?:<=|≤|=<|\bjp\b|jurisdiction\w*|\btier\b|\blimit\b)"
+    r"[^.$]{0,16}\$\s*[\d,.]+\s*k?\b|\$\s*[\d,.]+\s*k\s*(?:limit|cap|ceiling)\b",
+    re.I,
+)
+
+_DOCUMENT_NOUNS = {
+    "estimate", "estimates", "invoice", "invoices", "receipt", "receipts", "quote", "quotes", "bill", "bills",
+    "letter", "letters", "notice", "notices", "lease", "contract", "agreement", "report", "photo", "photos",
+    "picture", "pictures", "statement", "ledger", "petition", "citation", "screenshot", "screenshots", "email",
+    "emails", "text", "texts", "message", "messages", "video", "record", "records", "form", "affidavit", "exhibit",
+}
+
+
+def _looks_like_document_name(name: str) -> bool:
+    toks = re.findall(r"[A-Za-z]+", (name or "").lower())
+    return bool(toks) and (toks[-1] in _DOCUMENT_NOUNS or "estimate" in toks)
+
+
 def _extract_opposing_party_candidates(text: str, exclude_names: set[str] | None = None) -> list[str]:
     """Deterministic multi-party extractor catching corporate & individual opposing parties as PENDING cards."""
     raw = text or ""
@@ -181,7 +200,7 @@ def _extract_opposing_party_candidates(text: str, exclude_names: set[str] | None
         c = re.sub(r"\s+(?:and|or|for|in|at|on|who|that|with|from)$", "", c, flags=re.IGNORECASE).strip(" .,;:")
         low = c.lower()
         root = _norm_root(c)
-        if len(c) < 3 or low in _PARTY_STOPWORDS or low in excludes:
+        if len(c) < 3 or low in _PARTY_STOPWORDS or low in excludes or _looks_like_document_name(c):
             return
         if root and any(
             root == er or (len(root) >= 5 and root in er) or (len(er) >= 5 and er in root)
@@ -320,19 +339,18 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
             select(Party).where(Party.case_id == case.id, Party.side == role)
         )
         if not existing_self:
-            is_fam = (case.track or "civil").lower() == "family"
-            side_lbl = (
-                ("Respondent" if role == "defendant" else "Petitioner")
-                if is_fam
-                else ("Defendant" if role == "defendant" else "Plaintiff")
-            )
-            _upsert_party(db, case, role, f"{side_lbl} (Tap ✎ Edit to add your legal name)", True, source)
+            # Blank-name PENDING card: the UI shows an "add your legal name" prompt + ✎ Edit, while every
+            # generated PDF / binder / step card renders a blank fill line (placeholder text never prints).
+            db.add(Party(case_id=case.id, side=role, name="", is_user=True, source=source))
+            db.flush()
             people_added += 1
     llm_other = str(d.get("other_party_name") or "").strip()
     if llm_other:
         # Support comma / " and " separated co-defendants if the LLM combined them
         parts = [p.strip() for p in re.split(r"\s*;\s*|\s+and\s+(?=[A-Z])", llm_other) if p.strip()]
         for part in parts:
+            if _looks_like_document_name(part):
+                continue
             _upsert_party(db, case, OPPOSITE[role], part, False, source)
             exclude_names.add(part.lower())
             people_added += 1
@@ -390,6 +408,8 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
         raw_role = (m.get("entry_type", "") or "").strip().lower()
         desc = _scrub_minor(_clip(m.get("description", "")))
         quote = _scrub_minor(_clip(m.get("exact_quote", ""), 500))
+        if _TIER_LIMIT_RE.search(f"{desc} {quote}"):
+            continue  # court-tier / jurisdictional ceiling phrase, not a money item
         amt = m.get("amount_usd")
         ftype = _classify_fact_type("money", desc, raw_role)
         blob = f"{desc} {quote}"

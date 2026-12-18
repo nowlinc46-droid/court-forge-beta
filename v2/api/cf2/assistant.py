@@ -404,9 +404,10 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
     elif not case.role:
         greeting = (
             "Welcome to CourtForge TX! Tell me in one sentence whether you’re here for a Traffic Ticket, "
-            "Divorce / Custody, or a Civil Lawsuit — or open Intake to choose your track and side."
+            "Divorce / Custody, Housing / Eviction (🏠 Housing & Evictions door in the Grand Hall), or a Civil Lawsuit "
+            "— or open Intake to choose your track and side."
         )
-        primary = {"label": "Choose Your Track & Side (Intake) →", "station_id": "S01", "hint": "Ticket · Family · Civil"}
+        primary = {"label": "Choose Your Track & Side (Intake) →", "station_id": "S01", "hint": "Ticket · Family · Housing · Civil"}
     elif unindexed_media >= 2 and st_key == "S04":
         greeting = f"You have {unindexed_media} unindexed photo(s)/PDF(s) in your Vault. Tap 'Auto-Label & OCR All Photos' to index them in one click."
         primary = {"label": "Stay in Vault & Run Vision Batch", "station_id": "S04", "hint": "Auto-labels & extracts PENDING quotes"}

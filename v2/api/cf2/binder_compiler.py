@@ -7,6 +7,7 @@ and Table of Contents. Zero legal verdicts, zero probability branches, zero samp
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 
 import fitz
@@ -34,6 +35,42 @@ BORDER = (0.80, 0.84, 0.89)
 WHITE = (1.0, 1.0, 1.0)
 
 
+_EXHIBIT_PII_RES = [
+    re.compile(r"\b\d{3}-\d{2}-\d{4}\b"),  # SSN
+    re.compile(r"\b\d{4}(?:[ -]\d{4}){2,3}\b"),  # grouped card / account numbers
+    re.compile(r"\b(?:\d[ -]?){13,16}\b"),  # card / account (efile_preflight.CARD_ACCT_RE)
+    re.compile(r"(?i)\b(?:date\s+of\s+birth|birth\s*date|dob)\s*(?:is|:|#|-)?\s*(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[-/]\d{1,2}[-/]\d{1,2})"),
+    re.compile(r"(?i)\b(?:account|routing|acct|ssn)\s*(?:no\.?|number|#|:)?\s*[:#-]?\s*\d{6,17}\b"),
+]
+
+
+def redact_exhibit_pdf(src: "fitz.Document") -> tuple[int, list[int]]:
+    """TRCP 21c: true-redact SSN/DOB/account matches in-place. Returns (hits, image_only_page_numbers)."""
+    hits = 0
+    image_only: list[int] = []
+    for pno in range(len(src)):
+        page = src[pno]
+        text = page.get_text("text") or ""
+        if not text.strip():
+            if page.get_images():
+                image_only.append(pno)
+            continue
+        needles: set[str] = set()
+        for rx in _EXHIBIT_PII_RES:
+            for m in rx.finditer(text):
+                needles.add(m.group(0).strip())
+        page_hits = 0
+        for needle in needles:
+            for part in [needle, *needle.splitlines()]:
+                for rect in page.search_for(part):
+                    page.add_redact_annot(rect, fill=(0, 0, 0))
+                    page_hits += 1
+        if page_hits:
+            page.apply_redactions()
+            hits += page_hits
+    return hits, image_only
+
+
 def _clip(s: str, n: int = 240) -> str:
     txt = " ".join(str(s or "").split())
     if len(txt) <= n:
@@ -56,8 +93,8 @@ def _caption_for(case: Case, parties: list[Party]) -> str:
         left = plts[0] if plts else "Petitioner (TBD)"
         right = defs[0] if defs else "Respondent (TBD)"
         return f"In the Matter of the Marriage of {left} and {right}"
-    left = plts[0] if plts else "Plaintiff (TBD)"
-    right = defs[0] if defs else "Defendant (TBD)"
+    left = plts[0] if plts else "____________________"
+    right = defs[0] if defs else "____________________"
     return f"{left} v. {right}"
 
 
@@ -604,6 +641,14 @@ def compile_case_binder_pdf(db: Session, case: Case) -> tuple[bytes, str]:
                 if is_pdf:
                     src = fitz.open(stream=raw_bytes, filetype="pdf")
                     try:
+                        _hits, image_only = redact_exhibit_pdf(src)
+                        if image_only:
+                            div_pg.insert_textbox(
+                                fitz.Rect(div_box.x0, div_box.y1 + 12, div_box.x1, div_box.y1 + 70),
+                                f"PRIVACY REVIEW REQUIRED (TRCP 21c): page(s) {', '.join(str(p + 1) for p in image_only)} are image-only and could not be auto-redacted. "
+                                "Review for SSNs, birth dates, and account numbers before filing.",
+                                fontsize=9, fontname="hebo", color=(0.7, 0.1, 0.1),
+                            )
                         total_src = len(src)
                         for pno in range(min(total_src, max_pages_per_exhibit)):
                             ep = _new_page(doc, page_bates, f"{ex_tag}-P{pno + 1:02d}")
@@ -623,6 +668,12 @@ def compile_case_binder_pdf(db: Session, case: Case) -> tuple[bytes, str]:
                     finally:
                         src.close()
                 elif is_img:
+                    div_pg.insert_textbox(
+                        fitz.Rect(div_box.x0, div_box.y1 + 12, div_box.x1, div_box.y1 + 70),
+                        "PRIVACY REVIEW REQUIRED (TRCP 21c): this image exhibit has no text layer and could not be auto-redacted. "
+                        "Review for SSNs, birth dates, and account numbers before filing.",
+                        fontsize=9, fontname="hebo", color=(0.7, 0.1, 0.1),
+                    )
                     ep = _new_page(doc, page_bates, f"{ex_tag}-P01")
                     ep.draw_rect(content_rect, color=BORDER, width=0.6)
                     ep.insert_image(content_rect, stream=raw_bytes, keep_proportion=True)

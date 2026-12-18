@@ -5,13 +5,18 @@ import uuid
 from datetime import date, datetime
 
 from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, String, Text, UniqueConstraint
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, reconstructor, validates
 
 from cf2.db import Base
 
 
 def _id() -> str:
     return uuid.uuid4().hex
+
+
+def _is_placeholder_party_name(value: str | None) -> bool:
+    low = (value or "").lower()
+    return "tap ✎ edit" in low or "edit to add your legal name" in low
 
 
 class Case(Base):  # S01, S08
@@ -66,6 +71,16 @@ class Party(Base):  # S01, S02 — mine & opposing, with service agent & address
     address: Mapped[str] = mapped_column(String(300), default="")
     phone: Mapped[str] = mapped_column(String(40), default="")
     email: Mapped[str] = mapped_column(String(200), default="")
+
+    @validates("name")
+    def _scrub_placeholder_name(self, _key: str, value: str) -> str:
+        return "" if _is_placeholder_party_name(value) else (value or "")
+
+    @reconstructor
+    def _scrub_legacy_placeholder(self) -> None:
+        # Legacy rows stored UI placeholder text as the name; never let it reach PDFs / binders / step cards.
+        if _is_placeholder_party_name(self.__dict__.get("name")):
+            self.__dict__["name"] = ""
 
 
 class Fact(Base):  # S02 — dated events typed: fact | offer | notice | filing (keeps TRE 408 offers out of pleadings)

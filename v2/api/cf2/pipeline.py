@@ -362,7 +362,7 @@ def grade_motion_triggers(
 
     answer_overdue = False
     if served_date and not has_answer:
-        due = clocks.answer_deadline(case.court_tier or "county", served_date)
+        due = clocks.answer_deadline(case.court_tier or "county", served_date, eviction=clocks.is_eviction_case(case))
         if due and today > due.due_date:
             answer_overdue = True
 

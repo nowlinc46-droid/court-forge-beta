@@ -15,6 +15,8 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+import fitz
+
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel
@@ -130,6 +132,20 @@ def export_calendar_ics(case_id: str, db: Session = Depends(get_db)):
         if key not in seen:
             seen.add(key)
             events.append((f"bw-{field}-{case.id[:8]}", lbl, d_val, desc))
+
+    muni = dict((case.m6_state or {}).get("municipal_meta") or {})
+    app_raw = str(muni.get("appearance_date") or "")[:10]
+    if app_raw:
+        try:
+            app_dt = date.fromisoformat(app_raw)
+            status = ((muni.get("pending_fields") or {}).get("appearance_date") or {}).get("status")
+            suffix = "" if status == "accepted" else " (PENDING — confirm against your ticket)"
+            if ("municipal_appearance", app_dt.isoformat()) not in seen:
+                seen.add(("municipal_appearance", app_dt.isoformat()))
+                events.append((f"muni-app-{case.id[:8]}", f"Ticket Appearance Deadline{suffix}", app_dt,
+                               "Appearance date printed on / derived from your citation (Tex. Code Crim. Proc. art. 27.14)"))
+        except ValueError:
+            pass
 
     now_stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     lines = [
@@ -1938,6 +1954,67 @@ def download_municipal_resolution_kit(case_id: str, door: str = "", db: Session 
     return Response(content=buf.getvalue(), media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{fname}"'})
 
 
+def _ticket_date(s: str) -> str:
+    import re
+    from datetime import date
+
+    s = s.strip()
+    m = re.match(r"(\d{4})-(\d{1,2})-(\d{1,2})", s)
+    try:
+        if m:
+            return date(int(m[1]), int(m[2]), int(m[3])).isoformat()
+        m = re.match(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})", s)
+        if m:
+            y = int(m[3]) + (2000 if len(m[3]) == 2 else 0)
+            return date(y, int(m[1]), int(m[2])).isoformat()
+    except ValueError:
+        return ""
+    return ""
+
+
+def _parse_ticket_text_locally(text: str) -> dict[str, Any]:
+    """Regex field parse of a ticket's PDF text layer. Every value still lands as a PENDING card."""
+    import re
+
+    out: dict[str, Any] = {}
+    date_pat = r"(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})"
+    pats: dict[str, str] = {
+        "citation_number": r"(?i)citation\s*(?:no\.?|number|#)\s*[:#]?\s*([A-Z0-9-]{4,})",
+        "court_name": r"(?im)^\s*((?:[A-Z][\w.'-]*\s+){0,4}(?:Municipal|Justice)\s+Court[^\n]*)$",
+        "court_address": r"(?i)court\s+address\s*[:#]?\s*([^\n]+)",
+        "court_phone": r"(?i)(?:court\s+)?phone\s*[:#]?\s*(\(?\d{3}\)?[ .-]?\d{3}[ .-]\d{4})",
+        "court_website": r"(?i)(https?://[^\s]+|www\.[^\s]+)",
+        "violation_desc": r"(?i)(?:violation|offense|charge)s?\s*[:#]\s*([^\n]+)",
+        "officer_name": r"(?i)officer(?:\s+name)?\s*[:#]\s*([^\n]+)",
+        "dl_state": r"(?i)(?:dl|license)\s+state\s*[:#]?\s*([A-Z]{2})\b",
+        "dl_class": r"(?i)(?:dl\s+)?class\s*[:#]\s*([A-Z0-9]{1,3})\b",
+        "posted_speed": r"(?i)(?:posted|limit)\s*(?:speed)?\s*[:#]?\s*(\d{2,3})",
+        "alleged_speed": r"(?i)(?:alleged|actual|cited)\s*(?:speed)?\s*[:#]?\s*(\d{2,3})",
+        "fine_amount": r"(?i)fine(?:\s+amount)?\s*[:#]?\s*(\$\s?[\d,]+(?:\.\d{2})?)",
+    }
+    for key, pat in pats.items():
+        m = re.search(pat, text)
+        if m:
+            out[key] = m.group(1).strip()
+    for key, pat in (
+        ("citation_date", r"(?i)(?:citation|offense|issue|violation)\s+date\s*[:#]?\s*" + date_pat),
+        ("appearance_date", r"(?i)(?:appearance|appear\s+by|court)\s+date\s*[:#]?\s*" + date_pat),
+    ):
+        m = re.search(pat, text)
+        if m:
+            iso = _ticket_date(m.group(1))
+            if iso:
+                out[key] = iso
+    m = re.search(r"(?i)within\s+(\d{1,3})\s+days", text)
+    if m:
+        out["appearance_window_days"] = int(m.group(1))
+    if not out.get("court_city"):
+        m = re.search(r"(?i)city\s+of\s+([A-Z][A-Za-z ]+?)(?:\s+municipal|\n|,)", text)
+        if m:
+            out["court_city"] = f"{m.group(1).strip()}, TX"
+    return out
+
+
 @router.post("/municipal/scan-ticket")
 async def scan_municipal_ticket_photo(case_id: str, file: UploadFile = File(...), db: Session = Depends(get_db)):
     """Scan a paper traffic ticket photo or PDF via Gemini Vision and extract all fields as PENDING Accept/Edit/Reject cards."""
@@ -2022,6 +2099,12 @@ async def scan_municipal_ticket_photo(case_id: str, file: UploadFile = File(...)
         except Exception as exc:
             scan_diag = f"Vision scan error: {type(exc).__name__}"
             extracted = {}
+
+    if not extracted and pdf_text:
+        # Local fallback (Vision unavailable / HTTP 403): deterministic regex parse of the PDF text layer.
+        extracted = _parse_ticket_text_locally(ai_brain.mask_pii(pdf_text)[0])
+        if extracted:
+            scan_diag = (scan_diag + " " if scan_diag else "") + "Used local PDF text-layer parse."
 
     m6 = dict(case.m6_state or {})
     meta = {**tx_municipal.DEFAULT_MUNICIPAL_META, **dict(m6.get("municipal_meta") or {})}

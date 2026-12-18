@@ -1123,7 +1123,14 @@ def _extract_deterministic_debrief(safe_text: str, known_user_name: str = "") ->
             continue
         if amt <= 0 or len(money_amounts) >= 12:
             continue
+        suffix = safe_text[m.end() : m.end() + 1].lower()
+        if suffix in ("k", "m") and not safe_text[m.end() + 1 : m.end() + 2].isalpha():
+            amt = round(amt * (1000 if suffix == "k" else 1_000_000), 2)
         ctx = safe_text[max(0, m.start() - 48) : min(len(safe_text), m.end() + 58)].strip()
+        near = safe_text[max(0, m.start() - 24) : min(len(safe_text), m.end() + 4)]
+        # Court-tier / jurisdictional-limit phrases (e.g. "(JP <= $20k)", "Justice Court limit $20,000") are not money items.
+        if re.search(r"(?:<=|≤|=<|\bjp\b|jurisdiction\w*|\blimit\b|\bceiling\b|\btier\b)", near, re.I):
+            continue
         if amt in (250000.0, 1000000.0) and re.search(r"\b(trcp\s*47|band|monetary\s+relief|under\s+\$|over\s+\$|or\s+less|jurisdiction)\b", ctx, re.I):
             continue
         sent = _sentence_around(safe_text, m.start(), m.end())

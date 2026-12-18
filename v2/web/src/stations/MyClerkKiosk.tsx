@@ -263,6 +263,23 @@ export function MyClerkKiosk(props: {
     }
   };
 
+  const editParty = async (pid: string, current: string) => {
+    const next = window.prompt("Legal name exactly as it should appear on court papers:", current || "");
+    if (next == null || !next.trim()) return;
+    setBusy(true);
+    try {
+      const d2 = await api.confirmParty(id, pid, next.trim());
+      setS02(d2);
+      const refreshed = await api.getCase(id).catch(() => null);
+      if (refreshed) setCase(refreshed);
+      bumpGate();
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : "Could not edit party.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const cutParty = async (pid: string) => {
     setBusy(true);
     try {
@@ -1440,7 +1457,7 @@ export function MyClerkKiosk(props: {
                         <span style={{ color: "#e8c46b", fontWeight: 700, textTransform: "uppercase", fontSize: 11 }}>
                           {p.side}
                         </span>{" "}
-                        <b>{p.name}</b>
+                        <b>{p.name || (p.side === "defendant" ? "Defendant" : "Plaintiff") + " — tap ✎ Edit to add your legal name"}</b>
                         {p.service_agent ? (
                           <span style={{ marginLeft: 8, fontSize: 11.5, color: "#93c5fd" }}>
                             · Agent: {p.service_agent}
@@ -1451,11 +1468,14 @@ export function MyClerkKiosk(props: {
                         ) : null}
                       </div>
                       <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-                        {!p.confirmed ? (
+                        {!p.confirmed && p.name ? (
                           <button type="button" className="chip chip-mini chip-on" disabled={busy} onClick={() => void acceptParty(p.id)}>
                             ✓ Accept
                           </button>
                         ) : null}
+                        <button type="button" className="chip chip-mini" disabled={busy} onClick={() => void editParty(p.id, p.name)}>
+                          ✎ Edit
+                        </button>
                         <button type="button" className="chip chip-mini" disabled={busy} onClick={() => void cutParty(p.id)}>
                           ✕ Cut
                         </button>

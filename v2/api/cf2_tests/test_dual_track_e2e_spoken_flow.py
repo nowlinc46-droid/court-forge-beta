@@ -11,7 +11,6 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from cf2.main import app
 
 
 def test_dual_track_e2e_ticket_and_civil_with_spoken_steps(monkeypatch: pytest.MonkeyPatch):
@@ -19,6 +18,9 @@ def test_dual_track_e2e_ticket_and_civil_with_spoken_steps(monkeypatch: pytest.M
     monkeypatch.setenv("CF2_PAYWALL_MODE", "off")
     monkeypatch.setenv("CF2_ENABLED_JURISDICTIONS", "TX")
 
+    # Import lazily: other test modules purge/reload `cf2`, so a collection-time `app` would not share
+    # the same models/registry as the in-test `cf2.models` imports below.
+    from cf2.main import app
     import cf2.ai_brain as ai_brain
     monkeypatch.setattr(ai_brain, "api_key", lambda: "fake-gemini-key")
 

@@ -492,16 +492,16 @@ export function App() {
             }
             api.trackEvent("ticket_window_open", "hall_booth", ((caseData as { jurisdiction?: string } | null)?.jurisdiction || "TX"));
           }}
-          familyEnabled={(auth?.enabled_tracks ?? ["civil", "municipal", "family"]).includes("family")}
-          criminalEnabled={(auth?.enabled_tracks ?? ["civil", "municipal", "family"]).includes("criminal")}
-          evictionEnabled={(auth?.enabled_tracks ?? ["civil", "municipal", "family"]).includes("eviction")}
+          familyEnabled={(auth?.enabled_tracks ?? ["civil", "municipal", "family", "eviction"]).includes("family")}
+          criminalEnabled={(auth?.enabled_tracks ?? ["civil", "municipal", "family", "eviction"]).includes("criminal")}
+          evictionEnabled={(auth?.enabled_tracks ?? ["civil", "municipal", "family", "eviction"]).includes("eviction")}
           onOpenLockedWing={async (w) => {
             setPanelOpen(false);
             setKioskOpen(false);
             setTrafficWindowOpen(false);
-            const familyEnabled = (auth?.enabled_tracks ?? ["civil", "municipal", "family"]).includes("family");
-            const criminalEnabled = (auth?.enabled_tracks ?? ["civil", "municipal", "family"]).includes("criminal");
-            const evictionEnabled = (auth?.enabled_tracks ?? ["civil", "municipal", "family"]).includes("eviction");
+            const familyEnabled = (auth?.enabled_tracks ?? ["civil", "municipal", "family", "eviction"]).includes("family");
+            const criminalEnabled = (auth?.enabled_tracks ?? ["civil", "municipal", "family", "eviction"]).includes("criminal");
+            const evictionEnabled = (auth?.enabled_tracks ?? ["civil", "municipal", "family", "eviction"]).includes("eviction");
             if (w === "eviction" && evictionEnabled) {
               setLockedWing(null);
               if (!demoMode) {

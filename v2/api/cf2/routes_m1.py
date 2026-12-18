@@ -439,6 +439,8 @@ def confirm_party(case_id: str, party_id: str, body: ConfirmIn, db: Session = De
         raise HTTPException(404, "Card not found")
     if body.text is not None and body.text.strip():
         p.name = intake.safe_name(body.text)
+    if body.confirmed and not (p.name or "").strip():
+        raise HTTPException(422, "Tap ✎ Edit to add the legal name before accepting this party card.")
     p.confirmed = body.confirmed
     db.commit()
     return _s02_out(db, case)
@@ -620,7 +622,7 @@ def compute_clocks(db: Session, case: Case) -> list[dict]:
 
     if case.served_on:
         tier_for_clock = (case.court_tier or "jp").lower()
-        results.append(clocks.answer_deadline(tier_for_clock, case.served_on))
+        results.append(clocks.answer_deadline(tier_for_clock, case.served_on, eviction=clocks.is_eviction_case(case)))
 
     # Multi-claim limitations clocks for every claim the user explicitly marked "applies"
     applied_claims = [c for c in claims_map.values() if c.get("decision") == "applies" and c.get("id") in clocks.CLAIM_FAMILIES]
@@ -873,7 +875,11 @@ def get_s03(case_id: str, db: Session = Depends(get_db)):
 def analyze_s03(case_id: str, db: Session = Depends(get_db)):
     case = _case(db, case_id, "S03")
     if (case.track or "civil").lower() == "civil":
-        _merge_analyzed_options(case, db, force=True)
+        try:
+            _merge_analyzed_options(case, db, force=True)
+        except Exception:  # LLM/network hiccup must never break the calendar — keep prior PENDING options
+            db.rollback()
+            case = _case(db, case_id)
     out = _s03_out(case, compute_clocks(db, case))
     db.commit()
     return out

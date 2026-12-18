@@ -567,7 +567,7 @@ def _s09_out(db: Session, case: Case, notice: str = "") -> dict:
     methods = _service_methods_for(case)
     answer_clock = None
     if ev and ev.served_on and case.role == "plaintiff" and case.court_tier:
-        answer_clock = clocks.answer_deadline(case.court_tier, ev.served_on).as_dict()
+        answer_clock = clocks.answer_deadline(case.court_tier, ev.served_on, eviction=clocks.is_eviction_case(case)).as_dict()
     svc_chain = dict((case.m6_state or {}).get("service_chain") or {})
     return {
         "notice": notice,
@@ -617,7 +617,7 @@ def put_s09(case_id: str, body: S09In, db: Session = Depends(get_db)):
             raise HTTPException(422, "Service date cannot be in the future.")
         ev.served_on = body.served_on
         if case.role == "plaintiff" and case.court_tier:
-            ans = clocks.answer_deadline(case.court_tier, body.served_on)
+            ans = clocks.answer_deadline(case.court_tier, body.served_on, eviction=clocks.is_eviction_case(case))
             db.execute(delete(Clock).where(Clock.case_id == case.id, Clock.station_id == "S09"))
             db.add(Clock(case_id=case.id, station_id="S09", kind="answer", label=ans.label, basis=ans.basis,
                          roll_note=ans.roll_note, trigger_date=ans.trigger_date, due_date=ans.due_date, rule_cite=ans.rule_cite))

@@ -789,7 +789,7 @@ export function MunicipalTicketWorkbench() {
                   >
                     📦 Download Pre-Filled Resolution Kit (.zip · {selectedDoor?.title.split(" — ")[0] || "Motion"} + Step Card)
                   </a>
-                  <a className="chip chip-mini doc-link" href={`/api/v2/cases/${id}/services/calendar.ics`} download>
+                  <a className="chip chip-mini doc-link" href={`/api/v2/cases/${id}/calendar.ics`} download>
                     📅 Export Deadlines (.ics)
                   </a>
                   <button

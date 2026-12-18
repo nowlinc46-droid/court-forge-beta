@@ -65,7 +65,7 @@ def _out(case: Case) -> dict:
     s15_clocks: list[dict] = []
     judg_d = _parse(d.get("judgment_on"))
     if judg_d:
-        s15_clocks = [c.as_dict(as_of) for c in clocks.post_judgment_clocks(tier, judg_d)]
+        s15_clocks = [c.as_dict(as_of) for c in clocks.post_judgment_clocks(tier, judg_d, eviction=clocks.is_eviction_case(case))]
 
     return {
         "court_tier": tier,

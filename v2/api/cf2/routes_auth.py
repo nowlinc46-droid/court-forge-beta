@@ -231,7 +231,7 @@ def read_me(request: Request, db: Session = Depends(get_db)):
             active_case_id = c.id
     enabled_tracks = [
         t.strip().lower()
-        for t in (os.getenv("CF2_ENABLED_TRACKS") or "civil,municipal").split(",")
+        for t in (os.getenv("CF2_ENABLED_TRACKS") or "civil,municipal,family,eviction").split(",")
         if t.strip()
     ]
     return {

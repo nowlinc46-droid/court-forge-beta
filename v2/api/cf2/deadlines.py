@@ -294,7 +294,7 @@ def compute_all_deadlines(db: Session, case: Case, as_of: date | None = None) ->
     # 1. Answer deadline from Service anchor (S03 / S09)
     served_anchor = case.served_on or next((s.served_on for s in services if s.served_on), None)
     if served_anchor and case.court_tier:
-        ans = clocks.answer_deadline(case.court_tier, served_anchor)
+        ans = clocks.answer_deadline(case.court_tier, served_anchor, eviction=clocks.is_eviction_case(case))
         sat = None
         if case.role == "defendant" and my_opening_filed:
             sat = f"SATISFIED · {ans.label}"
@@ -377,7 +377,7 @@ def compute_all_deadlines(db: Session, case: Case, as_of: date | None = None) ->
 
     judg_raw = bw.get("judgment_on")
     if isinstance(judg_raw, str) and len(judg_raw) >= 10 and case.court_tier:
-        for pj in clocks.post_judgment_clocks(case.court_tier, date.fromisoformat(judg_raw)):
+        for pj in clocks.post_judgment_clocks(case.court_tier, date.fromisoformat(judg_raw), eviction=clocks.is_eviction_case(case)):
             emit(pj, "S15")
 
     # 4b. Texas Family & Custody statutory clocks (§ 6.702 60d wait, TRCP 194.2(c) 30d disclosures, TRCP 680 14d TRO, § 6.4035 waiver guard)
