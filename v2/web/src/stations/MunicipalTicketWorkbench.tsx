@@ -22,6 +22,7 @@ export function MunicipalTicketWorkbench() {
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showMailGuide, setShowMailGuide] = useState(false);
   const [err, setErr] = useState("");
   const [notice, setNotice] = useState("");
   const lastSpokenStageRef = useRef<string>("");
@@ -828,33 +829,35 @@ export function MunicipalTicketWorkbench() {
                   ) : null}
                   <button
                     type="button"
-                    className="chip chip-mini"
-                    disabled={busy}
-                    onClick={async () => {
-                      setBusy(true);
-                      setErr("");
-                      try {
-                        const res = await api.sendCertifiedMail(id, {
-                          notice_kind: "municipal_motion",
-                          recipient_name: String(meta.court_name || "Texas Municipal / JP Court Clerk"),
-                          recipient_address: String(meta.court_address || meta.court_city || "Texas Municipal Court"),
-                          sender_name: "Defendant (Pro Se)",
-                          sender_address: String(meta.court_city || "Texas"),
-                          summary_note: `Citation #${String(meta.citation_number || "Pending")} · ${selectedDoor?.title || "Written Plea & Motion"} (CCP Art. 45A.151).`,
-                        });
-                        setNotice(
-                          `✓ Certified Mail (${res.mode.toUpperCase()}) queued to ${String(meta.court_name || "Court Clerk")} · Tracking: ${res.tracking_number} · Proof PDF filed in Vault.`,
-                        );
-                      } catch (e) {
-                        setErr(e instanceof ApiError ? e.message : "Could not dispatch Certified Mail to Court Clerk.");
-                      } finally {
-                        setBusy(false);
-                      }
-                    }}
+                    className={showMailGuide ? "chip chip-mini chip-on" : "chip chip-mini"}
+                    onClick={() => setShowMailGuide((v) => !v)}
                   >
-                    📬 Mail Motion to Court Clerk (USPS Certified RRR)
+                    📬 Print &amp; Mail Instructions (USPS Certified RRR)
                   </button>
                 </div>
+                {showMailGuide ? (
+                  <div
+                    style={{
+                      padding: "10px 12px",
+                      borderRadius: 8,
+                      background: "rgba(15, 23, 42, 0.78)",
+                      border: "1px solid rgba(148, 163, 184, 0.35)",
+                      fontSize: 12,
+                      color: "#e2e8f0",
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    <b style={{ color: "#f2c14e" }}>How to Mail Your Signed Motion to the Court Clerk:</b>
+                    <ol style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+                      <li>Print &amp; sign your PDFs from the <b>Download Kit (.zip)</b> above (for DSC, include a copy of your TX Driver&apos;s License, Liability Insurance, and Court Fee/Admin Fee check or money order).</li>
+                      <li>
+                        Address the envelope to: <b>{String(meta.court_name || "Texas Municipal / JP Court Clerk")}</b>
+                        {meta.court_address ? ` — ${String(meta.court_address)}` : meta.court_city ? ` (${String(meta.court_city)})` : ""}.
+                      </li>
+                      <li>Mail via <b>USPS Certified Mail with Return Receipt Requested (Green Card)</b> and upload your tracking receipt below into <b>T08</b>.</li>
+                    </ol>
+                  </div>
+                ) : null}
 
                 {/* Document-Gated T08–T10 Tracker ("No Document, No Green") */}
                 <div
