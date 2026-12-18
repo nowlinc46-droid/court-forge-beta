@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, type CaseGraphData, type CriminalSummaryData, type PendingParseResult, type S02Data, type S03Data, type S04Data } from "../api";
+import { api, ApiError, type CaseGraphData, type CriminalSummaryData, type KitSpecData, type PendingParseResult, type S02Data, type S03Data, type S04Data } from "../api";
 import { GuidedKitCheckIn } from "../components/GuidedKitCheckIn";
 import { speak, stopSpeaking } from "../edu/speak";
 import { DropZone } from "../input/cards";
@@ -41,6 +41,7 @@ export function MyClerkKiosk(props: {
   const [dismissedJurSug, setDismissedJurSug] = useState("");
   const [copied, setCopied] = useState(false);
   const [criminalSummary, setCriminalSummary] = useState<CriminalSummaryData | null>(null);
+  const [activeKitSpec, setActiveKitSpec] = useState<KitSpecData | null>(null);
 
   useEffect(() => {
     void api
@@ -749,6 +750,7 @@ export function MyClerkKiosk(props: {
                 setErr={setErr}
                 onRefresh={() => refreshReview(false)}
                 onJumpStation={props.onJumpStation}
+                onSpecLoaded={setActiveKitSpec}
               />
             )}
           </div>
@@ -1038,7 +1040,7 @@ export function MyClerkKiosk(props: {
           >
             <DropZone
               busy={busy}
-              label="📂 Drag & drop served papers, court receipts, PDFs, photos, or video here"
+              label={activeKitSpec?.drop_zone_label || "📂 Drag & drop served papers, court receipts, PDFs, photos, or video here"}
               hint="PDF, TXT, images, audio, or video (up to 500 MB). Auto-redacts PII (TRCP 21c), indexes facts, and reveals deadlines below."
               accept=".pdf,.txt,image/*,video/*,audio/*"
               onFile={(f) => void handleDropFiles([f])}
@@ -1485,10 +1487,15 @@ export function MyClerkKiosk(props: {
                 className="tap tap-go"
                 onClick={() => {
                   stopSpeaking();
-                  props.onNextStep?.();
+                  const nextSid = activeKitSpec?.next_station;
+                  if (nextSid && nextSid !== "S03" && props.onJumpStation) {
+                    props.onJumpStation(nextSid);
+                  } else {
+                    props.onNextStep?.();
+                  }
                 }}
               >
-                Continue to Wall Calendar →
+                {activeKitSpec?.next_cta_label || "Continue to Wall Calendar →"}
               </button>
             </div>
           ) : null}

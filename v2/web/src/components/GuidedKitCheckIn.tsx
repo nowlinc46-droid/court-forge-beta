@@ -9,6 +9,7 @@ interface GuidedKitCheckInProps {
   setErr: (v: string) => void;
   onRefresh: () => Promise<void>;
   onJumpStation?: (sid: string) => void;
+  onSpecLoaded?: (spec: KitSpecData) => void;
 }
 
 /**
@@ -23,6 +24,7 @@ export function GuidedKitCheckIn({
   setErr,
   onRefresh,
   onJumpStation,
+  onSpecLoaded,
 }: GuidedKitCheckInProps) {
   const { caseData, setCase, bumpGate } = useUi();
   const [spec, setSpec] = useState<KitSpecData | null>(null);
@@ -34,6 +36,7 @@ export function GuidedKitCheckIn({
     try {
       const data = await api.getKitSpec(caseId);
       setSpec(data);
+      onSpecLoaded?.(data);
       if (syncInitialStep) {
         setStep(data.initial_step || 1);
       }
@@ -70,6 +73,7 @@ export function GuidedKitCheckIn({
       }
       const nextSpec = await api.getKitSpec(caseId);
       setSpec(nextSpec);
+      onSpecLoaded?.(nextSpec);
       if (choice.next_step) {
         setStep(choice.next_step);
       }

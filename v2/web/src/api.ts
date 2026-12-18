@@ -101,6 +101,9 @@ export interface KitSpecData {
   initial_step: number;
   steps: KitSpecStep[];
   step4_prompt: string;
+  drop_zone_label?: string;
+  next_station?: string;
+  next_cta_label?: string;
   summary_pills: string[];
   calendar_actions: { key: string; label: string; field: string }[];
   packet_docs: { zip_name: string; doc_id: string; role_tag: string; portal_code: string; rule: string }[];

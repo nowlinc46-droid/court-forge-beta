@@ -351,6 +351,36 @@ def _eviction_kit_spec(case: Case) -> dict[str, Any]:
     if role in ("plaintiff", "defendant"):
         initial_step = 4 if len(ev_meta) > 1 else 2
 
+    drop_zone_map = {
+        "landlord_eviction": "📂 Drop your Lease, Notice to Pay or Vacate, or Rent Ledger",
+        "squatter": "📂 Drop Proof of Ownership (Deed / Closing Doc) or Photos",
+        "tenant_defense": "📂 Drop your Notice on Door, JP Citation, Rent Receipts, or Repair Notice",
+        "repair_remedy": "📂 Drop Dated Photos of Condition & Written Repair Notice Proof",
+        "lockout_deposit": (
+            "📂 Drop your Lease, Move-Out Proof & Written Forwarding Address"
+            if ev_meta.get("lockout_kind") == "deposit"
+            else "📂 Drop your Lease, Lockout Photos/Texts, or Utility Shutoff Notice"
+        ),
+    }
+    if sub == "lockout_deposit" and ev_meta.get("lockout_kind") != "deposit":
+        next_station = "S08"
+        next_cta_label = "Continue to Emergency Writ of Reentry Kit (S08) →"
+    elif sub == "lockout_deposit":
+        next_station = "S03"
+        next_cta_label = "Continue to 30-Day Deposit Clock (S03) →"
+    elif sub == "repair_remedy":
+        next_station = "S03"
+        next_cta_label = "Continue to 7-Day Repair Window (S03) →"
+    elif sub == "squatter":
+        next_station = "S03"
+        next_cta_label = "Continue to 4-Day Summary Clock (S03) →"
+    elif sub == "tenant_defense":
+        next_station = "S03"
+        next_cta_label = "Continue to Defect Check & 5-Day Appeal Clock (S03) →"
+    else:
+        next_station = "S03"
+        next_cta_label = "Continue to Notice Guard & Deadlines (S03) →"
+
     return {
         "kit_id": f"tx_eviction_{sub}",
         "track": "eviction",
@@ -361,6 +391,9 @@ def _eviction_kit_spec(case: Case) -> dict[str, Any]:
         "initial_step": initial_step,
         "steps": [step1, step2, step3],
         "step4_prompt": step4_prompt,
+        "drop_zone_label": drop_zone_map[sub],
+        "next_station": next_station,
+        "next_cta_label": next_cta_label,
         "summary_pills": summary_pills,
         "calendar_actions": calendar_actions_map[sub],
         "packet_docs": packet_docs,
@@ -389,7 +422,7 @@ def _family_kit_spec(case: Case) -> dict[str, Any]:
                 "id": "petitioner",
                 "icon": "👨‍👩‍👧",
                 "label": "I am filing (Petitioner)",
-                "sublabel": "Original Petition · 60-Day Wait & Standing Orders",
+                "sublabel": "Divorce, Custody (SAPCR), or Emergency TRO · District Court",
                 "active": role == "plaintiff",
                 "s01_patch": {"role": "plaintiff", "court_tier": "district", "unlock_prep": True},
                 "next_step": 2,
@@ -510,6 +543,19 @@ def _family_kit_spec(case: Case) -> dict[str, Any]:
     if role in ("plaintiff", "defendant"):
         initial_step = 4 if fmeta else 2
 
+    if role == "defendant":
+        fam_drop = "📂 Drop the Original Petition & Citation You Were Served With"
+        fam_next_station = "S03"
+        fam_next_cta = "Continue to Answer & 30-Day Disclosure Clocks (S03) →"
+    elif sub == "tro_po":
+        fam_drop = "📂 Drop Safety Texts, Photos, Police Reports, or Prior Orders"
+        fam_next_station = "S08"
+        fam_next_cta = "Continue to Emergency TRO Filing Kit (S08) →"
+    else:
+        fam_drop = "📂 Drop Marriage Certificate, Prior Orders, or Recent Pay Stubs / W-2"
+        fam_next_station = "S08"
+        fam_next_cta = "Continue to Family Petition Filing Kit (S08) →"
+
     return {
         "kit_id": f"tx_family_{'respondent' if role == 'defendant' else sub}",
         "track": "family",
@@ -520,6 +566,9 @@ def _family_kit_spec(case: Case) -> dict[str, Any]:
         "initial_step": initial_step,
         "steps": [step1, step2, step3],
         "step4_prompt": step4_prompt,
+        "drop_zone_label": fam_drop,
+        "next_station": fam_next_station,
+        "next_cta_label": fam_next_cta,
         "summary_pills": summary_pills,
         "calendar_actions": [],
         "packet_docs": packet_docs,
@@ -658,6 +707,17 @@ def _civil_kit_spec(case: Case) -> dict[str, Any]:
     if role in ("plaintiff", "defendant"):
         initial_step = 4 if case.court_tier else 2
 
+    civ_drop = (
+        "📂 Drop the Petition & Citation You Were Served With"
+        if role == "defendant"
+        else "📂 Drop Contracts, Invoices, Receipts, Demand Letters, or Texts"
+    )
+    civ_next_cta = (
+        "Continue to Answer Deadline & Default Guard (S03) →"
+        if role == "defendant"
+        else "Continue to Limitations & Pre-Suit Deadlines (S03) →"
+    )
+
     return {
         "kit_id": f"tx_civil_{role or 'plaintiff'}_{'jp' if tier == 'jp' else 'county_district'}",
         "track": "civil",
@@ -668,6 +728,9 @@ def _civil_kit_spec(case: Case) -> dict[str, Any]:
         "initial_step": initial_step,
         "steps": [step1, step2, step3],
         "step4_prompt": step4_prompt,
+        "drop_zone_label": civ_drop,
+        "next_station": "S03",
+        "next_cta_label": civ_next_cta,
         "summary_pills": summary_pills,
         "calendar_actions": [],
         "packet_docs": packet_docs,
