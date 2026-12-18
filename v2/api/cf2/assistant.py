@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from cf2 import ai_brain, registry
+from cf2 import ai_brain, guide_gates, registry
 from cf2.db import get_db
 from cf2.models import Case, CaseStatement, Clock, Exhibit, Fact, Filing, Party, ServiceEvent
 
@@ -204,7 +204,16 @@ def ask_station_assistant(case_id: str, body: AskIn, db: Session = Depends(get_d
         env_guide_model = (os.getenv("CF2_GUIDE_MODEL") or "").strip() or None
         eff_model_override = model_override or env_guide_model
         enable_search = (os.getenv("CF2_GUIDE_SEARCH") or "off").strip().lower() in ("1", "true", "on", "yes")
-        prompt = f"CASE CONTEXT (REDACTED):\n{ctx}\n\nUSER QUESTION:\n{q_clean}"
+        prompt_gate = guide_gates.evaluate_guide_gates(db, case)
+        cg = prompt_gate["current_gate"]
+        ng = prompt_gate["next_gate"]
+        gate_ctx = (
+            f"GATE STATUS: Step {prompt_gate['step_index']}/{prompt_gate['step_total']} — "
+            f"Current Gate={cg['id']} ({cg['title']}, station={cg['station_id']}), "
+            f"missing={prompt_gate['missing_for_gate'] or 'none'}, "
+            f"next_gate={ng['station_id'] + ' ' + ng['title'] if ng else 'final gate'}."
+        )
+        prompt = f"CASE CONTEXT (REDACTED):\n{ctx}\n\n{gate_ctx}\n\nUSER QUESTION:\n{q_clean}"
         sys_prompt = ASSISTANT_SYSTEM_BC if is_bc else _build_tx_system_prompt(case.track or "civil")
         answer, model = ai_brain.generate_text(
             sys_prompt,
@@ -339,36 +348,37 @@ _STATION_QUESTIONS_BC: dict[str, list[str]] = {
 
 @router.get("/guide/status")
 def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Session = Depends(get_db)):
-    """Deterministic, $0-LLM live next-step guide & station-tailored guided questions."""
+    """Deterministic, $0-LLM gate-led next-step guide & station-tailored guided questions."""
     case = db.get(Case, case_id)
     if not case:
         raise HTTPException(404, "Case not found")
 
-    parties = list(db.scalars(select(Party).where(Party.case_id == case.id)).all())
-    facts = list(db.scalars(select(Fact).where(Fact.case_id == case.id)).all())
-    exhibits = list(db.scalars(select(Exhibit).where(Exhibit.case_id == case.id)).all())
-    stmts = list(db.scalars(select(CaseStatement).where(CaseStatement.case_id == case.id)).all())
-    filings = list(db.scalars(select(Filing).where(Filing.case_id == case.id)).all())
-    svc_events = list(db.scalars(select(ServiceEvent).where(ServiceEvent.case_id == case.id)).all())
-    clocks_rows = list(db.scalars(select(Clock).where(Clock.case_id == case.id)).all())
-
-    pending_parties = sum(1 for p in parties if not p.confirmed)
-    pending_facts = sum(1 for f in facts if not f.confirmed)
-    accepted_facts = sum(1 for f in facts if f.confirmed)
-    indexed_ex_ids = {s.exhibit_id for s in stmts if s.exhibit_id}
-    unindexed_media = sum(
-        1 for ex in exhibits if (ex.is_image or (ex.filename or "").lower().endswith(".pdf")) and ex.id not in indexed_ex_ids
-    )
-    filed_lead = any(f.status == "filed" and (f.receipt_key or f.file_stamp_date) for f in filings)
-    return_on_file = any(bool(ev.return_key) for ev in svc_events)
-    has_answer_clock = any("answer" in (c.kind or "").lower() or "response" in (c.kind or "").lower() or "reply" in (c.kind or "").lower() for c in clocks_rows)
-
+    st_key = (station_id or "S01").upper()
     is_bc = (case.jurisdiction or "TX").upper() == "BC"
     track_l = (case.track or "civil").lower()
     is_family = track_l == "family"
     is_municipal = track_l == "municipal"
     is_criminal = track_l == "criminal"
     is_eviction = track_l == "eviction"
+
+    m6 = dict(case.m6_state or {})
+    mun_meta = dict(m6.get("municipal_meta") or {})
+    mun_pending_map = dict(mun_meta.get("pending_fields") or {})
+    mun_pending_cnt = sum(1 for v in mun_pending_map.values() if isinstance(v, dict) and v.get("status") == "pending")
+
+    tier_raw = (case.court_tier or "").lower()
+    if is_bc:
+        tier_display = {"jp": "CRT (≤$5k)", "county": "BC SMALL CLAIMS", "district": "BC SUPREME COURT"}.get(tier_raw, "TIER TBD")
+    else:
+        tier_display = tier_raw.upper() if tier_raw else "TIER TBD"
+
+    # Evaluate single-source-of-truth gate ladder
+    gate_eval = guide_gates.evaluate_guide_gates(db, case)
+    s = gate_eval["snapshot"]
+    cur_gate = gate_eval["current_gate"]
+    nxt_gate = gate_eval["next_gate"]
+    ladder = gate_eval["ladder"]
+
     role_word = (
         "Traffic Defendant"
         if is_municipal
@@ -382,22 +392,7 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
             else ("Defendant" if case.role == "defendant" else "Plaintiff")
         )
     )
-    st_key = (station_id or "S01").upper()
-    portal_name = "Court Services Online (CSO) / BC Registry" if is_bc else "eFileTexas"
-    tier_raw = (case.court_tier or "").lower()
-    if is_bc:
-        tier_display = {"jp": "CRT (≤$5k)", "county": "BC SMALL CLAIMS", "district": "BC SUPREME COURT"}.get(tier_raw, "TIER TBD")
-    else:
-        tier_display = tier_raw.upper() if tier_raw else "TIER TBD"
 
-    m6 = dict(case.m6_state or {})
-    mun_meta = dict(m6.get("municipal_meta") or {})
-    mun_pending_map = dict(mun_meta.get("pending_fields") or {})
-    mun_pending_cnt = sum(1 for v in mun_pending_map.values() if isinstance(v, dict) and v.get("status") == "pending")
-    has_s10_action = any(f.station_id == "S10" and f.status == "filed" for f in filings) or bool((case.default_packet or {}).get("scra_checked"))
-    has_s15_judgment = any(f.station_id == "S15" and f.doc_type == "final_judgment" for f in filings)
-
-    # Determine ONE calm, crystal-clear next step
     if is_criminal:
         crim_meta = dict(m6.get("criminal") or {})
         crim_sub = str(crim_meta.get("subtrack") or "expunction").lower()
@@ -426,302 +421,34 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
                 "and prepare your District Court Petition & Proposed Order of Expunction in S08."
             )
             primary = {"label": "Verify Ch. 55A Expunction Clock (S03) →", "station_id": "S03", "hint": "District Court (Art. 55A.251)"}
-    elif is_municipal:
-        if not mun_pending_map and not mun_meta.get("ticket_confirmed") and not mun_meta.get("citation_number"):
-            greeting = (
-                "Welcome to Free City Ticket Intake! Drop a photo or PDF of your ticket (top & bottom halves if long) "
-                "so I can pull every field into a PENDING card before your Due Process briefing."
-            )
-            primary = {"label": "Upload Ticket Photo or PDF →", "station_id": "S01", "hint": "Free Ticket Intake · Step 1 of 4"}
-        elif not mun_meta.get("ticket_confirmed"):
-            greeting = (
-                f"Review your {mun_pending_cnt or len(mun_pending_map)} extracted ticket card(s) below — tap ✓ Accept, ✎ Edit, or ✕ Reject "
-                "before we enter the Law Library Due Process Projection Screen."
-            )
-            primary = {"label": "Review Ticket PENDING Cards →", "station_id": "S02", "hint": "Verify Ticket · Step 2 of 4"}
-        elif not mun_meta.get("due_process_done"):
-            greeting = (
-                "Your ticket record is confirmed! Step into the Law Library Due Process Projection Screen to review your "
-                "4 Texas constitutional & statutory rights (Notice, Trial, Art. 39.14 Discovery & Ability-to-Pay)."
-            )
-            primary = {"label": "Open Due Process Projection Screen →", "station_id": "S05", "hint": "Law Library Briefing · Step 3 of 4"}
-        else:
-            greeting = (
-                "You've completed your Texas Due Process briefing! Tap any free resolution door (Deferred Disposition, "
-                "Driving Safety Course, Compliance, Ability-to-Pay, or Contest) for your exact step-by-step resolution."
-            )
-            primary = {"label": "Open Free Traffic Ticket Resolution →", "station_id": "S08", "hint": "Free Text Resolution · $20 Optional Full Kit"}
-    elif is_eviction:
-        evict_meta = dict(m6.get("eviction") or {})
-        evict_sub = str(
-            evict_meta.get("subtrack") or ("tenant_defense" if case.role == "defendant" else "landlord_eviction")
-        ).strip().lower()
-        if evict_sub == "lockout_deposit":
-            if not facts and not exhibits and not evict_meta.get("lockout_date"):
-                greeting = (
-                    "Welcome to Texas Housing & Evictions (Emergency Lockout · Tex. Prop. Code § 92.009)! "
-                    "Log the lockout date, premises address, and landlord details in Housing Intake (S02) so we can prepare your Sworn Application for Writ of Reentry."
-                )
-                primary = {"label": "Open Housing Intake (Lockout · S02) →", "station_id": "S02", "hint": "Step 1 · Sworn Lockout Facts"}
-            elif not filed_lead:
-                greeting = (
-                    "Your lockout facts are ready! Open Filing Workbench (S08) to download your Sworn Application for Writ of Reentry "
-                    "AND Proposed Ex Parte Writ of Reentry (§ 92.009(c)) for immediate JP judge signature and Constable execution."
-                )
-                primary = {"label": "Download Writ of Reentry & Proposed Order (S08) →", "station_id": "S08", "hint": "Step 2 · Ex Parte Writ (§ 92.009)"}
-            else:
-                greeting = (
-                    "Your Writ of Reentry is filed! Check Wall Calendar (S03) for the Landlord's 7-day window to request a hearing (§ 92.009(e))."
-                )
-                primary = {"label": "Check 7-Day Lockout Hearing Window (S03) →", "station_id": "S03", "hint": "Tex. Prop. Code § 92.009(e)"}
-        elif evict_sub == "repair_remedy":
-            if not facts and not exhibits:
-                greeting = (
-                    "Welcome to Texas Repair & Remedy (TRCP 509 · Tex. Prop. Code § 92.056)! "
-                    "Start in Housing Intake (S02) to record the health/safety condition, confirm rent was current, and log your written notice date (7-day presumption)."
-                )
-                primary = {"label": "Open Housing Intake (Repair & Remedy · S02) →", "station_id": "S02", "hint": "Step 1 · Written Notice & Condition"}
-            elif not exhibits and not getattr(case, "vault_deferred", False) and st_key not in ("S04", "S08"):
-                greeting = (
-                    "Your Repair & Remedy timeline is logged! Upload dated photos of the condition and your written notice proof in Evidence Vault (S04)."
-                )
-                primary = {"label": "Upload Dated Condition Photos (S04 Vault) →", "station_id": "S04", "hint": "Step 2 · Dated Proof Exhibits"}
-            elif not filed_lead:
-                greeting = (
-                    "Open Filing Workbench (S08) to grab your Repair & Remedy Petition (TRCP 509.2), Request for Citation (TRCP 509.4), "
-                    "and Proposed Order for Repair & Remedy (§ 92.0563)."
-                )
-                primary = {"label": "Download Repair & Remedy Packet (S08) →", "station_id": "S08", "hint": "Step 3 · Petition, Citation & Order"}
-            else:
-                greeting = "Your Repair & Remedy Petition is on file! Track service (S09) and your JP hearing date on the Wall Calendar (S03)."
-                primary = {"label": "Check Service & JP Hearing Clocks (S09) →", "station_id": "S09", "hint": "TRCP 509.4 Service"}
-        elif evict_sub == "tenant_defense":
-            if not facts and not exhibits:
-                greeting = (
-                    "Welcome to Texas Eviction Defense (Tenant · TRCP 510)! Start in Housing Intake (S02) to log your notice date, "
-                    "JP trial date, and factual defenses (premature 3-day notice § 24.005, payment/tender, retaliation § 92.331, or improper service)."
-                )
-                primary = {"label": "Open Housing Intake (Tenant Defense · S02) →", "station_id": "S02", "hint": "Step 1 · Trial Date & Defenses"}
-            elif pending_parties + pending_facts > 0 and accepted_facts == 0:
-                greeting = f"Review your {pending_parties + pending_facts} PENDING card(s) in Housing Intake (S02) — tap ✓ Accept on true facts and ✕ Cut extras."
-                primary = {"label": f"Review {pending_parties + pending_facts} Pending Cards →", "station_id": "S02", "hint": "Confirm Your Eviction Record"}
-            elif not clocks_rows and st_key not in ("S03", "S08"):
-                greeting = (
-                    "Open Wall Calendar (S03) to confirm your JP Eviction Trial Date (TRCP 510.4 — 10–21 days from filing) "
-                    "and your strict 5-Calendar-Day Appeal clock (TRCP 510.9)."
-                )
-                primary = {"label": "Check TRCP 510 Trial & 5-Day Appeal Clocks (S03) →", "station_id": "S03", "hint": "Step 2 · Strict 5-Day Appeal Rule"}
-            elif has_s15_judgment:
-                greeting = (
-                    "An Eviction Judgment is on file! You have strictly FIVE (5) CALENDAR DAYS to file your Appeal Bond or TRCP 145 Pauper's Appeal "
-                    "(TRCP 510.9) before a Writ of Possession can issue on Day 6 (TRCP 510.8(d))."
-                )
-                primary = {"label": "Open 5-Day Eviction Appeal Door (S15) →", "station_id": "S15", "hint": "TRCP 510.9 · Strict 5 Calendar Days"}
-            elif not filed_lead:
-                greeting = (
-                    "Open Filing Workbench (S08) for your Tenant's Eviction Answer (TRCP 510.6), 5-Day Appeal form, "
-                    "Certificate of Service (TRCP 21a), and TRCP 145 Pauper's Appeal Waiver."
-                )
-                primary = {"label": "Download Tenant Defense & Appeal Packet (S08) →", "station_id": "S08", "hint": "Step 3 · Answer, COS & TRCP 145"}
-            else:
-                greeting = "Your Tenant Defense packet is filed! Prepare exhibits in Evidence Vault (S04) and keep your strict 5-day appeal window calendared (S15)."
-                primary = {"label": "Review Trial Exhibits & 5-Day Appeal Door (S15) →", "station_id": "S15", "hint": "TRCP 510.7–510.9"}
-        else:
-            # landlord_eviction
-            if not facts and not exhibits:
-                greeting = (
-                    "Welcome to Texas Housing & Evictions (Landlord · TRCP 510)! Start in Housing Intake (S02) to log the premises, "
-                    "unpaid rent, and 3-Day Notice to Vacate date (Tex. Prop. Code § 24.005 — notice MUST expire before filing)."
-                )
-                primary = {"label": "Open Housing Intake (Landlord · S02) →", "station_id": "S02", "hint": "Step 1 · 3-Day Notice & Lease Facts"}
-            elif pending_parties + pending_facts > 0 and accepted_facts == 0:
-                greeting = f"Review your {pending_parties + pending_facts} PENDING card(s) in Housing Intake (S02) before checking your 3-Day Notice clock."
-                primary = {"label": f"Review {pending_parties + pending_facts} Pending Cards →", "station_id": "S02", "hint": "Confirm Lease & Notice Dates"}
-            elif not clocks_rows and st_key not in ("S03", "S08"):
-                greeting = (
-                    "Open Wall Calendar (S03) to verify your 3-Day Notice to Vacate expiration (§ 24.005 — premature filing is a fatal defect), "
-                    "10–21 day JP trial window, and Day-6 Writ of Possession clock."
-                )
-                primary = {"label": "Verify 3-Day Notice & TRCP 510 Clocks (S03) →", "station_id": "S03", "hint": "Step 2 · Premature-Filing Guard"}
-            elif not filed_lead:
-                greeting = (
-                    "Open Filing Workbench (S08) to download your complete Landlord Eviction Packet (.zip): 3-Day Notice, TRCP 510.3 Petition, "
-                    "standalone SCRA Military Affidavit (50 U.S.C. § 3931), Citation Request (TRCP 510.4), and Proposed Eviction Judgment."
-                )
-                primary = {"label": "Download Landlord Eviction Packet (.zip · S08) →", "station_id": "S08", "hint": "Step 3 · Petition + SCRA + Citation + Judgment"}
-            elif not return_on_file:
-                greeting = "Your Eviction Petition is filed! Track Constable service in S09 — citation must be served at least 6 days before trial (TRCP 510.4)."
-                primary = {"label": "Track Constable Service (TRCP 510.4 · S09) →", "station_id": "S09", "hint": "Step 4 · ≥6 Days Before Trial"}
-            elif has_s15_judgment:
-                greeting = "Eviction Judgment is on file! After the 5-calendar-day appeal window (TRCP 510.9), a Writ of Possession may issue on Day 6 (TRCP 510.8(d))."
-                primary = {"label": "Open Writ of Possession & Post-Judgment (S15) →", "station_id": "S15", "hint": "TRCP 510.8(d) · Day-6 Writ"}
-            else:
-                greeting = "Service is complete! Prepare your lease, rent ledger, and 3-Day Notice proof in Evidence Vault (S04) for your JP eviction trial."
-                primary = {"label": "Prepare JP Trial Evidence Binder (S04) →", "station_id": "S04", "hint": "Lease · Ledger · Notice Proof"}
-    elif is_family:
-        fam_sub = (case.family_subtrack or "divorce").strip().lower()
-        if case.role == "defendant":
-            if not facts and not exhibits:
-                greeting = (
-                    "Welcome to Texas Family & Custody (Respondent)! Start in Family Intake (S02) to log the petition you received "
-                    "(minor children's names auto-redact to TRCP 21c initials)."
-                )
-                primary = {"label": "Open Family Intake (Respondent · S02) →", "station_id": "S02", "hint": "Step 1 · TRCP 21c Minor Shield Active"}
-            elif pending_parties + pending_facts > 0 and accepted_facts == 0:
-                greeting = f"You have {pending_parties + pending_facts} PENDING card(s) in Family Intake (S02). Tap ✓ Accept on true facts and ✕ Cut extras."
-                primary = {"label": f"Review {pending_parties + pending_facts} Pending Cards →", "station_id": "S02", "hint": "Confirm Family Record"}
-            elif not clocks_rows and st_key not in ("S03", "S08"):
-                greeting = (
-                    "Open Family Wall Calendar (S03) to calculate your Monday-after-20-days Answer deadline (TRCP 99(b)), "
-                    "30-day Financial Disclosures clock (TRCP 194.2(c)), and § 154.125 Support Estimator."
-                )
-                primary = {"label": "Open Family Clocks & 30d Disclosures (S03) →", "station_id": "S03", "hint": "Step 2 · Answer & TRCP 194.2(c) Clocks"}
-            elif not filed_lead:
-                greeting = (
-                    "Open Family Filing Workbench (S08) to download your Respondent's Original Answer (TRCP 92), "
-                    "Financial Information Statement (TRCP 194.2(c)), and Certificate of Service (TRCP 21a)."
-                )
-                primary = {"label": "Download Family Respondent Packet (.zip · S08) →", "station_id": "S08", "hint": "Step 3 · Answer + Financial Statement + COS"}
-            else:
-                greeting = "Your Respondent's Answer is on file! Serve your 30-day Financial Disclosures (TRCP 194.2(c)) and prepare for Mediation or Final Orders (S11–S12)."
-                primary = {"label": "Open Family Mediation & Final Orders (S11–S12) →", "station_id": "S11", "hint": "Disclosures, Mediation & Family Binder"}
-        elif fam_sub == "tro_po":
-            if not facts and not exhibits:
-                greeting = (
-                    "Welcome to Texas Emergency TRO & Temporary Orders (TRCP 680 · Fam. Code §§ 6.501, 105.001)! "
-                    "Start in Family Intake (S02) to document immediate, irreparable harm facts (minor children auto-redact to initials)."
-                )
-                primary = {"label": "Open Family Intake (TRO · S02) →", "station_id": "S02", "hint": "Step 1 · Immediate Harm Facts"}
-            elif not filed_lead:
-                greeting = (
-                    "Open Family Filing Workbench (S08) to download your verified Application for TRO AND Proposed Ex Parte TRO & Order Setting Hearing "
-                    "(TRCP 680 — 14-day expiration, bond waiver under § 6.503 / § 105.001(d))."
-                )
-                primary = {"label": "Download TRO Application & Proposed Order (S08) →", "station_id": "S08", "hint": "Step 2 · TRCP 680 TRO + Proposed Order"}
-            else:
-                greeting = "Your TRO packet is filed! Track the strict 14-day TRO expiration and Temporary Orders hearing date on Wall Calendar (S03)."
-                primary = {"label": "Check 14-Day TRO Clock (TRCP 680 · S03) →", "station_id": "S03", "hint": "14-Day Expiration & Hearing Setting"}
-        else:
-            # divorce or sapcr petitioner
-            fam_label = "SAPCR Custody & Support" if fam_sub == "sapcr" else "Texas Divorce"
-            if not facts and not exhibits:
-                greeting = (
-                    f"Welcome to {fam_label} (Petitioner)! Start in Family Intake (S02) to log marriage/residency or children's info "
-                    "(minor children auto-redact to TRCP 21c initials)."
-                )
-                primary = {"label": f"Open Family Intake ({fam_label} · S02) →", "station_id": "S02", "hint": "Step 1 · TRCP 21c Minor Shield Active"}
-            elif pending_parties + pending_facts > 0 and accepted_facts == 0:
-                greeting = f"You have {pending_parties + pending_facts} PENDING card(s) in Family Intake (S02). Tap ✓ Accept on true facts and ✕ Cut extras."
-                primary = {"label": f"Review {pending_parties + pending_facts} Pending Cards →", "station_id": "S02", "hint": "Confirm Family Record"}
-            elif not clocks_rows and st_key not in ("S03", "S04", "S08"):
-                greeting = (
-                    "Your Family facts are on file! Next, open Family Wall Calendar (S03) to check your "
-                    + ("60-day Divorce wait (§ 6.702), " if fam_sub == "divorce" else "")
-                    + "2025 § 154.125 ($11,700 cap) Support Estimator, and Expanded SPO (≤50 mi, § 153.3171)."
-                )
-                primary = {"label": "Open Family Clocks & Support Estimator (S03) →", "station_id": "S03", "hint": "Step 2 · Clocks, Support & ESPO"}
-            elif not filed_lead:
-                greeting = (
-                    f"Open Family Filing Workbench (S08) to download your {fam_label} Departure Packet (.zip): Original Petition, "
-                    "TRCP 78a CIS, Citation Request, BVS VS-165 & Standing Orders Checklist, Post-Filing Waiver, Prove-Up Script, and Proposed Final Decree."
-                )
-                primary = {"label": f"Download {fam_label} Packet (.zip · S08) →", "station_id": "S08", "hint": "Step 3 · Petition + CIS + Decree"}
-            elif not return_on_file:
-                greeting = (
-                    "Your Petition is on file! Next, obtain either a Post-Filing Waiver of Service (signed ONLY AFTER filing — § 6.4035) "
-                    "or a signed Return of Service in S09."
-                )
-                primary = {"label": "Log Post-Filing Waiver or Service (S09) →", "station_id": "S09", "hint": "Step 4 · § 6.4035 Waiver or Return"}
-            else:
-                greeting = (
-                    "Service/Waiver is complete! "
-                    + ("Once the 60-day wait (§ 6.702) passes, use " if fam_sub == "divorce" else "Use ")
-                    + "your Uncontested Prove-Up Script, Proposed Final Decree, and Family Case Binder in S11–S12."
-                )
-                primary = {"label": "Open Prove-Up, Mediation & Family Binder (S11–S12) →", "station_id": "S11", "hint": "Step 5 · Prove-Up & Final Decree"}
-    elif not case.role:
+    elif s["unindexed_media"] >= 2 and st_key == "S04":
         greeting = (
-            "Welcome to CourtForge TX! Tell me in one sentence whether you’re here for a Traffic Ticket, "
-            "Divorce / Custody, Housing / Eviction (🏠 Housing & Evictions door in the Grand Hall), or a Civil Lawsuit "
-            "— or open Intake to choose your track and side."
+            f"You have {s['unindexed_media']} unindexed photo(s)/PDF(s) in your Vault. "
+            "Tap 'Auto-Label & OCR All Photos' to index them in one click."
         )
-        primary = {"label": "Choose Your Track & Side (Intake) →", "station_id": "S01", "hint": "Ticket · Family · Housing · Civil"}
-    elif unindexed_media >= 2 and st_key == "S04":
-        greeting = f"You have {unindexed_media} unindexed photo(s)/PDF(s) in your Vault. Tap 'Auto-Label & OCR All Photos' to index them in one click."
         primary = {"label": "Stay in Vault & Run Vision Batch", "station_id": "S04", "hint": "Auto-labels & extracts PENDING quotes"}
-    elif not facts and not exhibits:
-        intake_label = "Family & Custody Intake" if is_family else "Texas Civil Intake"
-        if st_key == "S08" and case.court_tier and not filed_lead:
-            greeting = (
-                f"You’re in Filing Workbench with {tier_display} selected ({accepted_facts} accepted fact(s), {len(exhibits)} exhibit(s)). "
-                f"Next, polish your Statement of Facts and download your Attorney Handoff / Brief (.zip) to file on {portal_name}."
-            )
-            primary = {"label": "Download Attorney Handoff / Brief (.zip) Here", "station_id": "S08", "hint": "Ordered PDFs + Printable Step Card"}
-        else:
-            greeting = (
-                f"Great — you’re on the {role_word} track. Next, speak, type, or drop your case papers in {intake_label} "
-                + ("(minor names auto-redact to TRCP 21c initials)." if is_family else "so I can organize your timeline.")
-            )
-            primary = {"label": f"Open {intake_label} & Tell Your Story →", "station_id": "S02", "hint": "Nothing saves until you tap Accept"}
-    elif pending_parties + pending_facts > 0 and accepted_facts == 0:
-        intake_label = "Family & Custody Intake" if is_family else "Civil Intake"
-        greeting = f"You have {pending_parties + pending_facts} PENDING card(s) ready in {intake_label}. Tap ✓ Accept on the true ones and ✕ Cut on anything extra."
-        primary = {"label": f"Review {pending_parties + pending_facts} Pending Cards →", "station_id": "S02", "hint": "Your Accept taps build your real record"}
-    elif case.role == "defendant" and not has_answer_clock and not filed_lead and st_key != "S08":
-        deadline_name = "Response / Reply Deadline" if is_bc else "Answer Deadline"
+    elif st_key == "S08" and case.court_tier and not s["filed_lead"] and not is_criminal and not is_municipal:
+        portal_name = "Court Services Online (CSO) / BC Registry" if is_bc else "eFileTexas"
         greeting = (
-            f"You’re on the {role_word} track and your {deadline_name} clock isn’t set yet. "
-            f"Open Clocks (S03) and enter the date you were served so you know your exact due date."
+            f"You're in {'Family ' if is_family else ''}Filing Workbench with {tier_display} selected "
+            f"({len(s['accepted_facts'])} accepted fact(s), {len(s['exhibits'])} exhibit(s)). "
+            f"Next, polish your Statement of Facts and download your Attorney Handoff / Brief (.zip) to file on {portal_name}."
         )
-        primary = {"label": f"Open Clocks & Compute {deadline_name} →", "station_id": "S03", "hint": "Protects against Default Judgment"}
-    elif not filed_lead:
-        if st_key == "S08" and case.court_tier:
-            greeting = (
-                f"You’re in {'Family ' if is_family else ''}Filing Workbench with {tier_display} selected ({accepted_facts} accepted fact(s), {len(exhibits)} exhibit(s)). "
-                f"Next, polish your Statement of Facts and download your Attorney Handoff / Brief (.zip) to file on {portal_name}."
-            )
-            primary = {"label": "Download Attorney Handoff / Brief (.zip) Here", "station_id": "S08", "hint": "Ordered PDFs + Printable Step Card"}
-        elif is_family and not clocks_rows and st_key not in ("S03", "S04", "S08"):
-            greeting = (
-                "Your Family facts are on file! Next, open the Wall Calendar (S03) to check your 60-day Divorce wait (§ 6.702), "
-                "§ 154.125 ($11,700 cap) Support Estimator, and Expanded SPO (≤50 mi)."
-            )
-            primary = {"label": "Open Family Clocks & Support Estimator (S03) →", "station_id": "S03", "hint": "Step 3 · Clocks, Support & SPO"}
-        elif not is_bc and not is_family and case.role == "plaintiff" and not clocks_rows and not case.incident_on and st_key not in ("S03", "S04", "S08"):
-            greeting = (
-                f"You have {accepted_facts} accepted fact(s)! Next, open Statutory Clocks (S03) to lock in your Texas "
-                "limitations and pre-suit notice deadlines before preparing your filing."
-            )
-            primary = {"label": "Open Statutory Clocks & Deadlines (S03) →", "station_id": "S03", "hint": "Step 3 · Limitations & Pre-Suit Clocks"}
-        elif accepted_facts > 0 and not exhibits and not getattr(case, "vault_deferred", False) and st_key not in ("S04", "S08"):
-            greeting = (
-                "Your timeline and clocks are ready! Next, step into Evidence Vault (S04) to upload your proof "
-                "(or tap 'No Exhibits Yet' to move straight to your Attorney Handoff / Brief)."
-            )
-            primary = {"label": "Open Evidence Vault (S04) →", "station_id": "S04", "hint": "Step 4 · Upload Proof or Defer"}
-        else:
-            greeting = (
-                f"Your {'Family ' if is_family else ''}record has {accepted_facts} accepted fact(s) and {len(exhibits)} exhibit(s). "
-                "Next, check your court tier and grab your Attorney Handoff / Brief (.zip)."
-            )
-            primary = {"label": f"Open {'Family ' if is_family else ''}Filing Workbench & Attorney Handoff / Brief →", "station_id": "S08", "hint": "Ordered PDFs + Printable Step Card"}
-    elif not return_on_file and case.role != "defendant":
-        svc_doc = "Affidavit of Personal Service" if is_bc else ("Post-Filing Waiver (§ 6.4035) or Return of Service" if is_family else "signed Return of Service")
-        greeting = f"Your {'petition' if is_family else 'claim'} is on file! Next, serve the opposing party and drop your {svc_doc} so your Response clock starts."
-        primary = {"label": "Open Service of Process (S09) →", "station_id": "S09", "hint": "Arms the opposing party's Response Clock"}
-    elif not has_s10_action and case.role != "defendant":
-        greeting = "Service is on file! Next, check Clerk Window Bay 3 (S10) to log either the opposing Answer (unlocks Discovery) or a Default Judgment packet if the deadline passed."
-        primary = {"label": "Open Answer & Default Fork (S10) →", "station_id": "S10", "hint": "Fork A: Answer Filed · Fork B: Default"}
-    elif has_s15_judgment:
-        greeting = "A signed Final Judgment is on file! Open Post-Judgment Exit Doors (S15) for Appeal deadlines, New Trial, or Enforcement."
-        primary = {"label": "Open Post-Judgment Exit Doors (S15) →", "station_id": "S15", "hint": "Door A: Settlement · B: Appeal · C: Enforcement"}
+        primary = {"label": "Download Attorney Handoff / Brief (.zip) Here", "station_id": "S08", "hint": "Ordered PDFs + Printable Step Card"}
     else:
-        if is_family:
-            greeting = "Your Family case is moving forward cleanly. Review 30-day Financial Disclosures (TRCP 194.2(c)), Mediation, Prove-Up, or compile your Family Case Binder (.pdf) anytime."
-            primary = {"label": "Open Family Mediation & Prove-Up (S11–S12) →", "station_id": "S11", "hint": "Disclosures, Mediation, Prove-Up & Binder"}
-        else:
-            greeting = "Your case is moving forward cleanly. Review Discovery, Civil Mediation (S12), or compile your updated Trial-Ready Case Binder (.pdf) anytime."
-            primary = {"label": "Open Courtroom & Civil Mediation (S11–S12) →", "station_id": "S11", "hint": "Discovery, Mediation, Trial Prep & Binder"}
+        greeting = cur_gate["guide_says"]
+        primary = {
+            "label": f"{cur_gate['title']} ({cur_gate['station_id']}) →"
+            if not gate_eval["cold_start"]
+            else "Choose Your Track & Side (Intake) →",
+            "station_id": cur_gate["station_id"],
+            "hint": cur_gate["hint"],
+        }
+
+    # Check if the user is viewing a station ahead of the active blocking gate
+    cur_idx = gate_eval["step_index"] - 1
+    viewed_idx = next((i for i, g in enumerate(ladder) if g["station_id"] == st_key), None)
+    viewed_ahead = bool(viewed_idx is not None and viewed_idx > cur_idx and not ladder[cur_idx]["passed"])
 
     q_map = _STATION_QUESTIONS_BC if is_bc else _STATION_QUESTIONS
     questions = list(
@@ -747,8 +474,7 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
             "How do I request a court-appointed attorney under CCP Art. 26.04 without waiving my rights?",
         ]
     elif is_eviction:
-        evict_meta = dict(m6.get("eviction") or {})
-        evict_sub = str(evict_meta.get("subtrack") or ("tenant_defense" if case.role == "defendant" else "landlord_eviction")).strip().lower()
+        evict_sub = s["evict_sub"]
         if evict_sub == "lockout_deposit":
             questions = [
                 "How do I get an immediate Ex Parte Writ of Reentry after an unlawful lockout (Tex. Prop. Code § 92.009)?",
@@ -774,7 +500,7 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
                 "When can a Landlord request a Writ of Possession after winning judgment (TRCP 510.8(d))?",
             ]
     elif is_family:
-        fam_sub = (case.family_subtrack or "divorce").strip().lower()
+        fam_sub = s["fam_sub"]
         if fam_sub == "tro_po":
             questions = [
                 "How does the 14-day TRO expiration clock and bond waiver work (TRCP 680; Fam. Code § 6.503)?",
@@ -796,6 +522,8 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
     elif not is_bc and st_key == "S03" and case.role == "defendant":
         questions[1] = "How is my Texas Answer Deadline calculated from the date I was served?"
 
+    accepted_facts = len(s["accepted_facts"])
+    exhibits_cnt = len(s["exhibits"])
     if is_municipal:
         cit_no = str(mun_meta.get("citation_number") or "").strip()
         cit_label = f"Citation #{cit_no}" if cit_no else "City Ticket"
@@ -814,23 +542,22 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
             progress_summary = f"🚦 {cit_label} · Step 4/4: Ticket Resolution"
     elif is_eviction:
         mun_step = 0
-        evict_meta = dict(m6.get("eviction") or {})
-        evict_sub = str(evict_meta.get("subtrack") or ("tenant_defense" if case.role == "defendant" else "landlord_eviction")).strip().lower()
+        evict_sub = s["evict_sub"]
         sub_label = {
             "landlord_eviction": "Landlord Eviction",
             "tenant_defense": "Tenant Defense & 5-Day Appeal",
             "repair_remedy": "Repair & Remedy",
             "lockout_deposit": "Lockout Writ of Reentry",
         }.get(evict_sub, "Housing & Evictions")
-        progress_summary = f"🏠 {sub_label} · JP (TRCP 510) · {accepted_facts} accepted facts · {len(exhibits)} exhibits"
+        progress_summary = f"🏠 {sub_label} · Step {gate_eval['step_index']}/{gate_eval['step_total']} · {accepted_facts} accepted facts"
     elif is_family:
         mun_step = 0
-        fam_sub = (case.family_subtrack or "divorce").strip().lower()
+        fam_sub = s["fam_sub"]
         sub_label = {"divorce": "Divorce", "sapcr": "SAPCR Custody/Support", "tro_po": "TRO / Temporary Orders"}.get(fam_sub, "Family")
-        progress_summary = f"👨‍👩‍👧 {role_word} · {sub_label} ({tier_display}) · {accepted_facts} accepted facts · {len(exhibits)} exhibits"
+        progress_summary = f"👨‍👩‍👧 {role_word} · {sub_label} · Step {gate_eval['step_index']}/{gate_eval['step_total']}"
     else:
         mun_step = 0
-        progress_summary = f"{role_word} · {tier_display} · {accepted_facts} accepted facts · {len(exhibits)} exhibits"
+        progress_summary = f"{role_word} · {tier_display} · Step {gate_eval['step_index']}/{gate_eval['step_total']}"
 
     return {
         "station_id": st_key,
@@ -838,11 +565,19 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
         "primary_action": primary,
         "guided_questions": questions,
         "municipal_step": mun_step,
+        "current_gate": cur_gate,
+        "next_gate": nxt_gate,
+        "current_gate_passed": gate_eval["current_gate_passed"],
+        "missing_for_gate": gate_eval["missing_for_gate"],
+        "viewed_ahead": viewed_ahead,
+        "step_index": gate_eval["step_index"],
+        "step_total": gate_eval["step_total"],
+        "ladder": ladder,
         "counts": {
-            "pending_cards": pending_parties + pending_facts,
+            "pending_cards": s["pending_cards"],
             "accepted_facts": accepted_facts,
-            "exhibits": len(exhibits),
-            "unindexed_media": unindexed_media,
+            "exhibits": exhibits_cnt,
+            "unindexed_media": s["unindexed_media"],
         },
         "progress_summary": progress_summary,
     }

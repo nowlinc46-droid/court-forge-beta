@@ -1,0 +1,701 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>CourtForge TX — Courthouse Guide Living Map (1 Track at a Time)</title>
+<style>
+  :root {
+    --bg: #08101e;
+    --panel: #0f1c31;
+    --card: #14243e;
+    --border: rgba(148, 163, 184, 0.24);
+    --gold: #e5b84b;
+    --sky: #7dc4f5;
+    --green: #4ade80;
+    --red: #f87171;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: radial-gradient(circle at top, #10203a 0%, var(--bg) 65%);
+    color: var(--text);
+    min-height: 100vh;
+  }
+  header {
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(8, 16, 30, 0.92);
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .brand { font-size: 16px; font-weight: 800; letter-spacing: 0.4px; color: var(--gold); }
+  .sub { font-size: 12px; color: var(--muted); }
+  .track-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tab {
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .tab:hover { border-color: var(--sky); }
+  .tab.active {
+    background: var(--gold);
+    color: #0b1220;
+    border-color: var(--gold);
+  }
+  .toolbar {
+    padding: 12px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(15, 28, 49, 0.72);
+  }
+  .sub-tabs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .sub-tab {
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .sub-tab.active {
+    background: rgba(125, 196, 245, 0.16);
+    color: var(--sky);
+    border-color: var(--sky);
+  }
+  .sim-controls { display: flex; gap: 8px; align-items: center; }
+  .btn {
+    background: var(--card);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .btn-go { background: #15803d; border-color: #22c55e; color: #fff; }
+  .btn:hover { filter: brightness(1.12); }
+
+  main {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(320px, 0.95fr);
+    gap: 18px;
+    padding: 20px 24px 36px;
+    max-width: 1440px;
+    margin: 0 auto;
+  }
+  @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
+
+  .flow-col {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .node {
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    position: relative;
+  }
+  .node:hover { border-color: var(--sky); transform: translateY(-1px); }
+  .node.selected { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(229, 184, 75, 0.28); }
+  .node.cleared { border-color: var(--green); background: rgba(20, 48, 36, 0.45); }
+  .node.current { border-color: var(--gold); background: rgba(58, 44, 16, 0.42); }
+  .node-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .badge {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(125, 196, 245, 0.14);
+    color: var(--sky);
+  }
+  .badge-gate { background: rgba(229, 184, 75, 0.16); color: var(--gold); }
+  .badge-green { background: rgba(74, 222, 128, 0.18); color: var(--green); }
+  .node-title { font-size: 15px; font-weight: 800; color: #fff; margin: 0 0 4px; }
+  .node-say { font-size: 12.5px; color: #cbd5e1; line-height: 1.45; margin: 0; }
+  .arrow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0 6px 26px;
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+  .arrow-line { width: 2px; height: 22px; background: rgba(125, 196, 245, 0.45); }
+  .arrow.cleared .arrow-line { background: var(--green); }
+
+  .inspector {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px 20px;
+    position: sticky;
+    top: 86px;
+    align-self: start;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .insp-k { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.7px; color: var(--gold); margin-bottom: 4px; }
+  .insp-box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 11px 13px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #e2e8f0;
+  }
+  .insp-box.green { border-color: rgba(74, 222, 128, 0.4); }
+  .insp-box.red { border-color: rgba(248, 113, 113, 0.4); }
+  .pill-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .pill {
+    font-size: 11.5px;
+    padding: 4px 9px;
+    border-radius: 6px;
+    background: rgba(125, 196, 245, 0.12);
+    border: 1px solid rgba(125, 196, 245, 0.28);
+    color: #e0f2fe;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <div class="brand">🧭 COURTFORGE TX · COURTHOUSE GUIDE LIVING MAP</div>
+    <div class="sub">1 Track at a Time · Gate-Led Flow from /welcome Landing Page → Final Court Packet (.zip)</div>
+  </div>
+  <div class="track-tabs" id="trackTabs"></div>
+</header>
+
+<div class="toolbar">
+  <div class="sub-tabs" id="subTabs"></div>
+  <div class="sim-controls">
+    <button class="btn" id="btnPrev">← Prev Gate</button>
+    <button class="btn btn-go" id="btnNext">Clear Gate &amp; Advance Guide →</button>
+    <button class="btn" id="btnReset">Reset</button>
+  </div>
+</div>
+
+<main>
+  <section class="flow-col" id="flowCol"></section>
+  <aside class="inspector" id="inspector"></aside>
+</main>
+
+<script>
+const TRACKS = {
+  municipal: {
+    label: "🚦 Municipal Traffic ($0 Beta)",
+    subtracks: {
+      default: {
+        label: "All 5 Ticket Doors (CCP Ch. 45A)",
+        nodes: [
+          {
+            id: "ENTRY", station: "/welcome → /?track=municipal", title: "Landing & Isolated Ticket Entry",
+            guideSays: "Welcome! Opening your isolated Traffic Ticket case directly into the Municipal Ticket Workbench — zero Civil screens.",
+            gateProof: "User clicks 'Start Free City Ticket' or says 'I got a speeding ticket' in Guide.",
+            blocker: "Unauthenticated user signs in (or enters Free Read-Only Ticket Demo).",
+            nextHandoff: "Guide opens Step 1/4: Upload Ticket Photo or PDF.",
+            deliverables: ["Isolated municipal case", "Zero Civil/Family bleed"]
+          },
+          {
+            id: "STEP1", station: "S01 · Step 1/4", title: "Ticket Intake & Scanner (Vision + Local PDF Fallback)",
+            guideSays: "Drop a photo or PDF of your ticket (top & bottom halves if long) so I can pull every field into PENDING cards.",
+            gateProof: "Ticket photo/PDF uploaded OR citation details entered manually.",
+            blocker: "No citation number or ticket fields present yet.",
+            nextHandoff: "✓ Ticket scanned — Guide advances to Step 2/4: Review PENDING Cards.",
+            deliverables: ["TRCP 21c PII-masked scan", "PENDING extracted field cards"]
+          },
+          {
+            id: "STEP2", station: "S02 · Step 2/4", title: "Human-in-the-Loop PENDING Review",
+            guideSays: "Review your extracted ticket cards — tap ✓ Accept, ✎ Edit, or ✕ Cut before entering Due Process.",
+            gateProof: "User explicitly confirms ticket record (ticket_confirmed = true).",
+            blocker: "Unconfirmed PENDING fields remain.",
+            nextHandoff: "✓ Ticket confirmed — Guide walks you to Step 3/4: Law Library Due Process Screen.",
+            deliverables: ["Confirmed citation record", "Appearance deadline armed in calendar.ics"]
+          },
+          {
+            id: "STEP3", station: "S05 · Step 3/4", title: "Due Process Projection Screen",
+            guideSays: "Review your 4 Texas constitutional & statutory rights (Notice, Trial, Art. 39.14 Discovery & Ability-to-Pay).",
+            gateProof: "User completes Due Process briefing (due_process_done = true).",
+            blocker: "Due Process briefing not yet acknowledged.",
+            nextHandoff: "✓ Due Process complete — Guide unlocks Step 4/4: 5 Resolution Doors.",
+            deliverables: ["Anti-trap CDL / Work-Zone / Under-25 warnings"]
+          },
+          {
+            id: "STEP4", station: "S08 · Step 4/4", title: "5 Resolution Doors & Court-Ready Kit (.zip)",
+            guideSays: "Pick Deferred Disposition (Art. 45A.302), DSC (Art. 45A.352), Compliance, Ability-to-Pay, or Contest (Art. 39.14) and download your §-caption kit.",
+            gateProof: "Resolution door selected & Departure Kit (.zip) / .ics downloaded.",
+            blocker: "No resolution path selected yet.",
+            nextHandoff: "✓ Kit ready! File via Municipal Portal or USPS Certified Mail & import 90d/180d .ics reminders.",
+            deliverables: ["00_STEP_CARD", "§-Caption Motion PDF (Notary/Clerk Jurat on DSC)", "Safe-Harbor Warrant Recall (Art. 45A.104)", "90d/180d Reminders (.ics)"]
+          }
+        ]
+      }
+    }
+  },
+  eviction: {
+    label: "🏠 Housing & Evictions ($49)",
+    subtracks: {
+      landlord_eviction: {
+        label: "Landlord Eviction (TRCP 510)",
+        nodes: [
+          {
+            id: "ENTRY", station: "/welcome → /?track=eviction", title: "Landing & Isolated Housing Entry",
+            guideSays: "Welcome to Texas Housing & Evictions (Landlord · TRCP 510)! Isolated JP case opened — zero Civil DTPA bleed.",
+            gateProof: "User clicks Housing CTA, 🏠 Grand Hall door, or says 'eviction' / '3-day notice' in Guide.",
+            blocker: "Sign-in (or Read-Only Eviction Demo).",
+            nextHandoff: "Guide opens Housing Intake (S02).",
+            deliverables: ["Isolated eviction case (JP tier)", "Eviction Demo available"]
+          },
+          {
+            id: "S02", station: "S02 · Housing Intake", title: "Lease, Unpaid Rent & 3-Day Notice Facts",
+            guideSays: "Log the premises, unpaid rent, and 3-Day Notice to Vacate delivery date (§ 24.005 — must expire BEFORE filing).",
+            gateProof: "Confirmed landlord/tenant party cards + notice & rent facts accepted.",
+            blocker: "Blank party name or unaccepted PENDING cards.",
+            nextHandoff: "✓ Facts confirmed — Guide walks you to Wall Calendar (S03) Premature-Filing Guard.",
+            deliverables: ["Confirmed Landlord/Tenant parties", "Notice delivery timeline"]
+          },
+          {
+            id: "S03", station: "S03 · TRCP 510 Clocks", title: "3-Day Notice Guard & 10–21d Trial Window",
+            guideSays: "Verify your 3-Day Notice expired BEFORE filing (fatal defect guard), plus your 10–21 day JP trial window.",
+            gateProof: "TRCP 510 clocks computed & exported to .ics.",
+            blocker: "Premature filing detected (<3 days) or notice date missing.",
+            nextHandoff: "✓ Clocks verified — Guide walks you to Filing Workbench (S08) for the full 5-PDF Landlord Packet.",
+            deliverables: ["Premature-filing defect check", "TRCP 510 clocks + .ics"]
+          },
+          {
+            id: "S08", station: "S08 · Clerk Workbench", title: "Landlord Eviction Packet (.zip)",
+            guideSays: "Download your complete §-caption Landlord Eviction Packet: 3-Day Notice, Petition, standalone SCRA Affidavit, Citation Request & Proposed Judgment.",
+            gateProof: "Departure Packet downloaded & eFile/JP Clerk receipt uploaded.",
+            blocker: "Missing file-stamped Petition receipt.",
+            nextHandoff: "✓ Petition filed — Guide advances to Constable Service (S09).",
+            deliverables: ["3-Day Notice (§ 24.005)", "TRCP 510.3 Petition", "Standalone SCRA Affidavit (50 U.S.C. § 3931)", "Citation Request (TRCP 510.4)", "Proposed Eviction Judgment (TRCP 510.8)"]
+          },
+          {
+            id: "S09", station: "S09 · Constable Service", title: "Service at Least 6 Days Before Trial (TRCP 510.4)",
+            guideSays: "Track Constable service — citation must be served at least 6 days before your JP trial date.",
+            gateProof: "Signed Return of Service uploaded & confirmed.",
+            blocker: "No Return of Service on file.",
+            nextHandoff: "✓ Service complete — Guide walks you to Trial Evidence (S04) & Day-6 Writ of Possession (S15).",
+            deliverables: ["Return of Service log", "Day-6 Writ of Possession clock (TRCP 510.8(d))"]
+          }
+        ]
+      },
+      tenant_defense: {
+        label: "Tenant Defense & 5-Day Appeal",
+        nodes: [
+          {
+            id: "S02", station: "S02 · Housing Intake", title: "Trial Date & Statutory Defenses",
+            guideSays: "Log your JP trial date and factual defenses (defective 3-day notice § 24.005, payment/tender, retaliation § 92.331, improper service).",
+            gateProof: "Confirmed Tenant/Landlord parties & defense facts.",
+            blocker: "Unconfirmed PENDING cards.",
+            nextHandoff: "✓ Defenses logged — Guide walks you to Wall Calendar (S03) for TRCP 510 Trial & 5-Day Appeal clocks.",
+            deliverables: ["Tenant defense timeline (never generic Civil Answer prompt)"]
+          },
+          {
+            id: "S03", station: "S03 · TRCP 510 Clocks", title: "JP Trial Date & Strict 5-Calendar-Day Appeal",
+            guideSays: "Lock in your JP eviction trial date (TRCP 510.4) and strict 5-calendar-day appeal deadline (TRCP 510.9 — no Motion for New Trial in eviction).",
+            gateProof: "TRCP 510 clocks active in Wall Calendar & .ics.",
+            blocker: "Service/trial date not entered.",
+            nextHandoff: "✓ Clocks armed — Guide walks you to Filing Workbench (S08) for Answer + 5-Day Appeal + TRCP 145.",
+            deliverables: ["5-day appeal clock (TRCP 510.9(a))", "1-month rent registry reminder (TRCP 510.9(c)(5))"]
+          },
+          {
+            id: "S08", station: "S08 · Clerk Workbench", title: "Tenant Defense & Pauper's Appeal Packet (.zip)",
+            guideSays: "Download your §-caption Tenant Answer, 5-Day Appeal, Certificate of Service (TRCP 21a), and TRCP 145 Pauper's Appeal Waiver.",
+            gateProof: "Packet downloaded & filed before trial / within 5 days of judgment.",
+            blocker: "Missing filed Answer or Appeal receipt.",
+            nextHandoff: "✓ Filed! Keep your 5-day appeal window & Exhibit Binder (S04) ready for Trial De Novo.",
+            deliverables: ["Tenant Eviction Answer (TRCP 510.6)", "5-Day Eviction Appeal (TRCP 510.9)", "Certificate of Service (TRCP 21a)", "TRCP 145 Statement of Inability"]
+          }
+        ]
+      },
+      lockout_deposit: {
+        label: "Emergency Lockout (Writ of Reentry)",
+        nodes: [
+          {
+            id: "S02", station: "S02 · Housing Intake", title: "Sworn Lockout Facts (§ 92.0081 / § 92.009)",
+            guideSays: "Log exact lockout date/time, premises address, and landlord contact for an immediate Ex Parte Writ of Reentry.",
+            gateProof: "Lockout facts confirmed.",
+            blocker: "Missing premises or lockout date.",
+            nextHandoff: "✓ Ready for emergency filing — Guide walks you straight to S08 Writ of Reentry Packet.",
+            deliverables: ["Sworn lockout facts"]
+          },
+          {
+            id: "S08", station: "S08 · Emergency Filing", title: "Sworn Application + Proposed Ex Parte Writ",
+            guideSays: "Download BOTH your Sworn Application (§ 92.009) AND Proposed Ex Parte Writ of Reentry (§ 92.009(c)) for immediate JP judge signature and Constable execution.",
+            gateProof: "Writ signed by JP Judge & served by Constable.",
+            blocker: "Missing judge signature on Ex Parte Writ.",
+            nextHandoff: "✓ Writ issued — Guide tracks Landlord's 7-day hearing request window (§ 92.009(e)) in S03.",
+            deliverables: ["Sworn Application for Writ of Reentry", "Proposed Ex Parte Writ of Reentry (JUDGE PRESIDING)"]
+          }
+        ]
+      },
+      repair_remedy: {
+        label: "Repair & Remedy (TRCP 509)",
+        nodes: [
+          {
+            id: "S02", station: "S02 · Housing Intake", title: "Health/Safety Condition & Written Notice (§ 92.056)",
+            guideSays: "Record the condition affecting health/safety, confirm rent was current, and log your written notice date (7-day presumption).",
+            gateProof: "Condition + written notice date confirmed.",
+            blocker: "Missing written notice date.",
+            nextHandoff: "✓ Timeline ready — Guide walks you to Evidence Vault (S04) for dated condition photos.",
+            deliverables: ["Repair & Remedy timeline"]
+          },
+          {
+            id: "S04", station: "S04 · Evidence Vault", title: "Dated Photos & Written Notice Proof",
+            guideSays: "Upload dated photos of the defect and certified-mail/tracking proof of your written notice (auto-redacted under TRCP 21c).",
+            gateProof: "Exhibits uploaded & linked (or deferred).",
+            blocker: "No proof exhibits uploaded.",
+            nextHandoff: "✓ Exhibits ready — Guide walks you to S08 Repair & Remedy Packet.",
+            deliverables: ["TRCP 21c redacted Bates Exhibit Binder"]
+          },
+          {
+            id: "S08", station: "S08 · Clerk Workbench", title: "TRCP 509 Petition + Citation + Proposed Order",
+            guideSays: "Download your §-caption Repair & Remedy Petition (TRCP 509.2), Citation Request (TRCP 509.4), and Proposed Order (§ 92.0563).",
+            gateProof: "Petition filed with JP Clerk.",
+            blocker: "Missing filed receipt.",
+            nextHandoff: "✓ Filed! Track Constable service (S09) and JP hearing date (S03).",
+            deliverables: ["TRCP 509.2 Petition", "TRCP 509.4 Citation Request", "Proposed Repair Order (§ 92.0563)"]
+          }
+        ]
+      }
+    }
+  },
+  family: {
+    label: "👨‍👩‍👧 Family & Custody ($129)",
+    subtracks: {
+      divorce: {
+        label: "Divorce (Petitioner · Title 1)",
+        nodes: [
+          {
+            id: "ENTRY", station: "/welcome → /?track=family", title: "Landing & Isolated Family Entry (District Court)",
+            guideSays: "Welcome to Texas Divorce! Isolated District Court case opened (JP locked per Tex. Gov't Code § 27.031) with TRCP 21c minor-initials shield active.",
+            gateProof: "User clicks Family CTA, 👨‍👩‍👧 door, or says 'divorce' in Guide.",
+            blocker: "Sign-in (or Read-Only Family Demo).",
+            nextHandoff: "Guide opens Family Intake (S02).",
+            deliverables: ["Isolated family case (District tier)", "Automatic TRCP 21c minor initials"]
+          },
+          {
+            id: "S02", station: "S02 · Family Intake", title: "Residency, Marriage & Children (Initials Only)",
+            guideSays: "Log residency (6 mo TX / 90d County — § 6.301), marriage date, and children's details (auto-redacted to initials).",
+            gateProof: "Petitioner/Respondent cards + key facts confirmed.",
+            blocker: "Unconfirmed PENDING cards.",
+            nextHandoff: "✓ Facts on file — Guide walks you to Family Clocks & Support Estimator (S03).",
+            deliverables: ["Confirmed Family record", "TRCP 21c minor redaction"]
+          },
+          {
+            id: "S03", station: "S03 · Family Clocks", title: "60-Day Wait (§ 6.702), § 154.125 Support & ESPO",
+            guideSays: "Check your 60-day Divorce wait (§ 6.702), 2025 $11,700 net-resources Support Estimator, and Expanded SPO (≤50 mi, § 153.3171).",
+            gateProof: "Family clocks & support calculation computed.",
+            blocker: "Missing filing/marriage/income dates.",
+            nextHandoff: "✓ Clocks & support ready — Guide walks you to Family Filing Workbench (S08).",
+            deliverables: ["60-day wait clock", "§ 154.125 Guideline Support & Medical/Dental caps", "Expanded SPO schedule"]
+          },
+          {
+            id: "S08", station: "S08 · Clerk Workbench", title: "Divorce Departure Packet (.zip)",
+            guideSays: "Download your §-caption Divorce Packet: Original Petition, TRCP 78a CIS, Citation Request, BVS VS-165 & Standing Orders, Post-Filing Waiver, Prove-Up Script & Proposed Final Decree.",
+            gateProof: "File-stamped Petition receipt uploaded.",
+            blocker: "No filed Petition receipt.",
+            nextHandoff: "✓ Petition filed — Guide advances to Post-Filing Waiver (§ 6.4035) or Return of Service (S09).",
+            deliverables: ["Original Petition", "TRCP 78a CIS", "BVS VS-165 & Standing Orders", "Post-Filing Waiver (§ 6.4035)", "Uncontested Prove-Up Script", "Proposed Final Decree"]
+          },
+          {
+            id: "S09", station: "S09 → S12", title: "Post-Filing Waiver (§ 6.4035) → Prove-Up & Final Decree",
+            guideSays: "Log your Post-Filing Waiver (signed ONLY AFTER filing) or Return of Service, then use your Prove-Up Script & Proposed Final Decree after Day 60.",
+            gateProof: "Waiver or Return of Service on file + 60-day wait satisfied.",
+            blocker: "Pre-filing waiver (invalid under § 6.4035) or missing service.",
+            nextHandoff: "✓ Ready for Uncontested Prove-Up Hearing & signed Final Decree!",
+            deliverables: ["Valid post-filing service proof", "10-Point Prove-Up Script", "Family Case Binder (.pdf)"]
+          }
+        ]
+      },
+      tro_po: {
+        label: "Emergency TRO (TRCP 680)",
+        nodes: [
+          {
+            id: "S02", station: "S02 · Family Intake", title: "Immediate & Irreparable Harm Facts",
+            guideSays: "Document specific dates and immediate harm facts (minor children auto-redact to initials under TRCP 21c).",
+            gateProof: "Verified harm facts confirmed.",
+            blocker: "Unconfirmed facts.",
+            nextHandoff: "✓ Facts ready — Guide walks you immediately to S08 for TRO Application + Proposed TRO Order.",
+            deliverables: ["Sworn TRO facts (Notary/RON ready)"]
+          },
+          {
+            id: "S08", station: "S08 · Emergency TRO Filing", title: "TRO Application + Proposed Ex Parte TRO Order (TRCP 680)",
+            guideSays: "Download BOTH your verified TRO Application AND Proposed Ex Parte TRO & Order Setting Hearing (14-day expiration, § 6.503 bond waiver).",
+            gateProof: "TRO filed & signed by District Judge.",
+            blocker: "Missing Proposed TRO Order.",
+            nextHandoff: "✓ TRO signed — Guide arms strict 14-Day TRO Expiration Clock (S03) & Temporary Orders Hearing.",
+            deliverables: ["Verified TRO Application (COS + Conference + Jurat)", "Proposed Ex Parte TRO & Order Setting Hearing (TRCP 680)"]
+          }
+        ]
+      },
+      respondent: {
+        label: "Respondent Answer (TRCP 194.2(c))",
+        nodes: [
+          {
+            id: "S02", station: "S02 · Family Intake", title: "Log Served Petition & Service Date",
+            guideSays: "Log the Petition you received and the exact date you were served so we arm your Monday-after-20-days Answer deadline (TRCP 99(b)).",
+            gateProof: "Served petition & service date confirmed.",
+            blocker: "Missing service date.",
+            nextHandoff: "✓ Service logged — Guide walks you to Wall Calendar (S03) for Answer & 30-Day Financial Disclosures.",
+            deliverables: ["Confirmed Respondent record"]
+          },
+          {
+            id: "S08", station: "S08 · Clerk Workbench", title: "Respondent Answer + 30d Financial Statement (.zip)",
+            guideSays: "Download your §-caption Respondent's Original Answer, Financial Information Statement (TRCP 194.2(c)), and Certificate of Service (TRCP 21a).",
+            gateProof: "File-stamped Answer receipt uploaded.",
+            blocker: "No filed Answer receipt.",
+            nextHandoff: "✓ Default risk cleared! Serve 30-day Financial Disclosures and prepare for Mediation (S11–S12).",
+            deliverables: ["Respondent's Original Answer", "Financial Information Statement (TRCP 194.2(c))", "Certificate of Service (TRCP 21a)"]
+          }
+        ]
+      }
+    }
+  },
+  civil: {
+    label: "⚖️ Civil Litigation ($100)",
+    subtracks: {
+      plaintiff: {
+        label: "Plaintiff (JP ≤$20k / County / District)",
+        nodes: [
+          {
+            id: "ENTRY", station: "/welcome → /?track=civil", title: "Landing & Isolated Civil Entry",
+            guideSays: "Welcome to Texas Civil Litigation! Choose Plaintiff or Defendant (or say 'someone owes me $5,000' in Guide to auto-enter).",
+            gateProof: "Role (Plaintiff) & court tier selected.",
+            blocker: "Role not selected yet.",
+            nextHandoff: "Guide opens Civil Intake (S02).",
+            deliverables: ["Isolated civil case"]
+          },
+          {
+            id: "S02", station: "S02 · Civil Intake", title: "Story, Editable Parties & 5-Type Money Ledger",
+            guideSays: "Tell your story or drop PDFs. Review PENDING cards — every party card (including Plaintiff) has ✎ Edit, and TRE 408 offers stay segregated.",
+            gateProof: "Parties + facts + damages confirmed (zero placeholder names).",
+            blocker: "Unconfirmed PENDING cards or blank Plaintiff name.",
+            nextHandoff: "✓ Record confirmed — Guide walks you to Statutory Clocks (S03).",
+            deliverables: ["TRCP 21c redacted timeline", "Confirmed damages ledger"]
+          },
+          {
+            id: "S03", station: "S03 · Statutory Clocks", title: "Limitations & 60-Day Pre-Suit Notice (TRCP 4)",
+            guideSays: "Lock in your Texas limitations clock and any 60-day DTPA pre-suit notice with automatic weekend/holiday rollovers.",
+            gateProof: "Incident date & statutory clocks computed.",
+            blocker: "Missing incident date.",
+            nextHandoff: "✓ Clocks locked — Guide walks you to Evidence Vault (S04).",
+            deliverables: ["Deterministic TRCP 4 clocks + .ics"]
+          },
+          {
+            id: "S04", station: "S04 · Evidence Vault", title: "Vision OCR, 1-to-1 Linking & Redacted Bates Binder",
+            guideSays: "Upload photos/PDFs, run Vision Batch OCR, link exhibits 1-to-1 to facts, or tap 'No Exhibits Yet' to proceed.",
+            gateProof: "Exhibits uploaded & linked (or explicitly deferred).",
+            blocker: "Neither exhibits nor defer tap recorded.",
+            nextHandoff: "✓ Evidence ready — Guide walks you to Clerk's Window (S08) & 6-Gate Scanner.",
+            deliverables: ["True TRCP 21c black-box redacted Bates Case Binder (.pdf)"]
+          },
+          {
+            id: "S08", station: "S08 · Clerk Window 1", title: "6-Gate Scanner, Petition Packet & Motion Bundles",
+            guideSays: "Run the 6-Gate PyMuPDF Pre-Flight Scanner, download your §-caption Petition Packet (.zip) + 1-click Motion Companion Bundles, and drop your eFileTexas receipt.",
+            gateProof: "File-stamped Petition receipt uploaded.",
+            blocker: "No filed Petition receipt.",
+            nextHandoff: "✓ Filed! Guide walks you to Clerk Window 2 (S09) Service of Process.",
+            deliverables: ["Original Petition", "TRCP 78a CIS (County/District)", "Citation Request", "43 Forms + Motion Companion .zip Bundles"]
+          },
+          {
+            id: "S09", station: "S09 → S10", title: "Return of Service → Answer vs. Default Fork",
+            guideSays: "Drop your signed Return of Service (S09) to arm the Defendant's Answer clock, then log either Fork A (Answer → Discovery/Mediation S12) or Fork B (Default + SCRA + 239a + Judgment).",
+            gateProof: "Return of Service on file → Fork A or Fork B logged.",
+            blocker: "Missing Return of Service.",
+            nextHandoff: "✓ Fork resolved — Guide leads through Mediation (S12), Trial Prep (S13), and Exit Doors (S15).",
+            deliverables: ["Return of Service proof", "Default Judgment 4-Doc Bundle OR Mediation Worksheet", "Post-Judgment Exit Doors (S15)"]
+          }
+        ]
+      },
+      defendant: {
+        label: "Defendant (Answer & Defense)",
+        nodes: [
+          {
+            id: "S02", station: "S02 · Civil Intake", title: "Drop Served Citation & Petition",
+            guideSays: "Upload the served Petition & Citation so we extract the parties, cause number, and service date into PENDING cards.",
+            gateProof: "Parties & service date confirmed.",
+            blocker: "Unconfirmed PENDING cards.",
+            nextHandoff: "✓ Service confirmed — Guide walks you immediately to Wall Calendar (S03) Answer Deadline.",
+            deliverables: ["Confirmed Defendant record"]
+          },
+          {
+            id: "S03", station: "S03 · Answer Clock", title: "14-Day JP / Monday-After-20-Days Answer Deadline",
+            guideSays: "Lock in your exact Texas Answer Deadline (TRCP 502.5 JP or TRCP 99(b) County/District) to prevent Default Judgment.",
+            gateProof: "Answer deadline clock computed & exported to .ics.",
+            blocker: "Service date missing.",
+            nextHandoff: "✓ Deadline armed — Guide walks you to Clerk Workbench (S08) for your Answer Packet.",
+            deliverables: ["Answer deadline clock + .ics"]
+          },
+          {
+            id: "S08", station: "S08 · Clerk Workbench", title: "Defendant's Original Answer Packet (.zip)",
+            guideSays: "Download your §-caption Original Answer (General Denial TRCP 92, Verified Denials TRCP 93/185, Affirmative Defenses TRCP 94) + Certificate of Service (TRCP 21a).",
+            gateProof: "File-stamped Answer receipt uploaded.",
+            blocker: "No filed Answer receipt.",
+            nextHandoff: "✓ Default risk mooted! Guide leads you into Discovery & Civil Mediation (S11–S12).",
+            deliverables: ["Original Answer (COS + Verification)", "Standalone Certificate of Service (TRCP 21a)", "Optional TRCP 145 Fee Waiver"]
+          }
+        ]
+      }
+    }
+  }
+};
+
+let activeTrack = "municipal";
+let activeSub = "default";
+let activeIdx = 0;
+let clearedCount = 0;
+
+function getNodes() {
+  return TRACKS[activeTrack].subtracks[activeSub].nodes;
+}
+
+function render() {
+  // Track tabs
+  const tt = document.getElementById("trackTabs");
+  tt.innerHTML = "";
+  Object.entries(TRACKS).forEach(([k, v]) => {
+    const b = document.createElement("button");
+    b.className = "tab" + (k === activeTrack ? " active" : "");
+    b.textContent = v.label;
+    b.onclick = () => {
+      activeTrack = k;
+      activeSub = Object.keys(TRACKS[k].subtracks)[0];
+      activeIdx = 0;
+      clearedCount = 0;
+      render();
+    };
+    tt.appendChild(b);
+  });
+
+  // Sub-track tabs
+  const st = document.getElementById("subTabs");
+  st.innerHTML = `<span style="font-size:11.5px;color:#94a3b8;font-weight:700;margin-right:4px;">SUB-TRACK:</span>`;
+  Object.entries(TRACKS[activeTrack].subtracks).forEach(([sk, sv]) => {
+    const b = document.createElement("button");
+    b.className = "sub-tab" + (sk === activeSub ? " active" : "");
+    b.textContent = sv.label;
+    b.onclick = () => {
+      activeSub = sk;
+      activeIdx = 0;
+      clearedCount = 0;
+      render();
+    };
+    st.appendChild(b);
+  });
+
+  // Flow nodes
+  const nodes = getNodes();
+  const fc = document.getElementById("flowCol");
+  fc.innerHTML = "";
+  nodes.forEach((n, idx) => {
+    const isCleared = idx < clearedCount;
+    const isCurrent = idx === clearedCount;
+    const div = document.createElement("div");
+    div.className = "node" + (idx === activeIdx ? " selected" : "") + (isCleared ? " cleared" : isCurrent ? " current" : "");
+    div.onclick = () => { activeIdx = idx; render(); };
+    div.innerHTML = `
+      <div class="node-top">
+        <span class="badge">${n.station}</span>
+        <span class="badge ${isCleared ? "badge-green" : "badge-gate"}">${isCleared ? "✓ GATE CLEARED" : isCurrent ? "🧭 GUIDE ACTIVE HERE" : "🔒 NEXT GATE"}</span>
+      </div>
+      <div class="node-title">${idx + 1}. ${n.title}</div>
+      <p class="node-say">“${n.guideSays}”</p>
+    `;
+    fc.appendChild(div);
+    if (idx < nodes.length - 1) {
+      const ar = document.createElement("div");
+      ar.className = "arrow" + (isCleared ? " cleared" : "");
+      ar.innerHTML = `<div class="arrow-line"></div><span>${isCleared ? "✓ " : "→ "}${n.nextHandoff}</span>`;
+      fc.appendChild(ar);
+    }
+  });
+
+  // Inspector
+  const cur = nodes[activeIdx] || nodes[0];
+  const insp = document.getElementById("inspector");
+  insp.innerHTML = `
+    <div>
+      <div class="insp-k">Selected Gate (${activeIdx + 1} of ${nodes.length})</div>
+      <h2 style="margin:0;font-size:18px;color:#fff;">${cur.title}</h2>
+      <div style="font-size:12px;color:#7dc4f5;margin-top:3px;">${cur.station}</div>
+    </div>
+    <div>
+      <div class="insp-k">🧭 What the Courthouse Guide Says</div>
+      <div class="insp-box">${cur.guideSays}</div>
+    </div>
+    <div>
+      <div class="insp-k">✅ Gate Condition (What Turns This Node Green)</div>
+      <div class="insp-box green">${cur.gateProof}</div>
+    </div>
+    <div>
+      <div class="insp-k">⛔ If Blocked (What the Guide Tells the User Is Missing)</div>
+      <div class="insp-box red">${cur.blocker}</div>
+    </div>
+    <div>
+      <div class="insp-k">➡ Automatic Guide Handoff Once Gate Clears</div>
+      <div class="insp-box">${cur.nextHandoff}</div>
+    </div>
+    <div>
+      <div class="insp-k">📦 Deliverables / Companion Docs at This Gate</div>
+      <div class="pill-list">${cur.deliverables.map(d => `<span class="pill">${d}</span>`).join("")}</div>
+    </div>
+  `;
+}
+
+document.getElementById("btnNext").onclick = () => {
+  const nodes = getNodes();
+  if (clearedCount < nodes.length) {
+    clearedCount++;
+    activeIdx = Math.min(clearedCount, nodes.length - 1);
+    render();
+  }
+};
+document.getElementById("btnPrev").onclick = () => {
+  if (clearedCount > 0) {
+    clearedCount--;
+    activeIdx = clearedCount;
+    render();
+  }
+};
+document.getElementById("btnReset").onclick = () => {
+  clearedCount = 0;
+  activeIdx = 0;
+  render();
+};
+
+render();
+</script>
+</body>
+</html>

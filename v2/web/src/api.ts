@@ -1092,6 +1092,29 @@ export const api = {
       greeting: string;
       primary_action: { label: string; station_id: string; hint: string };
       guided_questions: string[];
+      municipal_step?: number;
+      current_gate?: {
+        id: string;
+        station_id: string;
+        title: string;
+        guide_says: string;
+        hint: string;
+        passed: boolean;
+        missing: string;
+        handoff_line: string;
+        deliverables: string[];
+      };
+      next_gate?: {
+        id: string;
+        station_id: string;
+        title: string;
+        handoff_line: string;
+      } | null;
+      current_gate_passed?: boolean;
+      missing_for_gate?: string;
+      viewed_ahead?: boolean;
+      step_index?: number;
+      step_total?: number;
       counts: { pending_cards: number; accepted_facts: number; exhibits: number; unindexed_media: number };
       progress_summary: string;
     }>(`/cases/${id}/guide/status?station_id=${encodeURIComponent(station_id)}`),

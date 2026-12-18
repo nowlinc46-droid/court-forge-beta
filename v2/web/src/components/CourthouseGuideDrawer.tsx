@@ -15,12 +15,31 @@ interface SpeechRecInstance {
   stop: () => void;
 }
 
+interface GuideGateInfo {
+  id: string;
+  station_id: string;
+  title: string;
+  guide_says: string;
+  hint: string;
+  passed: boolean;
+  missing: string;
+  handoff_line: string;
+  deliverables: string[];
+}
+
 interface GuideStatus {
   station_id: string;
   greeting: string;
   primary_action: { label: string; station_id: string; hint: string };
   guided_questions: string[];
   municipal_step?: number;
+  current_gate?: GuideGateInfo;
+  next_gate?: { id: string; station_id: string; title: string; handoff_line: string } | null;
+  current_gate_passed?: boolean;
+  missing_for_gate?: string;
+  viewed_ahead?: boolean;
+  step_index?: number;
+  step_total?: number;
   counts: { pending_cards: number; accepted_facts: number; exhibits: number; unindexed_media: number };
   progress_summary: string;
 }
@@ -503,7 +522,23 @@ export function CourthouseGuideDrawer(props: {
   const [err, setErr] = useState("");
   const [readAloud, setReadAloud] = useState(false);
   const [minimized, setMinimized] = useState(false);
+  const [guideLeading, setGuideLeading] = useState<boolean>(() => {
+    if (props.demoMode) return false;
+    try {
+      const saved = localStorage.getItem("cf2.guideLeading");
+      return saved === null ? true : saved === "1";
+    } catch {
+      return true;
+    }
+  });
+  const [autoWalkTarget, setAutoWalkTarget] = useState<{ stationId: string; line: string } | null>(null);
   const recRef = useRef<SpeechRecInstance | null>(null);
+  const prevCaseGateRef = useRef<{ caseId: string; gateId: string; stationId: string; handoff: string }>({
+    caseId: "",
+    gateId: "",
+    stationId: "",
+    handoff: "",
+  });
 
   const id = caseData?.id ?? "";
   const activeStation = viewing || "S01";
@@ -513,12 +548,67 @@ export function CourthouseGuideDrawer(props: {
   const persona = getStationPersona(activeStation, isBc, activeTrack, Boolean(props.inHall));
 
   useEffect(() => {
+    if (props.demoMode) {
+      setGuideLeading(false);
+      return;
+    }
+    try {
+      const saved = localStorage.getItem("cf2.guideLeading");
+      setGuideLeading(saved === null ? true : saved === "1");
+    } catch {
+      setGuideLeading(true);
+    }
+  }, [props.demoMode]);
+
+  useEffect(() => {
     if (!id) return;
-    api.getGuideStatus(id, activeStation).then(setStatus).catch(() => null);
+    let alive = true;
+    api.getGuideStatus(id, activeStation).then((res) => {
+      if (!alive) return;
+      setStatus(res);
+      const nextGateId = res.current_gate?.id || "";
+      const nextStation = res.current_gate?.station_id || res.primary_action?.station_id || "";
+      const prev = prevCaseGateRef.current;
+      if (
+        guideLeading &&
+        !props.demoMode &&
+        prev.caseId === id &&
+        prev.gateId &&
+        nextGateId &&
+        prev.gateId !== nextGateId &&
+        prev.gateId !== "cold_start_track" &&
+        nextStation &&
+        nextStation !== activeStation
+      ) {
+        const line = prev.handoff || `Gate cleared! Walking you to ${nextStation}.`;
+        setAutoWalkTarget({ stationId: nextStation, line });
+        if (readAloud) speak(line);
+      }
+      prevCaseGateRef.current = {
+        caseId: id,
+        gateId: nextGateId,
+        stationId: nextStation,
+        handoff: res.current_gate?.handoff_line || "",
+      };
+    }).catch(() => null);
     if (!isMunicipal) {
       api.getPipeline(id).then(setPipeline).catch(() => null);
     }
-  }, [id, activeStation, gateTick, caseData?.court_tier, caseData?.role, caseData?.posture, caseData?.cause_number, activeTrack, isMunicipal, props.open]);
+    return () => {
+      alive = false;
+    };
+  }, [id, activeStation, gateTick, caseData?.court_tier, caseData?.role, caseData?.posture, caseData?.cause_number, activeTrack, isMunicipal, props.open, guideLeading, props.demoMode, readAloud]);
+
+  // 2-second auto-walk beat when a gate clears and Guide Leading is ON
+  useEffect(() => {
+    if (!autoWalkTarget) return;
+    const t = window.setTimeout(() => {
+      const target = autoWalkTarget.stationId;
+      setAutoWalkTarget(null);
+      props.onJumpStation(target);
+    }, 2000);
+    return () => window.clearTimeout(t);
+  }, [autoWalkTarget, props]);
 
   // Clear only error banner when traveling to a new station; keep conversation memory intact
   useEffect(() => {
@@ -986,6 +1076,23 @@ export function CourthouseGuideDrawer(props: {
               ) : null}
               <button
                 type="button"
+                className={guideLeading ? "chip chip-mini chip-on" : "chip chip-mini"}
+                title="Toggle Gate-Led Auto-Walk Guide"
+                onClick={() => {
+                  const next = !guideLeading;
+                  setGuideLeading(next);
+                  setAutoWalkTarget(null);
+                  try {
+                    localStorage.setItem("cf2.guideLeading", next ? "1" : "0");
+                  } catch {
+                    // ignore
+                  }
+                }}
+              >
+                {guideLeading ? "🧭 Lead: ON" : "🧭 Free Roam"}
+              </button>
+              <button
+                type="button"
                 className={readAloud ? "chip chip-mini chip-on" : "chip chip-mini"}
                 title="Toggle Read Aloud"
                 onClick={() => {
@@ -1181,6 +1288,81 @@ export function CourthouseGuideDrawer(props: {
                       .map((m) => m.title)
                       .join(" · ")}
                   </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {/* 0 · Auto-Walk Beat Banner OR Read-Only Locked-Station Intercept */}
+            {autoWalkTarget ? (
+              <div
+                data-testid="guide-autowalk-banner"
+                style={{
+                  padding: "9px 11px",
+                  borderRadius: 10,
+                  background: "rgba(21, 128, 61, 0.25)",
+                  border: "1.5px solid #4ade80",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 6,
+                }}
+              >
+                <div style={{ fontSize: 11, fontWeight: 800, color: "#86efac" }}>
+                  ✓ GATE CLEARED · AUTO-WALKING TO {autoWalkTarget.stationId} IN 2s…
+                </div>
+                <div style={{ fontSize: 12, color: "#f8fafc" }}>{autoWalkTarget.line}</div>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button
+                    type="button"
+                    className="tap tap-go"
+                    style={{ fontSize: 11.5, padding: "5px 10px" }}
+                    onClick={() => {
+                      const target = autoWalkTarget.stationId;
+                      setAutoWalkTarget(null);
+                      props.onJumpStation(target);
+                    }}
+                  >
+                    Walk Now ({autoWalkTarget.stationId}) →
+                  </button>
+                  <button
+                    type="button"
+                    className="chip chip-mini"
+                    onClick={() => setAutoWalkTarget(null)}
+                  >
+                    Stay Here
+                  </button>
+                </div>
+              </div>
+            ) : status?.viewed_ahead && status?.missing_for_gate ? (
+              <div
+                data-testid="guide-readonly-intercept"
+                style={{
+                  padding: "9px 11px",
+                  borderRadius: 10,
+                  background: "rgba(180, 83, 9, 0.22)",
+                  border: "1px solid rgba(251, 191, 36, 0.65)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 6,
+                }}
+              >
+                <div style={{ fontSize: 11, fontWeight: 800, color: "#fde68a" }}>
+                  🔒 READ-ONLY PREVIEW · GATE {status.current_gate?.station_id || "PREV"} REQUIRED FIRST
+                </div>
+                <div style={{ fontSize: 12, color: "#fef3c7" }}>
+                  This station unlocks after: <b>{status.missing_for_gate}</b>
+                </div>
+                {status.current_gate?.station_id ? (
+                  <button
+                    type="button"
+                    className="tap tap-go"
+                    style={{ fontSize: 11.5, padding: "5px 10px", alignSelf: "flex-start" }}
+                    onClick={() => {
+                      props.onJumpStation(status.current_gate!.station_id);
+                      props.onToggle(false);
+                    }}
+                  >
+                    Go to Blocking Gate ({status.current_gate.station_id}) →
+                  </button>
                 ) : null}
               </div>
             ) : null}
