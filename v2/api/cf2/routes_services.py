@@ -147,6 +147,41 @@ def export_calendar_ics(case_id: str, db: Session = Depends(get_db)):
         except ValueError:
             pass
 
+    if (case.track or "").lower() == "eviction":
+        from cf2.cartridges import tx_eviction
+
+        ev_meta = dict((case.m6_state or {}).get("eviction") or {})
+        for ec in tx_eviction.compute_eviction_clocks(ev_meta):
+            raw_d = str(ec.get("due_date") or "")[:10]
+            try:
+                d_val = date.fromisoformat(raw_d)
+            except ValueError:
+                continue
+            key = (str(ec.get("kind") or ec.get("label")), d_val.isoformat())
+            if key in seen:
+                continue
+            seen.add(key)
+            desc = f"{ec.get('basis') or ''} ({ec.get('rule_cite') or 'TRCP 510'}) {ec.get('roll_note') or ''}".strip()
+            events.append((f"ev-{ec.get('kind')}-{case.id[:8]}", str(ec.get("label") or ec.get("kind")), d_val, desc))
+    elif (case.track or "").lower() == "family":
+        from cf2.cartridges import tx_family
+        from cf2.models import ServiceEvent
+
+        filings = list(db.scalars(select(Filing).where(Filing.case_id == case.id)).all())
+        svc_events = list(db.scalars(select(ServiceEvent).where(ServiceEvent.case_id == case.id)).all())
+        for fc in tx_family.compute_family_clocks(case, filings, svc_events):
+            raw_d = str(fc.get("due_date") or "")[:10]
+            try:
+                d_val = date.fromisoformat(raw_d)
+            except ValueError:
+                continue
+            key = (str(fc.get("kind") or fc.get("label")), d_val.isoformat())
+            if key in seen:
+                continue
+            seen.add(key)
+            desc = f"{fc.get('basis') or ''} ({fc.get('rule_cite') or 'Tex. Fam. Code'})".strip()
+            events.append((f"fam-{fc.get('kind')}-{case.id[:8]}", str(fc.get("label") or fc.get("kind")), d_val, desc))
+
     now_stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     lines = [
         "BEGIN:VCALENDAR",

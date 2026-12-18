@@ -74,6 +74,8 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
   const [mailState, setMailState] = useState<CertifiedMailState | null>(null);
   const [mailOpen, setMailOpen] = useState(false);
   const [noticeKind, setNoticeKind] = useState("dtpa_60");
+  const [complianceOpen, setComplianceOpen] = useState(false);
+  const [autoJumpedId, setAutoJumpedId] = useState("");
 
   const id = caseData?.id ?? "";
   const isDef = caseData?.role === "defendant";
@@ -104,10 +106,111 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
     setSavedFlash(false);
   }, [selectedIso, notes]);
 
-  const clocks: ClockCard[] = s03?.clocks ?? [];
+  const clocks: ClockCard[] = useMemo(() => {
+    const merged: ClockCard[] = [];
+    const seen = new Set<string>();
+    const add = (c: ClockCard) => {
+      const k = `${c.kind}::${c.due_date || ""}`;
+      if (seen.has(k)) return;
+      seen.add(k);
+      merged.push(c);
+    };
+    for (const c of s03?.clocks ?? []) add(c);
+    for (const ec of evictionSummary?.clocks ?? []) {
+      add({
+        kind: ec.kind,
+        label: ec.label,
+        trigger_date: ec.trigger_date,
+        due_date: ec.due_date,
+        due_display: ec.due_display,
+        days_left: ec.days_left,
+        status: ec.severity === "defect" ? "overdue" : (ec.status as ClockCard["status"]),
+        rule_cite: ec.rule_cite,
+        basis: ec.basis,
+        roll_note: ec.roll_note,
+      });
+    }
+    const daysFromToday = (dueIso: string): number => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dueIso)) return 0;
+      const ms = new Date(`${dueIso}T00:00:00`).getTime() - new Date(`${todayIso}T00:00:00`).getTime();
+      return Math.round(ms / 86400000);
+    };
+    const statusFromDays = (d: number, severity?: string): ClockCard["status"] => {
+      if (severity === "defect" || d < 0) return "overdue";
+      if (d === 0) return "today";
+      if (d <= 7) return "soon";
+      return "open";
+    };
+    for (const fc of familySummary?.clocks ?? []) {
+      const dl = daysFromToday(fc.due_date || "");
+      add({
+        kind: fc.kind,
+        label: fc.label,
+        trigger_date: fc.trigger_date,
+        due_date: fc.due_date,
+        due_display: fc.due_date,
+        days_left: dl,
+        status: statusFromDays(dl, fc.severity),
+        rule_cite: fc.rule_cite,
+        basis: fc.basis,
+        roll_note: "",
+      });
+    }
+    for (const cc of criminalSummary?.clocks ?? []) {
+      const dl = typeof cc.days_left === "number" ? cc.days_left : daysFromToday(cc.due_date || "");
+      add({
+        kind: cc.kind,
+        label: cc.label,
+        trigger_date: cc.due_date || todayIso,
+        due_date: cc.due_date,
+        due_display: cc.due_display,
+        days_left: dl,
+        status: statusFromDays(dl),
+        rule_cite: cc.rule_cite,
+        basis: cc.basis,
+        roll_note: "",
+      });
+    }
+    return merged;
+  }, [s03?.clocks, evictionSummary?.clocks, familySummary?.clocks, criminalSummary?.clocks]);
+
+  // Auto-jump the calendar month once per case to the soonest upcoming (or overdue) deadline so it never opens blank
+  useEffect(() => {
+    if (!id || autoJumpedId === id || clocks.length === 0) return;
+    const dated = clocks
+      .filter((c) => /^\d{4}-\d{2}-\d{2}$/.test(c.due_date || ""))
+      .sort((a, b) => a.due_date.localeCompare(b.due_date));
+    const target = dated.find((c) => c.due_date >= todayIso) || dated[dated.length - 1];
+    if (target) {
+      const [yy, mm] = target.due_date.split("-").map(Number);
+      if (yy && mm) {
+        setYear(yy);
+        setMonth(mm - 1);
+        setSelectedIso(target.due_date);
+      }
+      setAutoJumpedId(id);
+    }
+  }, [id, autoJumpedId, clocks, todayIso]);
+
+  const defectKinds = useMemo(() => {
+    const s = new Set<string>();
+    for (const ec of evictionSummary?.clocks ?? []) if (ec.severity === "defect") s.add(ec.kind);
+    for (const fc of familySummary?.clocks ?? []) if (fc.severity === "defect") s.add(fc.kind);
+    return s;
+  }, [evictionSummary?.clocks, familySummary?.clocks]);
+
+  const agendaClocks = useMemo(() => {
+    return [...clocks].sort((a, b) => {
+      const aDef = defectKinds.has(a.kind) ? 0 : a.due_date < todayIso ? 1 : 2;
+      const bDef = defectKinds.has(b.kind) ? 0 : b.due_date < todayIso ? 1 : 2;
+      if (aDef !== bDef) return aDef - bDef;
+      return (a.due_date || "").localeCompare(b.due_date || "");
+    });
+  }, [clocks, defectKinds, todayIso]);
+
   const pastClocks = useMemo(
-    () => clocks.filter((c) => Boolean(c.due_date) && c.due_date < todayIso && c.status !== "satisfied"),
-    [clocks, todayIso],
+    () => clocks.filter((c) => Boolean(c.due_date) && c.due_date < todayIso && c.status !== "satisfied" && !defectKinds.has(c.kind)),
+    [clocks, todayIso, defectKinds],
   );
   const liveClocksCount = Math.max(0, clocks.length - pastClocks.length);
 
@@ -324,8 +427,13 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
             {pastClocks.length > 0 ? ` · ⚠ ${pastClocks.length} PAST WINDOW` : ""}
           </span>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <a className="chip chip-mini doc-link" href={`/api/v2/cases/${id}/calendar.ics`} download>
-              ⬇ Export .ics
+            <a
+              className="chip chip-mini doc-link"
+              href={`/api/v2/cases/${id}/calendar.ics`}
+              download
+              title="Download Apple, Google & Outlook calendar file (.ics)"
+            >
+              📅 Add to Phone Calendar
             </a>
             <button type="button" className="chip chip-mini" onClick={props.onClose}>
               ✕ Back to Room
@@ -334,275 +442,230 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
         </div>
 
         {(caseData?.track || "civil") === "eviction" ? (
-          <div
-            style={{
-              padding: "12px 20px",
-              background: "linear-gradient(90deg, rgba(6,78,59,0.34), rgba(30,58,138,0.28))",
-              borderBottom: "1px solid rgba(52,211,153,0.45)",
-              display: "flex",
-              flexDirection: "column",
-              gap: 8,
-              fontSize: 12.5,
-            }}
-          >
-            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-              <b style={{ color: "#6ee7b7" }}>
-                🏠 TEXAS HOUSING &amp; EVICTIONS · SB 38 / TRCP 510 (EFF. 2026) · {(evictionSummary?.subtrack || "landlord_eviction").replace("_", " ").toUpperCase()}
-              </b>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                {(
-                  [
-                    ["landlord_eviction", "Landlord Eviction"],
-                    ["tenant_defense", "Tenant Defense / 5d Appeal"],
-                    ["squatter", "Squatter (4d Summary)"],
-                    ["repair_remedy", "Repair & Remedy (7d)"],
-                    ["lockout_deposit", "Lockout / Deposit (30d)"],
-                  ] as const
-                ).map(([sub, lbl]) => (
-                  <button
-                    key={sub}
-                    type="button"
-                    disabled={busy}
-                    className={(evictionSummary?.subtrack || "landlord_eviction") === sub ? "chip chip-mini chip-on" : "chip chip-mini"}
-                    onClick={async () => {
-                      setBusy(true);
-                      try {
-                        const res = await api.saveEvictionMeta(id, { subtrack: sub, ...(sub === "squatter" ? { ground: "squatter" } : {}) });
-                        setEvictionSummary(res);
-                      } finally {
-                        setBusy(false);
-                      }
-                    }}
-                  >
-                    {lbl}
-                  </button>
-                ))}
-              </div>
-            </div>
-            {/* SB 38 / CARES Act 1-Tap Compliance Screens */}
-            {["landlord_eviction", "tenant_defense", "squatter"].includes(evictionSummary?.subtrack || "landlord_eviction") ? (
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", fontSize: 11.5 }}>
-                <button
-                  type="button"
-                  disabled={busy}
-                  className={evictionSummary?.meta?.covered_property ? "chip chip-mini chip-on" : "chip chip-mini"}
-                  onClick={async () => {
-                    setBusy(true);
-                    try {
-                      const next = !evictionSummary?.meta?.covered_property;
-                      setEvictionSummary(await api.saveEvictionMeta(id, { covered_property: next, notice_days: next ? 30 : 3 }));
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                >
-                  {evictionSummary?.meta?.covered_property ? "✓ CARES Covered (30d Notice)" : "CARES Covered Property? (30d)"}
-                </button>
-                {(evictionSummary?.subtrack || "landlord_eviction") === "squatter" ? (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    className={evictionSummary?.meta?.had_lawful_entry ? "chip chip-mini chip-on" : "chip chip-mini"}
-                    onClick={async () => {
-                      setBusy(true);
-                      try {
-                        setEvictionSummary(await api.saveEvictionMeta(id, { had_lawful_entry: !evictionSummary?.meta?.had_lawful_entry }));
-                      } finally {
-                        setBusy(false);
-                      }
-                    }}
-                  >
-                    {evictionSummary?.meta?.had_lawful_entry ? "⚠️ Had Lease/Lawful Entry (Blocked)" : "No Lease / Never Lawful Entry"}
-                  </button>
-                ) : (
-                  <>
+          (() => {
+            const evSub = (evictionSummary?.subtrack || "landlord_eviction").toLowerCase();
+            const subHint: Record<string, string> = {
+              landlord_eviction: "Tap the date on the calendar below, then log your Notice Date or Petition Date to compute § 24.0042 / TRCP 510 deadlines.",
+              tenant_defense: "Tap a date on the calendar below to check notice & >= 4-day citation defects, trial window, and your strict 5-day sworn appeal.",
+              squatter: "Tap your Petition Date below to arm the 4-day Summary Disposition occupant response window (strictly for unauthorized occupants).",
+              repair_remedy: "Tap the date you sent your written repair notice to compute the 7-day statutory reasonable repair window (§ 92.056(d)).",
+              lockout_deposit: "Tap your move-out / forwarding-address date to compute the 30-day security deposit return window (§ 92.103).",
+            };
+            const saveEv = async (patch: Record<string, unknown>) => {
+              setBusy(true);
+              try {
+                const res = await api.saveEvictionMeta(id, patch);
+                setEvictionSummary(res);
+                bumpGate();
+              } finally {
+                setBusy(false);
+              }
+            };
+            const actionButtons: { key: string; label: string; patch: Record<string, unknown> }[] =
+              evSub === "repair_remedy"
+                ? [
+                    { key: "repair", label: `🔧 Set Written Repair Notice (${selectedIso})`, patch: { repair_notice_date: selectedIso } },
+                    { key: "pet", label: `📌 Set Petition Filed (${selectedIso})`, patch: { petition_filed_date: selectedIso } },
+                  ]
+                : evSub === "lockout_deposit"
+                  ? [
+                      { key: "surrender", label: `🔑 Set Move-Out / Forwarding Addr (${selectedIso})`, patch: { surrender_date: selectedIso } },
+                      { key: "pet", label: `📌 Set Writ / Claim Filed (${selectedIso})`, patch: { petition_filed_date: selectedIso } },
+                    ]
+                  : evSub === "squatter"
+                    ? [
+                        { key: "pet", label: `📌 Set Petition Filed — 4d Response (${selectedIso})`, patch: { petition_filed_date: selectedIso } },
+                        { key: "cit", label: `📌 Set Citation Served (${selectedIso})`, patch: { citation_served_date: selectedIso } },
+                        { key: "trial", label: `⚖️ Set Trial Date (${selectedIso})`, patch: { trial_date: selectedIso } },
+                      ]
+                    : evSub === "tenant_defense"
+                      ? [
+                          { key: "notice", label: `📌 Notice Received (${selectedIso})`, patch: { notice_to_vacate_date: selectedIso } },
+                          { key: "cit", label: `📌 Citation Served (${selectedIso})`, patch: { citation_served_date: selectedIso } },
+                          { key: "trial", label: `📌 Trial Date (${selectedIso})`, patch: { trial_date: selectedIso } },
+                          { key: "judg", label: `⚖️ JP Judgment — 5d Appeal (${selectedIso})`, patch: { judgment_date: selectedIso } },
+                        ]
+                      : [
+                          { key: "notice", label: `📌 Notice Sent (${selectedIso})`, patch: { notice_to_vacate_date: selectedIso } },
+                          { key: "pet", label: `📌 Petition Filed (${selectedIso})`, patch: { petition_filed_date: selectedIso } },
+                          { key: "cit", label: `📌 Citation Served (${selectedIso})`, patch: { citation_served_date: selectedIso } },
+                          { key: "trial", label: `📌 Trial Date (${selectedIso})`, patch: { trial_date: selectedIso } },
+                          { key: "judg", label: `⚖️ JP Judgment (${selectedIso})`, patch: { judgment_date: selectedIso } },
+                        ];
+            const showCompliance = ["landlord_eviction", "tenant_defense", "squatter"].includes(evSub);
+            return (
+              <div
+                style={{
+                  padding: "12px 20px",
+                  background: "linear-gradient(90deg, rgba(6,78,59,0.34), rgba(30,58,138,0.28))",
+                  borderBottom: "1px solid rgba(52,211,153,0.45)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 8,
+                  fontSize: 12.5,
+                }}
+              >
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                  <b style={{ color: "#6ee7b7" }}>
+                    🏠 TEXAS HOUSING &amp; EVICTIONS · SB 38 / TRCP 510 (EFF. 2026)
+                  </b>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                     {(
                       [
-                        ["pay_or_vacate", "Notice: Pay or Vacate"],
-                        ["notice_to_vacate", "Notice: Vacate Only"],
+                        ["landlord_eviction", "Landlord Eviction"],
+                        ["tenant_defense", "Tenant Defense / 5d Appeal"],
+                        ["squatter", "Squatter (4d Summary)"],
+                        ["repair_remedy", "Repair & Remedy (7d)"],
+                        ["lockout_deposit", "Lockout / Deposit (30d)"],
                       ] as const
-                    ).map(([nt, lbl]) => (
+                    ).map(([sub, lbl]) => (
                       <button
-                        key={nt}
+                        key={sub}
                         type="button"
                         disabled={busy}
-                        className={(evictionSummary?.meta?.notice_type || "pay_or_vacate") === nt ? "chip chip-mini chip-on" : "chip chip-mini"}
-                        onClick={async () => {
-                          setBusy(true);
-                          try {
-                            setEvictionSummary(await api.saveEvictionMeta(id, { notice_type: nt }));
-                          } finally {
-                            setBusy(false);
-                          }
-                        }}
+                        className={evSub === sub ? "chip chip-mini chip-on" : "chip chip-mini"}
+                        onClick={() => saveEv({ subtrack: sub, ...(sub === "squatter" ? { ground: "squatter" } : {}) })}
                       >
                         {lbl}
                       </button>
                     ))}
+                  </div>
+                </div>
+
+                <div style={{ fontSize: 11.5, color: "#cbd5e1" }}>
+                  {subHint[evSub] || subHint.landlord_eviction}
+                  {earliestFactIso && selectedIso !== earliestFactIso ? (
+                    <button
+                      type="button"
+                      className="chip chip-mini"
+                      style={{ marginLeft: 8, fontSize: 11 }}
+                      onClick={() => jumpToIso(earliestFactIso)}
+                    >
+                      Use Intake Date ({earliestFactIso})
+                    </button>
+                  ) : null}
+                </div>
+
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                  {actionButtons.map((btn) => (
+                    <button
+                      key={btn.key}
+                      type="button"
+                      className="chip chip-mini"
+                      disabled={busy}
+                      onClick={() => saveEv(btn.patch)}
+                    >
+                      {btn.label}
+                    </button>
+                  ))}
+                  {showCompliance ? (
+                    <button
+                      type="button"
+                      className={complianceOpen ? "chip chip-mini chip-on" : "chip chip-mini"}
+                      style={{ borderColor: "rgba(251,191,36,0.55)", color: "#fde68a" }}
+                      onClick={() => setComplianceOpen((v) => !v)}
+                    >
+                      {complianceOpen ? "▾ Hide SB 38 / CARES Checks" : "▸ SB 38 / CARES Checks"}
+                    </button>
+                  ) : null}
+                </div>
+
+                {showCompliance && complianceOpen ? (
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: 6,
+                      alignItems: "center",
+                      fontSize: 11.5,
+                      padding: "8px 10px",
+                      borderRadius: 8,
+                      background: "rgba(15,23,42,0.55)",
+                      border: "1px solid rgba(148,163,184,0.28)",
+                    }}
+                  >
                     <button
                       type="button"
                       disabled={busy}
-                      className={evictionSummary?.meta?.prior_late === false ? "chip chip-mini chip-on" : "chip chip-mini"}
-                      onClick={async () => {
-                        setBusy(true);
-                        try {
-                          const nextPriorLate = evictionSummary?.meta?.prior_late === false ? true : false;
-                          setEvictionSummary(await api.saveEvictionMeta(id, { prior_late: nextPriorLate }));
-                        } finally {
-                          setBusy(false);
-                        }
+                      className={evictionSummary?.meta?.covered_property ? "chip chip-mini chip-on" : "chip chip-mini"}
+                      onClick={() => {
+                        const next = !evictionSummary?.meta?.covered_property;
+                        saveEv({ covered_property: next, notice_days: next ? 30 : 3 });
                       }}
                     >
-                      {evictionSummary?.meta?.prior_late === false ? "First-Time Late (Pay-or-Vacate Req.)" : "Prior Late Month: Yes"}
+                      {evictionSummary?.meta?.covered_property ? "✓ CARES Covered (30d Notice)" : "CARES Covered Property? (30d)"}
                     </button>
-                    {(
-                      [
-                        ["in_person", "In Person"],
-                        ["mail", "Mail"],
-                        ["posted_inside", "Inside Door"],
-                        ["commercial", "FedEx/UPS"],
-                        ["electronic", "Electronic"],
-                      ] as const
-                    ).map(([dm, lbl]) => (
-                      <button
-                        key={dm}
-                        type="button"
-                        disabled={busy}
-                        className={evictionSummary?.meta?.delivery_method === dm ? "chip chip-mini chip-on" : "chip chip-mini"}
-                        onClick={async () => {
-                          setBusy(true);
-                          try {
-                            setEvictionSummary(await api.saveEvictionMeta(id, { delivery_method: dm }));
-                          } finally {
-                            setBusy(false);
-                          }
-                        }}
-                      >
-                        {lbl}
-                      </button>
-                    ))}
-                    {evictionSummary?.meta?.delivery_method === "electronic" ? (
+                    {evSub === "squatter" ? (
                       <button
                         type="button"
                         disabled={busy}
-                        className={evictionSummary?.meta?.lease_allows_electronic ? "chip chip-mini chip-on" : "chip chip-mini"}
-                        onClick={async () => {
-                          setBusy(true);
-                          try {
-                            setEvictionSummary(await api.saveEvictionMeta(id, { lease_allows_electronic: !evictionSummary?.meta?.lease_allows_electronic }));
-                          } finally {
-                            setBusy(false);
-                          }
-                        }}
+                        className={evictionSummary?.meta?.had_lawful_entry ? "chip chip-mini chip-on" : "chip chip-mini"}
+                        onClick={() => saveEv({ had_lawful_entry: !evictionSummary?.meta?.had_lawful_entry })}
                       >
-                        {evictionSummary?.meta?.lease_allows_electronic ? "✓ Written Lease Allows Electronic" : "⚠️ Lease Allows Electronic?"}
+                        {evictionSummary?.meta?.had_lawful_entry ? "⚠️ Had Lease/Lawful Entry (Blocked)" : "✓ No Lease / Never Lawful Entry"}
                       </button>
-                    ) : null}
-                  </>
-                )}
-              </div>
-            ) : null}
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              <button
-                type="button"
-                className="chip chip-mini"
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  try {
-                    setEvictionSummary(await api.saveEvictionMeta(id, { notice_to_vacate_date: selectedIso }));
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                📌 Set Notice Date ({selectedIso})
-              </button>
-              <button
-                type="button"
-                className="chip chip-mini"
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  try {
-                    setEvictionSummary(await api.saveEvictionMeta(id, { petition_filed_date: selectedIso }));
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                📌 Set Petition Filed ({selectedIso})
-              </button>
-              <button
-                type="button"
-                className="chip chip-mini"
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  try {
-                    setEvictionSummary(await api.saveEvictionMeta(id, { citation_served_date: selectedIso }));
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                📌 Set Citation Served ({selectedIso})
-              </button>
-              <button
-                type="button"
-                className="chip chip-mini"
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  try {
-                    setEvictionSummary(await api.saveEvictionMeta(id, { trial_date: selectedIso }));
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                📌 Set Trial Date ({selectedIso})
-              </button>
-              <button
-                type="button"
-                className="chip chip-mini"
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  try {
-                    setEvictionSummary(await api.saveEvictionMeta(id, { judgment_date: selectedIso }));
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                ⚖️ Set JP Judgment — 5d Appeal ({selectedIso})
-              </button>
-            </div>
-            {(evictionSummary?.clocks || []).length > 0 ? (
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                {(evictionSummary?.clocks || []).map((ck) => (
-                  <div
-                    key={ck.kind}
-                    style={{
-                      padding: "6px 10px",
-                      borderRadius: 8,
-                      background: ck.severity === "defect" ? "rgba(185,28,28,0.34)" : "rgba(15,23,42,0.78)",
-                      border: ck.severity === "defect" ? "1px solid #f87171" : "1px solid rgba(52,211,153,0.45)",
-                      color: ck.severity === "defect" ? "#fecaca" : "#f8fafc",
-                      fontSize: 11.5,
-                    }}
-                  >
-                    <b>{ck.label}:</b> {ck.due_display} <span style={{ color: "#93c5fd" }}>({ck.rule_cite})</span>
+                    ) : (
+                      <>
+                        {(
+                          [
+                            ["pay_or_vacate", "Notice: Pay or Vacate"],
+                            ["notice_to_vacate", "Notice: Vacate Only"],
+                          ] as const
+                        ).map(([nt, lbl]) => (
+                          <button
+                            key={nt}
+                            type="button"
+                            disabled={busy}
+                            className={(evictionSummary?.meta?.notice_type || "pay_or_vacate") === nt ? "chip chip-mini chip-on" : "chip chip-mini"}
+                            onClick={() => saveEv({ notice_type: nt })}
+                          >
+                            {lbl}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className={evictionSummary?.meta?.prior_late === false ? "chip chip-mini chip-on" : "chip chip-mini"}
+                          onClick={() => saveEv({ prior_late: evictionSummary?.meta?.prior_late === false ? true : false })}
+                        >
+                          {evictionSummary?.meta?.prior_late === false ? "First-Time Late (Pay-or-Vacate Req.)" : "Prior Late Month: Yes"}
+                        </button>
+                        {(
+                          [
+                            ["in_person", "In Person"],
+                            ["mail", "Mail"],
+                            ["posted_inside", "Inside Door"],
+                            ["commercial", "FedEx/UPS"],
+                            ["electronic", "Electronic"],
+                          ] as const
+                        ).map(([dm, lbl]) => (
+                          <button
+                            key={dm}
+                            type="button"
+                            disabled={busy}
+                            className={evictionSummary?.meta?.delivery_method === dm ? "chip chip-mini chip-on" : "chip chip-mini"}
+                            onClick={() => saveEv({ delivery_method: dm })}
+                          >
+                            {lbl}
+                          </button>
+                        ))}
+                        {evictionSummary?.meta?.delivery_method === "electronic" ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            className={evictionSummary?.meta?.lease_allows_electronic ? "chip chip-mini chip-on" : "chip chip-mini"}
+                            onClick={() => saveEv({ lease_allows_electronic: !evictionSummary?.meta?.lease_allows_electronic })}
+                          >
+                            {evictionSummary?.meta?.lease_allows_electronic ? "✓ Written Lease Allows Electronic" : "⚠️ Lease Allows Electronic?"}
+                          </button>
+                        ) : null}
+                      </>
+                    )}
                   </div>
-                ))}
+                ) : null}
               </div>
-            ) : (
-              <div style={{ fontSize: 11.5, color: "#cbd5e1" }}>
-                Tap any date on the calendar below, then click <b>Set Notice to Vacate</b>, <b>Set Petition Filed</b>, or <b>Set JP Judgment</b> to compute deterministic Texas TRCP 510 &amp; Prop. Code clocks.
-              </div>
-            )}
-          </div>
+            );
+          })()
         ) : null}
 
         {(caseData?.track || "civil") === "criminal" ? (
@@ -839,6 +902,76 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
         ) : null}
 
         <div style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 14 }}>
+          {/* Shared "What's Due Next" Countdown Agenda (All Tracks) */}
+          {agendaClocks.length > 0 ? (
+            <div
+              style={{
+                padding: "10px 12px",
+                borderRadius: 10,
+                background: "rgba(15, 23, 42, 0.72)",
+                border: "1px solid rgba(212, 168, 67, 0.35)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 6,
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 11.5 }}>
+                <b style={{ color: "#e8c46b", letterSpacing: 0.6 }}>⏱ WHAT&apos;S DUE NEXT (TAP ANY DEADLINE TO JUMP ON CALENDAR)</b>
+                <span style={{ color: "#94a3b8" }}>{agendaClocks.length} active</span>
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                {agendaClocks.slice(0, 5).map((ck) => {
+                  const isDefect = defectKinds.has(ck.kind);
+                  const isPast = Boolean(ck.due_date) && ck.due_date < todayIso && ck.status !== "satisfied";
+                  const badge = isDefect
+                    ? "⚠️ DEFECT"
+                    : ck.days_left === 0
+                      ? "🔴 TODAY"
+                      : ck.days_left > 0
+                        ? `⏰ ${ck.days_left}d left`
+                        : ck.status === "satisfied"
+                          ? "✓ Met"
+                          : `⚠ ${Math.abs(ck.days_left)}d ago`;
+                  return (
+                    <button
+                      key={`${ck.kind}-${ck.due_date}`}
+                      type="button"
+                      onClick={() => ck.due_date && /^\d{4}-\d{2}-\d{2}$/.test(ck.due_date) && jumpToIso(ck.due_date)}
+                      style={{
+                        textAlign: "left",
+                        padding: "7px 10px",
+                        borderRadius: 8,
+                        cursor: "pointer",
+                        background: isDefect
+                          ? "rgba(185, 28, 28, 0.32)"
+                          : isPast
+                            ? "rgba(180, 83, 9, 0.24)"
+                            : "rgba(30, 41, 59, 0.82)",
+                        border: isDefect
+                          ? "1px solid #f87171"
+                          : isPast
+                            ? "1px solid #f59e0b"
+                            : "1px solid rgba(52, 211, 153, 0.4)",
+                        color: isDefect ? "#fecaca" : "#f8fafc",
+                        fontSize: 12,
+                        display: "flex",
+                        flexWrap: "wrap",
+                        justifyContent: "space-between",
+                        gap: 6,
+                      }}
+                    >
+                      <span>
+                        <b style={{ marginRight: 6 }}>{badge}</b>
+                        <b>{ck.label}</b> · {ck.due_display}
+                      </span>
+                      <span style={{ color: "#93c5fd", fontSize: 11 }}>{ck.rule_cite}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
           {pastClocks.length > 0 ? (
             <div
               style={{
