@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, type CaseGraphData, type CriminalSummaryData, type PendingParseResult, type S02Data, type S03Data, type S04Data } from "../api";
+import { api, ApiError, type CaseGraphData, type CriminalSummaryData, type EvictionSummaryData, type PendingParseResult, type S02Data, type S03Data, type S04Data } from "../api";
 import { speak, stopSpeaking } from "../edu/speak";
 import { DropZone } from "../input/cards";
 import { DateTap } from "../input/DateTap";
@@ -40,6 +40,8 @@ export function MyClerkKiosk(props: {
   const [dismissedJurSug, setDismissedJurSug] = useState("");
   const [copied, setCopied] = useState(false);
   const [criminalSummary, setCriminalSummary] = useState<CriminalSummaryData | null>(null);
+  const [evictionSummary, setEvictionSummary] = useState<EvictionSummaryData | null>(null);
+  const [evictStep, setEvictStep] = useState<1 | 2 | 3 | 4>(1);
 
   useEffect(() => {
     void api
@@ -87,6 +89,17 @@ export function MyClerkKiosk(props: {
   useEffect(() => {
     if (id && caseData?.track === "criminal") {
       void api.getCriminalSummary(id).then(setCriminalSummary).catch(() => null);
+    } else if (id && caseData?.track === "eviction") {
+      void api.getEvictionSummary(id).then((ev) => {
+        setEvictionSummary(ev);
+        if ((caseData.role === "plaintiff" || caseData.role === "defendant") && ev?.subtrack && Object.keys(ev.meta || {}).length > 1) {
+          setEvictStep(4);
+        } else if (caseData.role === "plaintiff" || caseData.role === "defendant") {
+          setEvictStep(2);
+        } else {
+          setEvictStep(1);
+        }
+      }).catch(() => null);
     }
   }, [id, caseData?.track]);
 
@@ -691,9 +704,11 @@ export function MyClerkKiosk(props: {
                   <span className="chip chip-mini chip-on" style={{ cursor: "default" }}>
                     {(caseData.track || "civil") === "family"
                       ? "Family & Custody Wing"
-                      : (caseData.track || "civil") === "criminal"
-                        ? "Criminal & Record-Clearing Wing"
-                        : "Civil Courthouse Wing"}
+                      : (caseData.track || "civil") === "eviction"
+                        ? "Housing & Evictions Wing (JP · TRCP 510)"
+                        : (caseData.track || "civil") === "criminal"
+                          ? "Criminal & Record-Clearing Wing"
+                          : "Civil Courthouse Wing"}
                   </span>
                 </div>
                 <div style={{ color: "#dbeafe", lineHeight: 1.4 }}>
@@ -779,7 +794,367 @@ export function MyClerkKiosk(props: {
                 </div>
               </div>
             ) : null}
-            {caseData.track === "criminal" ? (
+            {caseData.track === "eviction" ? (
+              (() => {
+                const evSub = (evictionSummary?.subtrack || (caseData.role === "defendant" ? "tenant_defense" : "landlord_eviction")).toLowerCase();
+                const evMeta = (evictionSummary?.meta || {}) as Record<string, unknown>;
+                const saveEvStep = async (patch: Record<string, unknown>, nextStep?: 1 | 2 | 3 | 4, s01Patch?: Record<string, unknown>) => {
+                  setBusy(true);
+                  setErr("");
+                  try {
+                    if (s01Patch) {
+                      const updated = await api.saveS01(id, s01Patch);
+                      setCase(updated);
+                    }
+                    const res = await api.saveEvictionMeta(id, patch);
+                    setEvictionSummary(res);
+                    if (nextStep) setEvictStep(nextStep);
+                    bumpGate();
+                    await refreshReview(false);
+                  } catch (e) {
+                    setErr(e instanceof ApiError ? e.message : "Could not save housing step.");
+                  } finally {
+                    setBusy(false);
+                  }
+                };
+                const subLabelMap: Record<string, string> = {
+                  landlord_eviction: "Landlord Eviction",
+                  squatter: "Squatter / Unauthorized Occupant (4d Summary)",
+                  tenant_defense: "Tenant Eviction Defense & 5-Day Sworn Appeal",
+                  repair_remedy: "Tenant Repair & Remedy (7-Day Rule)",
+                  lockout_deposit: "Unlawful Lockout / Security Deposit",
+                };
+                const step4Prompt: Record<string, string> = {
+                  landlord_eviction: "Drop your lease or notice — or say the property address, tenant name(s), monthly rent, and notice date in one sentence below.",
+                  squatter: "Drop proof of ownership (deed/closing doc) — or say the property address, occupant name (if known), and when they entered without permission.",
+                  tenant_defense: "Drop your Notice or JP Citation — or say the notice date, trial date on your citation, and your factual defenses below.",
+                  repair_remedy: "Drop photos of the health/safety issue and your written repair notice — or describe the issue and notice date below.",
+                  lockout_deposit: "Drop your lease, lockout proof, or move-out forwarding address notice — or tell me what happened and when below.",
+                };
+                return (
+                  <div
+                    style={{
+                      width: "100%",
+                      padding: "12px 14px",
+                      borderRadius: 10,
+                      background: "linear-gradient(135deg, rgba(6,78,59,0.28), rgba(15,23,42,0.88))",
+                      border: "1.5px solid rgba(52,211,153,0.55)",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 10,
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+                      <b style={{ color: "#6ee7b7", fontSize: 12.5 }}>
+                        🧭 GUIDED HOUSING CHECK-IN · STEP {evictStep} OF 4
+                      </b>
+                      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                        {evictStep > 1 ? (
+                          <button
+                            type="button"
+                            className="chip chip-mini"
+                            disabled={busy}
+                            onClick={() => setEvictStep((evictStep - 1) as 1 | 2 | 3 | 4)}
+                          >
+                            ← Back
+                          </button>
+                        ) : null}
+                        {evictStep === 4 ? (
+                          <button type="button" className="chip chip-mini" onClick={() => setEvictStep(1)}>
+                            ✎ Change Answers
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    {evictStep === 1 ? (
+                      <>
+                        <div style={{ fontSize: 13.5, fontWeight: 700, color: "#f8fafc" }}>
+                          1. Who are you in this Texas housing matter?
+                        </div>
+                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 10 }}>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            className={caseData.role === "plaintiff" ? "chip chip-on" : "chip"}
+                            style={{ padding: "12px 14px", textAlign: "left", display: "flex", gap: 10, alignItems: "center" }}
+                            onClick={() => saveEvStep({ subtrack: "landlord_eviction" }, 2, { role: "plaintiff", court_tier: "jp", unlock_prep: true })}
+                          >
+                            <span style={{ fontSize: 22 }}>🏠</span>
+                            <span>
+                              <b style={{ display: "block", fontSize: 13 }}>I am the Landlord / Owner</b>
+                              <small style={{ opacity: 0.85 }}>Eviction Notice, JP Petition, or Squatter Summary</small>
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            className={caseData.role === "defendant" ? "chip chip-on" : "chip"}
+                            style={{ padding: "12px 14px", textAlign: "left", display: "flex", gap: 10, alignItems: "center" }}
+                            onClick={() => saveEvStep({ subtrack: "tenant_defense" }, 2, { role: "defendant", court_tier: "jp", unlock_prep: true })}
+                          >
+                            <span style={{ fontSize: 22 }}>🛡️</span>
+                            <span>
+                              <b style={{ display: "block", fontSize: 13 }}>I am the Tenant</b>
+                              <small style={{ opacity: 0.85 }}>Eviction Defense, 5-Day Appeal, Repair, or Lockout</small>
+                            </span>
+                          </button>
+                        </div>
+                      </>
+                    ) : null}
+
+                    {evictStep === 2 ? (
+                      caseData.role === "defendant" ? (
+                        <>
+                          <div style={{ fontSize: 13.5, fontWeight: 700, color: "#f8fafc" }}>
+                            2. What happened? (Pick the one that fits best)
+                          </div>
+                          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 8 }}>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className={evSub === "tenant_defense" ? "chip chip-on" : "chip"}
+                              style={{ padding: "10px 12px", textAlign: "left" }}
+                              onClick={() => saveEvStep({ subtrack: "tenant_defense" }, 3)}
+                            >
+                              <b style={{ display: "block", fontSize: 12.5 }}>📄 Facing Eviction / Citation</b>
+                              <small style={{ opacity: 0.85 }}>Answer, defect check &amp; 5-day sworn appeal</small>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className={evSub === "repair_remedy" ? "chip chip-on" : "chip"}
+                              style={{ padding: "10px 12px", textAlign: "left" }}
+                              onClick={() => saveEvStep({ subtrack: "repair_remedy" }, 3)}
+                            >
+                              <b style={{ display: "block", fontSize: 12.5 }}>🔧 Health / Safety Repair Issue</b>
+                              <small style={{ opacity: 0.85 }}>7-day notice &amp; TRCP 509 Repair Petition</small>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className={evSub === "lockout_deposit" ? "chip chip-on" : "chip"}
+                              style={{ padding: "10px 12px", textAlign: "left" }}
+                              onClick={() => saveEvStep({ subtrack: "lockout_deposit" }, 3)}
+                            >
+                              <b style={{ display: "block", fontSize: 12.5 }}>🔑 Locked Out / Deposit Held</b>
+                              <small style={{ opacity: 0.85 }}>Ex Parte Writ of Reentry or 30-day deposit</small>
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div style={{ fontSize: 13.5, fontWeight: 700, color: "#f8fafc" }}>
+                            2. Did this person ever have a lease or permission to live there?
+                          </div>
+                          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 10 }}>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className={evSub === "landlord_eviction" ? "chip chip-on" : "chip"}
+                              style={{ padding: "11px 13px", textAlign: "left" }}
+                              onClick={() => saveEvStep({ subtrack: "landlord_eviction", ground: "nonpayment", had_lawful_entry: true }, 3)}
+                            >
+                              <b style={{ display: "block", fontSize: 12.5 }}>📝 Yes — Tenant (Lease / Oral Permission)</b>
+                              <small style={{ opacity: 0.85 }}>Unpaid rent, lease breach, or holdover (TRCP 510)</small>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className={evSub === "squatter" ? "chip chip-on" : "chip"}
+                              style={{ padding: "11px 13px", textAlign: "left" }}
+                              onClick={() => saveEvStep({ subtrack: "squatter", ground: "squatter", had_lawful_entry: false }, 3)}
+                            >
+                              <b style={{ display: "block", fontSize: 12.5 }}>🚪 No — Squatter / Unauthorized Occupant</b>
+                              <small style={{ opacity: 0.85 }}>Never had lease/permission → 4-day Summary Disposition</small>
+                            </button>
+                          </div>
+                        </>
+                      )
+                    ) : null}
+
+                    {evictStep === 3 ? (
+                      evSub === "landlord_eviction" ? (
+                        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                          <div style={{ fontSize: 13.5, fontWeight: 700, color: "#f8fafc" }}>
+                            3. Quick 2026 Texas Notice Check (§ 24.005 &amp; CARES Act)
+                          </div>
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", fontSize: 12 }}>
+                            <span style={{ color: "#cbd5e1", fontWeight: 700 }}>First time late?</span>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className={evMeta.prior_late === false ? "chip chip-mini chip-on" : "chip chip-mini"}
+                              onClick={() => saveEvStep({ prior_late: false, notice_type: "pay_or_vacate" })}
+                            >
+                              Never Late Before (Pay-or-Vacate Required)
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className={evMeta.prior_late === true ? "chip chip-mini chip-on" : "chip chip-mini"}
+                              onClick={() => saveEvStep({ prior_late: true, notice_type: "notice_to_vacate" })}
+                            >
+                              Late in a Prior Month (Notice to Vacate OK)
+                            </button>
+                          </div>
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", fontSize: 12 }}>
+                            <span style={{ color: "#cbd5e1", fontWeight: 700 }}>Federal subsidy / federally backed mortgage?</span>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className={evMeta.covered_property === true ? "chip chip-mini chip-on" : "chip chip-mini"}
+                              onClick={() => saveEvStep({ covered_property: true, notice_days: 30 })}
+                            >
+                              Yes (30-Day CARES Notice)
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className={evMeta.covered_property === false ? "chip chip-mini chip-on" : "chip chip-mini"}
+                              onClick={() => saveEvStep({ covered_property: false, notice_days: 3 })}
+                            >
+                              No (3-Day / Lease Notice)
+                            </button>
+                          </div>
+                          <div>
+                            <button type="button" className="chip chip-on" onClick={() => setEvictStep(4)}>
+                              Next: Drop Papers or Tell Your Story →
+                            </button>
+                          </div>
+                        </div>
+                      ) : evSub === "squatter" ? (
+                        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                          <div style={{ fontSize: 13.5, fontWeight: 700, color: "#f8fafc" }}>
+                            3. Confirm Squatter Summary Disposition Eligibility (SB 38)
+                          </div>
+                          <div style={{ fontSize: 12, color: "#cbd5e1" }}>
+                            Summary Disposition (4-day occupant response) is ONLY allowed if the occupant is <b>not</b> a current/former tenant, subtenant, or family member and never entered lawfully.
+                          </div>
+                          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className="chip chip-on"
+                              onClick={() => saveEvStep({ subtrack: "squatter", had_lawful_entry: false }, 4)}
+                            >
+                              ✓ Confirmed — Never Had Permission → Next
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className="chip"
+                              onClick={() => saveEvStep({ subtrack: "landlord_eviction", had_lawful_entry: true }, 3)}
+                            >
+                              Actually Had Permission → Switch to Standard Eviction
+                            </button>
+                          </div>
+                        </div>
+                      ) : evSub === "tenant_defense" ? (
+                        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                          <div style={{ fontSize: 13.5, fontWeight: 700, color: "#f8fafc" }}>
+                            3. Where does your eviction stand right now?
+                          </div>
+                          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className={caseData.posture === "pre_suit" ? "chip chip-on" : "chip"}
+                              onClick={() => saveEvStep({ subtrack: "tenant_defense" }, 4, { posture: "pre_suit" })}
+                            >
+                              📝 Notice on Door Only
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className={caseData.posture === "served" ? "chip chip-on" : "chip"}
+                              onClick={() => saveEvStep({ subtrack: "tenant_defense" }, 4, { posture: "served" })}
+                            >
+                              📬 Served JP Citation (Trial Date Set)
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className={caseData.posture === "judgment" ? "chip chip-on" : "chip"}
+                              onClick={() => saveEvStep({ subtrack: "tenant_defense" }, 4, { posture: "judgment" })}
+                            >
+                              ⚖️ JP Judgment Entered (5-Day Sworn Appeal)
+                            </button>
+                          </div>
+                        </div>
+                      ) : evSub === "repair_remedy" ? (
+                        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                          <div style={{ fontSize: 13.5, fontWeight: 700, color: "#f8fafc" }}>
+                            3. Have you already sent a written repair notice (with rent current)?
+                          </div>
+                          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className="chip chip-on"
+                              onClick={() => saveEvStep({ subtrack: "repair_remedy" }, 4)}
+                            >
+                              ✓ Yes — Ready to Log Notice Date &amp; Photos →
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className="chip"
+                              onClick={() => saveEvStep({ subtrack: "repair_remedy" }, 4)}
+                            >
+                              Not Yet — Help Me Prep My Written Notice →
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                          <div style={{ fontSize: 13.5, fontWeight: 700, color: "#f8fafc" }}>
+                            3. Which emergency housing issue is this?
+                          </div>
+                          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className="chip chip-on"
+                              onClick={() => saveEvStep({ subtrack: "lockout_deposit" }, 4)}
+                            >
+                              🚨 Locked Out / Utilities Shut Off (Ex Parte Writ § 92.009) →
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className="chip"
+                              onClick={() => saveEvStep({ subtrack: "lockout_deposit" }, 4)}
+                            >
+                              💰 Security Deposit Not Returned (30-Day Rule § 92.103) →
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    ) : null}
+
+                    {evictStep === 4 ? (
+                      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, fontSize: 11.5 }}>
+                          <span className="chip chip-mini chip-on" style={{ cursor: "default" }}>
+                            ✓ {subLabelMap[evSub] || evSub}
+                          </span>
+                          {evMeta.covered_property ? (
+                            <span className="chip chip-mini chip-on" style={{ cursor: "default" }}>✓ 30-Day CARES</span>
+                          ) : null}
+                          {evMeta.prior_late === false ? (
+                            <span className="chip chip-mini chip-on" style={{ cursor: "default" }}>✓ First-Time Late (Pay-or-Vacate)</span>
+                          ) : null}
+                        </div>
+                        <div style={{ fontSize: 12.5, color: "#dcfce7", lineHeight: 1.4 }}>
+                          <b>4. Ready for your facts:</b> {step4Prompt[evSub] || step4Prompt.landlord_eviction}
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })()
+            ) : caseData.track === "criminal" ? (
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 8, width: "100%" }}>
                 {(
                   [
@@ -1013,6 +1388,7 @@ export function MyClerkKiosk(props: {
                 ) : null}
               </div>
             ) : null}
+            {caseData.track !== "eviction" ? (
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
               <span style={{ fontSize: 12, fontWeight: 700, color: "#93c5fd" }}>📍 Case Stage:</span>
               {[
@@ -1053,6 +1429,7 @@ export function MyClerkKiosk(props: {
                 </button>
               ) : null}
             </div>
+            ) : null}
           </div>
 
           {/* Defendant Fast-Path: 1-Tap Date Served + PENDING Served Petition Drop */}
