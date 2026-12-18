@@ -229,7 +229,9 @@ export function AuthGateModal(props: {
             lineHeight: 1.45,
           }}
         >
-          <b style={{ color: "#f2c14e" }}>Free Check-In, Deadlines &amp; Guide ($0)</b> · Optional One-Time eFile Kits:{" "}
+          <b style={{ color: "#f2c14e" }}>Free Check-In, Deadlines &amp; Guide ($0)</b> — no card needed until you download a kit.
+          <br />
+          Optional One-Time eFile Kits:{" "}
           <span>🚦 Tickets <b>$20</b></span> · <span>🏠 Housing <b>$49</b></span> · <span>⚖️ Civil <b>$100</b></span> ·{" "}
           <span>👨‍👩‍👧 Family <b>$129</b></span>
         </div>

@@ -577,6 +577,7 @@ export function CourthouseGuideDrawer(props: {
         nextGateId &&
         prev.gateId !== nextGateId &&
         prev.gateId !== "cold_start_track" &&
+        prev.stationId !== "S02" &&
         nextStation &&
         nextStation !== activeStation
       ) {

@@ -101,7 +101,6 @@ export function EFileWorkbench(props: {
     api.getS08(id).then((d) => {
       setS08(d);
       if (d.has_waiver) setFeeMode("fee_waiver");
-      if (d.filing_code_guide?.primary) setFilingCode(d.filing_code_guide.primary);
       if (d.preflight_scan && !scanning) {
         setScan(d.preflight_scan);
         setScanStep(d.preflight_scan.checks.length);
@@ -125,37 +124,36 @@ export function EFileWorkbench(props: {
 
   useEffect(() => {
     const trk = (caseData?.track || "civil").toLowerCase();
-    if (!filingCode) {
-      if (trk === "family") {
-        const sub = (caseData?.family_subtrack || "divorce").toLowerCase();
+    const isBcJur = ((caseData as { jurisdiction?: string } | null)?.jurisdiction || "TX").toUpperCase() === "BC";
+    const isEv = trk === "eviction";
+    const isFam = trk === "family";
+    const evSub = (evictionSummary?.subtrack || (isDef ? "tenant_defense" : "landlord_eviction")).toLowerCase();
+    const famSub = (caseData?.family_subtrack || "divorce").toLowerCase();
+    const validList = isBcJur
+      ? (isDef ? FILING_CODES_BC_DEFENDANT : FILING_CODES_BC_PLAINTIFF)
+      : isFam
+        ? (isDef ? FILING_CODES_FAMILY_DEFENDANT : FILING_CODES_FAMILY_PLAINTIFF)
+        : isEv
+          ? (evSub === "landlord_eviction" || evSub === "squatter" ? FILING_CODES_EVICTION_LANDLORD : FILING_CODES_EVICTION_TENANT)
+          : (isDef ? FILING_CODES_DEFENDANT : isJp ? FILING_CODES_PLAINTIFF : [FILING_CODES_PLAINTIFF[0]]);
+
+    if (!filingCode || !validList.includes(filingCode)) {
+      if (isFam && !isDef) {
         setFilingCode(
-          isDef
-            ? FILING_CODES_FAMILY_DEFENDANT[0]
-            : sub === "sapcr"
-              ? FILING_CODES_FAMILY_PLAINTIFF[1]
-              : sub === "tro_po"
-                ? FILING_CODES_FAMILY_PLAINTIFF[2]
-                : FILING_CODES_FAMILY_PLAINTIFF[0],
+          famSub === "sapcr"
+            ? FILING_CODES_FAMILY_PLAINTIFF[1]
+            : famSub === "tro_po"
+              ? FILING_CODES_FAMILY_PLAINTIFF[2]
+              : FILING_CODES_FAMILY_PLAINTIFF[0],
         );
-      } else if (trk === "eviction") {
-        const evSub = (evictionSummary?.subtrack || (isDef ? "tenant_defense" : "landlord_eviction")).toLowerCase();
-        setFilingCode(
-          evSub === "landlord_eviction" || evSub === "squatter"
-            ? FILING_CODES_EVICTION_LANDLORD[0]
-            : FILING_CODES_EVICTION_TENANT[0],
-        );
+      } else if (!isFam && !isEv && !isBcJur && !isDef && isJp) {
+        setFilingCode(FILING_CODES_PLAINTIFF[1]);
       } else {
-        setFilingCode(
-          isDef
-            ? FILING_CODES_DEFENDANT[0]
-            : isJp
-              ? FILING_CODES_PLAINTIFF[1]
-              : FILING_CODES_PLAINTIFF[0],
-        );
+        setFilingCode(validList[0]);
       }
     }
     if (isDef) setServiceMethod("eservice");
-  }, [isDef, isJp, filingCode, caseData?.track, caseData?.family_subtrack]);
+  }, [isDef, isJp, filingCode, caseData?.track, caseData?.family_subtrack, caseData, evictionSummary?.subtrack]);
 
   if (!caseData) return null;
   if ((caseData.track || "civil") === "municipal") {

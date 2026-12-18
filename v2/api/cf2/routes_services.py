@@ -413,10 +413,16 @@ def get_binder_preview(case_id: str, db: Session = Depends(get_db)):
     checkout_url = ""
     if paywall_mode == "whop":
         from cf2.cartridges import tx_municipal
-        if (case.track or "civil").lower() == "family":
+        trk_low = (case.track or "civil").lower()
+        if trk_low == "family":
             checkout_url = (
                 os.getenv("CF2_WHOP_FAMILY_URL")
-                or "https://whop.com/courtforge-pro-se-courthouse/"
+                or "https://whop.com/courtforge-pro-se-courthouse/texas-family-custody-suite"
+            ).strip()
+        elif trk_low == "eviction":
+            checkout_url = (
+                os.getenv("CF2_WHOP_EVICTION_URL")
+                or "https://whop.com/courtforge-pro-se-courthouse/texas-housing-evictions-pass-trcp-510/"
             ).strip()
         else:
             checkout_url = (os.getenv("CF2_WHOP_CIVIL_URL") or tx_municipal.WHOP_CIVIL_SUITE_URL).strip()
