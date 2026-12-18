@@ -386,14 +386,15 @@ export function MunicipalTicketWorkbench() {
                     </div>
 
                     {isEditing ? (
-                      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
                         <input
                           type="text"
                           data-optional-edit="true"
                           value={editDraft}
                           onChange={(e) => setEditDraft(e.target.value)}
                           style={{
-                            flex: 1,
+                            flex: "1 1 130px",
+                            minWidth: 0,
                             padding: "6px 8px",
                             borderRadius: 6,
                             border: "1px solid #f2c14e",
@@ -492,7 +493,7 @@ export function MunicipalTicketWorkbench() {
                         {field.label}
                       </span>
                       {isEditing ? (
-                        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
                           <input
                             type="text"
                             data-optional-edit="true"
@@ -500,7 +501,8 @@ export function MunicipalTicketWorkbench() {
                             value={editDraft}
                             onChange={(e) => setEditDraft(e.target.value)}
                             style={{
-                              flex: 1,
+                              flex: "1 1 130px",
+                              minWidth: 0,
                               padding: "6px 8px",
                               borderRadius: 6,
                               border: "1px solid #f2c14e",

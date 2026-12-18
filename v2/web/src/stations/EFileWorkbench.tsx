@@ -137,6 +137,13 @@ export function EFileWorkbench(props: {
                 ? FILING_CODES_FAMILY_PLAINTIFF[2]
                 : FILING_CODES_FAMILY_PLAINTIFF[0],
         );
+      } else if (trk === "eviction") {
+        const evSub = (evictionSummary?.subtrack || (isDef ? "tenant_defense" : "landlord_eviction")).toLowerCase();
+        setFilingCode(
+          evSub === "landlord_eviction" || evSub === "squatter"
+            ? FILING_CODES_EVICTION_LANDLORD[0]
+            : FILING_CODES_EVICTION_TENANT[0],
+        );
       } else {
         setFilingCode(
           isDef

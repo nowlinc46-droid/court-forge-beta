@@ -496,7 +496,28 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
                 opp.service_agent = agent_name
     if d.get("county_or_city") and not case.county:
         raw_cty = re.sub(r"\s+County\s+County\b", " County", str(d["county_or_city"] or "").strip(), flags=re.I)
+        has_county_word = bool(re.search(r"\bcounty\b", raw_cty, flags=re.I))
         raw_cty = re.sub(r"\s+County$", "", raw_cty, flags=re.I).strip(" .,;:")
+        if not has_county_word:
+            _TX_CITY_TO_COUNTY = {
+                "austin": "Travis",
+                "houston": "Harris",
+                "dallas": "Dallas",
+                "san antonio": "Bexar",
+                "fort worth": "Tarrant",
+                "arlington": "Tarrant",
+                "el paso": "El Paso",
+                "plano": "Collin",
+                "corpus christi": "Nueces",
+                "lubbock": "Lubbock",
+                "laredo": "Webb",
+                "irving": "Dallas",
+                "garland": "Dallas",
+                "frisco": "Collin",
+                "mckinney": "Collin",
+                "round rock": "Williamson",
+            }
+            raw_cty = _TX_CITY_TO_COUNTY.get(raw_cty.lower(), raw_cty)
         case.county = _clip(raw_cty, 64)
     if d.get("case_number") and not case.cause_number:
         case.cause_number = _clip(d["case_number"], 64)

@@ -1081,7 +1081,12 @@ export function MyClerkKiosk(props: {
               </div>
               {reviewTab === "index" && indexCount > 0 ? (
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  <button type="button" className="chip chip-mini" onClick={() => void copyRedactedIndex()}>
+                  <button
+                    type="button"
+                    className="chip chip-mini"
+                    style={{ background: "#1e293b", color: "#f8fafc", borderColor: "rgba(148,163,184,0.45)" }}
+                    onClick={() => void copyRedactedIndex()}
+                  >
                     {copied ? "✓ Copied" : "📄 Copy Redacted Index"}
                   </button>
                   <button
