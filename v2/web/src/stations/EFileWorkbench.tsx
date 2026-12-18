@@ -89,6 +89,7 @@ export function EFileWorkbench(props: {
   const [criminalSummary, setCriminalSummary] = useState<CriminalSummaryData | null>(null);
   const [evictionSummary, setEvictionSummary] = useState<EvictionSummaryData | null>(null);
   const [companionOpen, setCompanionOpen] = useState(false);
+  const [blankKit, setBlankKit] = useState(false);
 
   const id = caseData?.id ?? "";
   const isDef = caseData?.role === "defendant";
@@ -400,7 +401,7 @@ export function EFileWorkbench(props: {
   const effectiveSvcParam = isBc && serviceMethod === "constable" ? "personal_service" : serviceMethod;
   const departureZipHref = `/api/v2/cases/${id}/stations/S08/departure-packet.zip?filing_code=${encodeURIComponent(
     filingCode,
-  )}&fee_mode=${encodeURIComponent(feeMode)}&service_method=${encodeURIComponent(effectiveSvcParam)}`;
+  )}&fee_mode=${encodeURIComponent(feeMode)}&service_method=${encodeURIComponent(effectiveSvcParam)}${blankKit ? "&blank=1" : ""}`;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -641,15 +642,80 @@ export function EFileWorkbench(props: {
             >
               🔒 Select a Valid Court Tier Above to Unlock Attorney Handoff / Brief (.zip)
             </button>
-          ) : (
-            <a
-              className="tap tap-go doc-link"
-              href={departureZipHref}
-              download
-              style={{ textAlign: "center", fontSize: 13 }}
+          ) : s08?.kit_locked ? (
+            <div
+              style={{
+                padding: "12px 14px",
+                borderRadius: 10,
+                background: "rgba(212, 168, 67, 0.14)",
+                border: "1.5px solid #f2c14e",
+                display: "flex",
+                flexDirection: "column",
+                gap: 8,
+              }}
             >
-              📦 Download Attorney Handoff / Brief (.zip · Ordered PDFs + Step Card)
-            </a>
+              <div style={{ fontSize: 12.5, color: "#fef3c7", lineHeight: 1.4 }}>
+                <b style={{ color: "#f2c14e" }}>🔓 Unlock Your Complete {s08.kit_track_label || "Texas"} eFile Kit ({s08.kit_price_display || "$49.00"} One-Time)</b>
+                <br />
+                Includes both <b>Pre-Filled</b> &amp; <b>Blank Fillable</b> court-formatted <code>§</code>-caption PDFs, required judicial companions, Portal Step Card, and Trial-Ready Case Binder.
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <a
+                  className="tap tap-go doc-link"
+                  href={s08.kit_checkout_url || "https://whop.com/courtforge-pro-se-courthouse/"}
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{ flex: 1, textAlign: "center", fontSize: 13 }}
+                >
+                  🔓 Buy Kit Now ({s08.kit_price_display || "$49.00"} One-Time) ↗
+                </a>
+                <button
+                  type="button"
+                  className="chip chip-mini"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      setS08(await api.getS08(id));
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  ↻ I Paid — Refresh Access
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", fontSize: 11.5 }}>
+                <span style={{ color: "#cbd5e1", fontWeight: 700 }}>Kit Mode:</span>
+                <button
+                  type="button"
+                  className={!blankKit ? "chip chip-mini chip-on" : "chip chip-mini"}
+                  onClick={() => setBlankKit(false)}
+                >
+                  ✓ Pre-Filled From My Case
+                </button>
+                <button
+                  type="button"
+                  className={blankKit ? "chip chip-mini chip-on" : "chip chip-mini"}
+                  onClick={() => setBlankKit(true)}
+                >
+                  📄 Blank Fillable Kit
+                </button>
+              </div>
+              <a
+                className="tap tap-go doc-link"
+                href={departureZipHref}
+                download
+                style={{ textAlign: "center", fontSize: 13 }}
+              >
+                {blankKit
+                  ? "📦 Download Blank Fillable eFile Kit (.zip · Ordered PDFs + Step Card)"
+                  : "📦 Download Pre-Filled eFile Kit (.zip · Ordered PDFs + Step Card)"}
+              </a>
+            </div>
           )}
           <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
             {packetDocs.map((doc) => (

@@ -984,10 +984,12 @@ export function Courthouse({
       <OrbitControls
         makeDefault
         enablePan={false}
+        minAzimuthAngle={-0.48}
+        maxAzimuthAngle={0.48}
         minPolarAngle={Math.PI / 2 - 0.14}
         maxPolarAngle={Math.PI / 2 + 0.08}
-        minDistance={3.2}
-        maxDistance={12}
+        minDistance={5.0}
+        maxDistance={9.5}
         rotateSpeed={0.55}
         zoomSpeed={0.6}
       />

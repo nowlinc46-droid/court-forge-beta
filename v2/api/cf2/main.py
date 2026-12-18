@@ -9,7 +9,7 @@ from collections import defaultdict
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -549,7 +549,46 @@ def advance_case(case_id: str, body: AdvanceIn, db: Session = Depends(get_db)):
     return _case_out(db, case)
 
 
-# ---------- serve public landing page (/welcome & /landing) + built web app (single origin)
+# ---------- SEO endpoints (/robots.txt & /sitemap.xml) + public landing page + built web app
+@app.get("/robots.txt", include_in_schema=False)
+def serve_robots():
+    origin = (os.getenv("CF2_PUBLIC_ORIGIN") or "https://courtforge.iconintelligenceent.com").rstrip("/")
+    body = (
+        "User-agent: *\n"
+        "Allow: /\n"
+        "Allow: /welcome\n"
+        "Allow: /terms\n"
+        "Allow: /privacy\n"
+        "Allow: /disclaimer\n"
+        "Disallow: /api/\n"
+        f"Sitemap: {origin}/sitemap.xml\n"
+    )
+    return Response(content=body, media_type="text/plain; charset=utf-8")
+
+
+@app.get("/sitemap.xml", include_in_schema=False)
+def serve_sitemap():
+    origin = (os.getenv("CF2_PUBLIC_ORIGIN") or "https://courtforge.iconintelligenceent.com").rstrip("/")
+    urls = [
+        (f"{origin}/", "1.0"),
+        (f"{origin}/welcome", "0.9"),
+        (f"{origin}/terms", "0.3"),
+        (f"{origin}/privacy", "0.3"),
+        (f"{origin}/disclaimer", "0.3"),
+    ]
+    items = "".join(
+        f"  <url><loc>{u}</loc><priority>{prio}</priority></url>\n"
+        for u, prio in urls
+    )
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"{items}"
+        "</urlset>\n"
+    )
+    return Response(content=xml, media_type="application/xml; charset=utf-8")
+
+
 LANDING_HTML = Path(__file__).resolve().parents[3] / "landing" / "index.html"
 if LANDING_HTML.exists():
     @app.get("/welcome", include_in_schema=False)
@@ -561,7 +600,17 @@ if LANDING_HTML.exists():
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
 if WEB_DIST.exists():
     @app.get("/", include_in_schema=False)
-    def index():
+    def index(request: Request):
+        # Cold visitors & search crawlers hitting "/" see the public landing page with transparent pricing;
+        # signed-in users or explicit app/track/demo links enter the Courthouse app directly.
+        has_session = bool(request.cookies.get("cf2_session"))
+        wants_app = bool(
+            request.query_params.get("app")
+            or request.query_params.get("track")
+            or request.query_params.get("demo")
+        )
+        if LANDING_HTML.exists() and not has_session and not wants_app:
+            return FileResponse(LANDING_HTML, headers={"Cache-Control": "no-store"})
         return FileResponse(WEB_DIST / "index.html", headers={"Cache-Control": "no-store"})
 
     app.mount("/", StaticFiles(directory=str(WEB_DIST), html=True), name="web")

@@ -217,6 +217,23 @@ export function AuthGateModal(props: {
           ) : null}
         </div>
 
+        {/* Transparent Pricing Strip — Always Visible on Sign-In */}
+        <div
+          style={{
+            padding: "8px 10px",
+            borderRadius: 8,
+            background: "rgba(30, 58, 138, 0.22)",
+            border: "1px solid rgba(212, 168, 67, 0.4)",
+            fontSize: 11.5,
+            color: "#e2e8f0",
+            lineHeight: 1.45,
+          }}
+        >
+          <b style={{ color: "#f2c14e" }}>Free Check-In, Deadlines &amp; Guide ($0)</b> · Optional One-Time eFile Kits:{" "}
+          <span>🚦 Tickets <b>$20</b></span> · <span>🏠 Housing <b>$49</b></span> · <span>⚖️ Civil <b>$100</b></span> ·{" "}
+          <span>👨‍👩‍👧 Family <b>$129</b></span>
+        </div>
+
         {/* Mode Switcher: Real Case Sign-In vs Demo Preview */}
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           <button

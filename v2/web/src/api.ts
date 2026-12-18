@@ -69,6 +69,44 @@ export interface EvictionClockItem {
   roll_note: string;
 }
 
+export interface KitSpecChoice {
+  id: string;
+  icon?: string;
+  label: string;
+  sublabel?: string;
+  active?: boolean;
+  s01_patch?: Record<string, unknown>;
+  eviction_patch?: Record<string, unknown>;
+  family_patch?: Record<string, unknown>;
+  next_step?: number;
+}
+
+export interface KitSpecStep {
+  step: number;
+  title: string;
+  note?: string;
+  mode: "pick_advance" | "toggles_then_next";
+  choices?: KitSpecChoice[];
+  groups?: { label: string; choices: KitSpecChoice[] }[];
+  next_label?: string;
+}
+
+export interface KitSpecData {
+  kit_id: string;
+  track: string;
+  subtrack: string;
+  wing_badge: string;
+  header_label: string;
+  label: string;
+  initial_step: number;
+  steps: KitSpecStep[];
+  step4_prompt: string;
+  summary_pills: string[];
+  calendar_actions: { key: string; label: string; field: string }[];
+  packet_docs: { zip_name: string; doc_id: string; role_tag: string; portal_code: string; rule: string }[];
+  show_safety_hotline?: boolean;
+}
+
 export interface EvictionSummaryData {
   track: string;
   subtrack: string;
@@ -506,6 +544,11 @@ export interface S08Data {
   has_final_draft: boolean;
   docx_url: string;
   pdf_url?: string;
+  departure_zip_url?: string;
+  kit_locked?: boolean;
+  kit_price_display?: string;
+  kit_checkout_url?: string;
+  kit_track_label?: string;
   has_waiver: boolean;
   waiver_docx_url: string;
   cause_number: string;
@@ -926,6 +969,7 @@ export const api = {
   getAlerts: (id: string) => call<DeadlineAlertState>(`/cases/${id}/services/alerts`),
   getFamilySummary: (id: string) => call<FamilySummaryData>(`/cases/${id}/family/summary`),
   getCriminalSummary: (id: string) => call<CriminalSummaryData>(`/cases/${id}/criminal/summary`),
+  getKitSpec: (id: string) => call<KitSpecData>(`/cases/${id}/kit-spec`),
   getEvictionSummary: (id: string) => call<EvictionSummaryData>(`/cases/${id}/eviction/summary`),
   saveEvictionMeta: (id: string, body: Record<string, unknown>) =>
     call<EvictionSummaryData>(`/cases/${id}/eviction/meta`, {

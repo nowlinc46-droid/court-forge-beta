@@ -451,12 +451,12 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
               repair_remedy: "Tap the date you sent your written repair notice to compute the 7-day statutory reasonable repair window (§ 92.056(d)).",
               lockout_deposit: "Tap your move-out / forwarding-address date to compute the 30-day security deposit return window (§ 92.103).",
             };
-            const saveEv = async (patch: Record<string, unknown>) => {
+            const saveEv = async (patch: Record<string, unknown>, advanceGate = true) => {
               setBusy(true);
               try {
                 const res = await api.saveEvictionMeta(id, patch);
                 setEvictionSummary(res);
-                bumpGate();
+                if (advanceGate) bumpGate();
               } finally {
                 setBusy(false);
               }
@@ -524,7 +524,7 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
                         type="button"
                         disabled={busy}
                         className={evSub === sub ? "chip chip-mini chip-on" : "chip chip-mini"}
-                        onClick={() => saveEv({ subtrack: sub, ...(sub === "squatter" ? { ground: "squatter" } : {}) })}
+                        onClick={() => saveEv({ subtrack: sub, ...(sub === "squatter" ? { ground: "squatter" } : {}) }, false)}
                       >
                         {lbl}
                       </button>

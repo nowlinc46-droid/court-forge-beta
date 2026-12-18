@@ -2401,6 +2401,15 @@ def unlock_municipal_kit(case_id: str, db: Session = Depends(get_db)):
 # ---------------------------------------------------------------------------
 # Dedicated Texas Housing & Evictions Wing (TRCP 510 & Tex. Prop. Code Ch. 24/92)
 # ---------------------------------------------------------------------------
+@router.get("/kit-spec")
+def get_case_kit_spec(case_id: str, db: Session = Depends(get_db)):
+    """Return the active cartridge-owned KitSpec (guided intake steps, calendar actions, packet docs)."""
+    from cf2.cartridges import kit_spec
+
+    case = _case(db, case_id)
+    return kit_spec.resolve_case_kit_spec(case)
+
+
 @router.get("/eviction/summary")
 def get_eviction_summary(case_id: str, db: Session = Depends(get_db)):
     from cf2.cartridges import tx_eviction
@@ -2433,6 +2442,8 @@ class EvictionMetaIn(BaseModel):
     trial_date: str | None = None
     judgment_date: str | None = None
     repair_notice_date: str | None = None
+    repair_notice_sent: bool | None = None
+    lockout_kind: str | None = None  # "lockout" | "deposit"
     surrender_date: str | None = None
     scra_checked: bool | None = None
 

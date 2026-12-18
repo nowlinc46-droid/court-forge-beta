@@ -166,6 +166,56 @@ def _filing_code_guide(case: Case) -> dict:
 
 
 # ---------- Station 8: Clerk Window 1 — 12-Step eFileTexas Pre-Flight & Clerk-Review Loop (Gate C)
+def _s08_kit_gate_info(db: Session, case: Case) -> dict:
+    """Return Whop paywall gate state for S08 Departure Packet (.zip). VIP/dev/paid users stay unlocked."""
+    mode = (os.getenv("CF2_PAYWALL_MODE") or "beta_earned").strip().lower()
+    trk = (case.track or "civil").strip().lower()
+    if trk == "eviction":
+        price_disp = "$49.00"
+        checkout_url = (
+            os.getenv("CF2_WHOP_EVICTION_URL")
+            or "https://whop.com/courtforge-pro-se-courthouse/texas-housing-evictions-pass-trcp-510/"
+        ).strip()
+        product_kind = "eviction_suite"
+        track_label = "Texas Housing & Evictions"
+    elif trk == "family":
+        price_disp = "$129.00"
+        checkout_url = (
+            os.getenv("CF2_WHOP_FAMILY_URL")
+            or "https://whop.com/courtforge-pro-se-courthouse/texas-family-custody-suite"
+        ).strip()
+        product_kind = "family_suite"
+        track_label = "Texas Family & Custody"
+    else:
+        from cf2 import routes_billing
+        from cf2.cartridges import tx_municipal
+
+        price_disp = routes_billing.binder_price_display()
+        checkout_url = (os.getenv("CF2_WHOP_CIVIL_URL") or tx_municipal.WHOP_CIVIL_SUITE_URL).strip()
+        product_kind = "civil_suite"
+        track_label = "Texas Civil Courthouse"
+
+    if mode != "whop":
+        return {
+            "kit_locked": False,
+            "kit_price_display": price_disp,
+            "kit_checkout_url": checkout_url,
+            "kit_track_label": track_label,
+        }
+
+    from cf2 import routes_billing, routes_services
+
+    unlocked = routes_billing.is_binder_unlocked(db, case.id) or routes_services._case_has_whop_entitlement(
+        db, case, product_kind
+    )
+    return {
+        "kit_locked": not unlocked,
+        "kit_price_display": price_disp,
+        "kit_checkout_url": checkout_url,
+        "kit_track_label": track_label,
+    }
+
+
 def _s08_out(db: Session, case: Case, notice: str = "") -> dict:
     filing = _s06_filing(db, case)
     chk = dict(case.efile_checklist or {})
@@ -188,6 +238,7 @@ def _s08_out(db: Session, case: Case, notice: str = "") -> dict:
         else ("Defendant's Original Answer" if case.role == "defendant" else "Plaintiff's Original Petition")
     )
 
+    kit_gate = _s08_kit_gate_info(db, case)
     return {
         "notice": notice,
         "doc_title": doc_title,
@@ -196,6 +247,10 @@ def _s08_out(db: Session, case: Case, notice: str = "") -> dict:
         "docx_url": f"/api/v2/cases/{case.id}/stations/S06/docx",
         "pdf_url": f"/api/v2/cases/{case.id}/stations/S08/pdf",
         "departure_zip_url": f"/api/v2/cases/{case.id}/stations/S08/departure-packet.zip",
+        "kit_locked": kit_gate["kit_locked"],
+        "kit_price_display": kit_gate["kit_price_display"],
+        "kit_checkout_url": kit_gate["kit_checkout_url"],
+        "kit_track_label": kit_gate["kit_track_label"],
         "has_waiver": case.fee_path == "fee_waiver",
         "waiver_docx_url": f"/api/v2/cases/{case.id}/stations/S07/docx",
         "cause_number": case.cause_number or "",
@@ -342,6 +397,7 @@ def download_s08_departure_packet(
     filing_code: str = "",
     fee_mode: str = "",
     service_method: str = "",
+    blank: bool = False,
     db: Session = Depends(get_db),
 ):
     """One-click Departure Packet .zip: 00_STEP_CARD PDF + named PDFs in exact portal upload order.
@@ -349,6 +405,17 @@ def download_s08_departure_packet(
     Blocked (422) until a valid court tier is chosen for the case's ledger and claim family.
     """
     case = _case(db, case_id)
+    kit_gate = _s08_kit_gate_info(db, case)
+    if kit_gate["kit_locked"]:
+        raise HTTPException(
+            402,
+            {
+                "code": "PAYMENT_REQUIRED",
+                "detail": f"{kit_gate['kit_track_label']} eFile Kit ({kit_gate['kit_price_display']} one-time) requires checkout unlock.",
+                "price_display": kit_gate["kit_price_display"],
+                "checkout_url": kit_gate["kit_checkout_url"],
+            },
+        )
     violation = departure_packet.tier_violation_for_case(db, case)
     if violation:
         raise HTTPException(422, violation)
@@ -358,6 +425,7 @@ def download_s08_departure_packet(
         filing_code=filing_code,
         fee_mode=fee_mode,
         service_method=service_method,
+        blank=blank,
     )
     return Response(
         content=blob,

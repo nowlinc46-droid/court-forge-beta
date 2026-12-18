@@ -548,6 +548,10 @@ def resolve_ordered_packet_specs(
                 "portal_code": "Proposed Ex Parte TRO & Order Setting Temporary Orders Hearing",
                 "rule": "TRCP 680; Tex. Fam. Code §§ 6.501, 6.503, 105.001",
             })
+            # Renumber 01_..08_ cleanly so no two files share the 02_ prefix
+            for idx, fd in enumerate(fdocs, start=1):
+                base = fd["zip_name"].split("_", 1)[1] if "_" in fd["zip_name"] else fd["zip_name"]
+                fd["zip_name"] = f"{idx:02d}_{base}"
         else:
             fdocs.append({
                 "zip_name": "08_Proposed_Final_Decree_and_ProveUp_Order.pdf",
@@ -1094,6 +1098,7 @@ def build_departure_packet_zip(
     filing_code: str = "",
     fee_mode: str = "",
     service_method: str = "",
+    blank: bool = False,
 ) -> tuple[bytes, str]:
     """Assemble the complete Departure Packet .zip: 00_STEP_CARD + ordered fillable PDFs."""
     jur = (case.jurisdiction or "TX").upper()
@@ -1148,7 +1153,7 @@ def build_departure_packet_zip(
     with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr(step_card_name, step_card_bytes)
         for sp in ordered_specs:
-            prefill = _build_user_accepted_prefill(db, case, parties, claimed_total, sp["doc_id"])
+            prefill = None if blank else _build_user_accepted_prefill(db, case, parties, claimed_total, sp["doc_id"])
             pdf_bytes, _ = library_42.generate_library_42_pdf(sp["doc_id"], prefill=prefill)
             zf.writestr(sp["zip_name"], pdf_bytes)
 
@@ -1157,5 +1162,6 @@ def build_departure_packet_zip(
         if is_family
         else (f"CourtForge_{jur}_Eviction" if is_eviction else f"CourtForge_{jur}")
     )
-    zip_filename = f"{prefix}_Attorney_Handoff_Brief_{_slug(case.county or tier)}.zip"
+    blank_tag = "_Blank_Fillable" if blank else ""
+    zip_filename = f"{prefix}{blank_tag}_Attorney_Handoff_Brief_{_slug(case.county or tier)}.zip"
     return buf.getvalue(), zip_filename
