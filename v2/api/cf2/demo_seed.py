@@ -31,8 +31,9 @@ from cf2.models import (
 DEMO_CASE_ID = "demo-tamara-ellis"
 DEMO_FAMILY_CASE_ID = "demo-tx-family-0001"
 DEMO_MUNICIPAL_CASE_ID = "demo-tx-ticket-0001"
+DEMO_EVICTION_CASE_ID = "demo-tx-eviction-0001"
 DEMO_CASE_IDS: frozenset[str] = frozenset(
-    {DEMO_CASE_ID, DEMO_FAMILY_CASE_ID, DEMO_MUNICIPAL_CASE_ID}
+    {DEMO_CASE_ID, DEMO_FAMILY_CASE_ID, DEMO_MUNICIPAL_CASE_ID, DEMO_EVICTION_CASE_ID}
 )
 
 
@@ -692,6 +693,124 @@ def ensure_demo_municipal_case(db: Session) -> Case:
     return case
 
 
+def ensure_demo_eviction_case(db: Session) -> Case:
+    """Deterministic read-only Texas Housing & Evictions (TRCP 510) demo case."""
+    existing = db.get(Case, DEMO_EVICTION_CASE_ID)
+    if existing:
+        return existing
+
+    case = Case(
+        id=DEMO_EVICTION_CASE_ID,
+        jurisdiction="TX",
+        track="eviction",
+        role="plaintiff",
+        court_tier="jp",
+        posture="pre_filing",
+        claim_family="eviction_trcp_510",
+        county="Travis",
+        cause_number="JP2-2026-EV-01942",
+        current_station="S08",
+        unlocked=["S01", "S02", "S03", "S04", "S05", "S06", "S07", "S08", "S09", "S10", "S15"],
+        fee_path="pay_fee",
+        m6_state={
+            "eviction": {
+                "subtrack": "landlord_eviction",
+                "premises_address": "412 Barton Creek Dr, Apt 2B, Austin, TX 78704",
+                "monthly_rent": 1650.0,
+                "unpaid_rent": 3300.0,
+                "notice_delivered_on": "2026-05-01",
+                "notice_days": 3,
+                "filed_on": "2026-05-06",
+            }
+        },
+        created_at=datetime(2026, 5, 6, 10, 0, 0),
+    )
+    db.add(case)
+    db.flush()
+
+    db.add_all(
+        [
+            Party(
+                case_id=DEMO_EVICTION_CASE_ID,
+                side="plaintiff",
+                name="Oakridge Residential LLC",
+                address="100 Congress Ave, Suite 400, Austin, TX 78701",
+                phone="512-555-0182",
+                email="demo.landlord@example.com",
+                is_user=True,
+                confirmed=True,
+            ),
+            Party(
+                case_id=DEMO_EVICTION_CASE_ID,
+                side="defendant",
+                name="Jordan Patel",
+                address="412 Barton Creek Dr, Apt 2B, Austin, TX 78704",
+                is_user=False,
+                confirmed=True,
+            ),
+        ]
+    )
+    db.add_all(
+        [
+            Fact(
+                case_id=DEMO_EVICTION_CASE_ID,
+                kind="event",
+                text="Written 3-Day Notice to Vacate delivered in person on May 1, 2026 (Tex. Prop. Code § 24.005); 3-day waiting period expired May 4, 2026 prior to filing.",
+                occurred_on=date(2026, 5, 1),
+                source="demo",
+                confirmed=True,
+            ),
+            Fact(
+                case_id=DEMO_EVICTION_CASE_ID,
+                kind="money",
+                text="Unpaid rent balance for April and May 2026 ($1,650.00/mo × 2).",
+                amount=3300.0,
+                money_role="claim",
+                occurred_on=date(2026, 5, 1),
+                source="demo",
+                confirmed=True,
+            ),
+        ]
+    )
+    db.add_all(
+        [
+            Clock(
+                case_id=DEMO_EVICTION_CASE_ID,
+                station_id="S03",
+                kind="tx_evict_notice_to_vacate",
+                label="3-Day Notice to Vacate Expiration (§ 24.005)",
+                basis="Notice delivered May 1, 2026 + 3 days = May 4, 2026 (expired BEFORE filing).",
+                trigger_date=date(2026, 5, 1),
+                due_date=date(2026, 5, 4),
+                rule_cite="Tex. Prop. Code § 24.005",
+            ),
+            Clock(
+                case_id=DEMO_EVICTION_CASE_ID,
+                station_id="S03",
+                kind="tx_evict_trial_window",
+                label="JP Eviction Trial Window (10–21 Days from Filing)",
+                basis="TRCP 510.4(a)(10): JP eviction trial set 10 to 21 days after Petition filed.",
+                trigger_date=date(2026, 5, 6),
+                due_date=date(2026, 5, 27),
+                rule_cite="TRCP 510.4(a)(10)",
+            ),
+            Clock(
+                case_id=DEMO_EVICTION_CASE_ID,
+                station_id="S15",
+                kind="tx_evict_5day_appeal",
+                label="Strict 5-Calendar-Day Eviction Appeal Window",
+                basis="TRCP 510.9(a): Must file Appeal Bond, Cash Deposit, or TRCP 145 Statement within 5 calendar days of judgment.",
+                trigger_date=date(2026, 5, 27),
+                due_date=date(2026, 6, 1),
+                rule_cite="TRCP 510.9(a)",
+            ),
+        ]
+    )
+    db.commit()
+    db.refresh(case)
+    return case
+
+
 def ensure_demo_case_for_track(db: Session, track: str = "civil") -> Case:
     """Return the deterministic read-only demo case for the requested live track."""
     t = (track or "civil").strip().lower()
@@ -699,6 +818,8 @@ def ensure_demo_case_for_track(db: Session, track: str = "civil") -> Case:
         return ensure_demo_family_case(db)
     if t == "municipal":
         return ensure_demo_municipal_case(db)
+    if t == "eviction":
+        return ensure_demo_eviction_case(db)
     return ensure_demo_case(db)
 
 
@@ -708,4 +829,6 @@ def ensure_demo_case_by_id(db: Session, case_id: str) -> Case:
         return ensure_demo_family_case(db)
     if case_id == DEMO_MUNICIPAL_CASE_ID:
         return ensure_demo_municipal_case(db)
+    if case_id == DEMO_EVICTION_CASE_ID:
+        return ensure_demo_eviction_case(db)
     return ensure_demo_case(db)

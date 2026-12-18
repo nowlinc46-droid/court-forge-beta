@@ -134,7 +134,7 @@ _NAV_TARGETS: list[tuple[tuple[str, ...], str, str, str]] = [
     (("divorce", "custody", "child support", "sapcr", "visitation", "parenting plan", "protective order", "restraining order", "family wing", "family track", "my spouse"), "family", "S01", "Open Texas Family & Custody Wing →"),
     (("case binder", "trial binder", "compile binder", "binder pdf", "compile my case"), "binder", "S15", "Compile Interactive Case Binder →"),
     (("grand hall", "hallway", "step out", "lobby", "back to hall"), "hall", "S01", "Step into Grand Hall →"),
-    (("civil intake", "civil prep", "prep desk", "kiosk", "intake", "tell my story", "change role", "choose side"), "kiosk", "S01", "Open Texas Civil Intake →"),
+    (("civil intake", "civil prep", "prep desk", "kiosk", "intake", "tell my story", "change role", "choose side", "civil lawsuit", "small claim", "small claims", "suing", "being sued", "owes me", "breach of contract", "unpaid debt", "debt collection", "property damage", "dtpa"), "kiosk", "S01", "Open Texas Civil Intake →"),
     (("evidence vault", "vault", "exhibit", "upload photo", "vision batch", "ocr"), "station", "S04", "Walk to Evidence Vault (S04) →"),
     (("calendar", "deadline", "clocks", "limitations", "wall calendar"), "station", "S03", "Open Statutory Wall Calendar (S03) →"),
     (("law library", "library", "rule book", "case law", "due process", "projection screen"), "station", "S05", "Enter Law Library & Due Process Screen (S05) →"),
@@ -148,16 +148,19 @@ _NAV_TARGETS: list[tuple[tuple[str, ...], str, str, str]] = [
 ]
 
 
-def _resolve_nav_action(question: str) -> dict | None:
+def _resolve_nav_action(question: str, *, cold_start: bool = False) -> dict | None:
     low = f" {(question or '').strip().lower()} "
     auto_nav = any(v in low for v in _NAV_VERBS)
     for keywords, kind, sid, label in _NAV_TARGETS:
         if any(kw in low for kw in keywords):
+            # When a cold-start user responds to the welcome prompt ("Tell me in one sentence..."),
+            # auto-walk straight into their matching wing even without an explicit command verb.
+            is_track_switch = kind in ("ticket", "eviction", "family", "kiosk")
             return {
                 "kind": kind,
                 "station_id": sid,
                 "label": label,
-                "auto_navigate": auto_nav,
+                "auto_navigate": auto_nav or (cold_start and is_track_switch),
             }
     return None
 
@@ -178,7 +181,7 @@ def ask_station_assistant(case_id: str, body: AskIn, db: Session = Depends(get_d
     if len(q_clean) < 3:
         raise HTTPException(422, "Ask a short question (or tap a quick question).")
 
-    nav_action = _resolve_nav_action(q_clean)
+    nav_action = _resolve_nav_action(q_clean, cold_start=not bool(case.role))
     st = registry.get_station(body.station_id)
     ctx = ai_brain.build_case_context(db, case, station_id=body.station_id)
     from cf2.cartridges import enabled_jurisdiction_codes

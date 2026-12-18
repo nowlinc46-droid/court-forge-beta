@@ -93,3 +93,33 @@ def test_family_subtracks_tro_and_respondent_guide_playbooks(client):
     g_resp = client.get(f"/api/v2/cases/{cid_resp}/guide/status?station_id=S01").json()
     assert "respondent" in g_resp["greeting"].lower()
     assert any("194.2(c)" in q for q in g_resp["guided_questions"])
+
+
+def test_demo_case_supports_all_four_active_tracks(client):
+    for track, expected_id in [
+        ("civil", "demo-tamara-ellis"),
+        ("family", "demo-tx-family-0001"),
+        ("municipal", "demo-tx-ticket-0001"),
+        ("eviction", "demo-tx-eviction-0001"),
+    ]:
+        r = client.get(f"/api/v2/demo/case?track={track}")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["id"] == expected_id
+        assert body["track"] == track
+
+
+def test_cold_start_plain_sentence_auto_navigates_all_four_tracks(client):
+    cid = client.post("/api/v2/cases").json()["id"]  # fresh cold case: role == ""
+    for sentence, expected_kind in [
+        ("I got a speeding ticket in Austin", "ticket"),
+        ("My landlord gave me a 3-day notice to vacate", "eviction"),
+        ("I want to file for divorce in Texas", "family"),
+        ("Someone owes me $5,000 for breach of contract", "kiosk"),
+    ]:
+        r = client.post(f"/api/v2/cases/{cid}/assistant", json={"station_id": "S01", "question": sentence})
+        assert r.status_code == 200
+        nav = r.json()["nav_action"]
+        assert nav is not None, sentence
+        assert nav["kind"] == expected_kind, (sentence, nav)
+        assert nav["auto_navigate"] is True, (sentence, nav)

@@ -41,15 +41,15 @@ export function App() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
   const [demoTourSignal, setDemoTourSignal] = useState(0);
-  const [intendedTrack, setIntendedTrack] = useState<"civil" | "municipal" | "family" | null>(() => {
+  const [intendedTrack, setIntendedTrack] = useState<"civil" | "municipal" | "family" | "eviction" | null>(() => {
     try {
       const qsTrack = new URLSearchParams(window.location.search).get("track")?.trim().toLowerCase();
-      if (qsTrack === "municipal" || qsTrack === "civil" || qsTrack === "family") {
+      if (qsTrack === "municipal" || qsTrack === "civil" || qsTrack === "family" || qsTrack === "eviction") {
         sessionStorage.setItem("cf2.intendedTrack", qsTrack);
         return qsTrack;
       }
       const stored = sessionStorage.getItem("cf2.intendedTrack");
-      return stored === "municipal" || stored === "civil" || stored === "family" ? stored : null;
+      return stored === "municipal" || stored === "civil" || stored === "family" || stored === "eviction" ? stored : null;
     } catch {
       return null;
     }
@@ -75,7 +75,7 @@ export function App() {
         const qsCase = params.get("case");
         const qsTrack = params.get("track")?.trim().toLowerCase();
         const qsMode = params.get("mode")?.trim().toLowerCase();
-        if (qsTrack === "municipal" || qsTrack === "civil" || qsTrack === "family") {
+        if (qsTrack === "municipal" || qsTrack === "civil" || qsTrack === "family" || qsTrack === "eviction") {
           try {
             sessionStorage.setItem("cf2.intendedTrack", qsTrack);
           } catch {
@@ -103,15 +103,15 @@ export function App() {
 
         if (qsMode === "demo") {
           window.history.replaceState({}, "", window.location.pathname);
-          const initialDemoTrack: "civil" | "family" | "municipal" =
-            qsTrack === "family" || qsTrack === "municipal" ? qsTrack : "civil";
+          const initialDemoTrack: "civil" | "family" | "municipal" | "eviction" =
+            qsTrack === "family" || qsTrack === "municipal" || qsTrack === "eviction" ? qsTrack : "civil";
           const demoCase = await api.getDemoCase(initialDemoTrack).catch(() => null);
           if (demoCase) {
             setDemoMode(true);
             setCase(demoCase);
             send({ type: "SYNC", station: demoCase.current_station });
             view("S01");
-            if (initialDemoTrack === "family") {
+            if (initialDemoTrack === "family" || initialDemoTrack === "eviction") {
               setHallView(false);
               setKioskOpen(true);
             } else {
@@ -132,45 +132,34 @@ export function App() {
           c = await api.createCase();
         }
         const activeIntent =
-          qsTrack === "municipal" || qsTrack === "civil"
+          qsTrack === "municipal" || qsTrack === "civil" || qsTrack === "family" || qsTrack === "eviction"
             ? qsTrack
             : (() => {
                 try {
                   const s = sessionStorage.getItem("cf2.intendedTrack");
-                  return s === "municipal" || s === "civil" || s === "family" ? s : null;
+                  return s === "municipal" || s === "civil" || s === "family" || s === "eviction" ? s : null;
                 } catch {
                   return null;
                 }
               })();
-        if (activeIntent === "municipal") {
-          c = (await api.saveS01(c.id, { track: "municipal", role: "defendant", unlock_prep: true }).catch(() => null)) || c;
+        if (activeIntent) {
+          const trackKey = `cf2.caseId.${activeIntent}`;
+          const savedTrackId = localStorage.getItem(trackKey);
+          const isolated = await api.openTrackCase(activeIntent, savedTrackId).catch(() => null);
+          if (isolated) {
+            c = isolated;
+            localStorage.setItem(trackKey, isolated.id);
+          }
           try {
             sessionStorage.removeItem("cf2.intendedTrack");
           } catch {
             // ignore
           }
           setIntendedTrack(null);
-          setGuideOpen(true);
-        } else if (activeIntent === "family") {
-          c = (await api.saveS01(c.id, { track: "family", role: "plaintiff", court_tier: "district", unlock_prep: true }).catch(() => null)) || c;
-          try {
-            sessionStorage.removeItem("cf2.intendedTrack");
-          } catch {
-            // ignore
+          if (activeIntent === "family" || activeIntent === "eviction" || activeIntent === "civil") {
+            setHallView(false);
+            setKioskOpen(true);
           }
-          setIntendedTrack(null);
-          setHallView(false);
-          setKioskOpen(true);
-          setGuideOpen(true);
-        } else if (activeIntent === "civil") {
-          c = (await api.saveS01(c.id, { track: "civil" }).catch(() => null)) || c;
-          try {
-            sessionStorage.removeItem("cf2.intendedTrack");
-          } catch {
-            // ignore
-          }
-          setIntendedTrack(null);
-          setKioskOpen(true);
           setGuideOpen(true);
         }
         localStorage.setItem(CASE_KEY, c.id);
@@ -1103,38 +1092,22 @@ export function App() {
             if (activeCaseId) {
               localStorage.setItem(CASE_KEY, activeCaseId);
               let c = await api.getCase(activeCaseId).catch(() => null);
-              if (c) {
-                if (intendedTrack === "municipal") {
-                  c = (await api.saveS01(c.id, { track: "municipal", role: "defendant", unlock_prep: true }).catch(() => null)) || c;
-                  try {
-                    sessionStorage.removeItem("cf2.intendedTrack");
-                  } catch {
-                    // ignore
-                  }
-                  setIntendedTrack(null);
-                  setGuideOpen(true);
-                } else if (intendedTrack === "family") {
-                  c = (await api.saveS01(c.id, { track: "family", role: "plaintiff", court_tier: "district", unlock_prep: true }).catch(() => null)) || c;
-                  try {
-                    sessionStorage.removeItem("cf2.intendedTrack");
-                  } catch {
-                    // ignore
-                  }
-                  setIntendedTrack(null);
+              if (intendedTrack) {
+                const isolated = await openIsolatedTrack(intendedTrack);
+                if (isolated) c = isolated;
+                try {
+                  sessionStorage.removeItem("cf2.intendedTrack");
+                } catch {
+                  // ignore
+                }
+                setIntendedTrack(null);
+                if (intendedTrack === "family" || intendedTrack === "eviction" || intendedTrack === "civil") {
                   setHallView(false);
                   setKioskOpen(true);
-                  setGuideOpen(true);
-                } else if (intendedTrack === "civil") {
-                  c = (await api.saveS01(c.id, { track: "civil" }).catch(() => null)) || c;
-                  try {
-                    sessionStorage.removeItem("cf2.intendedTrack");
-                  } catch {
-                    // ignore
-                  }
-                  setIntendedTrack(null);
-                  setKioskOpen(true);
-                  setGuideOpen(true);
                 }
+                setGuideOpen(true);
+              }
+              if (c) {
                 setCase(c);
                 send({ type: "SYNC", station: c.current_station });
                 if (c.current_station !== CLOSED) view(c.current_station);
@@ -1348,13 +1321,7 @@ export function App() {
                 await loadDemoTrack("eviction", { openKiosk: true, openHall: false });
                 return;
               }
-              const updated = await api
-                .saveS01(caseData.id, { track: "eviction", role: caseData.role || "plaintiff", court_tier: "jp", unlock_prep: true })
-                .catch(() => null);
-              if (updated) {
-                setCase(updated);
-                bumpGate();
-              }
+              await openIsolatedTrack("eviction");
               setHallView(false);
               setPanelOpen(false);
               setTrafficWindowOpen(false);
@@ -1367,13 +1334,7 @@ export function App() {
                 await loadDemoTrack("family", { openKiosk: true, openHall: false });
                 return;
               }
-              const updated = await api
-                .saveS01(caseData.id, { track: "family", role: caseData.role || "plaintiff", court_tier: "district", unlock_prep: true })
-                .catch(() => null);
-              if (updated) {
-                setCase(updated);
-                bumpGate();
-              }
+              await openIsolatedTrack("family");
               setHallView(false);
               setPanelOpen(false);
               setTrafficWindowOpen(false);
@@ -1386,18 +1347,20 @@ export function App() {
                 await loadDemoTrack("municipal");
                 return;
               }
-              const updated = await api
-                .saveS01(caseData.id, { track: "municipal", role: "defendant", unlock_prep: true })
-                .catch(() => null);
-              if (updated) {
-                setCase(updated);
-                bumpGate();
-                return;
+              const isolated = await openIsolatedTrack("municipal");
+              if (!isolated) {
+                setTrafficWindowOpen(true);
               }
-              setTrafficWindowOpen(true);
               return;
             }
             if (act.kind === "kiosk" || act.station_id === "S01" || act.station_id === "S02") {
+              if (act.kind === "kiosk" && (caseData.track || "civil") !== "civil") {
+                if (demoMode) {
+                  await loadDemoTrack("civil", { openKiosk: true, openHall: false });
+                  return;
+                }
+                await openIsolatedTrack("civil");
+              }
               setHallView(false);
               setPanelOpen(false);
               view("S01");
