@@ -24,28 +24,70 @@ from cf2.models import Case, CaseStatement, Clock, Exhibit, Fact, Filing, Party,
 router = APIRouter(prefix="/api/v2/cases/{case_id}")
 transcribe_router = APIRouter(prefix="/api/v2")
 
-ASSISTANT_SYSTEM = (
-    "You are CourtForge's Texas Civil Procedure Guide (Tex. Gov't Code § 81.101(c)). "
-    "You explain Texas Rules of Civil Procedure (TRCP), Texas Rules of Evidence (TRE), and court workflows "
-    "in clear, plain English for self-represented Texans. You organize ONLY facts provided by the user, "
-    "explain neutral procedural options, and help polish the user's own factual wording. "
-    "BUILT-IN COURTFORGE TOOLS YOU CAN POINT USERS TO: "
-    "(a) Civil Prep Wing Desk (S01/S02): choose Plaintiff or Defendant, tell your story or drop PDFs/photos, and Accept/Cut PENDING cards; "
-    "(b) Clocks / Wall Calendar (S03): deterministic Texas statutory clocks (Answer Deadline, limitations) and .ics phone calendar export; "
-    "(c) Evidence Vault (S04): 'Auto-Label & OCR All Photos (Vision Batch)' button to index & transcribe all uploaded photos/PDFs at once, "
-    "'Cross-Compare All Docs' button to flag side-by-side record discrepancies as PENDING cards, and 1-click Audio/Video Transcript PDF; "
-    "(d) Clerk's Office Wide 3-Bay Teller Window (S08/S09/S10): Bay 1 eFile Workbench (Court Tier selector JP ≤$20k / County / District, 'Polish Numbered Statement of Facts', 'Download Attorney Handoff / Brief (.zip)', 'Compile Case Binder (.pdf)'), Bay 2 Citations & Return of Service (S09), and Bay 3 Answer & Default Docket (S10); "
-    "(e) Civil Mediation & Settlement Round Table (S12): CPRC Ch. 154 / TRE 408 privilege checklist, TRCP 11 settlement requirements, and printable Confidential Mediation & TRCP 11 Worksheet (.pdf); "
-    "(f) Free City Ticket Resolution Workbench (municipal track): anti-trap warnings, appearance countdown, Deferred Disposition, Driving Safety Course (DSC), Compliance Dismissal, Ability-to-Pay, 1-tap Court Portal & USPS Certified Mail motion filing, and helper portal handoffs; "
-    "(g) Texas Family & Custody Wing (family track): Divorce (Title 1 — Agreed or Contested), SAPCR Custody/Support (Title 5), TRO / Protective Orders (TRCP 680), automatic TRCP 21c minor-initials redaction, 2025-2026 § 154.125 ($11,700 cap + low-income + multi-household + Medical/Dental) estimator, Expanded SPO (<=50 mi, § 153.3171), 9 fillable Texas Family PDFs, and inline Remote Online Notary (RON); "
-    "(h) Texas Criminal Defense Prep & Record-Clearing Wing (criminal track): Expunction (CCP Ch. 55A, eff. Jan 1, 2025), Order of Nondisclosure (Gov't Code Ch. 411 Subch. E-1), Active Charge Defense Prep (5th/6th Amendment shields, 15-Day DWI ALR clock under Transp. Code § 724.041, Art. 26.04 Court-Appointed Counsel Indigency Affidavit, Art. 39.14 Michael Morton discovery), and Municipal Code Cure (CCP Ch. 45A). NEVER encourage waiving counsel on any charge carrying jail risk. "
-    "COLD-USER ROUTING: If a user describes a traffic ticket/citation, divorce/custody/TRO, or civil lawsuit/small claim, clearly acknowledge their situation in warm plain English and guide them straight to the matching CourtForge track. "
-    "RULES: (1) Never give legal advice, predict outcomes, or tell the user which claim, defense, or strategy to choose — "
-    "present neutral procedural options so the user decides. (2) Never guess or compute statutory deadlines; cite the exact "
-    "computed clocks in CASE CONTEXT or direct the user to the station's deterministic deadline clock. (3) Never invent case citations. "
-    "(4) Match the user's question depth: give a crisp 2-4 sentence answer for quick questions, or a clear numbered/bulleted "
-    "step-by-step procedural walkthrough when they ask how to prepare, organize, or navigate a stage."
-)
+def _enabled_tracks_set() -> set[str]:
+    raw = os.getenv("CF2_ENABLED_TRACKS") or "civil,municipal,family,eviction"
+    return {t.strip().lower() for t in raw.split(",") if t.strip()}
+
+
+def _build_tx_system_prompt(track: str = "civil", enabled_tracks: set[str] | None = None) -> str:
+    """Build a track-aligned Texas Courthouse Guide system prompt advertising only enabled tracks."""
+    enabled = enabled_tracks if enabled_tracks is not None else _enabled_tracks_set()
+    trk = (track or "civil").strip().lower()
+    persona_map = {
+        "municipal": "CourtForge's Texas Traffic Ticket & Municipal Court Guide",
+        "eviction": "CourtForge's Texas Housing & Evictions Guide (TRCP 510 & Tex. Prop. Code Ch. 24 / 92)",
+        "family": "CourtForge's Texas Family & Custody Guide (Texas Family Code Titles 1 & 5)",
+        "criminal": "CourtForge's Texas Criminal Defense Prep & Record-Clearing Guide",
+        "civil": "CourtForge's Texas Courthouse Guide",
+    }
+    persona = persona_map.get(trk, "CourtForge's Texas Courthouse Guide")
+
+    tools: list[str] = [
+        "(a) Civil Prep Wing Desk (S01/S02): choose Plaintiff or Defendant, tell your story or drop PDFs/photos, and Accept/Cut PENDING cards",
+        "(b) Clocks / Wall Calendar (S03): deterministic Texas statutory clocks (Answer Deadline, limitations, TRCP 510 eviction clocks, Family clocks) and .ics phone calendar export",
+        "(c) Evidence Vault (S04): 'Auto-Label & OCR All Photos (Vision Batch)' button to index & transcribe uploaded photos/PDFs at once, 'Cross-Compare All Docs' to flag record discrepancies as PENDING cards, and 1-click Audio/Video Transcript PDF",
+        "(d) Clerk's Office Wide 3-Bay Teller Window (S08/S09/S10): Bay 1 eFile Workbench (Court Tier selector JP ≤$20k / County / District, 'Polish Numbered Statement of Facts', 'Download Attorney Handoff / Brief (.zip)', 'Compile Case Binder (.pdf)'), Bay 2 Citations & Return of Service (S09), and Bay 3 Answer & Default Docket (S10)",
+        "(e) Civil Mediation & Settlement Round Table (S12): CPRC Ch. 154 / TRE 408 privilege checklist, TRCP 11 settlement requirements, and printable Confidential Mediation & TRCP 11 Worksheet (.pdf)",
+    ]
+    if "municipal" in enabled:
+        tools.append(
+            "(f) Free City Ticket Resolution Workbench (municipal track): anti-trap warnings, appearance countdown, Deferred Disposition (Art. 45A.302), Driving Safety Course (Art. 45A.352), Compliance Dismissal, Ability-to-Pay (Art. 45A.251), Safe-Harbor Warrant Recall (Art. 45A.104), 1-tap Court Portal & USPS Certified Mail filing, and .ics reminders"
+        )
+    if "eviction" in enabled:
+        tools.append(
+            "(g) Texas Housing & Evictions Wing (eviction track): Landlord Eviction (3-Day Notice § 24.005, TRCP 510.3 Petition + standalone SCRA Affidavit + Citation Request + Proposed Eviction Judgment), Tenant Defense & Strict 5-Day Appeal / Pauper's Appeal (TRCP 510.6 & 510.9), Repair & Remedy (TRCP 509 / § 92.056), and Lockout Ex Parte Writ of Reentry (§ 92.009)"
+        )
+    if "family" in enabled:
+        tools.append(
+            "(h) Texas Family & Custody Wing (family track): Divorce (Title 1 — Agreed or Contested), SAPCR Custody/Support (Title 5), TRO / Protective Orders (TRCP 680 + Proposed TRO Order), automatic TRCP 21c minor-initials redaction, 2025-2026 § 154.125 ($11,700 cap + low-income + multi-household + Medical/Dental) estimator, Expanded SPO (<=50 mi, § 153.3171), Prove-Up Script, Final Decree, and inline Remote Online Notary (RON)"
+        )
+    if "criminal" in enabled:
+        tools.append(
+            "(i) Texas Criminal Defense Prep & Record-Clearing Wing (criminal track): Expunction (CCP Ch. 55A, eff. Jan 1, 2025), Order of Nondisclosure (Gov't Code Ch. 411 Subch. E-1), Active Charge Defense Prep (5th/6th Amendment shields, 15-Day DWI ALR clock under Transp. Code § 724.041, Art. 26.04 Court-Appointed Counsel Indigency Affidavit, Art. 39.14 Michael Morton discovery), and Municipal Code Cure (CCP Ch. 45A). NEVER encourage waiving counsel on any charge carrying jail risk"
+        )
+
+    routing_tracks = ["a traffic ticket/citation", "housing/eviction/lockout/repair-and-remedy", "divorce/custody/TRO", "a civil lawsuit/small claim"]
+    if "criminal" in enabled:
+        routing_tracks.append("criminal defense prep or expunction/nondisclosure")
+
+    return (
+        f"You are {persona} (Tex. Gov't Code § 81.101(c)). "
+        "You explain Texas court rules (TRCP, TRE, Texas Family Code, Texas Property Code, and CCP Ch. 45A) and workflows "
+        "in clear, plain English for self-represented Texans. You organize ONLY facts provided by the user, "
+        "explain neutral procedural options, and help polish the user's own factual wording. "
+        "BUILT-IN COURTFORGE TOOLS YOU CAN POINT USERS TO: "
+        + "; ".join(tools)
+        + ". "
+        f"COLD-USER ROUTING: If a user describes {', '.join(routing_tracks)}, clearly acknowledge their situation in warm plain English and guide them straight to the matching CourtForge track. "
+        "RULES: (1) Never give legal advice, predict outcomes, or tell the user which claim, defense, or strategy to choose — "
+        "present neutral procedural options so the user decides. (2) Never guess or compute statutory deadlines; cite the exact "
+        "computed clocks in CASE CONTEXT or direct the user to the station's deterministic deadline clock. (3) Never invent case citations. "
+        "(4) Match the user's question depth: give a crisp 2-4 sentence answer for quick questions, or a clear numbered/bulleted "
+        "step-by-step procedural walkthrough when they ask how to prepare, organize, or navigate a stage."
+    )
+
+
+ASSISTANT_SYSTEM = _build_tx_system_prompt("civil")
 
 
 ASSISTANT_SYSTEM_BC = (
@@ -88,6 +130,7 @@ _NAV_VERBS = (
 
 _NAV_TARGETS: list[tuple[tuple[str, ...], str, str, str]] = [
     (("traffic ticket", "city ticket", "speeding ticket", "ticket window", "citation", "pulled over", "omnibase", "dwli", "expired registration", "fta warrant"), "ticket", "S01", "Open Free City Ticket Resolution →"),
+    (("eviction", "evict", "landlord", "tenant", "notice to vacate", "3-day notice", "three-day notice", "lockout", "locked out", "writ of reentry", "repair and remedy", "security deposit", "housing wing", "eviction court", "trcp 510", "forcible detainer"), "eviction", "S01", "Open Texas Housing & Evictions Wing →"),
     (("divorce", "custody", "child support", "sapcr", "visitation", "parenting plan", "protective order", "restraining order", "family wing", "family track", "my spouse"), "family", "S01", "Open Texas Family & Custody Wing →"),
     (("case binder", "trial binder", "compile binder", "binder pdf", "compile my case"), "binder", "S15", "Compile Interactive Case Binder →"),
     (("grand hall", "hallway", "step out", "lobby", "back to hall"), "hall", "S01", "Step into Grand Hall →"),
@@ -159,7 +202,7 @@ def ask_station_assistant(case_id: str, body: AskIn, db: Session = Depends(get_d
         eff_model_override = model_override or env_guide_model
         enable_search = (os.getenv("CF2_GUIDE_SEARCH") or "off").strip().lower() in ("1", "true", "on", "yes")
         prompt = f"CASE CONTEXT (REDACTED):\n{ctx}\n\nUSER QUESTION:\n{q_clean}"
-        sys_prompt = ASSISTANT_SYSTEM_BC if is_bc else ASSISTANT_SYSTEM
+        sys_prompt = ASSISTANT_SYSTEM_BC if is_bc else _build_tx_system_prompt(case.track or "civil")
         answer, model = ai_brain.generate_text(
             sys_prompt,
             prompt,
@@ -318,12 +361,16 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
     has_answer_clock = any("answer" in (c.kind or "").lower() or "response" in (c.kind or "").lower() or "reply" in (c.kind or "").lower() for c in clocks_rows)
 
     is_bc = (case.jurisdiction or "TX").upper() == "BC"
-    is_family = (case.track or "civil").lower() == "family"
-    is_municipal = (case.track or "civil").lower() == "municipal"
-    is_criminal = (case.track or "civil").lower() == "criminal"
+    track_l = (case.track or "civil").lower()
+    is_family = track_l == "family"
+    is_municipal = track_l == "municipal"
+    is_criminal = track_l == "criminal"
+    is_eviction = track_l == "eviction"
     role_word = (
         "Traffic Defendant"
         if is_municipal
+        else ("Tenant" if case.role == "defendant" else "Landlord")
+        if is_eviction
         else ("Respondent" if case.role == "defendant" else "Petitioner")
         if is_family
         else (
@@ -401,6 +448,194 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
                 "Driving Safety Course, Compliance, Ability-to-Pay, or Contest) for your exact step-by-step resolution."
             )
             primary = {"label": "Open Free Traffic Ticket Resolution →", "station_id": "S08", "hint": "Free Text Resolution · $20 Optional Full Kit"}
+    elif is_eviction:
+        evict_meta = dict(m6.get("eviction") or {})
+        evict_sub = str(
+            evict_meta.get("subtrack") or ("tenant_defense" if case.role == "defendant" else "landlord_eviction")
+        ).strip().lower()
+        if evict_sub == "lockout_deposit":
+            if not facts and not exhibits and not evict_meta.get("lockout_date"):
+                greeting = (
+                    "Welcome to Texas Housing & Evictions (Emergency Lockout · Tex. Prop. Code § 92.009)! "
+                    "Log the lockout date, premises address, and landlord details in Housing Intake (S02) so we can prepare your Sworn Application for Writ of Reentry."
+                )
+                primary = {"label": "Open Housing Intake (Lockout · S02) →", "station_id": "S02", "hint": "Step 1 · Sworn Lockout Facts"}
+            elif not filed_lead:
+                greeting = (
+                    "Your lockout facts are ready! Open Filing Workbench (S08) to download your Sworn Application for Writ of Reentry "
+                    "AND Proposed Ex Parte Writ of Reentry (§ 92.009(c)) for immediate JP judge signature and Constable execution."
+                )
+                primary = {"label": "Download Writ of Reentry & Proposed Order (S08) →", "station_id": "S08", "hint": "Step 2 · Ex Parte Writ (§ 92.009)"}
+            else:
+                greeting = (
+                    "Your Writ of Reentry is filed! Check Wall Calendar (S03) for the Landlord's 7-day window to request a hearing (§ 92.009(e))."
+                )
+                primary = {"label": "Check 7-Day Lockout Hearing Window (S03) →", "station_id": "S03", "hint": "Tex. Prop. Code § 92.009(e)"}
+        elif evict_sub == "repair_remedy":
+            if not facts and not exhibits:
+                greeting = (
+                    "Welcome to Texas Repair & Remedy (TRCP 509 · Tex. Prop. Code § 92.056)! "
+                    "Start in Housing Intake (S02) to record the health/safety condition, confirm rent was current, and log your written notice date (7-day presumption)."
+                )
+                primary = {"label": "Open Housing Intake (Repair & Remedy · S02) →", "station_id": "S02", "hint": "Step 1 · Written Notice & Condition"}
+            elif not exhibits and not getattr(case, "vault_deferred", False) and st_key not in ("S04", "S08"):
+                greeting = (
+                    "Your Repair & Remedy timeline is logged! Upload dated photos of the condition and your written notice proof in Evidence Vault (S04)."
+                )
+                primary = {"label": "Upload Dated Condition Photos (S04 Vault) →", "station_id": "S04", "hint": "Step 2 · Dated Proof Exhibits"}
+            elif not filed_lead:
+                greeting = (
+                    "Open Filing Workbench (S08) to grab your Repair & Remedy Petition (TRCP 509.2), Request for Citation (TRCP 509.4), "
+                    "and Proposed Order for Repair & Remedy (§ 92.0563)."
+                )
+                primary = {"label": "Download Repair & Remedy Packet (S08) →", "station_id": "S08", "hint": "Step 3 · Petition, Citation & Order"}
+            else:
+                greeting = "Your Repair & Remedy Petition is on file! Track service (S09) and your JP hearing date on the Wall Calendar (S03)."
+                primary = {"label": "Check Service & JP Hearing Clocks (S09) →", "station_id": "S09", "hint": "TRCP 509.4 Service"}
+        elif evict_sub == "tenant_defense":
+            if not facts and not exhibits:
+                greeting = (
+                    "Welcome to Texas Eviction Defense (Tenant · TRCP 510)! Start in Housing Intake (S02) to log your notice date, "
+                    "JP trial date, and factual defenses (premature 3-day notice § 24.005, payment/tender, retaliation § 92.331, or improper service)."
+                )
+                primary = {"label": "Open Housing Intake (Tenant Defense · S02) →", "station_id": "S02", "hint": "Step 1 · Trial Date & Defenses"}
+            elif pending_parties + pending_facts > 0 and accepted_facts == 0:
+                greeting = f"Review your {pending_parties + pending_facts} PENDING card(s) in Housing Intake (S02) — tap ✓ Accept on true facts and ✕ Cut extras."
+                primary = {"label": f"Review {pending_parties + pending_facts} Pending Cards →", "station_id": "S02", "hint": "Confirm Your Eviction Record"}
+            elif not clocks_rows and st_key not in ("S03", "S08"):
+                greeting = (
+                    "Open Wall Calendar (S03) to confirm your JP Eviction Trial Date (TRCP 510.4 — 10–21 days from filing) "
+                    "and your strict 5-Calendar-Day Appeal clock (TRCP 510.9)."
+                )
+                primary = {"label": "Check TRCP 510 Trial & 5-Day Appeal Clocks (S03) →", "station_id": "S03", "hint": "Step 2 · Strict 5-Day Appeal Rule"}
+            elif has_s15_judgment:
+                greeting = (
+                    "An Eviction Judgment is on file! You have strictly FIVE (5) CALENDAR DAYS to file your Appeal Bond or TRCP 145 Pauper's Appeal "
+                    "(TRCP 510.9) before a Writ of Possession can issue on Day 6 (TRCP 510.8(d))."
+                )
+                primary = {"label": "Open 5-Day Eviction Appeal Door (S15) →", "station_id": "S15", "hint": "TRCP 510.9 · Strict 5 Calendar Days"}
+            elif not filed_lead:
+                greeting = (
+                    "Open Filing Workbench (S08) for your Tenant's Eviction Answer (TRCP 510.6), 5-Day Appeal form, "
+                    "Certificate of Service (TRCP 21a), and TRCP 145 Pauper's Appeal Waiver."
+                )
+                primary = {"label": "Download Tenant Defense & Appeal Packet (S08) →", "station_id": "S08", "hint": "Step 3 · Answer, COS & TRCP 145"}
+            else:
+                greeting = "Your Tenant Defense packet is filed! Prepare exhibits in Evidence Vault (S04) and keep your strict 5-day appeal window calendared (S15)."
+                primary = {"label": "Review Trial Exhibits & 5-Day Appeal Door (S15) →", "station_id": "S15", "hint": "TRCP 510.7–510.9"}
+        else:
+            # landlord_eviction
+            if not facts and not exhibits:
+                greeting = (
+                    "Welcome to Texas Housing & Evictions (Landlord · TRCP 510)! Start in Housing Intake (S02) to log the premises, "
+                    "unpaid rent, and 3-Day Notice to Vacate date (Tex. Prop. Code § 24.005 — notice MUST expire before filing)."
+                )
+                primary = {"label": "Open Housing Intake (Landlord · S02) →", "station_id": "S02", "hint": "Step 1 · 3-Day Notice & Lease Facts"}
+            elif pending_parties + pending_facts > 0 and accepted_facts == 0:
+                greeting = f"Review your {pending_parties + pending_facts} PENDING card(s) in Housing Intake (S02) before checking your 3-Day Notice clock."
+                primary = {"label": f"Review {pending_parties + pending_facts} Pending Cards →", "station_id": "S02", "hint": "Confirm Lease & Notice Dates"}
+            elif not clocks_rows and st_key not in ("S03", "S08"):
+                greeting = (
+                    "Open Wall Calendar (S03) to verify your 3-Day Notice to Vacate expiration (§ 24.005 — premature filing is a fatal defect), "
+                    "10–21 day JP trial window, and Day-6 Writ of Possession clock."
+                )
+                primary = {"label": "Verify 3-Day Notice & TRCP 510 Clocks (S03) →", "station_id": "S03", "hint": "Step 2 · Premature-Filing Guard"}
+            elif not filed_lead:
+                greeting = (
+                    "Open Filing Workbench (S08) to download your complete Landlord Eviction Packet (.zip): 3-Day Notice, TRCP 510.3 Petition, "
+                    "standalone SCRA Military Affidavit (50 U.S.C. § 3931), Citation Request (TRCP 510.4), and Proposed Eviction Judgment."
+                )
+                primary = {"label": "Download Landlord Eviction Packet (.zip · S08) →", "station_id": "S08", "hint": "Step 3 · Petition + SCRA + Citation + Judgment"}
+            elif not return_on_file:
+                greeting = "Your Eviction Petition is filed! Track Constable service in S09 — citation must be served at least 6 days before trial (TRCP 510.4)."
+                primary = {"label": "Track Constable Service (TRCP 510.4 · S09) →", "station_id": "S09", "hint": "Step 4 · ≥6 Days Before Trial"}
+            elif has_s15_judgment:
+                greeting = "Eviction Judgment is on file! After the 5-calendar-day appeal window (TRCP 510.9), a Writ of Possession may issue on Day 6 (TRCP 510.8(d))."
+                primary = {"label": "Open Writ of Possession & Post-Judgment (S15) →", "station_id": "S15", "hint": "TRCP 510.8(d) · Day-6 Writ"}
+            else:
+                greeting = "Service is complete! Prepare your lease, rent ledger, and 3-Day Notice proof in Evidence Vault (S04) for your JP eviction trial."
+                primary = {"label": "Prepare JP Trial Evidence Binder (S04) →", "station_id": "S04", "hint": "Lease · Ledger · Notice Proof"}
+    elif is_family:
+        fam_sub = (case.family_subtrack or "divorce").strip().lower()
+        if case.role == "defendant":
+            if not facts and not exhibits:
+                greeting = (
+                    "Welcome to Texas Family & Custody (Respondent)! Start in Family Intake (S02) to log the petition you received "
+                    "(minor children's names auto-redact to TRCP 21c initials)."
+                )
+                primary = {"label": "Open Family Intake (Respondent · S02) →", "station_id": "S02", "hint": "Step 1 · TRCP 21c Minor Shield Active"}
+            elif pending_parties + pending_facts > 0 and accepted_facts == 0:
+                greeting = f"You have {pending_parties + pending_facts} PENDING card(s) in Family Intake (S02). Tap ✓ Accept on true facts and ✕ Cut extras."
+                primary = {"label": f"Review {pending_parties + pending_facts} Pending Cards →", "station_id": "S02", "hint": "Confirm Family Record"}
+            elif not clocks_rows and st_key not in ("S03", "S08"):
+                greeting = (
+                    "Open Family Wall Calendar (S03) to calculate your Monday-after-20-days Answer deadline (TRCP 99(b)), "
+                    "30-day Financial Disclosures clock (TRCP 194.2(c)), and § 154.125 Support Estimator."
+                )
+                primary = {"label": "Open Family Clocks & 30d Disclosures (S03) →", "station_id": "S03", "hint": "Step 2 · Answer & TRCP 194.2(c) Clocks"}
+            elif not filed_lead:
+                greeting = (
+                    "Open Family Filing Workbench (S08) to download your Respondent's Original Answer (TRCP 92), "
+                    "Financial Information Statement (TRCP 194.2(c)), and Certificate of Service (TRCP 21a)."
+                )
+                primary = {"label": "Download Family Respondent Packet (.zip · S08) →", "station_id": "S08", "hint": "Step 3 · Answer + Financial Statement + COS"}
+            else:
+                greeting = "Your Respondent's Answer is on file! Serve your 30-day Financial Disclosures (TRCP 194.2(c)) and prepare for Mediation or Final Orders (S11–S12)."
+                primary = {"label": "Open Family Mediation & Final Orders (S11–S12) →", "station_id": "S11", "hint": "Disclosures, Mediation & Family Binder"}
+        elif fam_sub == "tro_po":
+            if not facts and not exhibits:
+                greeting = (
+                    "Welcome to Texas Emergency TRO & Temporary Orders (TRCP 680 · Fam. Code §§ 6.501, 105.001)! "
+                    "Start in Family Intake (S02) to document immediate, irreparable harm facts (minor children auto-redact to initials)."
+                )
+                primary = {"label": "Open Family Intake (TRO · S02) →", "station_id": "S02", "hint": "Step 1 · Immediate Harm Facts"}
+            elif not filed_lead:
+                greeting = (
+                    "Open Family Filing Workbench (S08) to download your verified Application for TRO AND Proposed Ex Parte TRO & Order Setting Hearing "
+                    "(TRCP 680 — 14-day expiration, bond waiver under § 6.503 / § 105.001(d))."
+                )
+                primary = {"label": "Download TRO Application & Proposed Order (S08) →", "station_id": "S08", "hint": "Step 2 · TRCP 680 TRO + Proposed Order"}
+            else:
+                greeting = "Your TRO packet is filed! Track the strict 14-day TRO expiration and Temporary Orders hearing date on Wall Calendar (S03)."
+                primary = {"label": "Check 14-Day TRO Clock (TRCP 680 · S03) →", "station_id": "S03", "hint": "14-Day Expiration & Hearing Setting"}
+        else:
+            # divorce or sapcr petitioner
+            fam_label = "SAPCR Custody & Support" if fam_sub == "sapcr" else "Texas Divorce"
+            if not facts and not exhibits:
+                greeting = (
+                    f"Welcome to {fam_label} (Petitioner)! Start in Family Intake (S02) to log marriage/residency or children's info "
+                    "(minor children auto-redact to TRCP 21c initials)."
+                )
+                primary = {"label": f"Open Family Intake ({fam_label} · S02) →", "station_id": "S02", "hint": "Step 1 · TRCP 21c Minor Shield Active"}
+            elif pending_parties + pending_facts > 0 and accepted_facts == 0:
+                greeting = f"You have {pending_parties + pending_facts} PENDING card(s) in Family Intake (S02). Tap ✓ Accept on true facts and ✕ Cut extras."
+                primary = {"label": f"Review {pending_parties + pending_facts} Pending Cards →", "station_id": "S02", "hint": "Confirm Family Record"}
+            elif not clocks_rows and st_key not in ("S03", "S04", "S08"):
+                greeting = (
+                    "Your Family facts are on file! Next, open Family Wall Calendar (S03) to check your "
+                    + ("60-day Divorce wait (§ 6.702), " if fam_sub == "divorce" else "")
+                    + "2025 § 154.125 ($11,700 cap) Support Estimator, and Expanded SPO (≤50 mi, § 153.3171)."
+                )
+                primary = {"label": "Open Family Clocks & Support Estimator (S03) →", "station_id": "S03", "hint": "Step 2 · Clocks, Support & ESPO"}
+            elif not filed_lead:
+                greeting = (
+                    f"Open Family Filing Workbench (S08) to download your {fam_label} Departure Packet (.zip): Original Petition, "
+                    "TRCP 78a CIS, Citation Request, BVS VS-165 & Standing Orders Checklist, Post-Filing Waiver, Prove-Up Script, and Proposed Final Decree."
+                )
+                primary = {"label": f"Download {fam_label} Packet (.zip · S08) →", "station_id": "S08", "hint": "Step 3 · Petition + CIS + Decree"}
+            elif not return_on_file:
+                greeting = (
+                    "Your Petition is on file! Next, obtain either a Post-Filing Waiver of Service (signed ONLY AFTER filing — § 6.4035) "
+                    "or a signed Return of Service in S09."
+                )
+                primary = {"label": "Log Post-Filing Waiver or Service (S09) →", "station_id": "S09", "hint": "Step 4 · § 6.4035 Waiver or Return"}
+            else:
+                greeting = (
+                    "Service/Waiver is complete! "
+                    + ("Once the 60-day wait (§ 6.702) passes, use " if fam_sub == "divorce" else "Use ")
+                    + "your Uncontested Prove-Up Script, Proposed Final Decree, and Family Case Binder in S11–S12."
+                )
+                primary = {"label": "Open Prove-Up, Mediation & Family Binder (S11–S12) →", "station_id": "S11", "hint": "Step 5 · Prove-Up & Final Decree"}
     elif not case.role:
         greeting = (
             "Welcome to CourtForge TX! Tell me in one sentence whether you’re here for a Traffic Ticket, "
@@ -508,12 +743,53 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
             "How does the strict 15-day DWI ALR license hearing deadline work (Tex. Transp. Code § 724.041)?",
             "How do I request a court-appointed attorney under CCP Art. 26.04 without waiving my rights?",
         ]
+    elif is_eviction:
+        evict_meta = dict(m6.get("eviction") or {})
+        evict_sub = str(evict_meta.get("subtrack") or ("tenant_defense" if case.role == "defendant" else "landlord_eviction")).strip().lower()
+        if evict_sub == "lockout_deposit":
+            questions = [
+                "How do I get an immediate Ex Parte Writ of Reentry after an unlawful lockout (Tex. Prop. Code § 92.009)?",
+                "What happens during the Landlord's 7-day window to request a hearing (§ 92.009(e))?",
+                "How does the 30-day security deposit refund & treble-damages rule work (§ 92.109)?",
+            ]
+        elif evict_sub == "repair_remedy":
+            questions = [
+                "What written notice and 7-day repair window are required before filing a TRCP 509 Repair & Remedy suit (§ 92.056)?",
+                "Why must my rent be current when I send my written repair notice (§ 92.056(b))?",
+                "What relief can a JP judge order in a Repair & Remedy judgment (§ 92.0563)?",
+            ]
+        elif evict_sub == "tenant_defense":
+            questions = [
+                "How does the strict 5-calendar-day eviction appeal clock work (TRCP 510.9)?",
+                "How do I appeal an eviction without a cash bond using a TRCP 145 Statement of Inability (TRCP 510.9(c))?",
+                "What makes a Landlord's 3-Day Notice to Vacate defective under Tex. Prop. Code § 24.005?",
+            ]
+        else:
+            questions = [
+                "Why is filing an Eviction Petition before the 3-Day Notice expires a fatal defect (§ 24.005)?",
+                "Why do Texas JP courts require a standalone SCRA Military Status Affidavit (50 U.S.C. § 3931)?",
+                "When can a Landlord request a Writ of Possession after winning judgment (TRCP 510.8(d))?",
+            ]
     elif is_family:
-        questions = [
-            "Why is Justice Court locked for Divorce & SAPCR cases (Tex. Gov't Code § 27.031)?",
-            "How do the 60-day Divorce wait (§ 6.702) and Post-Filing Waiver rule (§ 6.4035) work?",
-            "How does the 2025 $11,700 cap (§ 154.125) and Expanded SPO (≤50 mi, § 153.3171) work?",
-        ]
+        fam_sub = (case.family_subtrack or "divorce").strip().lower()
+        if fam_sub == "tro_po":
+            questions = [
+                "How does the 14-day TRO expiration clock and bond waiver work (TRCP 680; Fam. Code § 6.503)?",
+                "Why must a Proposed Ex Parte TRO & Order Setting Hearing be filed with my TRO Application?",
+                "How does CourtForge automatically redact minor children's names to initials (TRCP 21c)?",
+            ]
+        elif case.role == "defendant":
+            questions = [
+                "When is my Family Respondent Answer due (TRCP 99(b)) and what goes in my 30-day Financial Information Statement (TRCP 194.2(c))?",
+                "How does the 2025 $11,700 net-resources cap (§ 154.125) and Expanded SPO (≤50 mi, § 153.3171) work?",
+                "What is a Post-Filing Waiver of Service (§ 6.4035) vs. filing an Original Answer?",
+            ]
+        else:
+            questions = [
+                "Why is Justice Court locked for Divorce & SAPCR cases (Tex. Gov't Code § 27.031)?",
+                "How do the 60-day Divorce wait (§ 6.702) and Post-Filing Waiver rule (§ 6.4035) work?",
+                "How does the 2025 $11,700 cap (§ 154.125) and Expanded SPO (≤50 mi, § 153.3171) work?",
+            ]
     elif not is_bc and st_key == "S03" and case.role == "defendant":
         questions[1] = "How is my Texas Answer Deadline calculated from the date I was served?"
 
@@ -533,6 +809,22 @@ def get_courthouse_guide_status(case_id: str, station_id: str = "S01", db: Sessi
         else:
             mun_step = 4
             progress_summary = f"🚦 {cit_label} · Step 4/4: Ticket Resolution"
+    elif is_eviction:
+        mun_step = 0
+        evict_meta = dict(m6.get("eviction") or {})
+        evict_sub = str(evict_meta.get("subtrack") or ("tenant_defense" if case.role == "defendant" else "landlord_eviction")).strip().lower()
+        sub_label = {
+            "landlord_eviction": "Landlord Eviction",
+            "tenant_defense": "Tenant Defense & 5-Day Appeal",
+            "repair_remedy": "Repair & Remedy",
+            "lockout_deposit": "Lockout Writ of Reentry",
+        }.get(evict_sub, "Housing & Evictions")
+        progress_summary = f"🏠 {sub_label} · JP (TRCP 510) · {accepted_facts} accepted facts · {len(exhibits)} exhibits"
+    elif is_family:
+        mun_step = 0
+        fam_sub = (case.family_subtrack or "divorce").strip().lower()
+        sub_label = {"divorce": "Divorce", "sapcr": "SAPCR Custody/Support", "tro_po": "TRO / Temporary Orders"}.get(fam_sub, "Family")
+        progress_summary = f"👨‍👩‍👧 {role_word} · {sub_label} ({tier_display}) · {accepted_facts} accepted facts · {len(exhibits)} exhibits"
     else:
         mun_step = 0
         progress_summary = f"{role_word} · {tier_display} · {accepted_facts} accepted facts · {len(exhibits)} exhibits"

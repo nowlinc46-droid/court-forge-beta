@@ -643,7 +643,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
 
 export interface GuideNavAction {
-  kind: "station" | "kiosk" | "binder" | "hall" | "ticket" | "family";
+  kind: "station" | "kiosk" | "binder" | "hall" | "ticket" | "family" | "eviction";
   station_id: string;
   label: string;
   auto_navigate: boolean;
@@ -673,7 +673,7 @@ export const api = {
     ),
   getAuthMe: () => call<AuthMeData>("/auth/me"),
   getJurisdictions: () => call<{ enabled: { code: string; name: string; short_label: string; currency: string; efiling_portal: string; official_forms_url: string }[]; tracks?: string[] }>("/jurisdictions"),
-  getDemoCase: (track: "civil" | "family" | "municipal" = "civil") =>
+  getDemoCase: (track: "civil" | "family" | "municipal" | "eviction" = "civil") =>
     call<CaseData>(`/demo/case?track=${encodeURIComponent(track)}`),
   requestMagicLink: (email: string, invite_code = "") =>
     call<{ sent: boolean; emailed: boolean; email: string; expires_minutes: number; notice: string; dev_code?: string; dev_magic_url?: string }>(

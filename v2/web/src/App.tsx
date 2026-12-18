@@ -215,7 +215,7 @@ export function App() {
   };
 
   const loadDemoTrack = async (
-    track: "civil" | "family" | "municipal",
+    track: "civil" | "family" | "municipal" | "eviction",
     opts?: { openKiosk?: boolean; openHall?: boolean },
   ) => {
     const c = await api.getDemoCase(track).catch(() => null);
@@ -1341,6 +1341,25 @@ export function App() {
             }
             if (act.kind === "binder") {
               setBinderModalOpen(true);
+              return;
+            }
+            if (act.kind === "eviction") {
+              if (demoMode) {
+                await loadDemoTrack("eviction", { openKiosk: true, openHall: false });
+                return;
+              }
+              const updated = await api
+                .saveS01(caseData.id, { track: "eviction", role: caseData.role || "plaintiff", court_tier: "jp", unlock_prep: true })
+                .catch(() => null);
+              if (updated) {
+                setCase(updated);
+                bumpGate();
+              }
+              setHallView(false);
+              setPanelOpen(false);
+              setTrafficWindowOpen(false);
+              view("S01");
+              setKioskOpen(true);
               return;
             }
             if (act.kind === "family") {
