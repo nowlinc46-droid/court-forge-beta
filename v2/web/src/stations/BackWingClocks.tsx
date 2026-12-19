@@ -494,7 +494,7 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
           {st.msj_status && st.msj_status !== "none" ? (
             <>
               <DateTap
-                label="Tap the Summary Judgment hearing date (strict 7-day response deadline)"
+                label="Tap the Summary Judgment motion filing date (21-day response deadline · TRCP 166a)"
                 value={data.dates.msj_hearing_on}
                 defaultDate={data.today}
                 onPick={(msj_hearing_on) => saveDate({ msj_hearing_on })}

@@ -55,7 +55,7 @@ def _build_tx_system_prompt(track: str = "civil", enabled_tracks: set[str] | Non
         )
     if "eviction" in enabled:
         tools.append(
-            "(g) Texas Housing & Evictions Wing (eviction track): Landlord Eviction (3-Day Notice § 24.005, TRCP 510.3 Petition + standalone SCRA Affidavit + Citation Request + Proposed Eviction Judgment), Tenant Defense & Strict 5-Day Appeal / Pauper's Appeal (TRCP 510.6 & 510.9), Repair & Remedy (TRCP 509 / § 92.056), and Lockout Ex Parte Writ of Reentry (§ 92.009)"
+            "(g) Texas Housing & Evictions Wing (eviction track): Landlord Eviction (3-Day Notice § 24.005, TRCP 510 Petition + standalone SCRA Affidavit + Citation Request + Proposed Eviction Judgment; 4-day Squatter Summary Disposition TRCP 510.10), Tenant Defense & Strict 5-Day Appeal / Rent Registry (TRCP 510 & 510.19), Repair & Remedy (TRCP 509 / § 92.056), and Lockout Ex Parte Writ of Reentry (§ 92.009)"
         )
     if "family" in enabled:
         tools.append(
@@ -297,7 +297,7 @@ _STATION_QUESTIONS: dict[str, list[str]] = {
     "S12": [
         "How does TRE 408 / CPRC Ch. 154 keep mediation offers confidential?",
         "What makes a settlement agreement enforceable in Texas under TRCP 11?",
-        "What is the 7-day response deadline for a Summary Judgment motion (TRCP 166a)?",
+        "What is the 21-day response deadline for a Summary Judgment motion (TRCP 166a, eff. Mar. 1, 2026)?",
     ],
 }
 

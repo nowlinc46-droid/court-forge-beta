@@ -200,7 +200,7 @@ export const STATION_TRAPS: Record<string, StationTrapInfo> = {
   S12: {
     stationId: "S12",
     shortLabel: "12 · MSJ & Mediation",
-    trap: "Summary Judgment responses (TRCP 166a(c)) must be filed at least 7 days before the hearing—late evidence is routinely disregarded by Texas judges.",
+    trap: "Under amended TRCP 166a (eff. Mar. 1, 2026), Summary Judgment responses and opposing evidence are due 21 days after the motion is filed (movant's reply 7 days later)—late evidence is routinely disregarded by Texas judges.",
     cites: ["TRCP 166a", "TRE 408"],
   },
   S13: {
@@ -368,18 +368,18 @@ export function buildRehearsalScenarios(
       badge: "PRE-TRIAL TRAP · TRCP 166a & 198",
       stationId: "S12",
       title: "Surviving Pre-Trial Summary Judgment & Admissions",
-      prompt: "Opposing counsel serves Requests for Admission and later sets a Motion for Summary Judgment hearing 21 days out. Which deadlines protect your case?",
-      script: "Under Texas Rule of Civil Procedure 198, written responses to Requests for Admission are due within 30 days to prevent deemed admissions. Under Rule 166a(c), my written Summary Judgment response and opposing evidence must be filed at least 7 days before the hearing.",
+      prompt: "Opposing counsel serves Requests for Admission and files a Motion for Summary Judgment today. Which deadlines protect your case?",
+      script: "Under Texas Rule of Civil Procedure 198, written responses to Requests for Admission are due within 30 days to prevent deemed admissions. Under amended Rule 166a (eff. March 1, 2026), my written Summary Judgment response and opposing evidence are due within 21 days after the motion is filed.",
       choices: [
         {
-          label: "Bring your response to the Summary Judgment hearing and hand it to the Judge in person.",
+          label: "Wait for a hearing notice and hand your response to the Judge in person.",
           correct: false,
-          feedback: "Fatal trap: under TRCP 166a(c), Summary Judgment responses and affidavits filed fewer than 7 days before the hearing can be disregarded unless you obtain written leave.",
+          feedback: "Fatal trap: under amended TRCP 166a (eff. Mar. 1, 2026), Summary Judgment responses are tied to the motion's filing date (21 days after filing), not the hearing date—late affidavits can be disregarded without written leave.",
         },
         {
-          label: "Answer Requests for Admission within 30 days (TRCP 198) AND file your MSJ response + evidence at least 7 days before the hearing (TRCP 166a(c)).",
+          label: "Answer Requests for Admission within 30 days (TRCP 198) AND file your MSJ response + evidence within 21 days after the motion is filed (TRCP 166a).",
           correct: true,
-          feedback: "Correct. Hitting both the 30-day TRCP 198 clock and the 7-day TRCP 166a(c) clock keeps your case alive for trial.",
+          feedback: "Correct. Hitting both the 30-day TRCP 198 clock and the 21-day TRCP 166a (2026) response clock keeps your case alive for trial.",
         },
         {
           label: "Skip answering Requests for Admission because you already explained your side in your Petition.",

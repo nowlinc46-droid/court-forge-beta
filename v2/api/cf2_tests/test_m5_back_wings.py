@@ -41,8 +41,8 @@ def test_m5_jp_clocks_and_trial_order(client):
     body = r.json()
     # JP has no mandatory TRCP 194.2 disclosures; only 30-day discovery response clock
     assert [c["kind"] for c in body["clocks"]["S11"]] == ["discovery_response"]
-    # MSJ 7 days before Feb 15 = Feb 8
-    assert body["clocks"]["S12"][0]["due_date"] == "2027-02-08"
+    # MSJ 21 days after Feb 15 filing (TRCP 166a, eff. Mar. 1, 2026) = Mar 8 (Mon)
+    assert body["clocks"]["S12"][0]["due_date"] == "2027-03-08"
     # JP Jury demand 14 days before Mar 15 = Mar 1
     assert body["clocks"]["S13"][0]["due_date"] == "2027-03-01"
     # Trial order has all 8 TRCP 265/268 steps

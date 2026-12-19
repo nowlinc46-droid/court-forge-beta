@@ -147,7 +147,7 @@ export const STATION_QA: Record<string, StationQa[]> = {
     {
       group: "motions",
       q: "8. What is a Motion for Summary Judgment — MSJ (TRCP 166a)?",
-      a: "Asks the judge to rule without a trial because undisputed evidence proves your case as a matter of law (Traditional, TRCP 166a(c)) or the other side has no evidence on an essential element after discovery (No-Evidence, TRCP 166a(i)). Requires 21 days' notice before hearing (14 days in JP).",
+      a: "Asks the judge to rule without a trial because undisputed evidence proves your case as a matter of law (Traditional, TRCP 166a) or the other side has no evidence on an essential element after discovery (No-Evidence, TRCP 166a). Under the March 1, 2026 TRCP 166a overhaul, responses are due 21 days after filing (replies 7 days later).",
     },
     {
       group: "motions",
@@ -263,8 +263,8 @@ export const STATION_QA: Record<string, StationQa[]> = {
       a: "Traditional MSJ (TRCP 166a(c)) argues the attached evidence proves there is no genuine fact dispute. No-Evidence MSJ (TRCP 166a(i)) challenges the other side to produce at least some evidence on a required element.",
     },
     {
-      q: "Why is the 7-day MSJ response deadline so strict?",
-      a: "Under TRCP 166a(c), your written response and opposing evidence must be filed and served at least 7 days before the hearing. Late responses may be ignored by the judge unless you obtain written leave.",
+      q: "Why is the 21-day MSJ response deadline so strict?",
+      a: "Under amended TRCP 166a (eff. March 1, 2026), your written response and opposing evidence must be filed and served within 21 days after the motion is filed (no longer tied to a hearing date), with the movant's reply due 7 days later. Late responses may be ignored without written leave.",
     },
     {
       q: "Is what we say in Mediation confidential?",

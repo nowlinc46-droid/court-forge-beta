@@ -596,12 +596,13 @@ def discovery_response_clock(received_on: date) -> ClockResult:
     )
 
 
-def msj_response_clock(hearing_on: date) -> ClockResult:
-    due = hearing_on - timedelta(days=7)
+def msj_response_clock(filed_on: date) -> ClockResult:
+    due, _, note = roll_non_court_day(filed_on + timedelta(days=21))
     return ClockResult(
-        "msj_response", "Summary Judgment response due", hearing_on, due,
-        "TRCP 166a(c)",
-        "Opposing affidavits or written response must be filed and served not later than 7 days before the hearing.",
+        "msj_response", "Summary Judgment response due (21 days after filing)", filed_on, due,
+        "TRCP 166a (eff. Mar. 1, 2026); TRCP 4",
+        "Under amended TRCP 166a (eff. Mar. 1, 2026), written response and opposing evidence are due 21 days after the motion is filed (movant's reply due 7 days after the response).",
+        note.strip(),
     )
 
 

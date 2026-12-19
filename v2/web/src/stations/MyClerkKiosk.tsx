@@ -553,7 +553,7 @@ export function MyClerkKiosk(props: {
                   ? "Choose your Texas criminal or record-clearing path below before speaking, typing, or dropping papers."
                   : caseData.track === "eviction"
                     ? caseData.role === "defendant"
-                      ? "🛡️ Tenant side active — 3-Day Notice Defect Check, Answer & Strict 5-Day Appeal (TRCP 510.9) armed."
+                      ? "🛡️ Tenant side active — 3-Day Notice Defect Check, Answer & Strict 5-Day Appeal (TRCP 510.19) armed."
                       : caseData.role === "plaintiff"
                         ? "🏠 Landlord side active — 3-Day Notice to Vacate (§ 24.005), JP Eviction Petition & SCRA armed."
                         : "Tap Landlord or Tenant below before speaking, typing, or dropping papers."
