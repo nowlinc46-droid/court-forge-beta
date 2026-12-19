@@ -1273,6 +1273,11 @@ class FamilyMetaIn(BaseModel):
     net_monthly_resources: float | None = None
     num_children: int | None = None
     other_household_children: int | None = None
+    uccjea_home_state: bool | None = None
+    tro_kind: str | None = None
+    respondent_stage: str | None = None
+    petition_filed_date: str | None = None
+    waiver_signed_date: str | None = None
 
 
 @router.get("/family/summary")
@@ -1345,6 +1350,20 @@ def update_family_meta(case_id: str, body: FamilyMetaIn, db: Session = Depends(g
         fmeta["num_children"] = max(0, int(body.num_children))
     if body.other_household_children is not None:
         fmeta["other_household_children"] = max(0, int(body.other_household_children))
+    if body.uccjea_home_state is not None:
+        fmeta["uccjea_home_state"] = bool(body.uccjea_home_state)
+    if body.tro_kind is not None:
+        tk = body.tro_kind.strip().lower()
+        if tk in ("tro", "po"):
+            fmeta["tro_kind"] = tk
+    if body.respondent_stage is not None:
+        rs = body.respondent_stage.strip().lower()
+        if rs in ("served", "waiver", "default"):
+            fmeta["respondent_stage"] = rs
+    if body.petition_filed_date is not None:
+        fmeta["petition_filed_date"] = body.petition_filed_date.strip()
+    if body.waiver_signed_date is not None:
+        fmeta["waiver_signed_date"] = body.waiver_signed_date.strip()
     case.family_meta = fmeta
     db.commit()
     return get_family_summary(case_id, db)

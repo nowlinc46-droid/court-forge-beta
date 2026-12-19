@@ -321,9 +321,12 @@ def compute_family_clocks(
         None,
     )
 
+    pet_date = (pet_filing.file_stamp_date if pet_filing and pet_filing.file_stamp_date else None) or _parse_iso_date(meta.get("petition_filed_date"))
+    waiver_meta_date = _parse_iso_date(meta.get("waiver_signed_date"))
+
     # 1. 60-Day Divorce Waiting Period (Tex. Fam. Code § 6.702)
-    if subtrack == "divorce" and pet_filing and pet_filing.file_stamp_date:
-        raw_due = pet_filing.file_stamp_date + timedelta(days=60)
+    if subtrack == "divorce" and pet_date:
+        raw_due = pet_date + timedelta(days=60)
         due, _, roll_note = clocks.roll_non_court_day(raw_due)
         roll_note = roll_note.strip()
         basis = (
@@ -337,7 +340,7 @@ def compute_family_clocks(
                 "kind": "tx_family_60d_wait",
                 "station_id": "S08",
                 "label": "60-Day Divorce Waiting Period (Earliest Prove-Up)",
-                "trigger_date": pet_filing.file_stamp_date.isoformat(),
+                "trigger_date": pet_date.isoformat(),
                 "due_date": due.isoformat(),
                 "roll_note": roll_note,
                 "rule_cite": "Tex. Fam. Code § 6.702",
@@ -347,16 +350,20 @@ def compute_family_clocks(
         )
 
     # 2. Post-Filing Waiver of Service Trap Guard (Tex. Fam. Code § 6.4035)
-    if waiver_filing:
-        waiver_date = _parse_iso_date((waiver_filing.content or {}).get("signed_date")) or waiver_filing.file_stamp_date
-        if pet_filing and pet_filing.file_stamp_date and waiver_date and waiver_date <= pet_filing.file_stamp_date:
+    if waiver_filing or waiver_meta_date:
+        waiver_date = (
+            (_parse_iso_date((waiver_filing.content or {}).get("signed_date")) or waiver_filing.file_stamp_date)
+            if waiver_filing
+            else waiver_meta_date
+        )
+        if pet_date and waiver_date and waiver_date <= pet_date:
             out.append(
                 {
                     "kind": "tx_family_waiver_defect",
                     "station_id": "S09",
                     "label": "INVALID WAIVER WARNING — Signed On/Before Petition Filing",
                     "trigger_date": waiver_date.isoformat(),
-                    "due_date": pet_filing.file_stamp_date.isoformat(),
+                    "due_date": pet_date.isoformat(),
                     "roll_note": "",
                     "rule_cite": "Tex. Fam. Code § 6.4035(a)",
                     "basis": (

@@ -86,6 +86,15 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
     lead_doc: { id: string; title: string; date_field: string } | null;
     companion_docs: { id: string; title: string }[];
   } | null>(null);
+  const [famPetitionFiled, setFamPetitionFiled] = useState<"yes" | "no" | null>(null);
+  const [famDocChain, setFamDocChain] = useState<{
+    branch_code: string;
+    branch_label: string;
+    lead_question: string;
+    lead_doc: { id: string; title: string; date_field: string } | null;
+    waiver_doc?: { id: string; title: string; date_field: string } | null;
+    companion_docs: { id: string; title: string }[];
+  } | null>(null);
   const [noticeKind, setNoticeKind] = useState("dtpa_60");
   const [autoJumpedId, setAutoJumpedId] = useState("");
 
@@ -105,6 +114,10 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
     api.getS02(id).then((d2) => setFacts(d2.facts || [])).catch(() => null);
     if ((caseData?.track || "civil") === "family") {
       api.getFamilySummary(id).then(setFamilySummary).catch(() => null);
+      api.getKitSpec(id).then((ks) => {
+        const dc = (ks as unknown as { doc_chain?: typeof famDocChain })?.doc_chain;
+        if (dc) setFamDocChain(dc);
+      }).catch(() => null);
     } else if ((caseData?.track || "civil") === "criminal") {
       api.getCriminalSummary(id).then(setCriminalSummary).catch(() => null);
     } else if ((caseData?.track || "civil") === "eviction") {
@@ -820,12 +833,108 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
               <b style={{ color: "#93c5fd" }}>
                 👨‍👩‍👧 TEXAS FAMILY CLOCKS &amp; CLERICAL SUPPORT ESTIMATOR (Tex. Fam. Code § 154.125)
               </b>
-              {familySummary?.minor_initials?.length ? (
-                <span className="chip chip-mini chip-on" style={{ cursor: "default" }}>
-                  TRCP 21c Minors: {familySummary.minor_initials.join(", ")}
-                </span>
-              ) : null}
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                {famDocChain?.branch_label ? (
+                  <span className="chip chip-mini chip-on" style={{ cursor: "default" }}>
+                    ✓ {famDocChain.branch_label}
+                  </span>
+                ) : null}
+                {familySummary?.minor_initials?.length ? (
+                  <span className="chip chip-mini chip-on" style={{ cursor: "default" }}>
+                    TRCP 21c Minors: {familySummary.minor_initials.join(", ")}
+                  </span>
+                ) : null}
+              </div>
             </div>
+
+            {famDocChain?.lead_doc ? (
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 8,
+                  padding: "9px 11px",
+                  borderRadius: 8,
+                  background: "rgba(15,23,42,0.65)",
+                  border: "1px solid rgba(96,165,250,0.4)",
+                }}
+              >
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                  <b style={{ color: "#f8fafc", fontSize: 12.5 }}>{famDocChain.lead_question}</b>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className={famPetitionFiled === "yes" ? "chip chip-mini chip-on" : "chip chip-mini"}
+                    onClick={() => setFamPetitionFiled("yes")}
+                  >
+                    {famPetitionFiled === "yes" ? "✓ " : ""}Yes — Upload File-Stamped Copy
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className={famPetitionFiled === "no" ? "chip chip-mini chip-on" : "chip chip-mini"}
+                    onClick={() => setFamPetitionFiled("no")}
+                  >
+                    {famPetitionFiled === "no" ? "✓ " : ""}No — Need Forms
+                  </button>
+                </div>
+
+                {famPetitionFiled === "yes" ? (
+                  <DropZone
+                    busy={busy}
+                    label={`📂 Upload File-Stamped ${famDocChain.lead_doc.title} (sets Date: ${selectedIso})`}
+                    hint="Tap the filing date on the calendar below first if different from today. Arms the 60-day Divorce wait (§ 6.702) / 14-day TRO / 30-day Disclosures."
+                    accept=".pdf,.txt,image/*"
+                    onFile={async (f) => {
+                      setBusy(true);
+                      setErr("");
+                      try {
+                        await api.uploadExhibit(id, f);
+                        const res = await api.saveFamilyMeta(id, { [famDocChain.lead_doc!.date_field]: selectedIso } as Record<string, unknown>);
+                        setFamilySummary(res);
+                        setSvcNotice(`✓ ${famDocChain.lead_doc!.title} uploaded (${f.name}) & date set to ${selectedIso}.`);
+                        bumpGate();
+                      } catch (e) {
+                        setErr(e instanceof ApiError ? e.message : "Could not upload Family filing.");
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  />
+                ) : null}
+
+                {famPetitionFiled === "no" ? (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    <a
+                      className="tap tap-go doc-link"
+                      href={`/api/v2/library42/${famDocChain.lead_doc.id}/pdf`}
+                      download
+                    >
+                      ⬇ Lead: {famDocChain.lead_doc.title} (.pdf)
+                    </a>
+                    {famDocChain.waiver_doc ? (
+                      <a
+                        className="chip chip-mini doc-link"
+                        href={`/api/v2/library42/${famDocChain.waiver_doc.id}/pdf`}
+                        download
+                      >
+                        ⬇ {famDocChain.waiver_doc.title} (.pdf)
+                      </a>
+                    ) : null}
+                    {(famDocChain.companion_docs || []).map((cd) => (
+                      <a
+                        key={cd.id}
+                        className="chip chip-mini doc-link"
+                        href={`/api/v2/library42/${cd.id}/pdf`}
+                        download
+                      >
+                        ⬇ {cd.title} (.pdf)
+                      </a>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             {familySummary?.clocks?.length ? (
               <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 {familySummary.clocks.map((fc) => (

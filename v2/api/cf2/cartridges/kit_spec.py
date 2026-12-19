@@ -722,43 +722,200 @@ def _family_kit_spec(case: Case) -> dict[str, Any]:
         ],
     }
 
-    step3 = {
-        "step": 3,
-        "title": "3. Quick Texas Family Guardrails (TRCP 21c & Statutory Checks)",
-        "mode": "toggles_then_next",
-        "groups": [
-            {
-                "label": "Tap any that apply:",
-                "choices": [
-                    {
-                        "id": "has_children",
-                        "label": "🧒 Minor Children (Auto-Redacted to Initials)",
-                        "active": bool(fmeta.get("has_children")),
-                        "family_patch": {"has_children": not bool(fmeta.get("has_children"))},
-                    },
-                    {
-                        "id": "agreed_mode",
-                        "label": "🤝 Agreed / Uncontested",
-                        "active": bool(fmeta.get("agreed_mode")),
-                        "family_patch": {"agreed_mode": not bool(fmeta.get("agreed_mode"))},
-                    },
-                    {
-                        "id": "residency_confirmed",
-                        "label": "📍 TX 6mo / County 90d Residency Met",
-                        "active": bool(fmeta.get("residency_confirmed")),
-                        "family_patch": {"residency_confirmed": not bool(fmeta.get("residency_confirmed"))},
-                    },
-                    {
-                        "id": "family_violence_flag",
-                        "label": "⚠️ Safety / Family Violence (§ 6.702(c))",
-                        "active": bool(fmeta.get("family_violence_flag")),
-                        "family_patch": {"family_violence_flag": not bool(fmeta.get("family_violence_flag"))},
-                    },
-                ],
-            }
-        ],
-        "next_label": "Next: Drop Papers or Tell Your Story →",
-    }
+    # Step 3: Explicit Yes/No Hard Statutory Gates per Family Branch (F1-F4)
+    if role == "defendant":
+        # Branch F4: Respondent
+        r_stage = str(fmeta.get("respondent_stage") or "").strip().lower()
+        step3 = {
+            "step": 3,
+            "title": "3. Respondent Statutory Gate (Answer / Waiver § 6.4035 / Default)",
+            "mode": "toggles_then_next",
+            "groups": [
+                {
+                    "label": "Where does this family case stand right now?",
+                    "choices": [
+                        {
+                            "id": "resp_served",
+                            "label": "Served Petition (Answer Due Monday After 20d — TRCP 99(b))",
+                            "active": r_stage == "served",
+                            "s01_patch": {"posture": "served"},
+                            "family_patch": {"respondent_stage": "served"},
+                        },
+                        {
+                            "id": "resp_waiver",
+                            "label": "Asked to Sign Waiver (Sign ONLY After Filing — § 6.4035)",
+                            "active": r_stage == "waiver",
+                            "s01_patch": {"posture": "served"},
+                            "family_patch": {"respondent_stage": "waiver", "agreed_mode": True},
+                        },
+                        {
+                            "id": "resp_default",
+                            "label": "Default Entered (30-Day Craddock Set-Aside — TRCP 329b)",
+                            "active": r_stage == "default",
+                            "s01_patch": {"posture": "judgment"},
+                            "family_patch": {"respondent_stage": "default"},
+                        },
+                    ],
+                }
+            ],
+            "next_label": "Upload Served Petition & Citation →",
+        }
+    elif sub == "sapcr":
+        # Branch F2: Petitioner SAPCR
+        step3 = {
+            "step": 3,
+            "title": "3. SAPCR Statutory Gates (UCCJEA § 152.201 & Path)",
+            "mode": "toggles_then_next",
+            "groups": [
+                {
+                    "label": "Has the child lived in Texas for at least 6 months? (UCCJEA § 152.201)",
+                    "choices": [
+                        {
+                            "id": "uccjea_yes",
+                            "label": "Yes — Texas Home State (§ 152.201)",
+                            "active": fmeta.get("uccjea_home_state") is True,
+                            "family_patch": {"uccjea_home_state": True, "has_children": True},
+                        },
+                        {
+                            "id": "uccjea_no",
+                            "label": "No — Less Than 6 Months (Check UCCJEA / Emergency)",
+                            "active": fmeta.get("uccjea_home_state") is False,
+                            "family_patch": {"uccjea_home_state": False, "has_children": True},
+                        },
+                    ],
+                },
+                {
+                    "label": "Is the other parent agreeing to sign? (Agreed vs. Contested)",
+                    "choices": [
+                        {
+                            "id": "sapcr_agreed",
+                            "label": "Yes — Agreed / Uncontested (Post-Filing Waiver)",
+                            "active": fmeta.get("agreed_mode") is True,
+                            "family_patch": {"agreed_mode": True, "has_children": True},
+                        },
+                        {
+                            "id": "sapcr_contested",
+                            "label": "No — Contested (Constable Service)",
+                            "active": fmeta.get("agreed_mode") is False,
+                            "family_patch": {"agreed_mode": False, "has_children": True},
+                        },
+                    ],
+                },
+            ],
+            "next_label": "Upload Prior Orders or Pay Stubs →",
+        }
+    elif sub == "tro_po":
+        # Branch F3: Petitioner Emergency TRO / Protective Order
+        tk = str(fmeta.get("tro_kind") or "").strip().lower()
+        step3 = {
+            "step": 3,
+            "title": "3. Emergency Relief & Privacy Gates (TRCP 680 & TRCP 21c)",
+            "mode": "toggles_then_next",
+            "groups": [
+                {
+                    "label": "Which emergency order do you need?",
+                    "choices": [
+                        {
+                            "id": "tro_ex_parte",
+                            "label": "Ex Parte TRO — Immediate Harm (14-Day Clock — TRCP 680)",
+                            "active": tk == "tro",
+                            "family_patch": {"tro_kind": "tro"},
+                        },
+                        {
+                            "id": "tro_fv_po",
+                            "label": "Family Violence Protective Order (§ 82.002 / § 6.702(c))",
+                            "active": tk == "po",
+                            "family_patch": {"tro_kind": "po", "family_violence_flag": True},
+                        },
+                    ],
+                },
+                {
+                    "label": "Are minor children involved? (TRCP 21c Initials Only)",
+                    "choices": [
+                        {
+                            "id": "tro_minors_yes",
+                            "label": "Yes — Minor Children (Auto-Redacted to Initials)",
+                            "active": fmeta.get("has_children") is True,
+                            "family_patch": {"has_children": True},
+                        },
+                        {
+                            "id": "tro_minors_no",
+                            "label": "No — Adults / Property Only",
+                            "active": fmeta.get("has_children") is False,
+                            "family_patch": {"has_children": False},
+                        },
+                    ],
+                },
+            ],
+            "next_label": "Upload Safety Texts, Photos, or Police Reports →",
+        }
+    else:
+        # Branch F1: Petitioner Divorce (Title 1)
+        step3 = {
+            "step": 3,
+            "title": "3. Texas Divorce Statutory Gates (§ 6.301, TRCP 21c & § 6.702)",
+            "mode": "toggles_then_next",
+            "groups": [
+                {
+                    "label": "TX 6-month & County 90-day residency met? (§ 6.301)",
+                    "choices": [
+                        {
+                            "id": "res_yes",
+                            "label": "Yes — Residency Met (§ 6.301)",
+                            "active": fmeta.get("residency_confirmed") is True,
+                            "family_patch": {"residency_confirmed": True},
+                        },
+                        {
+                            "id": "res_no",
+                            "label": "No — Not Yet Met (Cannot File Divorce in This County)",
+                            "active": fmeta.get("residency_confirmed") is False,
+                            "family_patch": {"residency_confirmed": False},
+                        },
+                    ],
+                },
+                {
+                    "label": "Are there minor children of the marriage? (TRCP 21c)",
+                    "choices": [
+                        {
+                            "id": "div_minors_yes",
+                            "label": "Yes — Minor Children (Initials Only + Support/SPO)",
+                            "active": fmeta.get("has_children") is True,
+                            "family_patch": {"has_children": True},
+                        },
+                        {
+                            "id": "div_minors_no",
+                            "label": "No Minor Children",
+                            "active": fmeta.get("has_children") is False,
+                            "family_patch": {"has_children": False},
+                        },
+                    ],
+                },
+                {
+                    "label": "Agreed, Contested, or Safety Waiver (§ 6.702(c))?",
+                    "choices": [
+                        {
+                            "id": "div_agreed",
+                            "label": "Agreed / Uncontested (Post-Filing Waiver § 6.4035)",
+                            "active": fmeta.get("agreed_mode") is True and not bool(fmeta.get("family_violence_flag")),
+                            "family_patch": {"agreed_mode": True, "family_violence_flag": False},
+                        },
+                        {
+                            "id": "div_contested",
+                            "label": "Contested (Constable Service)",
+                            "active": fmeta.get("agreed_mode") is False and not bool(fmeta.get("family_violence_flag")),
+                            "family_patch": {"agreed_mode": False, "family_violence_flag": False},
+                        },
+                        {
+                            "id": "div_safety",
+                            "label": "⚠️ Family Violence Flag (60-Day Wait Waiver § 6.702(c))",
+                            "active": bool(fmeta.get("family_violence_flag")),
+                            "family_patch": {"family_violence_flag": True, "agreed_mode": False},
+                        },
+                    ],
+                },
+            ],
+            "next_label": "Upload Marriage Cert, Orders, or Pay Stubs →",
+        }
 
     if role == "defendant":
         step4_prompt = "Drop the Petition you were served with — or tell me the date you were served, county, and key facts below so we arm your Answer & 30-day Financial Disclosure clocks."
@@ -804,6 +961,57 @@ def _family_kit_spec(case: Case) -> dict[str, Any]:
         fam_next_station = "S08"
         fam_next_cta = "Continue to Family Petition Filing Kit (S08) →"
 
+    # 4-Branch Exact Texas Family Next-Document Chain (F1-F4)
+    if role == "defendant":
+        fam_doc_chain = {
+            "branch_code": "F4",
+            "branch_label": "Respondent — Family Answer & 30d Financial Disclosures",
+            "lead_question": "1. Have you filed your Respondent's Original Answer (Family)?",
+            "lead_doc": {"id": "tx_fam_04_respondents_original_answer_family", "title": "Respondent's Original Answer — Family (TRCP 92)", "date_field": "petition_filed_date"},
+            "companion_docs": [
+                {"id": "tx_fam_05_financial_info_statement", "title": "Financial Information Statement (30-Day Disclosures — TRCP 194.2(c))"},
+                {"id": "tx_13_certificate_of_service", "title": "Certificate of Service (TRCP 21a)"},
+            ],
+        }
+    elif sub == "tro_po":
+        fam_doc_chain = {
+            "branch_code": "F3",
+            "branch_label": "Petitioner — Emergency TRO / Temporary Orders (14-Day TRCP 680)",
+            "lead_question": "1. Have you filed your Sworn Application for TRO & Proposed Ex Parte Order?",
+            "lead_doc": {"id": "tx_fam_07_tro_application_affidavit", "title": "Application for TRO & Temporary Orders (TRCP 680)", "date_field": "petition_filed_date"},
+            "companion_docs": [
+                {"id": "tx_fam_12_proposed_tro_order", "title": "Proposed Ex Parte TRO & Order Setting Hearing (14d)"},
+                {"id": "tx_02_civil_case_info_sheet", "title": "Civil Case Information Sheet (TRCP 78a)"},
+            ],
+        }
+    elif sub == "sapcr":
+        fam_doc_chain = {
+            "branch_code": "F2",
+            "branch_label": "Petitioner — Custody & Support SAPCR (Title 5)",
+            "lead_question": "1. Have you filed your Original Petition in SAPCR (District Court)?",
+            "lead_doc": {"id": "tx_fam_02_original_petition_sapcr", "title": "Original Petition in SAPCR (Title 5)", "date_field": "petition_filed_date"},
+            "companion_docs": [
+                {"id": "tx_02_civil_case_info_sheet", "title": "Civil Case Information Sheet (TRCP 78a)"},
+                {"id": "tx_fam_11_support_and_espo_summary", "title": "Guideline Child Support & Expanded SPO Summary"},
+                {"id": "tx_fam_09_spo_parenting_plan_worksheet", "title": "SPO / Expanded SPO Parenting Plan Worksheet"},
+                {"id": "tx_fam_06_final_decree_proveup_checklist", "title": "Agreed Final Order & Prove-Up Worksheet"},
+            ],
+        }
+    else:
+        fam_doc_chain = {
+            "branch_code": "F1",
+            "branch_label": "Petitioner — Texas Divorce (Title 1 · 60-Day Wait § 6.702)",
+            "lead_question": "1. Have you filed your Original Petition for Divorce (starts 60-day clock)?",
+            "lead_doc": {"id": "tx_fam_01_original_petition_divorce", "title": "Original Petition for Divorce (Tex. Fam. Code § 6.301)", "date_field": "petition_filed_date"},
+            "waiver_doc": {"id": "tx_fam_03_waiver_of_service", "title": "Waiver of Service ONLY (Sign AFTER Filing — § 6.4035)", "date_field": "waiver_signed_date"},
+            "companion_docs": [
+                {"id": "tx_02_civil_case_info_sheet", "title": "Civil Case Information Sheet (TRCP 78a)"},
+                {"id": "tx_fam_08_bvs_vs165_checklist", "title": "BVS Form VS-165, Standing Orders & IWO Checklist"},
+                {"id": "tx_fam_06_final_decree_proveup_checklist", "title": "Agreed Final Decree & Prove-Up Worksheet (Day 61+)"},
+                {"id": "tx_fam_10_uncontested_proveup_script", "title": "Uncontested Texas Prove-Up Hearing Script"},
+            ],
+        }
+
     return {
         "kit_id": f"tx_family_{'respondent' if role == 'defendant' else sub}",
         "track": "family",
@@ -820,6 +1028,7 @@ def _family_kit_spec(case: Case) -> dict[str, Any]:
         "summary_pills": summary_pills,
         "calendar_actions": [],
         "packet_docs": packet_docs,
+        "doc_chain": fam_doc_chain,
         "show_safety_hotline": bool(sub == "tro_po" or fmeta.get("family_violence_flag")),
     }
 
