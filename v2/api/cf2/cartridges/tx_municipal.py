@@ -67,8 +67,10 @@ DEFAULT_MUNICIPAL_META: dict[str, Any] = {
 
 
 def municipal_price_cents() -> int:
+    if (os.getenv("CF2_MUNICIPAL_FREE_E2E") or "on").strip().lower() in ("on", "1", "true", "yes"):
+        return 0
     try:
-        return max(100, int(os.getenv("CF2_MUNICIPAL_PRICE_CENTS") or "2000"))
+        return max(0, int(os.getenv("CF2_MUNICIPAL_PRICE_CENTS") or "2000"))
     except ValueError:
         return 2000
 
@@ -78,7 +80,9 @@ WHOP_CIVIL_SUITE_URL = "https://whop.com/courtforge-pro-se-courthouse/products/f
 
 
 def is_municipal_kit_unlocked(case_m6_state: dict[str, Any] | None, has_whop_entitlement: bool = False) -> bool:
-    """Return True when $20 Full Resolution Kit is unlocked (Whop/Stripe paid or local paywall off)."""
+    """Return True when Traffic Ticket Resolution Kit is unlocked (100% Free E2E by default; set CF2_MUNICIPAL_FREE_E2E=off to re-enable paywall)."""
+    if (os.getenv("CF2_MUNICIPAL_FREE_E2E") or "on").strip().lower() in ("on", "1", "true", "yes"):
+        return True
     mode = (os.getenv("CF2_PAYWALL_MODE") or "off").strip().lower()
     if mode in ("off", "0", "false", "disabled", "beta_earned"):
         return True

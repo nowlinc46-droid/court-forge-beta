@@ -16,6 +16,7 @@ from cf2.models import Case, User
 def test_whop_paywall_blocks_unpaid_and_webhook_auto_unlocks(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("CF2_AUTH_REQUIRED", "off")
     monkeypatch.setenv("CF2_PAYWALL_MODE", "whop")
+    monkeypatch.setenv("CF2_MUNICIPAL_FREE_E2E", "off")
     monkeypatch.setenv("CF2_ENABLED_TRACKS", "civil,family,municipal")
     monkeypatch.setenv("CF2_WHOP_WEBHOOK_SECRET", "whop_test_secret_123")
     import uuid

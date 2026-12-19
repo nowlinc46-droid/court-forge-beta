@@ -51,6 +51,7 @@ from cf2.routes_m4 import router as m4_router
 from cf2.routes_m5 import router as m5_router
 from cf2.routes_m6 import router as m6_router
 from cf2.routes_pins import router as pins_router
+from cf2.routes_seo import router as seo_router
 from cf2.routes_services import beta_router, router as services_router
 from cf2.routes_truth import router as truth_router
 
@@ -75,6 +76,7 @@ app.include_router(m6_router)
 app.include_router(assistant_router)
 app.include_router(transcribe_router)
 app.include_router(pins_router)
+app.include_router(seo_router)
 app.include_router(services_router)
 app.include_router(truth_router)
 
@@ -552,6 +554,7 @@ def serve_robots():
         "Allow: /\n"
         "Allow: /welcome\n"
         "Allow: /terms\n"
+        "Allow: /tx/\n"
         "Allow: /privacy\n"
         "Allow: /disclaimer\n"
         "Disallow: /api/\n"
@@ -566,6 +569,10 @@ def serve_sitemap():
     urls = [
         (f"{origin}/", "1.0"),
         (f"{origin}/welcome", "0.9"),
+        (f"{origin}/tx/traffic-ticket", "0.95"),
+        (f"{origin}/tx/eviction", "0.95"),
+        (f"{origin}/tx/civil-lawsuit", "0.95"),
+        (f"{origin}/tx/family-divorce", "0.95"),
         (f"{origin}/terms", "0.3"),
         (f"{origin}/privacy", "0.3"),
         (f"{origin}/disclaimer", "0.3"),

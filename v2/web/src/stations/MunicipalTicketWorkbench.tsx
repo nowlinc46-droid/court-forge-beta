@@ -762,11 +762,11 @@ export function MunicipalTicketWorkbench() {
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
               <b style={{ fontSize: 13, color: summary?.kit_unlocked ? "#6ee7b7" : "#f2c14e" }}>
                 {summary?.kit_unlocked
-                  ? "✓ FULL TRAFFIC RESOLUTION KIT UNLOCKED"
+                  ? "✓ 100% FREE TEXAS TRAFFIC RESOLUTION KIT (CCP CH. 45A)"
                   : `⚡ OPTIONAL ${summary?.kit_price_display || "$20.00"} ONE-TIME FULL RESOLUTION KIT`}
               </b>
               <span style={{ fontSize: 11, color: "#cbd5e1" }}>
-                {summary?.kit_unlocked ? "Pre-filled printable motions & tracking active" : "Skip drafting from scratch · One-time fee"}
+                {summary?.kit_unlocked ? "Pre-filled printable motions, Step Card & .ics reminders — $0.00" : "Skip drafting from scratch · One-time fee"}
               </span>
             </div>
 
@@ -784,7 +784,7 @@ export function MunicipalTicketWorkbench() {
                     href={`/api/v2/cases/${id}/municipal/kit.zip?door=${encodeURIComponent(selectedDoor?.id || "deferred")}`}
                     download
                   >
-                    📦 Download Pre-Filled Resolution Kit (.zip · {selectedDoor?.title.split(" — ")[0] || "Motion"} + Step Card)
+                    📦 Download Free Pre-Filled Resolution Kit (.zip · {selectedDoor?.title.split(" — ")[0] || "Motion"} + Step Card)
                   </a>
                   <a className="chip chip-mini doc-link" href={`/api/v2/cases/${id}/calendar.ics`} download>
                     📅 Export Deadlines (.ics)

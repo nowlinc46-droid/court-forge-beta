@@ -14,6 +14,7 @@ def test_tx_municipal_free_roadmap_and_20_dollar_kit_gate(monkeypatch: pytest.Mo
     monkeypatch.setenv("CF2_AUTH_REQUIRED", "off")
     monkeypatch.setenv("CF2_ENABLED_TRACKS", "civil,family,municipal")
     monkeypatch.setenv("CF2_PAYWALL_MODE", "stripe")
+    monkeypatch.setenv("CF2_MUNICIPAL_FREE_E2E", "off")
     monkeypatch.setenv("CF2_MUNICIPAL_PRICE_CENTS", "2000")
     monkeypatch.delenv("STRIPE_SECRET_KEY", raising=False)
 

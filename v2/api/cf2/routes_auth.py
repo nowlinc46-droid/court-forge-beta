@@ -89,9 +89,7 @@ def _google_client_id() -> str:
 
 
 def dev_emails() -> set[str]:
-    raw = os.getenv("CF2_DEV_EMAILS")
-    if raw is None:
-        raw = "nowlinc46@gmail.com"
+    raw = os.getenv("CF2_DEV_EMAILS") or ""
     return {e.strip().lower() for e in raw.split(",") if e.strip()}
 
 
@@ -102,10 +100,8 @@ def is_dev_user(user: User | None) -> bool:
 
 
 def vip_emails() -> set[str]:
-    """Comma-separated VIP beta tester emails (paid access across all wings, normal per-user case privacy)."""
-    raw = os.getenv("CF2_VIP_EMAILS")
-    if raw is None:
-        raw = "ramking0913@gmail.com"
+    """Comma-separated VIP beta tester emails (empty by default — no special privileges)."""
+    raw = os.getenv("CF2_VIP_EMAILS") or ""
     return {e.strip().lower() for e in raw.split(",") if e.strip()}
 
 

@@ -38,9 +38,10 @@ def test_cross_user_isolation_and_unauthenticated_rejection(monkeypatch: pytest.
         )
         assert up.status_code in (200, 201)
 
-        # Unauthenticated caller MUST be rejected (401 or 403)
+        # Unauthenticated caller MUST be rejected (401 or 403), including on Free E2E ticket kit
         assert client_anon.get(f"/api/v2/cases/{cid_a}").status_code in (401, 403)
         assert client_anon.get(f"/api/v2/cases/{cid_a}/binder.pdf").status_code in (401, 403)
+        assert client_anon.get(f"/api/v2/cases/{cid_a}/municipal/kit.zip?door=deferred").status_code in (401, 403)
         assert client_anon.delete(f"/api/v2/cases/{cid_a}").status_code in (401, 403)
 
         # User B MUST NOT read, mutate, download, or delete User A's case (403 or 404)
@@ -53,9 +54,9 @@ def test_cross_user_isolation_and_unauthenticated_rejection(monkeypatch: pytest.
         assert client_b.get(f"/api/v2/cases/{cid_a}/stations/S04").status_code in (403, 404)
         assert client_b.delete(f"/api/v2/cases/{cid_a}").status_code in (403, 404)
 
-        # Unpaid User A cannot bypass Whop 402 paywall on binder or ticket kit
+        # Unpaid User A cannot bypass Whop 402 paywall on Civil binder, while signed-in Ticket kit is Free E2E (200)
         assert client_a.get(f"/api/v2/cases/{cid_a}/binder.pdf").status_code == 402
-        assert client_a.get(f"/api/v2/cases/{cid_a}/municipal/kit.zip?door=deferred").status_code == 402
+        assert client_a.get(f"/api/v2/cases/{cid_a}/municipal/kit.zip?door=deferred").status_code == 200
 
         # Corrupt / malformed file uploads must NEVER cause a 500 server crash
         corrupt_bytes = b"NOT_A_REAL_PDF_OR_IMAGE_\x00\xff\xfe_GARBAGE"

@@ -214,7 +214,11 @@ export function AuthGateModal(props: {
             <button type="button" className="chip chip-mini" onClick={props.onClose}>
               ✕ Close
             </button>
-          ) : null}
+          ) : (
+            <a href="/welcome" className="chip chip-mini" style={{ textDecoration: "none" }}>
+              ← Landing Page
+            </a>
+          )}
         </div>
 
         {/* Transparent Pricing Strip — Always Visible on Sign-In */}
@@ -229,32 +233,33 @@ export function AuthGateModal(props: {
             lineHeight: 1.45,
           }}
         >
-          <b style={{ color: "#f2c14e" }}>Free Check-In, Deadlines &amp; Guide ($0)</b> — no card needed until you download a kit.
+          <b style={{ color: "#f2c14e" }}>Free Sign-In · Traffic Tickets 100% Free ($0)</b> — no card needed to sign in.
           <br />
-          Optional One-Time eFile Kits:{" "}
-          <span>🚦 Tickets <b>$20</b></span> · <span>🏠 Housing <b>$49</b></span> · <span>⚖️ Civil <b>$100</b></span> ·{" "}
+          <span>🚦 Tickets <b>$0 FREE</b></span> · <span>🏠 Housing <b>$49</b></span> · <span>⚖️ Civil <b>$100</b></span> ·{" "}
           <span>👨‍👩‍👧 Family <b>$129</b></span>
         </div>
 
-        {/* Mode Switcher: Real Case Sign-In vs Demo Preview */}
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          <button
-            type="button"
-            className={mode === "signin" ? "chip chip-mini chip-on" : "chip chip-mini"}
-            style={{ flex: 1 }}
-            onClick={() => setMode("signin")}
-          >
-            🔑 Sign In
-          </button>
-          <button
-            type="button"
-            className={mode === "demo" ? "chip chip-mini chip-on" : "chip chip-mini"}
-            style={{ flex: 1 }}
-            onClick={() => setMode("demo")}
-          >
-            🎬 Demo
-          </button>
-        </div>
+        {/* Mode Switcher: only show Demo tab if explicitly enabled */}
+        {props.onEnterDemo ? (
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className={mode === "signin" ? "chip chip-mini chip-on" : "chip chip-mini"}
+              style={{ flex: 1 }}
+              onClick={() => setMode("signin")}
+            >
+              🔑 Sign In
+            </button>
+            <button
+              type="button"
+              className={mode === "demo" ? "chip chip-mini chip-on" : "chip chip-mini"}
+              style={{ flex: 1 }}
+              onClick={() => setMode("demo")}
+            >
+              🎬 Demo
+            </button>
+          </div>
+        ) : null}
 
         {mode === "demo" ? (
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>

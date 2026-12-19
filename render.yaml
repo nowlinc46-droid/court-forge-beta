@@ -21,9 +21,11 @@ services:
       - key: CF2_MAX_CASES_PER_USER
         value: "1"
       - key: CF2_DEV_EMAILS
-        value: "nowlinc46@gmail.com"
+        value: ""
       - key: CF2_VIP_EMAILS
-        value: "ramking0913@gmail.com"
+        value: ""
+      - key: CF2_MUNICIPAL_FREE_E2E
+        value: "on"
       - key: CF2_BINDER_PRICE_CENTS
         value: "10000"
       - key: CF2_BETA_INVITE_CODE

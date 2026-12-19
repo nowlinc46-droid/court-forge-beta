@@ -101,6 +101,12 @@ export function App() {
         const jurs = await api.getJurisdictions().catch(() => null);
         if (jurs?.enabled) setJurisdictions(jurs.enabled);
 
+        // Strict Auth Gate: when CF2_AUTH_REQUIRED=on and user is not signed in,
+        // stop here and show ONLY the Sign-In gate (no demo/guest bypass into the app).
+        if (me?.auth_required && !me.authenticated) {
+          return;
+        }
+
         if (qsMode === "demo") {
           window.history.replaceState({}, "", window.location.pathname);
           const initialDemoTrack: "civil" | "family" | "municipal" | "eviction" =
@@ -119,11 +125,6 @@ export function App() {
             }
             return;
           }
-        }
-
-        // If Beta Auth is required and user is not signed in, stop here and show Demo / Sign-In modal (zero guest DB writes)
-        if (me?.auth_required && !me.authenticated) {
-          return;
         }
 
         const saved = (me?.authenticated && me.active_case_id) || qsCase || localStorage.getItem(CASE_KEY);
@@ -1074,16 +1075,6 @@ export function App() {
           forced={auth.auth_required && !auth.authenticated && !demoMode}
           intendedTrack={intendedTrack}
           onClose={() => setAuthModalOpen(false)}
-          onEnterDemo={async () => {
-            const c = await api.getDemoCase().catch(() => null);
-            if (!c) return;
-            setDemoMode(true);
-            setAuthModalOpen(false);
-            setCase(c);
-            send({ type: "SYNC", station: c.current_station });
-            view("S01");
-            setHallView(true);
-          }}
           onAuthenticated={async (activeCaseId) => {
             setDemoMode(false);
             setAuthModalOpen(false);
