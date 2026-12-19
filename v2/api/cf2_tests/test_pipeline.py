@@ -106,6 +106,33 @@ def test_s10_fork_a_answer_and_fork_b_default_green_stage6(client):
     # Fork B — Default Judgment Packet drop
     c2 = client.post("/api/v2/cases").json()["id"]
     client.put(f"/api/v2/cases/{c2}/stations/S01", json={"role": "plaintiff", "court_tier": "jp", "county": "Travis", "posture": "pre_suit", "unlock_prep": True})
+    from cf2.db import SessionLocal
+    from cf2.models import Case
+
+    with SessionLocal() as db:
+        case = db.get(Case, c2)
+        unlocked = list(case.unlocked or [])
+        for station in ("S09", "S10"):
+            if station not in unlocked:
+                unlocked.append(station)
+        case.unlocked = unlocked
+        db.commit()
+    service_setup = client.put(
+        f"/api/v2/cases/{c2}/stations/S09",
+        json={"method": "constable", "served_on": "2026-10-01"},
+    )
+    assert service_setup.status_code == 200, service_setup.text
+    return_upload = client.post(
+        f"/api/v2/cases/{c2}/stations/S09/return",
+        files={"file": ("return_of_service.pdf", b"%PDF-1.4 Return", "application/pdf")},
+        data={"return_filed_on": "2026-10-15"},
+    )
+    assert return_upload.status_code == 200, return_upload.text
+    scra_upload = client.post(
+        f"/api/v2/cases/{c2}/stations/S10/scra-affidavit",
+        files={"file": ("scra_affidavit.pdf", b"%PDF-1.4 SCRA affidavit", "application/pdf")},
+    )
+    assert scra_upload.status_code == 200, scra_upload.text
     r_def = client.post(
         f"/api/v2/cases/{c2}/stations/S10/default-packet",
         files={"file": ("default_packet.pdf", b"%PDF-1.4 Default", "application/pdf")},

@@ -5,9 +5,9 @@ import { useUi } from "../store";
 
 /**
  * Unified Bottom Case Progress Rail (replaces the old stacked double bottom bar):
- * - Live completion bar (X/7 Stages Ready) + 1-tap "Next ->" jump button
+ * - Live completion bar for the selected track + 1-tap "Next ->" jump button
  * - Compact "🏛️ Rooms" popover for 3D room navigation
- * - 7 document-driven stage pills + 📚 Law Library + ⚖️ Motions
+ * - Track-specific document-driven gate pills + 📚 Law Library + ⚖️ Motions
  */
 export function CasePipelineBar(props: {
   onSelectStage: (stage: PipelineStage) => void;
@@ -21,7 +21,16 @@ export function CasePipelineBar(props: {
   useEffect(() => {
     if (!caseData) return;
     api.getPipeline(caseData.id).then(setData).catch(() => null);
-  }, [caseData?.id, caseData?.current_station, caseData?.posture, caseData?.cause_number, gateTick]);
+  }, [
+    caseData?.id,
+    caseData?.track,
+    caseData?.role,
+    caseData?.jurisdiction,
+    caseData?.current_station,
+    caseData?.posture,
+    caseData?.cause_number,
+    gateTick,
+  ]);
 
   if (!caseData || !data) return null;
 

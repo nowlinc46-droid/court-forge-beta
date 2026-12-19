@@ -204,7 +204,15 @@ def test_dual_track_e2e_ticket_and_civil_with_spoken_steps(monkeypatch: pytest.M
 
         # Record S10 Answer on file -> Guide unlocks S11-S12 Courtroom & Civil Mediation
         with _db_session() as db:
-            db.add(Filing(case_id=cid_c, station_id="S10", doc_type="answer", status="filed"))
+            db.add(
+                Filing(
+                    case_id=cid_c,
+                    station_id="S10",
+                    doc_type="answer",
+                    status="filed",
+                    receipt_key="rec_tc_answer",
+                )
+            )
             db.commit()
         g_c11 = client.get(f"/api/v2/cases/{cid_c}/guide/status?station_id=S11").json()
         assert g_c11["primary_action"]["station_id"] == "S11"
@@ -214,7 +222,15 @@ def test_dual_track_e2e_ticket_and_civil_with_spoken_steps(monkeypatch: pytest.M
         assert r_med.status_code == 200 and r_med.content.startswith(b"%PDF-")
 
         with _db_session() as db:
-            db.add(Filing(case_id=cid_c, station_id="S15", doc_type="final_judgment", status="filed"))
+            db.add(
+                Filing(
+                    case_id=cid_c,
+                    station_id="S15",
+                    doc_type="final_judgment",
+                    status="filed",
+                    receipt_key="rec_tc_judgment",
+                )
+            )
             db.commit()
         g_c15 = client.get(f"/api/v2/cases/{cid_c}/guide/status?station_id=S15").json()
         assert g_c15["primary_action"]["station_id"] == "S15"

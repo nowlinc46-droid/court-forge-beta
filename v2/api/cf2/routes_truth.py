@@ -325,7 +325,7 @@ def add_deadline_override(case_id: str, body: DeadlineOverrideIn, db: Session = 
 
 @router.get("/cases/{case_id}/pipeline")
 def get_case_pipeline(case_id: str, db: Session = Depends(get_db)):
-    """Return the document-driven 7-stage Texas litigation pipeline and objective motion trigger checks."""
+    """Return document-driven progress for the selected track and its applicable motion checks."""
     case = _case(db, case_id)
     return pipeline.derive_case_pipeline(db, case)
 

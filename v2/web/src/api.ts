@@ -1362,6 +1362,7 @@ export interface MotionTrigger {
 
 export interface PipelineData {
   case_id: string;
+  track: string;
   role: string;
   court_tier: string;
   is_jp: boolean;

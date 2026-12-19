@@ -13,12 +13,74 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from cf2 import clocks
+from cf2 import clocks, guide_gates
 from cf2.models import Case, CaseClaim, Clock, DeadlineOverride, Exhibit, Fact, Filing, Party, ServiceEvent
 
 
+def _derive_track_gate_pipeline(db: Session, case: Case) -> dict:
+    gate_state = guide_gates.evaluate_guide_gates(db, case)
+    ladder = gate_state["ladder"]
+    current_index = next((i for i, gate in enumerate(ladder) if not gate["passed"]), len(ladder) - 1)
+    room_by_station = {
+        "S01": "R1",
+        "S02": "R1",
+        "S03": "R2",
+        "S04": "R2",
+        "S05": "R2",
+        "S06": "R2",
+        "S07": "R2",
+        "S08": "R2",
+        "S09": "R1",
+        "S10": "R1",
+        "S11": "R3",
+        "S12": "R3",
+        "S13": "R3",
+        "S14": "R3",
+        "S15": "R3",
+    }
+    stages = []
+    for i, gate in enumerate(ladder):
+        passed = bool(gate["passed"])
+        status = "done" if passed else ("current" if i == current_index else "ready")
+        station = str(gate["station_id"] or "S01").upper()
+        stages.append(
+            {
+                "id": gate["id"],
+                "num": i + 1,
+                "label": gate["title"],
+                "room": room_by_station.get(station, "R1"),
+                "target": station,
+                "status": status,
+                "truth_doc": (
+                    "✓ Gate cleared by persisted case records or explicit user action"
+                    if passed
+                    else gate["missing"]
+                ),
+                "next_hint": gate["handoff_line"] if passed else gate["hint"],
+            }
+        )
+
+    tier = (case.court_tier or "county").strip().lower()
+    return {
+        "case_id": case.id,
+        "track": (case.track or "civil").strip().lower(),
+        "role": (case.role or "plaintiff").strip().lower(),
+        "court_tier": tier,
+        "is_jp": tier == "jp",
+        "active_stage": gate_state["current_gate"]["id"],
+        "completed_count": sum(1 for stage in stages if stage["status"] == "done"),
+        "total_stages": len(stages),
+        "stages": stages,
+        "motion_triggers": [],
+    }
+
+
 def derive_case_pipeline(db: Session, case: Case) -> dict:
-    """Compute the 7-stage Texas civil pipeline strictly from backing SQLite documents & clocks."""
+    """Return the document-driven civil pipeline or the selected track's guide-gate ladder."""
+    track = (case.track or "civil").strip().lower()
+    if track != "civil" and (case.jurisdiction or "TX").upper() == "TX":
+        return _derive_track_gate_pipeline(db, case)
+
     parties = list(db.scalars(select(Party).where(Party.case_id == case.id)).all())
     facts = list(db.scalars(select(Fact).where(Fact.case_id == case.id)).all())
     claims = list(db.scalars(select(CaseClaim).where(CaseClaim.case_id == case.id)).all())
@@ -261,6 +323,7 @@ def derive_case_pipeline(db: Session, case: Case) -> dict:
 
     return {
         "case_id": case.id,
+        "track": track,
         "role": role or "plaintiff",
         "court_tier": tier,
         "is_jp": is_jp,

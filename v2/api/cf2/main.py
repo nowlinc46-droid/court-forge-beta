@@ -520,6 +520,7 @@ def update_criminal_meta(case_id: str, body: CriminalMetaIn, db: Session = Depen
         if sub not in tx_criminal.CRIMINAL_SUBTRACKS:
             raise HTTPException(422, f"Invalid criminal subtrack '{sub}'")
         updates["subtrack"] = sub
+        updates["subtrack_selected"] = True
     crim.update(updates)
     m6["criminal"] = crim
     case.m6_state = m6

@@ -512,6 +512,56 @@ const TRACKS = {
       }
     }
   },
+  criminal: {
+    label: "⚖️ Criminal & Record-Clearing",
+    subtracks: {
+      all: {
+        label: "Expunction · Nondisclosure · Defense Prep · Code Cure",
+        nodes: [
+          {
+            id: "S01", station: "S01 · Criminal Intake", title: "Select Criminal Subtrack",
+            guideSays: "Choose the criminal or record-clearing path that matches your paperwork. Fifth- and Sixth-Amendment notices remain visible; do not enter self-incriminating details.",
+            gateProof: "User-selected criminal subtrack.",
+            blocker: "No subtrack selection recorded.",
+            nextHandoff: "✓ Subtrack selected — continue with the relevant dates and records.",
+            deliverables: ["Selected criminal subtrack"]
+          },
+          {
+            id: "TIMELINE", station: "S02 / S03 · Intake / Wall Calendar", title: "Review Criminal Timeline",
+            guideSays: "Enter the relevant dates to display deterministic, source-cited clocks. Code Cure instead requires accepted, neutral ticket facts.",
+            gateProof: "Computed cited clock, or accepted Code-Cure facts.",
+            blocker: "No date-based clock or accepted Code-Cure facts.",
+            nextHandoff: "✓ Timeline record ready — continue to Evidence Vault.",
+            deliverables: ["Source-cited clock or accepted Code-Cure facts"]
+          },
+          {
+            id: "S04", station: "S04 · Evidence Vault", title: "Criminal Records & Evidence",
+            guideSays: "Upload relevant records, or explicitly defer if you have none to add now.",
+            gateProof: "Uploaded record or explicit defer action.",
+            blocker: "No record or defer action.",
+            nextHandoff: "✓ Evidence step recorded — continue to Filing Workbench.",
+            deliverables: ["Uploaded records or explicit deferral"]
+          },
+          {
+            id: "S08", station: "S08 · Filing Workbench", title: "Filing or Counsel Handoff Record",
+            guideSays: "Use the Criminal Workbench for the selected path and upload the filed receipt or resulting record.",
+            gateProof: "File-stamped filing or portal receipt on record.",
+            blocker: "No filing receipt or file-stamped record.",
+            nextHandoff: "✓ Filing record on file — continue to signed outcome records.",
+            deliverables: ["Filing receipt or file-stamped record"]
+          },
+          {
+            id: "S15", station: "S15 · Exit Doors", title: "Signed Order or Disposition Record",
+            guideSays: "Drop the signed order or disposition record when one is issued.",
+            gateProof: "Signed order or disposition record uploaded.",
+            blocker: "No signed outcome record.",
+            nextHandoff: "✓ Signed outcome record on file.",
+            deliverables: ["Signed order or disposition record"]
+          }
+        ]
+      }
+    }
+  },
   civil: {
     label: "⚖️ Civil Litigation ($100)",
     subtracks: {

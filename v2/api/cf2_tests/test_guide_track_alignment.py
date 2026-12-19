@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("CF2_DATABASE_URL", f"sqlite:///{(tmp_path / 'cf2.db').as_posix()}")
     monkeypatch.setenv("CF2_VAULT_DIR", str(tmp_path / "vault"))
-    monkeypatch.setenv("CF2_ENABLED_TRACKS", "civil,municipal,family,eviction")
+    monkeypatch.setenv("CF2_ENABLED_TRACKS", "civil,municipal,family,criminal,eviction")
     monkeypatch.setenv("CF2_AUTH_REQUIRED", "off")
     monkeypatch.setenv("CF2_PAYWALL_MODE", "off")
     monkeypatch.setenv("GEMINI_API_KEY", "")
@@ -124,3 +124,97 @@ def test_cold_start_plain_sentence_auto_navigates_all_four_tracks(client):
         assert nav is not None, sentence
         assert nav["kind"] == expected_kind, (sentence, nav)
         assert nav["auto_navigate"] is True, (sentence, nav)
+
+
+def test_pipeline_uses_track_specific_gate_ladders(client):
+    cases = [
+        ("family", {"role": "plaintiff", "court_tier": "district", "family_subtrack": "divorce"}),
+        ("eviction", {"role": "plaintiff", "court_tier": "jp"}),
+        ("municipal", {}),
+        ("criminal", {}),
+    ]
+    for track, setup in cases:
+        opened = client.post(f"/api/v2/cases/open-track?track={track}")
+        assert opened.status_code == 200, opened.text
+        case = opened.json()
+        cid = case["id"]
+        if setup:
+            configured = client.put(
+                f"/api/v2/cases/{cid}/stations/S01",
+                json={"track": track, **setup},
+            )
+            assert configured.status_code == 200, configured.text
+
+        pipeline = client.get(f"/api/v2/cases/{cid}/pipeline").json()
+        assert pipeline["track"] == track
+        assert pipeline["total_stages"] == len(pipeline["stages"])
+        assert pipeline["completed_count"] == 0
+        assert sum(stage["status"] == "current" for stage in pipeline["stages"]) == 1
+        assert pipeline["motion_triggers"] == []
+        assert not any(
+            "civil" in f"{stage['id']} {stage['label']}".lower()
+            for stage in pipeline["stages"]
+        )
+
+
+def test_criminal_pipeline_requires_selected_subtrack_and_source_records(client):
+    opened = client.post("/api/v2/cases/open-track?track=criminal")
+    assert opened.status_code == 200, opened.text
+    cid = opened.json()["id"]
+
+    db_mod = __import__("cf2.db", fromlist=["SessionLocal"])
+    models = __import__("cf2.models", fromlist=["Case"])
+    with db_mod.SessionLocal() as db:
+        case = db.get(models.Case, cid)
+        case.current_station = "CLOSED"
+        case.default_packet = {"scra_checked": True}
+        db.commit()
+
+    pipeline = client.get(f"/api/v2/cases/{cid}/pipeline").json()
+    assert pipeline["stages"][0]["id"] == "criminal_subtrack"
+    assert pipeline["stages"][0]["status"] == "current"
+    assert pipeline["completed_count"] == 0
+    assert pipeline["stages"][-1]["status"] != "done"
+
+    selected = client.put(
+        f"/api/v2/cases/{cid}/criminal/meta",
+        json={"subtrack": "expunction", "arrest_date": "2024-01-15"},
+    )
+    assert selected.status_code == 200, selected.text
+    updated = client.get(f"/api/v2/cases/{cid}/pipeline").json()
+    assert updated["stages"][0]["status"] == "done"
+    assert updated["stages"][1]["id"] == "criminal_clocks"
+    assert updated["stages"][1]["status"] == "done"
+    assert updated["stages"][2]["status"] == "current"
+
+
+def test_guide_s10_and_s15_require_filed_documents_not_checkboxes_or_posture(client):
+    cid = client.post("/api/v2/cases?track=civil").json()["id"]
+    configured = client.put(
+        f"/api/v2/cases/{cid}/stations/S01",
+        json={"track": "civil", "role": "plaintiff", "court_tier": "jp"},
+    )
+    assert configured.status_code == 200, configured.text
+
+    from cf2 import db as db_mod
+    from cf2.models import Case, Filing
+
+    with db_mod.SessionLocal() as db:
+        case = db.get(Case, cid)
+        case.default_packet = {"scra_checked": True}
+        case.current_station = "CLOSED"
+        db.add(
+            Filing(
+                case_id=cid,
+                station_id="S10",
+                doc_type="supporting_document",
+                status="filed",
+                receipt_key="receipt-for-unrelated-document",
+            )
+        )
+        db.commit()
+
+    guide = client.get(f"/api/v2/cases/{cid}/guide/status?station_id=S10").json()
+    gates = {gate["id"]: gate for gate in guide["ladder"]}
+    assert gates["civ_plt_fork"]["passed"] is False
+    assert gates["civ_plt_courtroom"]["passed"] is False

@@ -61,11 +61,40 @@ def _snapshot(db: Session, case: Case) -> dict[str, Any]:
     )
     filed_lead = any(f.status == "filed" and (f.receipt_key or f.file_stamp_date) for f in filings)
     return_on_file = any(bool(ev.return_key) for ev in svc_events)
-    has_s10_action = any(f.station_id == "S10" and f.status == "filed" for f in filings) or bool(
-        (case.default_packet or {}).get("scra_checked")
+    s10_action_doc_types = {
+        "answer",
+        "original_answer",
+        "opposing_original_answer",
+        "bc_response_to_civil_claim",
+        "default_judgment",
+        "default_judgment_motion",
+        "default_judgment_packet",
+    }
+    has_s10_action = any(
+        f.station_id == "S10"
+        and f.status == "filed"
+        and bool(f.receipt_key or f.file_stamp_date)
+        and (f.doc_type or "").strip().lower() in s10_action_doc_types
+        for f in filings
     )
-    has_s15_judgment = any(f.station_id == "S15" and f.doc_type == "final_judgment" for f in filings) or (
-        case.current_station == "CLOSED"
+    disposition_doc_types = {
+        "final_judgment",
+        "signed_final_judgment",
+        "final_decree",
+        "signed_order",
+        "order_of_expunction",
+        "order_of_nondisclosure",
+        "dismissal_order",
+        "criminal_disposition",
+        "settlement",
+        "nonsuit",
+    }
+    has_s15_judgment = any(
+        f.station_id == "S15"
+        and f.status == "filed"
+        and (f.receipt_key or f.file_stamp_date)
+        and (f.doc_type or "").strip().lower() in disposition_doc_types
+        for f in filings
     )
     vault_done = len(exhibits) > 0 or bool(getattr(case, "vault_deferred", False))
     indexed_ex_ids = {st.exhibit_id for st in stmts if st.exhibit_id}
@@ -87,6 +116,8 @@ def _snapshot(db: Session, case: Case) -> dict[str, Any]:
     ).strip().lower()
 
     fam_sub = (case.family_subtrack or "divorce").strip().lower()
+    criminal_meta = dict(m6.get("criminal") or {})
+    criminal_sub = str(criminal_meta.get("subtrack") or "expunction").strip().lower()
 
     return {
         "parties": parties,
@@ -113,6 +144,9 @@ def _snapshot(db: Session, case: Case) -> dict[str, Any]:
         "family_meta": dict(case.family_meta or {}),
         "incident_on": case.incident_on,
         "fam_sub": fam_sub,
+        "criminal_meta": criminal_meta,
+        "criminal_sub": criminal_sub,
+        "criminal_subtrack_selected": bool(criminal_meta.get("subtrack_selected")),
         "role": (case.role or "").strip().lower(),
         "tier": (case.court_tier or "").strip().lower(),
         "is_bc": (case.jurisdiction or "TX").upper() == "BC",
@@ -842,6 +876,100 @@ def _civil_ladder(s: dict[str, Any]) -> list[GuideGate]:
     ]
 
 
+def _criminal_ladder(s: dict[str, Any]) -> list[GuideGate]:
+    from cf2.cartridges.tx_criminal import CRIMINAL_SUBTRACKS, build_criminal_summary
+
+    sub = s["criminal_sub"]
+    if sub not in CRIMINAL_SUBTRACKS:
+        sub = "expunction"
+    meta = s["criminal_meta"]
+    gates = [
+        GuideGate(
+            id="criminal_subtrack",
+            station_id="S01",
+            title="Select Criminal Subtrack",
+            guide_says=(
+                "Choose the criminal or record-clearing path that matches your paperwork. "
+                "The Fifth- and Sixth-Amendment notices remain visible; do not enter self-incriminating details."
+            ),
+            hint="Step 1 · Choose a Criminal Subtrack",
+            passed=s["criminal_subtrack_selected"],
+            missing="Select a criminal subtrack in Criminal & Record-Clearing Intake.",
+            handoff_line="Subtrack selected. Continue with the dates and records for that path.",
+            deliverables=["Selected criminal subtrack"],
+        )
+    ]
+
+    if sub == "code_cure":
+        gates.append(
+            GuideGate(
+                id="criminal_record",
+                station_id="S02",
+                title="Confirm Code-Cure Facts",
+                guide_says="Confirm the neutral ticket and compliance facts you want organized in this case.",
+                hint="Step 2 · Accept the Relevant Record",
+                passed=bool(s["accepted_facts"]),
+                missing="Review and accept the relevant code-cure facts in Intake.",
+                handoff_line="Facts accepted. Continue to the Evidence Vault.",
+                deliverables=["User-accepted code-cure facts"],
+            )
+        )
+    else:
+        clocks = build_criminal_summary(meta, subtrack=sub).get("clocks") or []
+        gates.append(
+            GuideGate(
+                id="criminal_clocks",
+                station_id="S03",
+                title="Review Criminal Timeline",
+                guide_says="Enter the relevant dates to display deterministic, source-cited criminal clocks.",
+                hint="Step 2 · Dates & Source-Cited Clocks",
+                passed=bool(clocks),
+                missing="Add the date needed for the selected path to compute its cited clock.",
+                handoff_line="A cited clock is on record. Continue to the Evidence Vault.",
+                deliverables=sorted({str(clock.get("rule_cite") or "") for clock in clocks if clock.get("rule_cite")}),
+            )
+        )
+
+    gates.extend(
+        [
+            GuideGate(
+                id="criminal_evidence",
+                station_id="S04",
+                title="Criminal Records & Evidence",
+                guide_says="Upload relevant records to the Evidence Vault, or explicitly defer if you have none to add now.",
+                hint="Next · Evidence Vault",
+                passed=s["vault_done"],
+                missing="Upload relevant records or tap 'No Exhibits Yet' in the Evidence Vault.",
+                handoff_line="Evidence step recorded. Continue to the filing or counsel handoff records.",
+                deliverables=["Uploaded records or explicit deferral"],
+            ),
+            GuideGate(
+                id="criminal_filing",
+                station_id="S08",
+                title="Filing or Counsel Handoff Record",
+                guide_says="Use the Criminal Workbench for the selected path and upload the filed receipt or resulting record.",
+                hint="Next · Filing Workbench",
+                passed=s["filed_lead"],
+                missing="Upload a file-stamped or receipt-backed filing record in S08.",
+                handoff_line="A filing record is on file. Continue to the signed outcome record.",
+                deliverables=["File-stamped filing or portal receipt"],
+            ),
+            GuideGate(
+                id="criminal_outcome",
+                station_id="S15",
+                title="Signed Order or Disposition Record",
+                guide_says="Drop the signed order or disposition record in S15 when one is issued.",
+                hint="Final Gate · Signed Court or Agency Record",
+                passed=s["has_s15_judgment"],
+                missing="Upload the signed order or disposition record in S15.",
+                handoff_line="The signed outcome record is on file.",
+                deliverables=["Signed order or disposition record"],
+            ),
+        ]
+    )
+    return gates
+
+
 def evaluate_guide_gates(db: Session, case: Case) -> dict[str, Any]:
     """Evaluate the deterministic gate ladder for `case` and identify the active & next gates."""
     track = (case.track or "civil").strip().lower()
@@ -883,6 +1011,8 @@ def evaluate_guide_gates(db: Session, case: Case) -> dict[str, Any]:
         ladder = _eviction_ladder(s)
     elif track == "family":
         ladder = _family_ladder(s)
+    elif track == "criminal":
+        ladder = _criminal_ladder(s)
     else:
         ladder = _civil_ladder(s)
 
