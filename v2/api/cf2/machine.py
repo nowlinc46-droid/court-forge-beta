@@ -140,8 +140,8 @@ def _gate_s07(case: Case, _db: Session) -> list[str]:
 
 def _gate_s08(case: Case, db: Session) -> list[str]:
     filing = db.scalars(select(Filing).where(Filing.case_id == case.id, Filing.station_id == "S06")).first()
-    if not filing or filing.status != "filed":
-        return ["Drop your eFile receipt (or tap 'Confirm filed') at Window 1"]
+    if not filing or filing.status != "filed" or not (filing.receipt_key or filing.file_stamp_date):
+        return ["Drop your eFile receipt or file-stamped copy at Window 1"]
     return []
 
 
@@ -152,6 +152,8 @@ def _gate_s09(case: Case, db: Session) -> list[str]:
         missing.append("Tap how the papers were served")
     if not ev or not ev.served_on:
         missing.append("Tap the date of service")
+    if not ev or not ev.return_key:
+        missing.append("Upload your signed Return of Service (TRCP 107 / 501.3)")
     return missing
 
 

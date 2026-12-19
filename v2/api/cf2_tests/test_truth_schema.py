@@ -47,10 +47,14 @@ def test_health_wal_mode_and_8_table_truth_pipeline(client):
     assert r4["money"]["alternative_total_excluded"] == 14600.0
     assert r4["money"]["treble_exposure"] == 86700.0
 
-    # 4. Log Opposing Party Answer in filings -> automatically computes TRCP 194.2 Initial Disclosures (+30d) on read!
+    # 4. Log Opposing Party Answer in filings (with uploaded doc) -> automatically computes TRCP 194.2 Initial Disclosures (+30d) on read!
+    from cf2 import vault_storage
+
+    ans_key = f"{cid}/opposing_answer.txt"
+    vault_storage.put_bytes(ans_key, b"Defendant Original Answer - General Denial + TRCP 94", content_type="text/plain")
     ans = client.post(
         f"/api/v2/cases/{cid}/filings/opposing-answer",
-        json={"file_stamp_date": "2026-03-09", "summary": "General denial + TRCP 94 defenses", "defenses": ["As-Is", "Offset"]},
+        json={"file_stamp_date": "2026-03-09", "receipt_key": ans_key, "summary": "General denial + TRCP 94 defenses", "defenses": ["As-Is", "Offset"]},
     ).json()
     assert any(d["kind"] == "initial_disclosures" for d in ans["deadlines"])
 

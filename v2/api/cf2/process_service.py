@@ -115,12 +115,12 @@ def dispatch_process_server(
     mode = "live" if live_key else "sandbox"
     order_ref = f"PS-{uuid.uuid4().hex[:8].upper()}"
 
+    from cf2 import vault_storage
+
     pdf_bytes = _render_dispatch_receipt_pdf(case, eff_name, eff_addr, order_ref, mode)
-    case_dir = vault_dir / case.id
-    case_dir.mkdir(parents=True, exist_ok=True)
     fname = f"Process_Server_Dispatch_{order_ref}_{mode.upper()}.pdf"
     key = f"{uuid.uuid4().hex}_{fname}"
-    (case_dir / key).write_bytes(pdf_bytes)
+    vault_storage.put_bytes(f"{case.id}/{key}", pdf_bytes, content_type="application/pdf")
 
     max_locker = db.scalar(select(func.max(Exhibit.locker_no)).where(Exhibit.case_id == case.id)) or 0
     ex = Exhibit(

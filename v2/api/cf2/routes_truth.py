@@ -47,6 +47,8 @@ class MoneyItemIn(BaseModel):
 class OpposingAnswerIn(BaseModel):
     file_stamp_date: date
     doc_type: str = "opposing_original_answer"
+    receipt_key: str = ""
+    storage_key: str = ""
     summary: str = ""
     defenses: list[str] = []
     has_counterclaim: bool = False
@@ -66,29 +68,31 @@ async def synthesize_tts(
     text: str = Query(..., min_length=1, max_length=1500),
     voice: str = Query("en-US-AndrewNeural", max_length=64),
 ):
-    """Synthesize warm natural neural speech via edge-tts (cached MP3), with automatic offline Windows SAPI WAV fallback."""
+    """Synthesize warm natural neural speech via edge-tts (ephemeral, never persisted outside the vault)."""
+    import tempfile
+
     clean = " ".join(text.split())[:1500]
-    cache_dir = API_ROOT / "data" / "tts_cache"
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    key = hashlib.sha1(f"{voice}|{clean}".encode("utf-8")).hexdigest()[:20]
-    mp3_path = cache_dir / f"{key}.mp3"
+    with tempfile.TemporaryDirectory(prefix="cf2_tts_") as tmpdir:
+        tmp = Path(tmpdir)
+        mp3_path = tmp / "speech.mp3"
 
-    # 1. Primary: Microsoft Neural Voice via edge-tts (warm, studio-quality human narrator)
-    if mp3_path.exists() and mp3_path.stat().st_size > 200:
-        return Response(content=mp3_path.read_bytes(), media_type="audio/mpeg", headers={"Cache-Control": "public, max-age=86400"})
-    try:
-        import edge_tts
+        # 1. Primary: Microsoft Neural Voice via edge-tts
+        try:
+            import edge_tts
 
-        comm = edge_tts.Communicate(clean, voice=voice, rate="-4%")
-        await comm.save(str(mp3_path))
-        if mp3_path.exists() and mp3_path.stat().st_size > 200:
-            return Response(content=mp3_path.read_bytes(), media_type="audio/mpeg", headers={"Cache-Control": "public, max-age=86400"})
-    except Exception:
-        pass
+            comm = edge_tts.Communicate(clean, voice=voice, rate="-4%")
+            await comm.save(str(mp3_path))
+            if mp3_path.exists() and mp3_path.stat().st_size > 200:
+                return Response(
+                    content=mp3_path.read_bytes(),
+                    media_type="audio/mpeg",
+                    headers={"Cache-Control": "no-store"},
+                )
+        except Exception:
+            pass
 
-    # 2. Offline fallback: Windows SAPI WAV (only on Windows hosts with powershell)
-    wav_path = cache_dir / f"{key}.wav"
-    if not wav_path.exists() or wav_path.stat().st_size < 100:
+        # 2. Offline fallback: Windows SAPI WAV (only on Windows hosts with powershell)
+        wav_path = tmp / "speech.wav"
         safe_txt = clean.replace("'", "''")
         ps = (
             "Add-Type -AssemblyName System.Speech; "
@@ -110,7 +114,11 @@ async def synthesize_tts(
             raise HTTPException(503, "TTS unavailable")
         if res.returncode != 0 or not wav_path.exists():
             raise HTTPException(503, "TTS unavailable")
-    return Response(content=wav_path.read_bytes(), media_type="audio/wav", headers={"Cache-Control": "public, max-age=86400"})
+        return Response(
+            content=wav_path.read_bytes(),
+            media_type="audio/wav",
+            headers={"Cache-Control": "no-store"},
+        )
 
 
 @router.get("/health")
@@ -253,14 +261,28 @@ def add_money_item(case_id: str, body: MoneyItemIn, db: Session = Depends(get_db
 
 @router.post("/cases/{case_id}/filings/opposing-answer", status_code=201)
 def log_opposing_answer(case_id: str, body: OpposingAnswerIn, db: Session = Depends(get_db)):
-    """Record an opposing party Answer in filings (filed_by='opposing'), clearing Default and anchoring TRCP 194.2."""
+    """Record an opposing party Answer in filings (filed_by='opposing'), requiring an uploaded Answer document."""
+    from cf2 import vault_storage
+
     case = _case(db, case_id)
+    doc_key = (body.receipt_key or body.storage_key or "").strip().lstrip("/\\")
+    if not doc_key or not doc_key.startswith(f"{case.id}/"):
+        raise HTTPException(
+            422,
+            "Upload or reference an actual opposing Answer document in this case's vault before marking it filed.",
+        )
+    if vault_storage.ensure_local(doc_key) is None:
+        raise HTTPException(
+            422,
+            "Referenced opposing Answer document was not found in the case vault.",
+        )
     fl = Filing(
         case_id=case.id,
         station_id="S10",
         filed_by="opposing",
         doc_type=body.doc_type,
         status="filed",
+        receipt_key=doc_key,
         file_stamp_date=body.file_stamp_date,
         amount=body.counterclaim_amount,
         content={

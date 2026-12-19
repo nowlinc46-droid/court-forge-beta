@@ -314,11 +314,11 @@ async def compare_user_built_pdf(case_id: str, file: UploadFile = File(...), db:
     parties = db.scalars(select(Party).where(Party.case_id == case.id)).all()
     report = workshop.compare_user_pdf(raw, case, parties)
 
-    vault = Path(os.environ.get("CF2_VAULT_DIR") or (API_ROOT / "data" / "vault")) / case.id
-    vault.mkdir(parents=True, exist_ok=True)
+    from cf2 import vault_storage
+
     safe_name = re.sub(r"[^A-Za-z0-9._ -]", "_", file.filename or "my_filing.pdf")[:100]
     key = f"user_pleading_{uuid.uuid4().hex[:8]}_{safe_name}"
-    (vault / key).write_bytes(raw)
+    vault_storage.put_bytes(f"{case.id}/{key}", raw, content_type=file.content_type or "application/pdf")
 
     filing = _get_or_create_s06_filing(db, case)
     content = dict(filing.content or {})

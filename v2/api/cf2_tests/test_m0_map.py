@@ -58,10 +58,11 @@ def _satisfy(cid, sid):
             f = db.query(Filing).filter_by(case_id=cid, station_id="S06").first()
             if f:
                 f.status = "filed"
+                f.receipt_key = f"{cid}/receipt_seed.pdf"
             else:
-                db.add(Filing(case_id=cid, station_id="S06", doc_type="petition", status="filed"))
+                db.add(Filing(case_id=cid, station_id="S06", doc_type="petition", status="filed", receipt_key=f"{cid}/receipt_seed.pdf"))
         elif sid == "S09":
-            db.add(ServiceEvent(case_id=cid, method="constable", served_on=date(2026, 1, 6)))
+            db.add(ServiceEvent(case_id=cid, method="constable", served_on=date(2026, 1, 6), return_key=f"{cid}/return_seed.pdf"))
         elif sid == "S10":
             case.default_packet = {"scra_checked": True, "last_known_address": True, "accident_mistake": True, "meritorious_defense": True, "no_delay": True}
         elif sid in ("S11", "S12", "S13", "S14"):

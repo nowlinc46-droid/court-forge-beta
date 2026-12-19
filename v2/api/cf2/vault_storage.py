@@ -142,18 +142,32 @@ def delete_key(storage_key: str) -> None:
 
 
 def delete_case_prefix(case_id: str) -> None:
-    """Delete all Vault files for a case from local disk AND Cloudflare R2."""
-    local_dir = vault_root() / case_id
-    if local_dir.exists() and local_dir.is_dir():
-        shutil.rmtree(local_dir, ignore_errors=True)
+    """Delete all Vault files for a case from Cloudflare R2 (all continuation pages) AND local disk.
+
+    Raises on R2 or local deletion failure so callers never falsely report deletion succeeded.
+    """
     if r2_enabled():
-        try:
-            cfg = r2_config()
-            cli = _client()
-            prefix = f"{case_id}/"
-            resp = cli.list_objects_v2(Bucket=cfg["bucket"], Prefix=prefix)
+        cfg = r2_config()
+        cli = _client()
+        prefix = f"{case_id}/"
+        token: str | None = None
+        while True:
+            kwargs: dict[str, Any] = {"Bucket": cfg["bucket"], "Prefix": prefix}
+            if token:
+                kwargs["ContinuationToken"] = token
+            resp = cli.list_objects_v2(**kwargs)
             keys = [{"Key": obj["Key"]} for obj in (resp.get("Contents") or [])]
             if keys:
-                cli.delete_objects(Bucket=cfg["bucket"], Delete={"Objects": keys})
-        except Exception:
-            pass
+                del_resp = cli.delete_objects(Bucket=cfg["bucket"], Delete={"Objects": keys})
+                errors = del_resp.get("Errors") if isinstance(del_resp, dict) else None
+                if errors:
+                    raise RuntimeError(f"R2 delete_objects reported errors for case {case_id}: {errors}")
+            if not resp.get("IsTruncated"):
+                break
+            token = resp.get("NextContinuationToken")
+            if not token:
+                break
+
+    local_dir = vault_root() / case_id
+    if local_dir.exists() and local_dir.is_dir():
+        shutil.rmtree(local_dir)

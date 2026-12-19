@@ -522,15 +522,7 @@ export function CourthouseGuideDrawer(props: {
   const [err, setErr] = useState("");
   const [readAloud, setReadAloud] = useState(false);
   const [minimized, setMinimized] = useState(false);
-  const [guideLeading, setGuideLeading] = useState<boolean>(() => {
-    if (props.demoMode) return false;
-    try {
-      const saved = localStorage.getItem("cf2.guideLeading");
-      return saved === null ? true : saved === "1";
-    } catch {
-      return true;
-    }
-  });
+  const guideLeading = !props.demoMode;
   const [autoWalkTarget, setAutoWalkTarget] = useState<{ stationId: string; line: string } | null>(null);
   const recRef = useRef<SpeechRecInstance | null>(null);
   const prevCaseGateRef = useRef<{ caseId: string; gateId: string; stationId: string; handoff: string }>({
@@ -546,19 +538,6 @@ export function CourthouseGuideDrawer(props: {
   const activeTrack = (caseData?.track || "civil").toLowerCase();
   const isMunicipal = activeTrack === "municipal";
   const persona = getStationPersona(activeStation, isBc, activeTrack, Boolean(props.inHall));
-
-  useEffect(() => {
-    if (props.demoMode) {
-      setGuideLeading(false);
-      return;
-    }
-    try {
-      const saved = localStorage.getItem("cf2.guideLeading");
-      setGuideLeading(saved === null ? true : saved === "1");
-    } catch {
-      setGuideLeading(true);
-    }
-  }, [props.demoMode]);
 
   useEffect(() => {
     if (!id) return;
@@ -1075,23 +1054,6 @@ export function CourthouseGuideDrawer(props: {
                   📍 {pipeline.stages.filter((s) => s.status === "done").length}/{pipeline.stages.length} Map {showMap ? "▴" : "▾"}
                 </button>
               ) : null}
-              <button
-                type="button"
-                className={guideLeading ? "chip chip-mini chip-on" : "chip chip-mini"}
-                title="Toggle Gate-Led Auto-Walk Guide"
-                onClick={() => {
-                  const next = !guideLeading;
-                  setGuideLeading(next);
-                  setAutoWalkTarget(null);
-                  try {
-                    localStorage.setItem("cf2.guideLeading", next ? "1" : "0");
-                  } catch {
-                    // ignore
-                  }
-                }}
-              >
-                {guideLeading ? "🧭 Lead: ON" : "🧭 Free Roam"}
-              </button>
               <button
                 type="button"
                 className={readAloud ? "chip chip-mini chip-on" : "chip chip-mini"}

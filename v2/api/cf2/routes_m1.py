@@ -310,11 +310,11 @@ async def post_document(case_id: str, file: UploadFile = File(...), db: Session 
     data = await file.read()
     if len(data) > MAX_UPLOAD:
         raise HTTPException(413, "File is larger than 25 MB.")
+    from cf2 import vault_storage
+
     name = re.sub(r"[^A-Za-z0-9._ -]", "_", file.filename or "document")[:120]
-    folder = VAULT / case.id
-    folder.mkdir(parents=True, exist_ok=True)
     key = f"{uuid.uuid4().hex[:10]}_{name}"
-    (folder / key).write_bytes(data)
+    vault_storage.put_bytes(f"{case.id}/{key}", data, content_type=file.content_type or "application/octet-stream")
     count = len(db.scalars(select(Exhibit.id).where(Exhibit.case_id == case.id)).all())
     mime = file.content_type or ""
     stem = re.sub(r"\.[a-z0-9]{2,5}$", "", name, flags=re.IGNORECASE).replace("_", " ").strip() or name

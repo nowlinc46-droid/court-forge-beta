@@ -307,12 +307,12 @@ def dispatch_certified_mail(
     }
 
     # Auto-file Proof of Certified Mailing Receipt PDF into Station 4 Evidence Vault
+    from cf2 import vault_storage
+
     receipt_pdf = build_mailing_receipt_pdf(meta, is_bc=is_bc)
-    folder = _vault_dir() / case.id
-    folder.mkdir(parents=True, exist_ok=True)
     receipt_fname = f"Certified_Mail_Receipt_{notice_kind}_{tracking_number[-6:]}.pdf"
     storage_name = f"certmail_{uuid.uuid4().hex[:8]}_{receipt_fname}"
-    (folder / storage_name).write_bytes(receipt_pdf)
+    vault_storage.put_bytes(f"{case.id}/{storage_name}", receipt_pdf, content_type="application/pdf")
 
     max_locker = db.scalar(select(func.max(Exhibit.locker_no)).where(Exhibit.case_id == case.id)) or 0
     ex = Exhibit(

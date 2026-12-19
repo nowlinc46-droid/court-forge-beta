@@ -345,11 +345,11 @@ async def upload_s08_companion(
     if len(data) > MAX_UPLOAD:
         raise HTTPException(413, "File is larger than 25 MB.")
 
+    from cf2 import vault_storage
+
     name = re.sub(r"[^A-Za-z0-9._ -]", "_", file.filename or f"{doc_kind}.pdf")[:120]
-    folder = _vault_dir() / case.id
-    folder.mkdir(parents=True, exist_ok=True)
     key = f"pkt_{doc_kind}_{uuid.uuid4().hex[:8]}_{name}"
-    (folder / key).write_bytes(data)
+    vault_storage.put_bytes(f"{case.id}/{key}", data, content_type=file.content_type or "application/octet-stream")
 
     m6 = dict(case.m6_state or {})
     pkt = dict(m6.get("packet_docs") or {})
@@ -546,11 +546,11 @@ async def upload_s08_receipt(case_id: str, file: UploadFile = File(...), db: Ses
     if len(data) > MAX_UPLOAD:
         raise HTTPException(413, "File is larger than 25 MB.")
 
+    from cf2 import vault_storage
+
     name = re.sub(r"[^A-Za-z0-9._ -]", "_", file.filename or "efile_receipt")[:120]
-    folder = _vault_dir() / case.id
-    folder.mkdir(parents=True, exist_ok=True)
     key = f"receipt_{uuid.uuid4().hex[:8]}_{name}"
-    (folder / key).write_bytes(data)
+    vault_storage.put_bytes(f"{case.id}/{key}", data, content_type=file.content_type or "application/octet-stream")
 
     text = ""
     if name.lower().endswith(".pdf"):
@@ -604,24 +604,50 @@ async def upload_s08_receipt(case_id: str, file: UploadFile = File(...), db: Ses
 
 @router.post("/stations/S08/confirm-filed")
 def confirm_s08_filed(case_id: str, body: S08ConfirmIn, db: Session = Depends(get_db)):
-    """Server-enforced Gate C: requires a FINAL draft OR explicit filed_outside_app."""
+    """Server-enforced Gate C: requires a real receipt or file-stamped document to mark FILED.
+
+    'Filed outside app' without proof records status='needs_proof' (never green/filed).
+    """
     case = _case(db, case_id, require_station="S08")
     filing = _s06_filing(db, case)
-    if not body.filed_outside_app and (not filing or filing.status not in ("final", "filed")):
-        raise HTTPException(422, "Promote your pleading to FINAL in Station 6 first, or tap 'Filed outside app'.")
+    has_proof = bool(filing and (filing.receipt_key or filing.file_stamp_date))
 
     if body.cause_number is not None and body.cause_number.strip():
         cleaned = re.sub(r"[^A-Za-z0-9\-/ ]", "", body.cause_number.strip()).upper()[:64]
         case.cause_number = cleaned
 
-    if not filing:
-        filing = Filing(case_id=case.id, station_id="S06", doc_type="answer" if case.role == "defendant" else "petition", status="filed")
-        db.add(filing)
-    else:
-        filing.status = "filed"
-
     chk = dict(case.efile_checklist or {})
+    if body.filed_outside_app and not has_proof:
+        if not filing:
+            filing = Filing(
+                case_id=case.id,
+                station_id="S06",
+                doc_type="answer" if case.role == "defendant" else "petition",
+                status="needs_proof",
+            )
+            db.add(filing)
+        else:
+            filing.status = "needs_proof"
+        chk["filed_outside_app"] = True
+        chk["needs_proof"] = True
+        chk.pop("submitted", None)
+        case.efile_checklist = chk
+        db.commit()
+        return _s08_out(
+            db,
+            case,
+            notice="Logged as filed outside app (needs proof) — drop your eFile receipt or file-stamped copy to mark FILED.",
+        )
+
+    if not has_proof:
+        raise HTTPException(
+            422,
+            "Upload your eFile receipt or file-stamped copy first (or tap 'Filed outside app' to save as needs_proof).",
+        )
+
+    filing.status = "filed"
     chk["submitted"] = True
+    chk.pop("needs_proof", None)
     if body.filed_outside_app:
         chk["filed_outside_app"] = True
     case.efile_checklist = chk
@@ -630,11 +656,32 @@ def confirm_s08_filed(case_id: str, body: S08ConfirmIn, db: Session = Depends(ge
 
 
 # ---------- Station 9: Clerk Window 2 — Citation & Service of Process
+def _sync_s09_answer_clock(db: Session, case: Case, ev: ServiceEvent | None) -> None:
+    """Create or refresh the S09 Answer clock ONLY when a Return of Service is on file."""
+    if not ev or not ev.return_key or not ev.served_on or case.role != "plaintiff" or not case.court_tier:
+        return
+    ans = clocks.answer_deadline(case.court_tier, ev.served_on, eviction=clocks.is_eviction_case(case))
+    db.execute(delete(Clock).where(Clock.case_id == case.id, Clock.station_id == "S09"))
+    db.add(
+        Clock(
+            case_id=case.id,
+            station_id="S09",
+            kind="answer",
+            label=ans.label,
+            basis=ans.basis,
+            roll_note=ans.roll_note,
+            trigger_date=ans.trigger_date,
+            due_date=ans.due_date,
+            rule_cite=ans.rule_cite,
+        )
+    )
+
+
 def _s09_out(db: Session, case: Case, notice: str = "") -> dict:
     ev = db.scalars(select(ServiceEvent).where(ServiceEvent.case_id == case.id)).first()
     methods = _service_methods_for(case)
     answer_clock = None
-    if ev and ev.served_on and case.role == "plaintiff" and case.court_tier:
+    if ev and ev.return_key and ev.served_on and case.role == "plaintiff" and case.court_tier:
         answer_clock = clocks.answer_deadline(case.court_tier, ev.served_on, eviction=clocks.is_eviction_case(case)).as_dict()
     svc_chain = dict((case.m6_state or {}).get("service_chain") or {})
     return {
@@ -684,11 +731,7 @@ def put_s09(case_id: str, body: S09In, db: Session = Depends(get_db)):
         if body.served_on > clocks.today_tx():
             raise HTTPException(422, "Service date cannot be in the future.")
         ev.served_on = body.served_on
-        if case.role == "plaintiff" and case.court_tier:
-            ans = clocks.answer_deadline(case.court_tier, body.served_on, eviction=clocks.is_eviction_case(case))
-            db.execute(delete(Clock).where(Clock.case_id == case.id, Clock.station_id == "S09"))
-            db.add(Clock(case_id=case.id, station_id="S09", kind="answer", label=ans.label, basis=ans.basis,
-                         roll_note=ans.roll_note, trigger_date=ans.trigger_date, due_date=ans.due_date, rule_cite=ans.rule_cite))
+        _sync_s09_answer_clock(db, case, ev)
     db.commit()
     return _s09_out(db, case)
 
@@ -732,11 +775,11 @@ async def upload_s09_issued_citation(case_id: str, file: UploadFile = File(...),
     if len(data) > MAX_UPLOAD:
         raise HTTPException(413, "File is larger than 25 MB.")
 
+    from cf2 import vault_storage
+
     name = re.sub(r"[^A-Za-z0-9._ -]", "_", file.filename or "issued_citation.pdf")[:120]
-    folder = _vault_dir() / case.id
-    folder.mkdir(parents=True, exist_ok=True)
     key = f"citation_{uuid.uuid4().hex[:8]}_{name}"
-    (folder / key).write_bytes(data)
+    vault_storage.put_bytes(f"{case.id}/{key}", data, content_type=file.content_type or "application/octet-stream")
 
     text = ""
     if name.lower().endswith(".pdf"):
@@ -803,17 +846,20 @@ async def upload_s09_return(case_id: str, file: UploadFile = File(...), db: Sess
     if len(data) > MAX_UPLOAD:
         raise HTTPException(413, "File is larger than 25 MB.")
 
+    from cf2 import vault_storage
+
     name = re.sub(r"[^A-Za-z0-9._ -]", "_", file.filename or "return_of_service")[:120]
-    folder = _vault_dir() / case.id
-    folder.mkdir(parents=True, exist_ok=True)
     key = f"return_{uuid.uuid4().hex[:8]}_{name}"
-    (folder / key).write_bytes(data)
+    vault_storage.put_bytes(f"{case.id}/{key}", data, content_type=file.content_type or "application/octet-stream")
 
     ev = db.scalars(select(ServiceEvent).where(ServiceEvent.case_id == case.id)).first()
     if not ev:
         ev = ServiceEvent(case_id=case.id, method="")
         db.add(ev)
     ev.return_key = f"{case.id}/{key}"
+    if not ev.served_on and case.served_on:
+        ev.served_on = case.served_on
+    _sync_s09_answer_clock(db, case, ev)
     unlocked = list(case.unlocked or ["S01", "S02"])
     if "S10" not in unlocked:
         unlocked.append("S10")
@@ -970,11 +1016,11 @@ async def upload_s10_answer(
         if stamp_date > clocks.today_tx():
             raise HTTPException(422, "Answer filed date cannot be in the future.")
 
+    from cf2 import vault_storage
+
     name = re.sub(r"[^A-Za-z0-9._ -]", "_", file.filename or "opposing_answer")[:120]
-    folder = _vault_dir() / case.id
-    folder.mkdir(parents=True, exist_ok=True)
     key = f"answer_{uuid.uuid4().hex[:8]}_{name}"
-    (folder / key).write_bytes(data)
+    vault_storage.put_bytes(f"{case.id}/{key}", data, content_type=file.content_type or "application/octet-stream")
 
     existing = db.scalars(
         select(Filing).where(
@@ -1114,11 +1160,11 @@ async def parse_s10_answer_pending(case_id: str, file: UploadFile = File(...), d
     if len(data) > MAX_UPLOAD:
         raise HTTPException(413, "File is larger than 25 MB.")
 
+    from cf2 import vault_storage
+
     name = re.sub(r"[^A-Za-z0-9._ -]", "_", file.filename or "opposing_answer.pdf")[:120]
-    folder = _vault_dir() / case.id
-    folder.mkdir(parents=True, exist_ok=True)
     key = f"pending_answer_{uuid.uuid4().hex[:8]}_{name}"
-    (folder / key).write_bytes(data)
+    vault_storage.put_bytes(f"{case.id}/{key}", data, content_type=file.content_type or "application/octet-stream")
 
     text = ""
     if name.lower().endswith(".pdf"):
@@ -1279,11 +1325,11 @@ async def upload_s10_default_packet(
         if stamp_date > clocks.today_tx():
             raise HTTPException(422, "Default packet filed date cannot be in the future.")
 
+    from cf2 import vault_storage
+
     name = re.sub(r"[^A-Za-z0-9._ -]", "_", file.filename or "default_judgment_packet")[:120]
-    folder = _vault_dir() / case.id
-    folder.mkdir(parents=True, exist_ok=True)
     key = f"default_{uuid.uuid4().hex[:8]}_{name}"
-    (folder / key).write_bytes(data)
+    vault_storage.put_bytes(f"{case.id}/{key}", data, content_type=file.content_type or "application/octet-stream")
 
     existing = db.scalars(
         select(Filing).where(

@@ -258,8 +258,10 @@ def register_with_password(body: RegisterIn, response: Response, db: Session = D
     if existing_user:
         if existing_user.password_hash:
             raise HTTPException(409, "An account with this email already exists. Please sign in.")
-        existing_user.password_hash = _hash_password(password)
-        return _issue_session(existing_user, response, db)
+        raise HTTPException(
+            409,
+            "An account with this email already exists. Sign in with your magic link or Google to claim it.",
+        )
 
     codes = _valid_invite_codes()
     supplied = (body.invite_code or "").strip().upper()
@@ -451,27 +453,59 @@ def logout(response: Response):
     return {"authenticated": False}
 
 
+_CASE_CHILD_MODELS = (
+    Party,
+    Fact,
+    MoneyItem,
+    CaseClaim,
+    DeadlineOverride,
+    Clock,
+    Exhibit,
+    ClaimDefense,
+    Filing,
+    ServiceEvent,
+    DiscoveryItem,
+    EduProgress,
+    StationGate,
+    CaseStatement,
+    CaseConflict,
+    ServiceOrder,
+)
+
+
+def purge_case_data(db: Session, case: Case) -> None:
+    """Delete all R2 objects, local Vault files, and DB rows for a single case.
+
+    Vault/R2 deletion runs before DB commit so a storage error prevents reporting false success.
+    """
+    from cf2 import vault_storage
+
+    try:
+        vault_storage.delete_case_prefix(case.id)
+    except Exception as exc:
+        raise HTTPException(502, f"Could not delete case vault storage: {exc}") from exc
+
+    for model in _CASE_CHILD_MODELS:
+        db.execute(delete(model).where(model.case_id == case.id))
+    db.delete(case)
+
+
+def purge_user_account(db: Session, user: User) -> None:
+    """Delete all cases (DB + local vault + R2), MagicTokens, and User row in one atomic helper."""
+    user_cases = list(db.scalars(select(Case).where(Case.user_id == user.id)).all())
+    for case in user_cases:
+        purge_case_data(db, case)
+    db.execute(delete(MagicToken).where(MagicToken.email == user.email))
+    db.delete(user)
+    db.commit()
+
+
 @router.delete("/account")
 def delete_account(request: Request, response: Response, db: Session = Depends(get_db)):
     """1-tap full account, case, and Vault deletion."""
     user = get_current_user(request, db)
     if not user:
         raise HTTPException(401, "Not signed in.")
-    user_cases = list(db.scalars(select(Case).where(Case.user_id == user.id)).all())
-    vault_root = Path(os.environ.get("CF2_VAULT_DIR") or (API_ROOT / "data" / "vault"))
-    for case in user_cases:
-        for model in (
-            Party, Fact, MoneyItem, CaseClaim, DeadlineOverride, Clock, Exhibit,
-            ClaimDefense, Filing, ServiceEvent, DiscoveryItem, EduProgress,
-            StationGate, CaseStatement, CaseConflict, ServiceOrder,
-        ):
-            db.execute(delete(model).where(model.case_id == case.id))
-        db.delete(case)
-        cdir = vault_root / case.id
-        if cdir.exists() and cdir.is_dir():
-            shutil.rmtree(cdir, ignore_errors=True)
-    db.execute(delete(MagicToken).where(MagicToken.email == user.email))
-    db.delete(user)
-    db.commit()
+    purge_user_account(db, user)
     response.delete_cookie(COOKIE_NAME)
     return {"deleted": True}

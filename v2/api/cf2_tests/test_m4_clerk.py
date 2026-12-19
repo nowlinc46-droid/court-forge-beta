@@ -61,7 +61,7 @@ def test_s08_gate_c_blocks_without_final_draft_unless_filed_outside_app(client):
 
     ok = client.post(f"/api/v2/cases/{cid}/stations/S08/confirm-filed", json={"cause_number": "26-JC2-01877", "filed_outside_app": True})
     assert ok.status_code == 200
-    assert ok.json()["cause_number"] == "26-JC2-01877" and ok.json()["filing_status"] == "filed"
+    assert ok.json()["cause_number"] == "26-JC2-01877" and ok.json()["filing_status"] == "needs_proof"
 
 
 def test_s08_receipt_upload_extracts_cause_number_and_advances_to_s09(client):
@@ -83,14 +83,22 @@ def test_s08_receipt_upload_extracts_cause_number_and_advances_to_s09(client):
 
 def test_s09_plaintiff_service_computes_answer_clock_and_branches_to_s10(client):
     cid = _seed_clerk(client, role="plaintiff", tier="jp")
-    client.post(f"/api/v2/cases/{cid}/stations/S08/confirm-filed", json={"cause_number": "26-JC2-01877"})
+    receipt = b"eFileTexas Accepted Envelope #99812\nCause No. 26-JC2-01877\nBexar County Justice Court"
+    client.post(f"/api/v2/cases/{cid}/stations/S08/receipt", files={"file": ("efile_receipt.txt", receipt, "text/plain")})
     client.post(f"/api/v2/cases/{cid}/edu/S08")
     client.post(f"/api/v2/cases/{cid}/advance", json={})
 
     client.post(f"/api/v2/cases/{cid}/edu/S09")
     assert client.get(f"/api/v2/cases/{cid}/gate/S09").json()["passed"] is False
 
-    r = client.put(f"/api/v2/cases/{cid}/stations/S09", json={"method": "constable", "served_on": "2026-12-02"}).json()
+    r_put = client.put(f"/api/v2/cases/{cid}/stations/S09", json={"method": "constable", "served_on": "2026-12-02"}).json()
+    assert r_put["answer_clock"] is None
+    assert client.get(f"/api/v2/cases/{cid}/gate/S09").json()["passed"] is False
+
+    r = client.post(
+        f"/api/v2/cases/{cid}/stations/S09/return",
+        files={"file": ("return_of_service.txt", b"Signed Return of Service TRCP 501.3", "text/plain")},
+    ).json()
     assert r["answer_clock"]["due_date"] == "2026-12-16"
     assert client.get(f"/api/v2/cases/{cid}/gate/S09").json()["passed"] is True
 

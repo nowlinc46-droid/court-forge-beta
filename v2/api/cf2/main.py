@@ -362,19 +362,12 @@ def read_case(case_id: str, request: Request, db: Session = Depends(get_db)):
 
 @app.delete("/api/v2/cases/{case_id}")
 def delete_case_and_vault(case_id: str, db: Session = Depends(get_db)):
-    """1-tap full data deletion: removes Case + all child SQLite tables + wipes Vault files on disk."""
-    case = _case(db, case_id)
-    for model in (
-        Party, Fact, MoneyItem, CaseClaim, DeadlineOverride, Clock, Exhibit,
-        ClaimDefense, Filing, ServiceEvent, DiscoveryItem, EduProgress,
-        StationGate, CaseStatement, CaseConflict, ServiceOrder,
-    ):
-        db.execute(delete(model).where(model.case_id == case.id))
-    db.delete(case)
-    db.commit()
+    """1-tap full data deletion: wipes R2 + local Vault files first, then deletes Case + child DB tables."""
+    from cf2.routes_auth import purge_case_data
 
-    from cf2 import vault_storage
-    vault_storage.delete_case_prefix(case_id)
+    case = _case(db, case_id)
+    purge_case_data(db, case)
+    db.commit()
     return {"deleted": True, "case_id": case_id}
 
 
@@ -601,15 +594,17 @@ WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
 if WEB_DIST.exists():
     @app.get("/", include_in_schema=False)
     def index(request: Request):
-        # Cold visitors & search crawlers hitting "/" see the public landing page with transparent pricing;
-        # signed-in users or explicit app/track/demo links enter the Courthouse app directly.
-        has_session = bool(request.cookies.get("cf2_session"))
+        # App enters first on "/" (including ?mode=demo, ?magic_token=, ?app=, ?track=, ?demo=);
+        # "/welcome" and "/landing" remain explicit public landing routes.
+        wants_landing = (request.query_params.get("landing") or "").strip().lower() in ("1", "true", "yes")
         wants_app = bool(
             request.query_params.get("app")
             or request.query_params.get("track")
             or request.query_params.get("demo")
+            or (request.query_params.get("mode") or "").strip().lower() == "demo"
+            or request.query_params.get("magic_token")
         )
-        if LANDING_HTML.exists() and not has_session and not wants_app:
+        if LANDING_HTML.exists() and wants_landing and not wants_app:
             return FileResponse(LANDING_HTML, headers={"Cache-Control": "no-store"})
         return FileResponse(WEB_DIST / "index.html", headers={"Cache-Control": "no-store"})
 

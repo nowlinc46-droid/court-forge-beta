@@ -67,10 +67,14 @@ def test_no_document_no_green_and_stage2_clock_completion(client):
     p3 = client.get(f"/api/v2/cases/{cid}/pipeline").json()
     assert {s["id"]: s for s in p3["stages"]}["evidence"]["status"] != "done"
 
-    # 5. Recording an opposing Answer Filing -> Answer/Default turns green & triggers MSJ/Compel
+    # 5. Recording an opposing Answer Filing (with uploaded doc) -> Answer/Default turns green & triggers MSJ/Compel
+    from cf2 import vault_storage
+
+    ans_key = f"{cid}/opposing_answer.txt"
+    vault_storage.put_bytes(ans_key, b"Defendant Original Answer - General Denial", content_type="text/plain")
     ans = client.post(
         f"/api/v2/cases/{cid}/filings/opposing-answer",
-        json={"file_stamp_date": "2026-06-15", "summary": "General denial"},
+        json={"file_stamp_date": "2026-06-15", "receipt_key": ans_key, "summary": "General denial"},
     )
     assert ans.status_code == 201
     p4 = client.get(f"/api/v2/cases/{cid}/pipeline").json()

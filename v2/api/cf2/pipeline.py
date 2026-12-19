@@ -87,7 +87,7 @@ def derive_case_pipeline(db: Session, case: Case) -> dict:
     efile_done = has_efile_receipt or has_stamped_initial
     service_done = has_return_doc
     answer_or_default_done = has_answer_filing or has_default_filing
-    courtroom_done = has_judgment_filing or case.current_station == "CLOSED"
+    courtroom_done = has_judgment_filing
 
     is_bc = (case.jurisdiction or "TX").upper() == "BC"
     jur_name = "BC" if is_bc else "Texas"

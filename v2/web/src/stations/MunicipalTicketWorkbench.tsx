@@ -173,51 +173,6 @@ export function MunicipalTicketWorkbench() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      {/* Top Banner */}
-      <div
-        style={{
-          padding: "12px 15px",
-          borderRadius: 10,
-          background: "linear-gradient(90deg, rgba(20,83,45,0.45), rgba(31,58,95,0.55))",
-          border: "1.5px solid #34d399",
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 8,
-        }}
-      >
-        <div>
-          <div style={{ fontSize: 13.5, fontWeight: 900, color: "#6ee7b7", letterSpacing: 0.7 }}>
-            🚦 HOME OF THE FREE CITY TICKET RESOLUTION
-          </div>
-          <div style={{ fontSize: 12, color: "#e2e8f0", marginTop: 2 }}>
-            Free plain-English resolution guide for Deferred Disposition, Driving Safety Course &amp; Compliance Dismissal — optional{" "}
-            <b>{summary?.kit_price_display || "$20.00"}</b> one-time kit for pre-filled printable motions &amp; full tracking.
-          </div>
-        </div>
-        <span className="chip chip-mini chip-on" style={{ cursor: "default" }}>
-          FREE RESOLUTION · $0
-        </span>
-      </div>
-
-      {/* Red Anti-Trap Warning (no duplicate prefix) */}
-      <div
-        style={{
-          padding: "10px 13px",
-          borderRadius: 9,
-          background: "rgba(127, 29, 29, 0.32)",
-          border: "1.5px solid rgba(251, 113, 133, 0.6)",
-          color: "#fecdd3",
-          fontSize: 12.2,
-          lineHeight: 1.48,
-        }}
-      >
-        <b style={{ color: "#fda4af" }}>⚠️</b>{" "}
-        {summary?.anti_trap_warning ||
-          "STOP BEFORE PAYING ONLINE: Paying a Texas moving ticket online without requesting Deferred Disposition or Defensive Driving enters an automatic GUILTY conviction on your driving record."}
-      </div>
-
       {/* Immediate Top Status / Error Feedback (never buried at bottom) */}
       {notice ? <p className="run-badge" style={{ margin: 0 }}>{notice}</p> : null}
       {err ? <p className="error" style={{ margin: 0 }}>{err}</p> : null}
@@ -614,9 +569,6 @@ export function MunicipalTicketWorkbench() {
                     {summary.days_to_appearance != null ? ` (${summary.days_to_appearance}d left)` : ""}
                   </span>
                 ) : null}
-                <button type="button" className="chip chip-mini" onClick={() => setProjectionOpen(true)}>
-                  🎬 Law Library Due Process
-                </button>
                 <button type="button" className="chip chip-mini" onClick={() => void updateMeta({ ticket_confirmed: false })}>
                   ✎ Review / Re-Scan Ticket
                 </button>

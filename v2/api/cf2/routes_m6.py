@@ -219,11 +219,11 @@ async def upload_m6_document(
         except ValueError:
             raise HTTPException(422, "Invalid date format (use YYYY-MM-DD).")
 
+    from cf2 import vault_storage
+
     name = re.sub(r"[^A-Za-z0-9._ -]", "_", file.filename or f"{doc_type}.pdf")[:120]
-    folder = _vault_dir() / case.id
-    folder.mkdir(parents=True, exist_ok=True)
     key = f"m6_{doc_type}_{uuid.uuid4().hex[:8]}_{name}"
-    (folder / key).write_bytes(data)
+    vault_storage.put_bytes(f"{case.id}/{key}", data, content_type=file.content_type or "application/octet-stream")
 
     existing = db.scalars(
         select(Filing).where(Filing.case_id == case.id, Filing.station_id == station_id, Filing.doc_type == doc_type)
@@ -388,12 +388,12 @@ async def parse_discovery_transcript(
 
     parsed = transcript_parser.parse_transcript_pdf(blob, filename=orig_name)
 
-    # Save transcript into Evidence Vault
-    cdir = _vault_dir() / case.id
-    cdir.mkdir(parents=True, exist_ok=True)
+    # Save transcript into Evidence Vault + R2
+    from cf2 import vault_storage
+
     safe = re.sub(r"[^A-Za-z0-9._-]+", "_", orig_name)[:90]
     key = f"{case.id}/{uuid.uuid4().hex[:10]}_{safe}"
-    (_vault_dir() / key).write_bytes(blob)
+    vault_storage.put_bytes(key, blob, content_type=file.content_type or "application/pdf")
 
     existing_ex = list(db.scalars(select(Exhibit).where(Exhibit.case_id == case.id)).all())
     ex = Exhibit(

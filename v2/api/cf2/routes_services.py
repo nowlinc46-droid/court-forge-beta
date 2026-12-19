@@ -464,11 +464,11 @@ async def parse_trial_setting_pdf(
     if len(data) > MAX_UPLOAD:
         raise HTTPException(413, "File is larger than 25 MB.")
 
+    from cf2 import vault_storage
+
     name = re.sub(r"[^A-Za-z0-9._ -]", "_", file.filename or "trial_setting.pdf")[:120]
-    folder = _vault_dir() / case.id
-    folder.mkdir(parents=True, exist_ok=True)
     key = f"pending_ts_{uuid.uuid4().hex[:8]}_{name}"
-    (folder / key).write_bytes(data)
+    vault_storage.put_bytes(f"{case.id}/{key}", data, content_type=file.content_type or "application/octet-stream")
 
     pages_lines: list[list[str]] = []
     if name.lower().endswith(".pdf") or data.startswith(b"%PDF"):
@@ -650,11 +650,11 @@ async def parse_served_petition_pdf(
     if len(data) > MAX_UPLOAD:
         raise HTTPException(413, "File is larger than 25 MB.")
 
+    from cf2 import vault_storage
+
     name = re.sub(r"[^A-Za-z0-9._ -]", "_", file.filename or "served_petition.pdf")[:120]
-    folder = _vault_dir() / case.id
-    folder.mkdir(parents=True, exist_ok=True)
     key = f"pending_served_{uuid.uuid4().hex[:8]}_{name}"
-    (folder / key).write_bytes(data)
+    vault_storage.put_bytes(f"{case.id}/{key}", data, content_type=file.content_type or "application/octet-stream")
 
     pages_lines: list[list[str]] = []
     if name.lower().endswith(".pdf") or data.startswith(b"%PDF"):
@@ -1369,10 +1369,10 @@ def generate_exhibit_transcript(case_id: str, exhibit_id: str, db: Session = Dep
     media_path = _vault_dir() / case.id / (ex.storage_key or "")
     pdf_bytes, fname, meta = exhibit_transcript.build_exhibit_transcript_pdf(case, ex, media_path)
 
-    case_dir = _vault_dir() / case.id
-    case_dir.mkdir(parents=True, exist_ok=True)
+    from cf2 import vault_storage
+
     key = f"{uuid.uuid4().hex}_{fname}"
-    (case_dir / key).write_bytes(pdf_bytes)
+    vault_storage.put_bytes(f"{case.id}/{key}", pdf_bytes, content_type="application/pdf")
 
     max_locker = db.scalar(select(func.max(Exhibit.locker_no)).where(Exhibit.case_id == case.id)) or 0
     comp = Exhibit(
@@ -1413,11 +1413,11 @@ async def upload_scra_military_proof(case_id: str, file: UploadFile = File(...),
     if not raw or len(raw) > MAX_UPLOAD:
         raise HTTPException(400, "SCRA certificate file is empty or exceeds 25 MB.")
 
+    from cf2 import vault_storage
+
     safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", file.filename or "SCRA_DMDC_Certificate.pdf")[:120]
-    case_dir = _vault_dir() / case.id
-    case_dir.mkdir(parents=True, exist_ok=True)
     key = f"{uuid.uuid4().hex}_{safe_name}"
-    (case_dir / key).write_bytes(raw)
+    vault_storage.put_bytes(f"{case.id}/{key}", raw, content_type=file.content_type or "application/pdf")
 
     max_locker = db.scalar(select(func.max(Exhibit.locker_no)).where(Exhibit.case_id == case.id)) or 0
     ex = Exhibit(
@@ -2292,11 +2292,11 @@ async def upload_municipal_proof_document(
     raw = await file.read()
     if not raw:
         raise HTTPException(422, "Empty proof file.")
+    from cf2 import vault_storage
+
     fname = (file.filename or f"{stage}.pdf").strip()[:180]
-    case_dir = _vault_dir() / case.id
-    case_dir.mkdir(parents=True, exist_ok=True)
     key = f"{uuid.uuid4().hex}_{fname}"
-    (case_dir / key).write_bytes(raw)
+    vault_storage.put_bytes(f"{case.id}/{key}", raw, content_type=file.content_type or "application/octet-stream")
 
     max_locker = db.scalar(select(func.max(Exhibit.locker_no)).where(Exhibit.case_id == case.id)) or 0
     ex = Exhibit(
