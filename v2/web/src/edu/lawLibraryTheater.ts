@@ -223,11 +223,14 @@ export const STATION_TRAPS: Record<string, StationTrapInfo> = {
   },
 };
 
+export type VideoCategory = "efile" | "eviction" | "ch92" | "rules";
+
 export interface TexasEduVideo {
   id: string;
   title: string;
   source: string;
   duration: string;
+  category: VideoCategory;
   stationId: string;
   stationLabel: string;
   summary: string;
@@ -241,8 +244,9 @@ export const TEXAS_EDU_VIDEOS: TexasEduVideo[] = [
     title: "Efiling: How to File a Case Online in Texas",
     source: "Official Video · TexasLawHelp",
     duration: "Walkthrough",
+    category: "efile",
     stationId: "S08",
-    stationLabel: "S08 · Clerk & eFileTexas",
+    stationLabel: "S08 · eFileTexas New Case",
     summary: "Step-by-step walkthrough of creating an eFileTexas account, selecting the court & filing code, uploading separate PDFs, and paying or attaching a TRCP 145 waiver.",
     youtubeId: "RQnM4ppEfMI",
     externalUrl: "https://www.youtube.com/watch?v=RQnM4ppEfMI",
@@ -252,9 +256,10 @@ export const TEXAS_EDU_VIDEOS: TexasEduVideo[] = [
     title: "Efiling: How to File into an Existing Legal Case",
     source: "Official Video · TexasLawHelp",
     duration: "Walkthrough",
+    category: "efile",
     stationId: "S08",
     stationLabel: "S08 · Answer & Motions",
-    summary: "How Defendants and Respondents look up an existing Cause Number in eFileTexas to submit an Original Answer, Motion, Proposed Order, or Certificate of Service.",
+    summary: "How Tenants and Landlords look up an existing Cause Number in eFileTexas to submit an Eviction Answer, Appeal, Motion, Proposed Order, or Certificate of Service.",
     youtubeId: "3ELVyMXAAVs",
     externalUrl: "https://www.youtube.com/watch?v=3ELVyMXAAVs",
   },
@@ -263,6 +268,7 @@ export const TEXAS_EDU_VIDEOS: TexasEduVideo[] = [
     title: "5 Common Mistakes to Avoid When eFiling",
     source: "Official Video · TexasLawHelp",
     duration: "Rejection Guide",
+    category: "efile",
     stationId: "S08",
     stationLabel: "S08 · Pre-Flight Scanner",
     summary: "Prevents the top clerk rejections: merged PDFs, wrong filing codes, missing signatures (TRCP 57), unredacted sensitive data (TRCP 21c), and missing fee waivers.",
@@ -271,33 +277,14 @@ export const TEXAS_EDU_VIDEOS: TexasEduVideo[] = [
   },
   {
     id: "efile-portal-training",
-    title: "eFileTexas.gov Official Filer Training Library",
+    title: "eFileTexas.gov Official Filer Training Video Library",
     source: "Official Portal · eFileTexas / OCA",
-    duration: "Portal Library",
+    duration: "Video Hub",
+    category: "efile",
     stationId: "S08",
     stationLabel: "S08 · eFileTexas Portal",
     summary: "Official Texas Office of Court Administration & Tyler Technologies video hub for independent filer setup, payment accounts, and eService.",
     externalUrl: "https://efile.txcourts.gov/support/training/index.html",
-  },
-  {
-    id: "tx-court-help",
-    title: "Texas Court Help — Representing Yourself in Court",
-    source: "Official Portal · Texas OCA",
-    duration: "Courtroom Basics",
-    stationId: "S14",
-    stationLabel: "S14 · Courtroom Trial",
-    summary: "Plain-English official Texas court orientation covering courtroom etiquette, how Texas trial courts work, serving papers, and preparing for hearings.",
-    externalUrl: "https://texascourthelp.org",
-  },
-  {
-    id: "tx-state-law-library",
-    title: "Texas State Law Library — Self-Help Guides & Webinars",
-    source: "Official Portal · sll.texas.gov",
-    duration: "Research Hub",
-    stationId: "S05",
-    stationLabel: "S05 · Law Library",
-    summary: "Free Texas statutes, procedural research guides, recorded library webinars, and 'Ask a Librarian' support for self-represented Texans.",
-    externalUrl: "https://www.sll.texas.gov",
   },
 ];
 

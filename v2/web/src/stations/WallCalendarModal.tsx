@@ -11,6 +11,7 @@ import {
   type FamilySummaryData,
   type S03Data,
 } from "../api";
+import { DropZone } from "../input/cards";
 import { useUi } from "../store";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -73,8 +74,19 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
   const [evictionSummary, setEvictionSummary] = useState<EvictionSummaryData | null>(null);
   const [mailState, setMailState] = useState<CertifiedMailState | null>(null);
   const [mailOpen, setMailOpen] = useState(false);
+  const [evPetitionFiled, setEvPetitionFiled] = useState<"yes" | "no" | null>(null);
+  const [evNoticePosted, setEvNoticePosted] = useState<"yes" | "no" | null>(null);
+  const [evDocChain, setEvDocChain] = useState<{
+    branch_code: string;
+    branch_label: string;
+    presuit_question: string;
+    presuit_doc: { id: string; title: string; date_field: string } | null;
+    presuit_doc_2?: { id: string; title: string; date_field: string } | null;
+    lead_question: string;
+    lead_doc: { id: string; title: string; date_field: string } | null;
+    companion_docs: { id: string; title: string }[];
+  } | null>(null);
   const [noticeKind, setNoticeKind] = useState("dtpa_60");
-  const [complianceOpen, setComplianceOpen] = useState(false);
   const [autoJumpedId, setAutoJumpedId] = useState("");
 
   const id = caseData?.id ?? "";
@@ -97,6 +109,10 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
       api.getCriminalSummary(id).then(setCriminalSummary).catch(() => null);
     } else if ((caseData?.track || "civil") === "eviction") {
       api.getEvictionSummary(id).then(setEvictionSummary).catch(() => null);
+      api.getKitSpec(id).then((ks) => {
+        const dc = (ks as unknown as { doc_chain?: typeof evDocChain })?.doc_chain;
+        if (dc) setEvDocChain(dc);
+      }).catch(() => null);
     }
   }, [id, todayIso, gateTick, caseData?.track]);
 
@@ -444,13 +460,6 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
         {(caseData?.track || "civil") === "eviction" ? (
           (() => {
             const evSub = (evictionSummary?.subtrack || "landlord_eviction").toLowerCase();
-            const subHint: Record<string, string> = {
-              landlord_eviction: "Tap the date on the calendar below, then log your Notice Date or Petition Date to compute § 24.0042 / TRCP 510 deadlines.",
-              tenant_defense: "Tap a date on the calendar below to check notice & >= 4-day citation defects, trial window, and your strict 5-day sworn appeal.",
-              squatter: "Tap your Petition Date below to arm the 4-day Summary Disposition occupant response window (strictly for unauthorized occupants).",
-              repair_remedy: "Tap the date you sent your written repair notice to compute the 7-day statutory reasonable repair window (§ 92.056(d)).",
-              lockout_deposit: "Tap your move-out / forwarding-address date to compute the 30-day security deposit return window (§ 92.103).",
-            };
             const saveEv = async (patch: Record<string, unknown>, advanceGate = true) => {
               setBusy(true);
               try {
@@ -461,38 +470,53 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
                 setBusy(false);
               }
             };
-            const actionButtons: { key: string; label: string; patch: Record<string, unknown> }[] =
-              evSub === "repair_remedy"
-                ? [
-                    { key: "repair", label: `🔧 Set Written Repair Notice (${selectedIso})`, patch: { repair_notice_date: selectedIso } },
-                    { key: "pet", label: `📌 Set Petition Filed (${selectedIso})`, patch: { petition_filed_date: selectedIso } },
-                  ]
-                : evSub === "lockout_deposit"
-                  ? [
-                      { key: "surrender", label: `🔑 Set Move-Out / Forwarding Addr (${selectedIso})`, patch: { surrender_date: selectedIso } },
-                      { key: "pet", label: `📌 Set Writ / Claim Filed (${selectedIso})`, patch: { petition_filed_date: selectedIso } },
-                    ]
-                  : evSub === "squatter"
-                    ? [
-                        { key: "pet", label: `📌 Set Petition Filed — 4d Response (${selectedIso})`, patch: { petition_filed_date: selectedIso } },
-                        { key: "cit", label: `📌 Set Citation Served (${selectedIso})`, patch: { citation_served_date: selectedIso } },
-                        { key: "trial", label: `⚖️ Set Trial Date (${selectedIso})`, patch: { trial_date: selectedIso } },
-                      ]
-                    : evSub === "tenant_defense"
-                      ? [
-                          { key: "notice", label: `📌 Notice Received (${selectedIso})`, patch: { notice_to_vacate_date: selectedIso } },
-                          { key: "cit", label: `📌 Citation Served (${selectedIso})`, patch: { citation_served_date: selectedIso } },
-                          { key: "trial", label: `📌 Trial Date (${selectedIso})`, patch: { trial_date: selectedIso } },
-                          { key: "judg", label: `⚖️ JP Judgment — 5d Appeal (${selectedIso})`, patch: { judgment_date: selectedIso } },
-                        ]
-                      : [
-                          { key: "notice", label: `📌 Notice Sent (${selectedIso})`, patch: { notice_to_vacate_date: selectedIso } },
-                          { key: "pet", label: `📌 Petition Filed (${selectedIso})`, patch: { petition_filed_date: selectedIso } },
-                          { key: "cit", label: `📌 Citation Served (${selectedIso})`, patch: { citation_served_date: selectedIso } },
-                          { key: "trial", label: `📌 Trial Date (${selectedIso})`, patch: { trial_date: selectedIso } },
-                          { key: "judg", label: `⚖️ JP Judgment (${selectedIso})`, patch: { judgment_date: selectedIso } },
-                        ];
-            const showCompliance = ["landlord_eviction", "tenant_defense", "squatter"].includes(evSub);
+            const subLabels: Record<string, string> = {
+              landlord_eviction: "Landlord Eviction",
+              tenant_defense: "Tenant Defense / 5d Appeal",
+              squatter: "Squatter (4d Summary)",
+              repair_remedy: "Repair & Remedy (7d)",
+              lockout_deposit: "Lockout / Deposit (30d)",
+            };
+            const isCares = Boolean(evictionSummary?.meta?.covered_property);
+            const isFirstLate = evictionSummary?.meta?.prior_late === false;
+            const noticeLabel = isCares
+              ? "30-Day CARES Notice to Vacate"
+              : isFirstLate
+                ? "3-Day Notice to Pay or Vacate (§ 24.005)"
+                : "3-Day Notice to Vacate (§ 24.005)";
+
+            const presuitDoc = evDocChain?.presuit_doc ?? {
+              id: "tx_evict_01_notice_to_vacate_3day",
+              title: noticeLabel,
+              date_field: "notice_to_vacate_date",
+            };
+            const leadDoc = evDocChain?.lead_doc ?? {
+              id: "tx_evict_02_eviction_petition_510",
+              title: "Sworn Original Petition for Eviction (TRCP 510)",
+              date_field: "petition_filed_date",
+            };
+            const hasPresuitGate = Boolean(evDocChain ? evDocChain.presuit_doc : true);
+            const presuitQ = evDocChain?.presuit_question || `1. Have you posted / delivered the ${noticeLabel}?`;
+            const leadQ = evDocChain?.lead_question || "2. Have you filed an Eviction Petition yet?";
+            const branchBadge = evDocChain?.branch_label || (subLabels[evSub] || "Landlord Eviction");
+
+            const handleEvDocUpload = async (file: File, kind: "petition" | "notice") => {
+              setBusy(true);
+              setErr("");
+              try {
+                const targetDoc = kind === "petition" ? leadDoc : presuitDoc;
+                await api.uploadExhibit(id, file);
+                await saveEv({ [targetDoc.date_field]: selectedIso });
+                setSvcNotice(
+                  `✓ ${targetDoc.title} uploaded (${file.name}) & date set to ${selectedIso} — statutory clock armed.`,
+                );
+              } catch (e) {
+                setErr(e instanceof ApiError ? e.message : "Could not upload document.");
+              } finally {
+                setBusy(false);
+              }
+            };
+
             return (
               <div
                 style={{
@@ -501,7 +525,7 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
                   borderBottom: "1px solid rgba(52,211,153,0.45)",
                   display: "flex",
                   flexDirection: "column",
-                  gap: 8,
+                  gap: 10,
                   fontSize: 12.5,
                 }}
               >
@@ -509,160 +533,183 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
                   <b style={{ color: "#6ee7b7" }}>
                     🏠 TEXAS HOUSING &amp; EVICTIONS · SB 38 / TRCP 510 (EFF. 2026)
                   </b>
-                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                    {(
-                      [
-                        ["landlord_eviction", "Landlord Eviction"],
-                        ["tenant_defense", "Tenant Defense / 5d Appeal"],
-                        ["squatter", "Squatter (4d Summary)"],
-                        ["repair_remedy", "Repair & Remedy (7d)"],
-                        ["lockout_deposit", "Lockout / Deposit (30d)"],
-                      ] as const
-                    ).map(([sub, lbl]) => (
-                      <button
-                        key={sub}
-                        type="button"
-                        disabled={busy}
-                        className={evSub === sub ? "chip chip-mini chip-on" : "chip chip-mini"}
-                        onClick={() => saveEv({ subtrack: sub, ...(sub === "squatter" ? { ground: "squatter" } : {}) }, false)}
-                      >
-                        {lbl}
-                      </button>
-                    ))}
-                  </div>
+                  <span className="chip chip-mini chip-on" style={{ cursor: "default" }}>
+                    ✓ {branchBadge}
+                  </span>
                 </div>
 
-                <div style={{ fontSize: 11.5, color: "#cbd5e1" }}>
-                  {subHint[evSub] || subHint.landlord_eviction}
-                  {earliestFactIso && selectedIso !== earliestFactIso ? (
-                    <button
-                      type="button"
-                      className="chip chip-mini"
-                      style={{ marginLeft: 8, fontSize: 11 }}
-                      onClick={() => jumpToIso(earliestFactIso)}
-                    >
-                      Use Intake Date ({earliestFactIso})
-                    </button>
-                  ) : null}
-                </div>
-
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                  {actionButtons.map((btn) => (
-                    <button
-                      key={btn.key}
-                      type="button"
-                      className="chip chip-mini"
-                      disabled={busy}
-                      onClick={() => saveEv(btn.patch)}
-                    >
-                      {btn.label}
-                    </button>
-                  ))}
-                  {showCompliance ? (
-                    <button
-                      type="button"
-                      className={complianceOpen ? "chip chip-mini chip-on" : "chip chip-mini"}
-                      style={{ borderColor: "rgba(251,191,36,0.55)", color: "#fde68a" }}
-                      onClick={() => setComplianceOpen((v) => !v)}
-                    >
-                      {complianceOpen ? "▾ Hide SB 38 / CARES Checks" : "▸ SB 38 / CARES Checks"}
-                    </button>
-                  ) : null}
-                </div>
-
-                {showCompliance && complianceOpen ? (
-                  <div
-                    style={{
-                      display: "flex",
-                      flexWrap: "wrap",
-                      gap: 6,
-                      alignItems: "center",
-                      fontSize: 11.5,
-                      padding: "8px 10px",
-                      borderRadius: 8,
-                      background: "rgba(15,23,42,0.55)",
-                      border: "1px solid rgba(148,163,184,0.28)",
-                    }}
-                  >
-                    <button
-                      type="button"
-                      disabled={busy}
-                      className={evictionSummary?.meta?.covered_property ? "chip chip-mini chip-on" : "chip chip-mini"}
-                      onClick={() => {
-                        const next = !evictionSummary?.meta?.covered_property;
-                        saveEv({ covered_property: next, notice_days: next ? 30 : 3 });
-                      }}
-                    >
-                      {evictionSummary?.meta?.covered_property ? "✓ CARES Covered (30d Notice)" : "CARES Covered Property? (30d)"}
-                    </button>
-                    {evSub === "squatter" ? (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        className={evictionSummary?.meta?.had_lawful_entry ? "chip chip-mini chip-on" : "chip chip-mini"}
-                        onClick={() => saveEv({ had_lawful_entry: !evictionSummary?.meta?.had_lawful_entry })}
-                      >
-                        {evictionSummary?.meta?.had_lawful_entry ? "⚠️ Had Lease/Lawful Entry (Blocked)" : "✓ No Lease / Never Lawful Entry"}
-                      </button>
-                    ) : (
-                      <>
-                        {(
-                          [
-                            ["pay_or_vacate", "Notice: Pay or Vacate"],
-                            ["notice_to_vacate", "Notice: Vacate Only"],
-                          ] as const
-                        ).map(([nt, lbl]) => (
-                          <button
-                            key={nt}
-                            type="button"
-                            disabled={busy}
-                            className={(evictionSummary?.meta?.notice_type || "pay_or_vacate") === nt ? "chip chip-mini chip-on" : "chip chip-mini"}
-                            onClick={() => saveEv({ notice_type: nt })}
-                          >
-                            {lbl}
-                          </button>
-                        ))}
+                {/* Branch-Driven Document-Truth Gate Funnel */}
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 8,
+                    padding: "10px 12px",
+                    borderRadius: 9,
+                    background: "rgba(15,23,42,0.65)",
+                    border: "1px solid rgba(52,211,153,0.38)",
+                  }}
+                >
+                  {hasPresuitGate ? (
+                    <>
+                      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                        <b style={{ color: "#f8fafc", fontSize: 13 }}>{presuitQ}</b>
                         <button
                           type="button"
                           disabled={busy}
-                          className={evictionSummary?.meta?.prior_late === false ? "chip chip-mini chip-on" : "chip chip-mini"}
-                          onClick={() => saveEv({ prior_late: evictionSummary?.meta?.prior_late === false ? true : false })}
+                          className={evNoticePosted === "yes" ? "chip chip-mini chip-on" : "chip chip-mini"}
+                          onClick={() => setEvNoticePosted("yes")}
                         >
-                          {evictionSummary?.meta?.prior_late === false ? "First-Time Late (Pay-or-Vacate Req.)" : "Prior Late Month: Yes"}
+                          {evNoticePosted === "yes" ? "✓ " : ""}Yes — Upload Notice
                         </button>
-                        {(
-                          [
-                            ["in_person", "In Person"],
-                            ["mail", "Mail"],
-                            ["posted_inside", "Inside Door"],
-                            ["commercial", "FedEx/UPS"],
-                            ["electronic", "Electronic"],
-                          ] as const
-                        ).map(([dm, lbl]) => (
-                          <button
-                            key={dm}
-                            type="button"
-                            disabled={busy}
-                            className={evictionSummary?.meta?.delivery_method === dm ? "chip chip-mini chip-on" : "chip chip-mini"}
-                            onClick={() => saveEv({ delivery_method: dm })}
-                          >
-                            {lbl}
-                          </button>
-                        ))}
-                        {evictionSummary?.meta?.delivery_method === "electronic" ? (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            className={evictionSummary?.meta?.lease_allows_electronic ? "chip chip-mini chip-on" : "chip chip-mini"}
-                            onClick={() => saveEv({ lease_allows_electronic: !evictionSummary?.meta?.lease_allows_electronic })}
-                          >
-                            {evictionSummary?.meta?.lease_allows_electronic ? "✓ Written Lease Allows Electronic" : "⚠️ Lease Allows Electronic?"}
-                          </button>
-                        ) : null}
-                      </>
-                    )}
-                  </div>
-                ) : null}
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className={evNoticePosted === "no" ? "chip chip-mini chip-on" : "chip chip-mini"}
+                          onClick={() => {
+                            setEvNoticePosted("no");
+                            setEvPetitionFiled(null);
+                          }}
+                        >
+                          {evNoticePosted === "no" ? "✓ " : ""}No — Not Yet
+                        </button>
+                      </div>
+
+                      {evNoticePosted === "no" ? (
+                        <div
+                          style={{
+                            padding: "10px 12px",
+                            borderRadius: 9,
+                            background: "rgba(16,185,129,0.14)",
+                            border: "1px solid rgba(52,211,153,0.55)",
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 8,
+                          }}
+                        >
+                          <b style={{ color: "#6ee7b7", fontSize: 13 }}>
+                            ✅ We have you covered — start with your {presuitDoc.title}
+                          </b>
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                            <a
+                              className="tap tap-go doc-link"
+                              href={`/api/v2/library42/${presuitDoc.id}/pdf`}
+                              download
+                            >
+                              ⬇ Download {presuitDoc.title} (.pdf)
+                            </a>
+                            {evDocChain?.presuit_doc_2 ? (
+                              <a
+                                className="chip chip-mini doc-link"
+                                href={`/api/v2/library42/${evDocChain.presuit_doc_2.id}/pdf`}
+                                download
+                              >
+                                ⬇ Next: {evDocChain.presuit_doc_2.title} (.pdf)
+                              </a>
+                            ) : null}
+                            <button
+                              type="button"
+                              className="chip chip-mini"
+                              disabled={busy}
+                              onClick={() => saveEv({ [presuitDoc.date_field]: selectedIso })}
+                            >
+                              📅 Preview Clock If Sent Today ({selectedIso})
+                            </button>
+                          </div>
+                        </div>
+                      ) : null}
+
+                      {evNoticePosted === "yes" ? (
+                        <DropZone
+                          busy={busy}
+                          label={`📂 Upload ${presuitDoc.title} & Proof of Delivery (sets Date: ${selectedIso})`}
+                          hint="Tap the delivery date on the calendar below first if different from today."
+                          accept=".pdf,.txt,image/*"
+                          onFile={(f) => void handleEvDocUpload(f, "notice")}
+                        />
+                      ) : null}
+                    </>
+                  ) : null}
+
+                  {(!hasPresuitGate || evNoticePosted === "yes") ? (
+                    <div
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 8,
+                        paddingTop: hasPresuitGate ? 8 : 0,
+                        borderTop: hasPresuitGate ? "1px solid rgba(148,163,184,0.22)" : "none",
+                      }}
+                    >
+                      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                        <b style={{ color: "#f8fafc", fontSize: 13 }}>{leadQ}</b>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className={evPetitionFiled === "yes" ? "chip chip-mini chip-on" : "chip chip-mini"}
+                          onClick={() => setEvPetitionFiled("yes")}
+                        >
+                          {evPetitionFiled === "yes" ? "✓ " : ""}Yes — Upload Filing
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className={evPetitionFiled === "no" ? "chip chip-mini chip-on" : "chip chip-mini"}
+                          onClick={() => setEvPetitionFiled("no")}
+                        >
+                          {evPetitionFiled === "no" ? "✓ " : ""}No — Need Forms
+                        </button>
+                      </div>
+
+                      {evPetitionFiled === "yes" ? (
+                        <DropZone
+                          busy={busy}
+                          label={`📂 Upload File-Stamped ${leadDoc.title} (sets Date: ${selectedIso})`}
+                          hint="Tap the filing date on the calendar below first if different from today."
+                          accept=".pdf,.txt,image/*"
+                          onFile={(f) => void handleEvDocUpload(f, "petition")}
+                        />
+                      ) : null}
+
+                      {evPetitionFiled === "no" ? (
+                        <div
+                          style={{
+                            padding: "10px 12px",
+                            borderRadius: 9,
+                            background: "rgba(30,58,138,0.28)",
+                            border: "1px solid rgba(96,165,250,0.45)",
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 8,
+                          }}
+                        >
+                          <b style={{ color: "#93c5fd", fontSize: 12.5 }}>
+                            📦 Next Court Documents for {branchBadge}
+                          </b>
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                            <a
+                              className="tap tap-go doc-link"
+                              href={`/api/v2/library42/${leadDoc.id}/pdf`}
+                              download
+                            >
+                              ⬇ Lead: {leadDoc.title} (.pdf)
+                            </a>
+                            {(evDocChain?.companion_docs || []).map((cd) => (
+                              <a
+                                key={cd.id}
+                                className="chip chip-mini doc-link"
+                                href={`/api/v2/library42/${cd.id}/pdf`}
+                                download
+                              >
+                                ⬇ Companion: {cd.title} (.pdf)
+                              </a>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
               </div>
             );
           })()

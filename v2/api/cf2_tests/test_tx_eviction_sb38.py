@@ -164,7 +164,7 @@ def test_squatter_subtrack_guard_clocks_and_departure_packet(monkeypatch):
 
 def test_all_eviction_pdfs_and_squatter_bundle_render_cleanly():
     evict_ids = [d["id"] for d in library_42.EVICTION_TX_LIBRARY]
-    assert len(evict_ids) == 9
+    assert len(evict_ids) == 12
     assert "tx_evict_08_squatter_summary_disposition" in evict_ids
     assert "tx_evict_09_proposed_summary_disposition_order" in evict_ids
 

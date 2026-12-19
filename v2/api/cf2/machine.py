@@ -5,12 +5,13 @@ but only this module can move a case forward.
 """
 from __future__ import annotations
 
+from datetime import date
 from typing import Callable
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from cf2 import registry
+from cf2 import clocks, registry
 from cf2.models import Case, Clock, DiscoveryItem, EduProgress, Exhibit, Fact, Filing, Party, ServiceEvent, StationGate
 
 VALID_ROLES = {"plaintiff", "defendant"}
@@ -139,10 +140,17 @@ def _gate_s07(case: Case, _db: Session) -> list[str]:
 
 
 def _gate_s08(case: Case, db: Session) -> list[str]:
+    missing: list[str] = []
     filing = db.scalars(select(Filing).where(Filing.case_id == case.id, Filing.station_id == "S06")).first()
     if not filing or filing.status != "filed" or not (filing.receipt_key or filing.file_stamp_date):
-        return ["Drop your eFile receipt or file-stamped copy at Window 1"]
-    return []
+        missing.append("Drop your eFile receipt or file-stamped copy at Window 1")
+    jur = (case.jurisdiction or "TX").upper()
+    tier = (case.court_tier or "").lower()
+    if jur == "TX" and case.role == "plaintiff" and tier in ("county", "district"):
+        pkt_docs = (case.m6_state or {}).get("packet_docs") or {}
+        if not pkt_docs.get("civil_case_info_sheet"):
+            missing.append("Upload your Civil Case Information Sheet (TRCP 78a — required in County/District Court)")
+    return missing
 
 
 def _gate_s09(case: Case, db: Session) -> list[str]:
@@ -152,20 +160,73 @@ def _gate_s09(case: Case, db: Session) -> list[str]:
         missing.append("Tap how the papers were served")
     if not ev or not ev.served_on:
         missing.append("Tap the date of service")
-    if not ev or not ev.return_key:
-        missing.append("Upload your signed Return of Service (TRCP 107 / 501.3)")
+    if case.role == "defendant":
+        iss = ((case.m6_state or {}).get("service_chain") or {}).get("issued_citation") or {}
+        if not (iss.get("confirmed") or (ev and ev.return_key)):
+            missing.append("Upload and confirm the Citation you were served with (TRCP 99 / 501.1)")
+    else:
+        if not ev or not ev.return_key:
+            missing.append("Upload your signed Return of Service (TRCP 107 / 501.3)")
     return missing
 
 
-def _gate_s10(case: Case, _db: Session) -> list[str]:
+def _gate_s10(case: Case, db: Session) -> list[str]:
     d = case.default_packet or {}
     if case.role == "defendant":
         if not (d.get("accident_mistake") and d.get("meritorious_defense") and d.get("no_delay")):
             return ["Confirm all three Craddock elements for your Motion to Set Aside"]
-    else:
-        if not (d.get("scra_checked") and d.get("last_known_address")):
-            return ["Confirm both SCRA Military Status and Last Known Address (TRCP 239a)"]
-    return []
+        return []
+
+    # Fork A: Opposing Answer filed moots Default Judgment and greens S10 immediately
+    filings = list(db.scalars(select(Filing).where(Filing.case_id == case.id)).all())
+    ans_fl = next(
+        (
+            f for f in filings
+            if f.status == "filed"
+            and (f.doc_type or "").lower() in {"answer", "original_answer", "opposing_original_answer", "bc_response_to_civil_claim"}
+        ),
+        None,
+    )
+    if ans_fl:
+        return []
+
+    # Fork B: Strict statutory prerequisites for Default Judgment
+    missing: list[str] = []
+    today = clocks.today_tx()
+    ans_clk = db.scalars(select(Clock).where(Clock.case_id == case.id, Clock.station_id == "S09", Clock.kind == "answer")).first()
+    if not ans_clk or not ans_clk.due_date:
+        missing.append("Upload Return of Service (S09) to compute Defendant's Answer deadline")
+    elif today <= ans_clk.due_date:
+        missing.append(f"Defendant's Answer deadline ({ans_clk.due_date.isoformat()}) has not passed yet")
+
+    jur = (case.jurisdiction or "TX").upper()
+    tier = (case.court_tier or "").lower()
+    if jur == "TX" and tier in ("county", "district"):
+        ret_iso = ((case.m6_state or {}).get("service_chain") or {}).get("return_filed_on")
+        if not ret_iso:
+            missing.append("Log the date your Return of Service was filed with the clerk (TRCP 107(h) 10-day rule)")
+        else:
+            try:
+                ret_status = clocks.return_on_file_10_day_ready(date.fromisoformat(str(ret_iso)), today=today)
+                if not ret_status["ready"]:
+                    missing.append(
+                        f"Return of Service must be on file 10 full days before default judgment (TRCP 107(h) — earliest: {ret_status['earliest_default_date']})"
+                    )
+            except ValueError:
+                missing.append("Log a valid Return of Service filing date (TRCP 107(h))")
+
+    if not d.get("scra_affidavit_key"):
+        missing.append("Upload your SCRA Military Status Affidavit / DMDC report (50 U.S.C. § 3931)")
+    if not d.get("last_known_address"):
+        missing.append("Confirm Certificate of Last Known Mailing Address (TRCP 239a)")
+
+    def_fl = next(
+        (f for f in filings if f.status == "filed" and "default" in (f.doc_type or "").lower()),
+        None,
+    )
+    if not def_fl:
+        missing.append("Upload your file-stamped Default Judgment Motion packet (Fork B) or opposing Answer (Fork A)")
+    return missing
 
 
 def _gate_s11(case: Case, db: Session) -> list[str]:

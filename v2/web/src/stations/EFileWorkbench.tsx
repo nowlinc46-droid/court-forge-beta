@@ -213,19 +213,31 @@ export function EFileWorkbench(props: {
               : []),
           ]
     : isEvictionTrack
-      ? evictionSub === "tenant_defense"
+      ? evictionSub === "tenant_defense" && caseData.posture === "judgment"
         ? [
-            { tab: "PKT-01", title: "Tenant's Eviction Answer & Statutory Defenses (Lead)", rule: "TRCP 510.6; Prop. Code §§ 24.005, 92.331", pdfUrl: "/api/v2/library42/tx_evict_03_tenant_eviction_answer/pdf", isLead: true },
-            { tab: "PKT-02", title: "5-Day Eviction Appeal Bond / Statement of Inability", rule: "TRCP 510.9 (Strict 5 Days)", pdfUrl: "/api/v2/library42/tx_evict_04_eviction_appeal_5day/pdf" },
+            { tab: "PKT-01", title: "5-Day Sworn Eviction Appeal & Rent Registry (Lead)", rule: "TRCP 510 (Strict 5 Days)", pdfUrl: "/api/v2/library42/tx_evict_04_eviction_appeal_5day/pdf", isLead: true },
+            { tab: "PKT-02", title: "Statement of Inability (Pauper's Appeal Waiver)", rule: "TRCP 145 & TRCP 510", pdfUrl: "/api/v2/library42/tx_04_statement_of_inability/pdf" },
             { tab: "PKT-03", title: "Certificate of Service on Landlord", rule: "TRCP 21a", pdfUrl: "/api/v2/library42/tx_13_certificate_of_service/pdf" },
-            { tab: "PKT-04", title: "Statement of Inability (Pauper's Appeal Waiver)", rule: "TRCP 145 & TRCP 510.9(c)", pdfUrl: "/api/v2/library42/tx_04_statement_of_inability/pdf" },
           ]
+        : evictionSub === "tenant_defense"
+          ? [
+              { tab: "PKT-01", title: "Tenant's Eviction Answer & Statutory Defenses (Lead)", rule: "TRCP 510.6; Prop. Code §§ 24.005, 92.331", pdfUrl: "/api/v2/library42/tx_evict_03_tenant_eviction_answer/pdf", isLead: true },
+              { tab: "PKT-02", title: "Certificate of Service on Landlord", rule: "TRCP 21a", pdfUrl: "/api/v2/library42/tx_13_certificate_of_service/pdf" },
+              { tab: "PKT-03", title: "5-Day Eviction Appeal Bond / Statement of Inability (Backup)", rule: "TRCP 510 (Strict 5 Days)", pdfUrl: "/api/v2/library42/tx_evict_04_eviction_appeal_5day/pdf" },
+              { tab: "PKT-04", title: "Statement of Inability (Fee Waiver)", rule: "TRCP 145", pdfUrl: "/api/v2/library42/tx_04_statement_of_inability/pdf" },
+            ]
         : evictionSub === "repair_remedy"
           ? [
               { tab: "PKT-01", title: "Tenant's Petition for Repair & Remedy (Lead)", rule: "Tex. Prop. Code § 92.056; TRCP 509.2", pdfUrl: "/api/v2/library42/tx_evict_05_repair_remedy_petition/pdf", isLead: true },
               { tab: "PKT-02", title: "Request for Citation (Constable Service)", rule: "TRCP 509.4", pdfUrl: "/api/v2/library42/tx_03_request_for_citation/pdf" },
               { tab: "PKT-03", title: "Proposed Order for Repair & Remedy", rule: "Tex. Prop. Code § 92.0563", pdfUrl: "/api/v2/library42/tx_16_proposed_order/pdf" },
             ]
+          : evictionSub === "lockout_deposit" && String(evictionSummary?.meta?.lockout_kind || "") === "deposit"
+            ? [
+                { tab: "PKT-01", title: "30-Day Security Deposit Demand & Forwarding Address (Pre-Suit)", rule: "Tex. Prop. Code §§ 92.103, 92.107, 92.109", pdfUrl: "/api/v2/library42/tx_evict_12_security_deposit_demand_92_103/pdf" },
+                { tab: "PKT-02", title: "JP Small Claims Original Petition (Lead)", rule: "TRCP 502.2; Tex. Prop. Code § 92.109", pdfUrl: "/api/v2/library42/tx_01_original_petition/pdf", isLead: true },
+                { tab: "PKT-03", title: "Request for Citation (Constable Service)", rule: "TRCP 501.1", pdfUrl: "/api/v2/library42/tx_03_request_for_citation/pdf" },
+              ]
           : evictionSub === "lockout_deposit"
             ? [
                 { tab: "PKT-01", title: "Sworn Application for Writ of Reentry (Lockout — Lead)", rule: "Tex. Prop. Code §§ 92.0081, 92.009", pdfUrl: "/api/v2/library42/tx_evict_06_writ_of_reentry_lockout/pdf", isLead: true },
@@ -235,8 +247,9 @@ export function EFileWorkbench(props: {
                 { tab: "PKT-01", title: "Statutory 3-Day Notice to Vacate (Pre-Suit)", rule: "Tex. Prop. Code § 24.005", pdfUrl: "/api/v2/library42/tx_evict_01_notice_to_vacate_3day/pdf" },
                 { tab: "PKT-02", title: "Original Petition for Eviction (Lead)", rule: "TRCP 510.3; 50 U.S.C. § 3931", pdfUrl: "/api/v2/library42/tx_evict_02_eviction_petition_510/pdf", isLead: true },
                 { tab: "PKT-03", title: "SCRA Military Status Affidavit (Required Before Default)", rule: "50 U.S.C. § 3931", pdfUrl: "/api/v2/library42/tx_10_military_status_affidavit/pdf" },
-                { tab: "PKT-04", title: "Request for Eviction Citation (Constable Service)", rule: "TRCP 510.4", pdfUrl: "/api/v2/library42/tx_03_request_for_citation/pdf" },
-                { tab: "PKT-05", title: "Proposed Eviction Judgment", rule: "TRCP 510.8", pdfUrl: "/api/v2/library42/tx_17_proposed_judgment/pdf" },
+                { tab: "PKT-04", title: "Certificate of Last Known Mailing Address (Required Before Default)", rule: "TRCP 239a & TRCP 503.1(d)", pdfUrl: "/api/v2/library42/tx_09_cert_last_known_address/pdf" },
+                { tab: "PKT-05", title: "Request for Eviction Citation (Constable Service)", rule: "TRCP 510.4", pdfUrl: "/api/v2/library42/tx_03_request_for_citation/pdf" },
+                { tab: "PKT-06", title: "Proposed Eviction Judgment", rule: "TRCP 510.8", pdfUrl: "/api/v2/library42/tx_17_proposed_judgment/pdf" },
               ]
     : isCriminalTrack
       ? criminalSub === "nondisclosure"

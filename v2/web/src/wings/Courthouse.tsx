@@ -596,38 +596,54 @@ function GrandHallArchitecture({
 function CameraRig({ hallView, panelOpen, focusScreen }: { hallView: boolean; panelOpen: boolean; focusScreen?: boolean }) {
   const viewing = useUi((s) => s.viewing);
   const { camera } = useThree();
-  const controls = useThree((s) => s.controls) as unknown as { target: THREE.Vector3; update: () => void } | null;
+  const controls = useThree((s) => s.controls) as unknown as {
+    target: THREE.Vector3;
+    minAzimuthAngle: number;
+    maxAzimuthAngle: number;
+    update: () => void;
+  } | null;
   const active = useRef(true);
-  const goal = useRef({ pos: new THREE.Vector3(), target: new THREE.Vector3() });
+  const goal = useRef({ pos: new THREE.Vector3(), target: new THREE.Vector3(), az: 0 });
 
   useEffect(() => {
     const p = PLACEMENTS[viewing] ?? PLACEMENTS.S01;
     const shift = panelOpen ? 1.45 : 0;
     const EYE_Y = 1.68; // True human standing eye level (~5'6")
+    let baseAz = 0;
     if (focusScreen) {
       // Crisp front-on introduction of Room 2's back-wall Projection Screen before expanding to full screen
       goal.current.pos.set(10.6, 2.35, -12.6);
       goal.current.target.set(15.85, 2.75, -12.6);
+      baseAz = -Math.PI / 2;
     } else if (hallView) {
       // Standing at true eye level in the Grand Marble Hall looking straight down toward the Courtroom
       const z = Math.min(4.8, Math.max(-24, p.hallZ));
       goal.current.pos.set(0, EYE_Y, z);
       goal.current.target.set(0, 1.72, z - 18);
+      baseAz = 0;
     } else if (p.side === "left") {
       // Center Room 1 (Clerk's Office at z=-10) at eye level facing the Marble Counter & Rear Petition / Blank Pegboard / Answer Wall
       goal.current.pos.set(-6.2, EYE_Y, -10.0 - shift);
       goal.current.target.set(-13.8, 1.85, -10.0 - shift);
+      baseAz = Math.PI / 2;
     } else if (p.side === "right") {
       // Center Room 2 (Combined User Workspace & Law Library at z=-10) at eye level
       goal.current.pos.set(6.2, EYE_Y, -10.0 + shift);
       goal.current.target.set(13.2, 1.58, -10.0 + shift);
+      baseAz = -Math.PI / 2;
     } else {
       // Standing eye level in the Grand Courtroom well facing the Judge's Bench, Texas Seal & Flags
       goal.current.pos.set(0 + shift, EYE_Y, -35.8);
       goal.current.target.set(0 + shift, 1.65, -45.5);
+      baseAz = 0;
+    }
+    goal.current.az = baseAz;
+    if (controls) {
+      controls.minAzimuthAngle = -Infinity;
+      controls.maxAzimuthAngle = Infinity;
     }
     active.current = true;
-  }, [viewing, hallView, panelOpen, focusScreen]);
+  }, [viewing, hallView, panelOpen, focusScreen, controls]);
 
   useFrame((_state, delta) => {
     if (!active.current) return;
@@ -639,7 +655,14 @@ function CameraRig({ hallView, panelOpen, focusScreen }: { hallView: boolean; pa
     } else {
       camera.lookAt(goal.current.target);
     }
-    if (camera.position.distanceTo(goal.current.pos) < 0.06) active.current = false;
+    if (camera.position.distanceTo(goal.current.pos) < 0.06) {
+      active.current = false;
+      if (controls) {
+        controls.minAzimuthAngle = goal.current.az - 0.48;
+        controls.maxAzimuthAngle = goal.current.az + 0.48;
+        controls.update();
+      }
+    }
   });
   return null;
 }
@@ -984,8 +1007,6 @@ export function Courthouse({
       <OrbitControls
         makeDefault
         enablePan={false}
-        minAzimuthAngle={-0.48}
-        maxAzimuthAngle={0.48}
         minPolarAngle={Math.PI / 2 - 0.14}
         maxPolarAngle={Math.PI / 2 + 0.08}
         minDistance={5.0}

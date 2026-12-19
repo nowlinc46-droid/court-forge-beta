@@ -242,13 +242,19 @@ def test_s08_confirm_filed_requires_real_receipt_and_outside_app_stays_needs_pro
         assert fl.status == "needs_proof"
         assert mach.evaluate_gate(db, db.get(CaseModel, cid), "S08") != []
 
-    # Uploading real receipt mirrors to R2, marks filed, and clears S08 gate
+    # Uploading real receipt + County CIS (TRCP 78a) mirrors to R2, marks filed, and clears S08 gate
     r_rcpt = client.post(
         f"/api/v2/cases/{cid}/stations/S08/receipt",
         files={"file": ("efile_receipt.pdf", _make_pdf_bytes("eFileTexas Receipt Cause No. DC-26-10001"), "application/pdf")},
     )
     assert r_rcpt.status_code == 200, r_rcpt.text
     assert any(k.startswith(f"{cid}/receipt_") for k in fake_r2.objects)
+    r_cis = client.post(
+        f"/api/v2/cases/{cid}/stations/S08/companion",
+        data={"doc_kind": "civil_case_info_sheet"},
+        files={"file": ("cis_78a.pdf", _make_pdf_bytes("Civil Case Information Sheet TRCP 78a"), "application/pdf")},
+    )
+    assert r_cis.status_code == 200, r_cis.text
     with SL() as db:
         fl = db.query(FilingModel).filter(FilingModel.case_id == cid, FilingModel.station_id == "S06").first()
         assert fl is not None and fl.status == "filed" and fl.receipt_key

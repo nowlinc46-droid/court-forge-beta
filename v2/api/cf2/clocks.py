@@ -5,6 +5,7 @@ Never LLM-computed. Weekend/holiday roll reuses the tested legacy calendar
 """
 from __future__ import annotations
 
+import calendar
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -291,12 +292,20 @@ PRE_SUIT_NOTICES: dict[str, dict] = {
         "date_prompt": "When was the written demand presented?",
     },
     "insurance_60": {
-        "label": "Texas Insurance Code 60-Day Pre-Suit Notice",
+        "label": "Texas Insurance Code 60-Day Pre-Suit Notice (Ch. 541)",
         "wait_days": 60,
         "mode": "wait_before_filing",
-        "cite": "Tex. Ins. Code § 541.154; § 542A.003",
-        "basis": "Written notice of an unfair-settlement or weather-claim dispute must be given at least 60 days before filing suit.",
-        "date_prompt": "When was the insurance notice letter sent?",
+        "cite": "Tex. Ins. Code § 541.154",
+        "basis": "Written notice of an unfair-settlement claim under Chapter 541 must be given at least 60 days before filing suit.",
+        "date_prompt": "When was the Chapter 541 insurance notice letter sent?",
+    },
+    "insurance_542a_61": {
+        "label": "Texas Insurance Code 61-Day Weather/Property Notice (Ch. 542A)",
+        "wait_days": 61,
+        "mode": "wait_before_filing",
+        "cite": "Tex. Ins. Code § 542A.003",
+        "basis": "For hail, windstorm, or other forces-of-nature property insurance claims, written notice must be given not later than the 61st day before filing suit.",
+        "date_prompt": "When was the Chapter 542A weather/property notice letter sent?",
     },
     "rcla_60": {
         "label": "Residential Construction (RCLA) 60-Day Notice",
@@ -317,9 +326,10 @@ PRE_SUIT_NOTICES: dict[str, dict] = {
     "ttca_180": {
         "label": "Texas Tort Claims Act (Gov't Unit) 6-Month Notice",
         "wait_days": 180,
+        "wait_months": 6,
         "mode": "deadline_after_incident",
         "cite": "Tex. Civ. Prac. & Rem. Code § 101.101",
-        "basis": "A governmental unit generally must receive notice of a claim within 6 months (180 days) after the incident (some city charters are shorter).",
+        "basis": "A governmental unit generally must receive notice of a claim not later than six (6) calendar months after the day the incident occurred (some city charters require shorter notice, e.g., 45–90 days).",
         "date_prompt": "When did the incident with the government unit happen?",
     },
     "deposit_30": {
@@ -342,6 +352,35 @@ def add_years(d: date, years: int) -> date:
         return d.replace(year=d.year + years)
     except ValueError:  # Feb 29 -> Feb 28
         return d.replace(year=d.year + years, day=28)
+
+
+def add_months(d: date, months: int) -> date:
+    """Exact calendar-month addition with end-of-month clamping (e.g., Jan 31 + 6 mo -> Jul 31)."""
+    total = (d.month - 1) + months
+    y = d.year + (total // 12)
+    m = (total % 12) + 1
+    last_day = calendar.monthrange(y, m)[1]
+    return date(y, m, min(d.day, last_day))
+
+
+def return_on_file_10_day_ready(return_filed_on: date, today: date | None = None) -> dict[str, Any]:
+    """TRCP 107(h): No default judgment in County/District Court unless Return of Service
+    has been on file with the clerk for 10 days, exclusive of the day of filing and day of judgment.
+    """
+    ref = today or today_tx()
+    earliest = return_filed_on + timedelta(days=11)
+    days_elapsed = max(0, (ref - return_filed_on).days)
+    full_days_between = max(0, days_elapsed - 1)
+    ready = ref >= earliest
+    return {
+        "return_filed_on": return_filed_on.isoformat(),
+        "earliest_default_date": earliest.isoformat(),
+        "earliest_default_display": earliest.strftime("%a, %b %d, %Y"),
+        "days_on_file": full_days_between,
+        "days_remaining": max(0, (earliest - ref).days),
+        "ready": ready,
+        "rule_cite": "TRCP 107(h)",
+    }
 
 
 @dataclass
@@ -423,14 +462,24 @@ def is_eviction_case(case: Any) -> bool:
     return bool(_EVICTION_TEXT_RE.search(blob))
 
 
-def eviction_trial_bound(served_on: date) -> ClockResult:
-    """Eviction defendant clock: trial is set 10–21 days after the petition is filed (TRCP 510 eff. Jan 1, 2026)."""
-    due, _, note = roll_non_court_day(served_on + timedelta(days=21))
+def eviction_trial_bound(served_on: date, petition_filed_on: date | None = None) -> ClockResult:
+    """Eviction clock: trial is set 10–21 days after the petition is filed (TRCP 510 eff. Jan 1, 2026)."""
+    anchor = petition_filed_on or served_on
+    due, _, note = roll_non_court_day(anchor + timedelta(days=21))
+    if petition_filed_on:
+        basis = (
+            f"JP eviction trials are set 10 to 21 days after the petition is filed ({petition_filed_on.isoformat()}), "
+            "and citation must be served at least 4 days before trial. Check the exact trial date on your citation."
+        )
+    else:
+        basis = (
+            "JP eviction trials are set 10 to 21 days after the petition is filed, and citation must be served at least 4 days before trial. "
+            "Petition filing date was not logged, so this upper bound uses the service date as a fallback. Check the exact trial date on your citation."
+        )
     return ClockResult(
-        "answer", "Eviction trial — appear on the trial date printed on your citation (latest possible date)", served_on, due,
+        "answer", "Eviction trial — appear on the trial date printed on your citation (latest possible date)", anchor, due,
         "TRCP 510 (eff. Jan 1, 2026); Tex. Prop. Code § 24.0042",
-        "JP eviction trials are set 10 to 21 days after the petition is filed, and citation must be served at least 4 days before trial. "
-        "The petition was filed on or before the day you were served, so trial can be no later than this date. Check the exact trial date on your citation.",
+        basis,
         note.strip(),
     )
 
@@ -455,9 +504,9 @@ def eviction_post_judgment_clocks(judgment_on: date) -> list[ClockResult]:
     ]
 
 
-def answer_deadline(court_tier: str, served_on: date, eviction: bool = False) -> ClockResult:
+def answer_deadline(court_tier: str, served_on: date, eviction: bool = False, petition_filed_on: date | None = None) -> ClockResult:
     if eviction:
-        return eviction_trial_bound(served_on)
+        return eviction_trial_bound(served_on, petition_filed_on=petition_filed_on)
     if court_tier == "jp":
         raw = served_on + timedelta(days=14)
         due, _, note = roll_non_court_day(raw)
@@ -496,7 +545,10 @@ def dtpa_notice_clock(notice_on: date) -> ClockResult:
 
 def notice_deadline(notice_id: str, trigger_on: date) -> ClockResult:
     spec = PRE_SUIT_NOTICES[notice_id]
-    raw = trigger_on + timedelta(days=int(spec["wait_days"]))
+    if spec.get("wait_months"):
+        raw = add_months(trigger_on, int(spec["wait_months"]))
+    else:
+        raw = trigger_on + timedelta(days=int(spec["wait_days"]))
     due, _, note = roll_non_court_day(raw)
     if spec["mode"] == "deadline_after_incident":
         label = f"Deadline to send {spec['label']}"

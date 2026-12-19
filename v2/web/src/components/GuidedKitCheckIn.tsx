@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, ApiError, type KitSpecChoice, type KitSpecData } from "../api";
+import { DropZone } from "../input/cards";
 import { useUi } from "../store";
 
 interface GuidedKitCheckInProps {
@@ -10,6 +11,7 @@ interface GuidedKitCheckInProps {
   onRefresh: () => Promise<void>;
   onJumpStation?: (sid: string) => void;
   onSpecLoaded?: (spec: KitSpecData) => void;
+  onFileUpload?: (file: File) => Promise<void> | void;
 }
 
 /**
@@ -25,6 +27,7 @@ export function GuidedKitCheckIn({
   onRefresh,
   onJumpStation,
   onSpecLoaded,
+  onFileUpload,
 }: GuidedKitCheckInProps) {
   const { caseData, setCase, bumpGate } = useUi();
   const [spec, setSpec] = useState<KitSpecData | null>(null);
@@ -162,12 +165,33 @@ export function GuidedKitCheckIn({
         </>
       ) : null}
 
-      {currentStepObj && currentStepObj.mode === "toggles_then_next" ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      {currentStepObj && currentStepObj.mode === "toggles_then_next" ? (() => {
+        const groups = currentStepObj.groups || [];
+        const allGatesAnswered = groups.length > 0 && groups.every((grp) => grp.choices.some((ch) => ch.active));
+        return (
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <div style={{ fontSize: 13.5, fontWeight: 700, color: "#f8fafc" }}>{currentStepObj.title}</div>
-          {(currentStepObj.groups || []).map((grp) => (
-            <div key={grp.label} style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", fontSize: 12 }}>
-              <span style={{ color: "#cbd5e1", fontWeight: 700 }}>{grp.label}</span>
+          {groups.map((grp, gIdx) => {
+            const passed = grp.choices.some((ch) => ch.active);
+            return (
+            <div
+              key={grp.label}
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: 6,
+                alignItems: "center",
+                fontSize: 12,
+                padding: "8px 10px",
+                borderRadius: 8,
+                background: passed ? "rgba(16,185,129,0.12)" : "rgba(245,158,11,0.10)",
+                border: passed ? "1px solid rgba(52,211,153,0.45)" : "1px solid rgba(251,191,36,0.45)",
+              }}
+            >
+              <span style={{ color: passed ? "#6ee7b7" : "#fde68a", fontWeight: 800, fontSize: 11 }}>
+                {passed ? `✓ GATE ${gIdx + 1}` : `🔒 GATE ${gIdx + 1} REQUIRED`}
+              </span>
+              <span style={{ color: "#f8fafc", fontWeight: 700 }}>{grp.label}</span>
               {grp.choices.map((ch) => (
                 <button
                   key={ch.id}
@@ -181,17 +205,45 @@ export function GuidedKitCheckIn({
                 </button>
               ))}
             </div>
-          ))}
-          <div>
-            <button type="button" className="chip chip-on" onClick={() => setStep(step + 1)}>
-              {currentStepObj.next_label || "Next: Drop Papers or Tell Your Story →"}
-            </button>
-          </div>
+            );
+          })}
+          {allGatesAnswered ? (
+            <div style={{ marginTop: 2 }}>
+              <DropZone
+                busy={busy}
+                label={spec.drop_zone_label || "📂 Upload Your Written Lease Agreement (.pdf / photo)"}
+                hint="Both statutory gates confirmed — drop your Lease PDF/photo to auto-redact PII (TRCP 21c), extract parties & rent, and arm your Texas eviction clock."
+                accept=".pdf,.txt,image/*"
+                onFile={async (f) => {
+                  if (onFileUpload) {
+                    await onFileUpload(f);
+                  }
+                  setStep(step + 1);
+                }}
+              />
+            </div>
+          ) : (
+            <div
+              style={{
+                padding: "10px 12px",
+                borderRadius: 9,
+                background: "rgba(15,23,42,0.7)",
+                border: "1px dashed rgba(251,191,36,0.45)",
+                color: "#fde68a",
+                fontSize: 12,
+                fontWeight: 700,
+                textAlign: "center",
+              }}
+            >
+              🔒 Complete Gate 1 &amp; Gate 2 above to unlock Lease Upload
+            </div>
+          )}
         </div>
-      ) : null}
+        );
+      })() : null}
 
       {step >= totalSteps ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6, fontSize: 11.5 }}>
             {spec.summary_pills.map((pill) => (
               <span key={pill} className="chip chip-mini chip-on" style={{ cursor: "default" }}>
@@ -204,9 +256,15 @@ export function GuidedKitCheckIn({
               </button>
             ) : null}
           </div>
-          <div style={{ fontSize: 12.5, color: "#dcfce7", lineHeight: 1.4 }}>
-            <b>{totalSteps}. Ready for your facts:</b> {spec.step4_prompt}
-          </div>
+          {onFileUpload ? (
+            <DropZone
+              busy={busy}
+              label={spec.drop_zone_label || "📂 Upload Lease, Notice, or Supporting Document (.pdf / photo)"}
+              hint="Auto-redacts PII (TRCP 21c) and lists extracted items below for you to Accept or Cut."
+              accept=".pdf,.txt,image/*"
+              onFile={(f) => void onFileUpload(f)}
+            />
+          ) : null}
         </div>
       ) : null}
 

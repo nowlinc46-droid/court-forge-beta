@@ -191,6 +191,15 @@ export function S09Service(props: { locked: boolean }) {
         onPick={(served_on) => void run(() => api.putS09(id, { served_on }))}
       />
 
+      {!isDef && !isBc && caseData.court_tier !== "jp" ? (
+        <DateTap
+          label="2b · Date Return of Service was filed with Clerk (TRCP 107(h) 10-day clock)"
+          value={data.service_chain?.return_filed_on ?? null}
+          max={data.today}
+          onPick={(return_filed_on) => void run(() => api.putS09(id, { return_filed_on }))}
+        />
+      ) : null}
+
       {data.answer_clock ? (
         <div className={"clock clock-" + data.answer_clock.status}>
           <div className="clock-label">Defendant's Answer Deadline (auto-computed)</div>

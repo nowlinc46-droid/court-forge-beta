@@ -585,11 +585,12 @@ export interface S09Data {
   role: string;
   methods: { id: string; label: string; hint: string }[];
   today: string;
-  event: { method: string; served_on: string | null; return_uploaded: boolean } | null;
+  event: { method: string; served_on: string | null; return_uploaded: boolean; return_filed_on?: string | null } | null;
   service_chain?: {
     citation_requested_on?: string | null;
     issued_citation?: { filename: string; direction: string; parsed_cause_number?: string; confirmed?: boolean } | null;
     return_uploaded?: boolean;
+    return_filed_on?: string | null;
   };
   packet_gates?: PacketGateRow[];
   answer_clock: ClockCard | null;
@@ -603,6 +604,19 @@ export interface S10Data {
   answer_filing?: { filed_on: string | null; filename: string } | null;
   default_filing?: { filed_on: string | null; filename: string } | null;
   answer_deadline?: { due_date: string; due_display: string; passed: boolean; rule_cite: string } | null;
+  trcp_107h?: {
+    return_filed_on: string;
+    earliest_default_date: string;
+    earliest_default_display: string;
+    days_on_file: number;
+    days_remaining: number;
+    ready: boolean;
+    rule_cite: string;
+  } | null;
+  scra_affidavit_uploaded?: boolean;
+  scra_affidavit_filename?: string;
+  default_eligible?: boolean;
+  default_blockers?: string[];
   answer_packet?: {
     counterclaim_mode?: "none" | "contained_in_answer" | "separate_upload";
     counterclaim_amount?: number;
@@ -860,11 +874,12 @@ export const api = {
 
   // Station 9 (Clerk Window 2 — Service of Process)
   getS09: (id: string) => call<S09Data>(`/cases/${id}/stations/S09`),
-  putS09: (id: string, body: Partial<{ method: string; served_on: string }>) =>
+  putS09: (id: string, body: Partial<{ method: string; served_on: string; return_filed_on: string }>) =>
     call<S09Data>(`/cases/${id}/stations/S09`, json("PUT", body)),
-  uploadS09Return: (id: string, file: File) => {
+  uploadS09Return: (id: string, file: File, returnFiledOn?: string | null) => {
     const fd = new FormData();
     fd.append("file", file);
+    if (returnFiledOn) fd.append("return_filed_on", returnFiledOn);
     return call<S09Data>(`/cases/${id}/stations/S09/return`, { method: "POST", body: fd });
   },
   logS09CitationRequest: (id: string, requestedOn?: string) =>
@@ -912,6 +927,11 @@ export const api = {
       certificate_of_service_mode: "none" | "included_in_pleading" | "separate_upload";
     }>,
   ) => call<S10Data>(`/cases/${id}/stations/S10/answer-packet`, json("PUT", body)),
+  uploadS10ScraAffidavit: (id: string, file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return call<S10Data>(`/cases/${id}/stations/S10/scra-affidavit`, { method: "POST", body: fd });
+  },
   uploadS10DefaultPacket: (id: string, file: File, filedOn?: string | null) => {
     const fd = new FormData();
     fd.append("file", file);

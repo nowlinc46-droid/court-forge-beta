@@ -1123,6 +1123,57 @@ EVICTION_TX_LIBRARY: list[dict[str, Any]] = [
         ],
         "cos": False, "verification": False, "conference": False, "judge_sig": True,
     },
+    {
+        "num": 10, "id": "tx_evict_10_termination_notice_91_001", "track": "eviction", "category": "foundation", "station": "S06",
+        "title": "1-Month Written Notice of Termination of Month-to-Month Tenancy (§ 91.001)", "rule": "Tex. Prop. Code § 91.001", "party": "Landlord",
+        "heading": "ONE-MONTH WRITTEN NOTICE OF TERMINATION OF MONTH-TO-MONTH TENANCY (§ 91.001)",
+        "intro": "Pursuant to Tex. Prop. Code § 91.001, Landlord hereby gives formal written notice terminating the month-to-month tenancy for the premises below. The tenancy terminates on the later of the date specified below or one full month after delivery of this notice. (If Tenant remains after termination, a separate 3-Day Notice to Vacate under § 24.005 is required before filing eviction.)",
+        "sections": [
+            ("1. TENANT NAME(S) & PREMISES STREET ADDRESS (City, County, TX, ZIP)", 75),
+            ("2. DATE NOTICE DELIVERED & TENANCY TERMINATION DATE (At Least 1 Full Month After Delivery)", 75),
+            ("3. MOVE-OUT, KEY RETURN & PROOF OF DELIVERY (No Electronic Delivery Without Written Lease)", 90),
+        ],
+        "checkboxes": [
+            "Delivered In Person to Tenant / Occupant 16+ (§ 24.005)",
+            "Posted to Inside of Main Entry Door",
+            "Sent by Regular Mail & Certified Mail (RRR)",
+        ],
+        "cos": False, "verification": False, "conference": False,
+    },
+    {
+        "num": 11, "id": "tx_evict_11_repair_notice_92_056", "track": "eviction", "category": "foundation", "station": "S06",
+        "title": "Tenant's Written Notice of Health/Safety Condition & Repair Request (§ 92.056)", "rule": "Tex. Prop. Code §§ 92.052, 92.056 (7-Day Window)", "party": "Tenant",
+        "heading": "TENANT'S WRITTEN NOTICE OF CONDITION AFFECTING HEALTH OR SAFETY (§ 92.056)",
+        "intro": "Pursuant to Tex. Prop. Code § 92.056, Tenant (who is current on rent) notifies Landlord in writing of a condition that materially affects the physical health or safety of an ordinary tenant and requests diligent repair within a reasonable time (presumed 7 days under § 92.056(d)). Send via Certified Mail, Return Receipt Requested to preserve a single-notice record.",
+        "sections": [
+            ("1. LANDLORD / PROPERTY MANAGER NAME, ADDRESS & PREMISES STREET ADDRESS", 75),
+            ("2. DETAILED DESCRIPTION OF HEALTH OR SAFETY CONDITION & DATE FIRST DISCOVERED", 110),
+            ("3. RENT CURRENT CONFIRMATION, ACCESS AVAILABILITY & CERTIFIED MAIL TRACKING NO.", 75),
+        ],
+        "checkboxes": [
+            "Rent Is Current as of Notice Date (§ 92.056(b)(2))",
+            "Sent via Certified Mail, Return Receipt Requested (§ 92.056(b)(3))",
+            "Dated Photos / Video Preserved in Evidence Vault",
+        ],
+        "cos": False, "verification": False, "conference": False,
+    },
+    {
+        "num": 12, "id": "tx_evict_12_security_deposit_demand_92_103", "track": "eviction", "category": "foundation", "station": "S06",
+        "title": "Tenant's 30-Day Security Deposit Demand & Forwarding Address Notice (§ 92.103)", "rule": "Tex. Prop. Code §§ 92.103, 92.107, 92.109", "party": "Tenant",
+        "heading": "WRITTEN FORWARDING ADDRESS & 30-DAY SECURITY DEPOSIT DEMAND (§§ 92.103, 92.109)",
+        "intro": "Pursuant to Tex. Prop. Code §§ 92.103 and 92.107, Tenant provides written notice of Tenant's forwarding address and demands refund of the security deposit (or an itemized list of lawful deductions beyond normal wear and tear) within 30 days after surrender of the premises. Bad-faith retention triggers statutory liability of $100 + 3x the portion wrongfully withheld + reasonable attorney's fees (§ 92.109).",
+        "sections": [
+            ("1. FORMER PREMISES ADDRESS, MOVE-OUT / SURRENDER DATE & DEPOSIT AMOUNT PAID", 80),
+            ("2. TENANT'S WRITTEN FORWARDING ADDRESS (Required Under § 92.107 to Start 30-Day Clock)", 80),
+            ("3. DEMAND SUMMARY & CERTIFIED MAIL / DELIVERY DETAILS", 85),
+        ],
+        "checkboxes": [
+            "Keys Surrendered & Move-Out Inspection Photos Saved",
+            "Written Forwarding Address Provided to Landlord (§ 92.107)",
+            "30 Days Elapsed Since Surrender + Forwarding Address (Bad-Faith Presumption § 92.109(d))",
+        ],
+        "cos": False, "verification": False, "conference": False,
+    },
 ]
 
 

@@ -655,12 +655,45 @@ def confirm_s08_filed(case_id: str, body: S08ConfirmIn, db: Session = Depends(ge
     return _s08_out(db, case, notice="Filing confirmed at Clerk Window 1.")
 
 
+ALLOWED_COURT_PROOF_EXTS = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".heic", ".tif", ".tiff", ".txt"}
+
+
+def _validate_court_proof_upload(filename: str | None, data: bytes, label: str = "file") -> None:
+    if not data:
+        raise HTTPException(422, f"That {label} is empty.")
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "File is larger than 25 MB.")
+    fn = (filename or "").strip().lower()
+    if "." in fn:
+        ext = "." + fn.rsplit(".", 1)[-1]
+        if ext not in ALLOWED_COURT_PROOF_EXTS:
+            raise HTTPException(
+                422,
+                f"Unsupported file type '{ext}' for court proof. Upload a PDF, image (PNG/JPG/WEBP/TIFF/HEIC), or TXT copy.",
+            )
+
+
+def _s06_petition_filed_on(db: Session, case: Case) -> date | None:
+    fl = db.scalars(select(Filing).where(Filing.case_id == case.id, Filing.station_id == "S06")).first()
+    if fl and fl.file_stamp_date:
+        return fl.file_stamp_date
+    ev_meta = (case.m6_state or {}).get("eviction") or {}
+    raw = ev_meta.get("petition_filed_date")
+    if raw:
+        try:
+            return date.fromisoformat(str(raw))
+        except ValueError:
+            pass
+    return None
+
+
 # ---------- Station 9: Clerk Window 2 — Citation & Service of Process
 def _sync_s09_answer_clock(db: Session, case: Case, ev: ServiceEvent | None) -> None:
     """Create or refresh the S09 Answer clock ONLY when a Return of Service is on file."""
     if not ev or not ev.return_key or not ev.served_on or case.role != "plaintiff" or not case.court_tier:
         return
-    ans = clocks.answer_deadline(case.court_tier, ev.served_on, eviction=clocks.is_eviction_case(case))
+    pet_on = _s06_petition_filed_on(db, case) if clocks.is_eviction_case(case) else None
+    ans = clocks.answer_deadline(case.court_tier, ev.served_on, eviction=clocks.is_eviction_case(case), petition_filed_on=pet_on)
     db.execute(delete(Clock).where(Clock.case_id == case.id, Clock.station_id == "S09"))
     db.add(
         Clock(
@@ -682,7 +715,10 @@ def _s09_out(db: Session, case: Case, notice: str = "") -> dict:
     methods = _service_methods_for(case)
     answer_clock = None
     if ev and ev.return_key and ev.served_on and case.role == "plaintiff" and case.court_tier:
-        answer_clock = clocks.answer_deadline(case.court_tier, ev.served_on, eviction=clocks.is_eviction_case(case)).as_dict()
+        pet_on = _s06_petition_filed_on(db, case) if clocks.is_eviction_case(case) else None
+        answer_clock = clocks.answer_deadline(
+            case.court_tier, ev.served_on, eviction=clocks.is_eviction_case(case), petition_filed_on=pet_on
+        ).as_dict()
     svc_chain = dict((case.m6_state or {}).get("service_chain") or {})
     return {
         "notice": notice,
@@ -693,11 +729,13 @@ def _s09_out(db: Session, case: Case, notice: str = "") -> dict:
             "method": ev.method,
             "served_on": ev.served_on.isoformat() if ev.served_on else None,
             "return_uploaded": bool(ev.return_key),
+            "return_filed_on": svc_chain.get("return_filed_on"),
         } if ev else None,
         "service_chain": {
             "citation_requested_on": svc_chain.get("citation_requested_on"),
             "issued_citation": svc_chain.get("issued_citation"),
             "return_uploaded": bool(ev and ev.return_key),
+            "return_filed_on": svc_chain.get("return_filed_on"),
         },
         "packet_gates": [g for g in packet_gates.evaluate_packet_gates(db, case) if g["packet"] == "service"],
         "answer_clock": answer_clock,
@@ -707,6 +745,7 @@ def _s09_out(db: Session, case: Case, notice: str = "") -> dict:
 class S09In(BaseModel):
     method: str | None = None
     served_on: date | None = None
+    return_filed_on: date | None = None
 
 
 @router.get("/stations/S09")
@@ -732,6 +771,14 @@ def put_s09(case_id: str, body: S09In, db: Session = Depends(get_db)):
             raise HTTPException(422, "Service date cannot be in the future.")
         ev.served_on = body.served_on
         _sync_s09_answer_clock(db, case, ev)
+    if body.return_filed_on is not None:
+        if body.return_filed_on > clocks.today_tx():
+            raise HTTPException(422, "Return filing date cannot be in the future.")
+        m6 = dict(case.m6_state or {})
+        sc = dict(m6.get("service_chain") or {})
+        sc["return_filed_on"] = body.return_filed_on.isoformat()
+        m6["service_chain"] = sc
+        case.m6_state = m6
     db.commit()
     return _s09_out(db, case)
 
@@ -833,18 +880,34 @@ def confirm_s09_issued_citation(case_id: str, body: IssuedCitationConfirmIn, db:
     sc["issued_citation"] = iss
     m6["service_chain"] = sc
     case.m6_state = m6
+    if (case.role or "").lower() == "defendant":
+        unlocked = list(case.unlocked or ["S01", "S02"])
+        if "S10" not in unlocked:
+            unlocked.append("S10")
+            case.unlocked = unlocked
     db.commit()
-    return _s09_out(db, case, notice="Served Citation details confirmed.")
+    return _s09_out(db, case, notice="Served Citation details confirmed — Stage 6 (Answer / Default Guard) unlocked.")
 
 
 @router.post("/stations/S09/return")
-async def upload_s09_return(case_id: str, file: UploadFile = File(...), db: Session = Depends(get_db)):
+async def upload_s09_return(
+    case_id: str,
+    file: UploadFile = File(...),
+    return_filed_on: str = Form(""),
+    db: Session = Depends(get_db),
+):
     case = _case(db, case_id, require_station="S09")
     data = await file.read()
-    if not data:
-        raise HTTPException(422, "That file is empty.")
-    if len(data) > MAX_UPLOAD:
-        raise HTTPException(413, "File is larger than 25 MB.")
+    _validate_court_proof_upload(file.filename, data, "Return of Service file")
+
+    filed_d = clocks.today_tx()
+    if return_filed_on.strip():
+        try:
+            filed_d = date.fromisoformat(return_filed_on.strip())
+        except ValueError:
+            raise HTTPException(422, "Invalid return_filed_on date format (use YYYY-MM-DD).")
+        if filed_d > clocks.today_tx():
+            raise HTTPException(422, "Return of Service filing date cannot be in the future.")
 
     from cf2 import vault_storage
 
@@ -859,13 +922,18 @@ async def upload_s09_return(case_id: str, file: UploadFile = File(...), db: Sess
     ev.return_key = f"{case.id}/{key}"
     if not ev.served_on and case.served_on:
         ev.served_on = case.served_on
+    m6 = dict(case.m6_state or {})
+    sc = dict(m6.get("service_chain") or {})
+    sc["return_filed_on"] = filed_d.isoformat()
+    m6["service_chain"] = sc
+    case.m6_state = m6
     _sync_s09_answer_clock(db, case, ev)
     unlocked = list(case.unlocked or ["S01", "S02"])
     if "S10" not in unlocked:
         unlocked.append("S10")
         case.unlocked = unlocked
     db.commit()
-    return _s09_out(db, case, notice="Return of Service filed in your case record — Stage 6 (Answer / Default) unlocked.")
+    return _s09_out(db, case, notice=f"Return of Service filed in your case record (clerk filing date: {filed_d.isoformat()}) — Stage 6 (Answer / Default) unlocked.")
 
 
 # ---------- Station 10: Clerk Window 3 — Default Judgment or Set-Aside Desk
@@ -917,6 +985,39 @@ def _s10_out(db: Session, case: Case, notice: str = "") -> dict:
             "rule_cite": ans_clk.rule_cite or "",
         }
 
+    jur = (case.jurisdiction or "TX").upper()
+    tier = (case.court_tier or "").lower()
+    trcp_107h = None
+    ret_iso = ((case.m6_state or {}).get("service_chain") or {}).get("return_filed_on")
+    if jur == "TX" and case.role == "plaintiff" and tier in ("county", "district"):
+        if ret_iso:
+            try:
+                trcp_107h = clocks.return_on_file_10_day_ready(date.fromisoformat(str(ret_iso)), today=today_tx)
+            except ValueError:
+                trcp_107h = None
+
+    default_blockers: list[str] = []
+    if case.role != "defendant":
+        if not answer_deadline:
+            default_blockers.append("Upload signed Return of Service (S09) to compute Defendant's Answer deadline.")
+        elif not answer_deadline["passed"]:
+            default_blockers.append(f"Answer deadline ({answer_deadline['due_display']}) has not passed yet.")
+        if jur == "TX" and tier in ("county", "district"):
+            if not trcp_107h:
+                default_blockers.append("Log the Return of Service clerk filing date (TRCP 107(h) 10-day rule).")
+            elif not trcp_107h["ready"]:
+                default_blockers.append(
+                    f"TRCP 107(h): Return of Service must be on file 10 full days before default judgment (earliest: {trcp_107h['earliest_default_display']})."
+                )
+        if not d.get("scra_affidavit_key"):
+            default_blockers.append("Upload SCRA Military Status Affidavit / DMDC report (50 U.S.C. § 3931).")
+        if not d.get("last_known_address"):
+            default_blockers.append("Confirm Certificate of Last Known Mailing Address (TRCP 239a).")
+
+    default_eligible = (case.role != "defendant") and (len(default_blockers) == 0)
+    if case.role != "defendant":
+        ready = default_eligible
+
     return {
         "notice": notice,
         "role": case.role,
@@ -939,8 +1040,14 @@ def _s10_out(db: Session, case: Case, notice: str = "") -> dict:
             else None
         ),
         "answer_deadline": answer_deadline,
+        "trcp_107h": trcp_107h,
+        "scra_affidavit_uploaded": bool(d.get("scra_affidavit_key")),
+        "scra_affidavit_filename": d.get("scra_affidavit_filename") or "",
+        "default_eligible": default_eligible,
+        "default_blockers": default_blockers,
         "packet": {
             "scra_checked": bool(d.get("scra_checked")),
+            "scra_affidavit_uploaded": bool(d.get("scra_affidavit_key")),
             "last_known_address": bool(d.get("last_known_address")),
             "damages_type": d.get("damages_type", "liquidated"),
             "accident_mistake": bool(d.get("accident_mistake")),
@@ -1301,6 +1408,32 @@ def commit_s10_answer_pending(case_id: str, body: AnswerCommitIn, db: Session = 
     )
 
 
+@router.post("/stations/S10/scra-affidavit")
+async def upload_s10_scra_affidavit(
+    case_id: str,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    """Upload sworn SCRA Military Status Affidavit / DMDC report (50 U.S.C. § 3931) required before Default Judgment."""
+    case = _case(db, case_id)
+    data = await file.read()
+    _validate_court_proof_upload(file.filename, data, "SCRA Military Status Affidavit")
+
+    from cf2 import vault_storage
+
+    name = re.sub(r"[^A-Za-z0-9._ -]", "_", file.filename or "scra_affidavit.pdf")[:120]
+    key = f"scra_{uuid.uuid4().hex[:8]}_{name}"
+    vault_storage.put_bytes(f"{case.id}/{key}", data, content_type=file.content_type or "application/octet-stream")
+
+    d = dict(case.default_packet or {})
+    d["scra_affidavit_key"] = f"{case.id}/{key}"
+    d["scra_affidavit_filename"] = name
+    d["scra_checked"] = True
+    case.default_packet = d
+    db.commit()
+    return _s10_out(db, case, notice=f"✓ SCRA Military Status Affidavit archived ({name}).")
+
+
 @router.post("/stations/S10/default-packet")
 async def upload_s10_default_packet(
     case_id: str,
@@ -1308,13 +1441,44 @@ async def upload_s10_default_packet(
     filed_on: str = Form(""),
     db: Session = Depends(get_db),
 ):
-    """Fork B: Record file-stamped Default Judgment Motion Packet -> greens Stage 6, moots Answer fork, unlocks S15."""
+    """Fork B: Record file-stamped Default Judgment Motion Packet -> greens Stage 6, moots Answer fork, unlocks S15.
+
+    Enforces statutory prerequisites: Answer deadline passed, TRCP 107(h) 10-day Return-on-File (County/District),
+    and uploaded SCRA Military Status Affidavit (50 U.S.C. § 3931).
+    """
     case = _case(db, case_id)
     data = await file.read()
-    if not data:
-        raise HTTPException(422, "That Default Judgment packet file is empty.")
-    if len(data) > MAX_UPLOAD:
-        raise HTTPException(413, "File is larger than 25 MB.")
+    _validate_court_proof_upload(file.filename, data, "Default Judgment packet file")
+
+    today = clocks.today_tx()
+    blockers: list[str] = []
+    ans_clk = db.scalars(select(Clock).where(Clock.case_id == case.id, Clock.station_id == "S09", Clock.kind == "answer")).first()
+    if not ans_clk or not ans_clk.due_date:
+        blockers.append("Upload signed Return of Service (S09) first so Defendant's Answer deadline is on file.")
+    elif today <= ans_clk.due_date:
+        blockers.append(f"Defendant's Answer deadline ({ans_clk.due_date.isoformat()}) has not passed yet.")
+
+    jur = (case.jurisdiction or "TX").upper()
+    tier = (case.court_tier or "").lower()
+    if jur == "TX" and tier in ("county", "district"):
+        ret_iso = ((case.m6_state or {}).get("service_chain") or {}).get("return_filed_on")
+        if not ret_iso:
+            blockers.append("Log the Return of Service clerk filing date (TRCP 107(h) 10-day rule).")
+        else:
+            try:
+                ret_status = clocks.return_on_file_10_day_ready(date.fromisoformat(str(ret_iso)), today=today)
+                if not ret_status["ready"]:
+                    blockers.append(
+                        f"TRCP 107(h): Return of Service must be on file 10 full days before default judgment (earliest: {ret_status['earliest_default_date']})."
+                    )
+            except ValueError:
+                blockers.append("Invalid Return of Service filing date (TRCP 107(h)).")
+
+    d = dict(case.default_packet or {})
+    if not d.get("scra_affidavit_key"):
+        blockers.append("Upload SCRA Military Status Affidavit / DMDC report (50 U.S.C. § 3931) before filing Default Judgment.")
+    if blockers:
+        raise HTTPException(409, {"detail": "Default Judgment prerequisites not met.", "blockers": blockers})
 
     stamp_date = clocks.today_tx()
     if filed_on.strip():

@@ -667,7 +667,7 @@ export function MyClerkKiosk(props: {
               </div>
             ) : null}
             {/* Universal Courthouse Kiosk Welcome Strip (auto-collapses once facts are indexed) */}
-            {!(s02?.facts?.length) ? (
+            {!(s02?.facts?.length) && (caseData.track || "civil") !== "eviction" ? (
               <div
                 style={{
                   padding: "10px 12px",
@@ -751,6 +751,7 @@ export function MyClerkKiosk(props: {
                 onRefresh={() => refreshReview(false)}
                 onJumpStation={props.onJumpStation}
                 onSpecLoaded={setActiveKitSpec}
+                onFileUpload={(f) => handleDropFiles([f])}
               />
             )}
           </div>
@@ -917,7 +918,8 @@ export function MyClerkKiosk(props: {
             </div>
           ) : null}
 
-          {/* 1-Click to Speak · 2-Click to Type Mic */}
+          {/* 1-Click to Speak · 2-Click to Type Mic (hidden on Eviction track — Lease/Doc upload lives inside gated Step 3) */}
+          {(caseData.track || "civil") !== "eviction" ? (
           <div
             style={{
               display: "flex",
@@ -1006,6 +1008,7 @@ export function MyClerkKiosk(props: {
               </div>
             ) : null}
           </div>
+          ) : null}
 
           {reply ? (
             <div className="locker" style={{ borderColor: "rgba(212,168,67,0.55)" }}>
@@ -1019,7 +1022,8 @@ export function MyClerkKiosk(props: {
             </div>
           ) : null}
 
-          {/* Drag & Drop Zone */}
+          {/* Drag & Drop Zone (hidden on Eviction track — Lease/Doc upload lives inside gated Step 3) */}
+          {(caseData.track || "civil") !== "eviction" ? (
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -1046,6 +1050,7 @@ export function MyClerkKiosk(props: {
               onFile={(f) => void handleDropFiles([f])}
             />
           </div>
+          ) : null}
 
           {notice ? <p className="run-badge">{notice}</p> : null}
           {err ? <p className="error">{err}</p> : null}
@@ -1113,9 +1118,11 @@ export function MyClerkKiosk(props: {
 
             {reviewTab === "index" ? (
               indexCount === 0 ? (
+                (caseData.track || "civil") === "eviction" ? null : (
                 <p className="hint" style={{ margin: 0 }}>
                   No intake indexed yet. Speak, type, or drop a file above — My Clerk will scrub sensitive data (TRCP 21c) and list every extracted item here for you to <b>Accept</b> or <b>Cut</b>.
                 </p>
+                )
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                   {s02?.cause_number || caseData.cause_number || s02?.court_name || s02?.county || caseData.county ? (

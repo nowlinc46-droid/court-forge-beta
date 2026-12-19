@@ -243,7 +243,14 @@ def resolve_ordered_packet_specs(
                     "rule": "50 U.S.C. § 3931 (Required Before Default)",
                 },
                 {
-                    "zip_name": "05_Request_for_Citation_TRCP510.pdf",
+                    "zip_name": "05_Certificate_of_Last_Known_Address_TRCP239a.pdf",
+                    "doc_id": "tx_09_cert_last_known_address",
+                    "role_tag": "REQUIRED",
+                    "portal_code": "Certificate of Last Known Mailing Address (Required Before Default)",
+                    "rule": "TRCP 239a & TRCP 503.1(d)",
+                },
+                {
+                    "zip_name": "06_Request_for_Citation_TRCP510.pdf",
                     "doc_id": "tx_03_request_for_citation",
                     "role_tag": "SERVICE",
                     "portal_code": "Request for Issuance of Citation (>= 4 Days Before Trial)",
@@ -272,6 +279,30 @@ def resolve_ordered_packet_specs(
                     "role_tag": "PROPOSED ORDER",
                     "portal_code": "Proposed Order for Repair & Remedy",
                     "rule": "Tex. Prop. Code § 92.0563",
+                },
+            ]
+        elif sub == "security_deposit":
+            edocs = [
+                {
+                    "zip_name": "01_30_Day_Security_Deposit_Demand_92_103.pdf",
+                    "doc_id": "tx_evict_12_security_deposit_demand_92_103",
+                    "role_tag": "PRE-SUIT",
+                    "portal_code": "Written Forwarding Address & 30-Day Security Deposit Demand",
+                    "rule": "Tex. Prop. Code §§ 92.103, 92.107, 92.109",
+                },
+                {
+                    "zip_name": "02_JP_Small_Claims_Original_Petition_TRCP502_LEAD.pdf",
+                    "doc_id": "tx_01_original_petition",
+                    "role_tag": "LEAD",
+                    "portal_code": "Small Claims Petition (Security Deposit Recovery — JP Court)",
+                    "rule": "TRCP 502.2; Tex. Prop. Code § 92.109",
+                },
+                {
+                    "zip_name": "03_Request_for_Citation_TRCP501_1.pdf",
+                    "doc_id": "tx_03_request_for_citation",
+                    "role_tag": "SERVICE",
+                    "portal_code": "Request for Issuance of Citation (Constable Service)",
+                    "rule": "TRCP 501.1",
                 },
             ]
         elif sub == "lockout_deposit":
@@ -315,14 +346,21 @@ def resolve_ordered_packet_specs(
                     "rule": "50 U.S.C. § 3931 (Required Before Default)",
                 },
                 {
-                    "zip_name": "04_Request_for_Citation_TRCP510.pdf",
+                    "zip_name": "04_Certificate_of_Last_Known_Address_TRCP239a.pdf",
+                    "doc_id": "tx_09_cert_last_known_address",
+                    "role_tag": "REQUIRED",
+                    "portal_code": "Certificate of Last Known Mailing Address (Required Before Default)",
+                    "rule": "TRCP 239a & TRCP 503.1(d)",
+                },
+                {
+                    "zip_name": "05_Request_for_Citation_TRCP510.pdf",
                     "doc_id": "tx_03_request_for_citation",
                     "role_tag": "SERVICE",
                     "portal_code": "Request for Issuance of Eviction Citation (>= 4 Days Before Trial)",
                     "rule": "TRCP 510 (eff. Jan 1, 2026)",
                 },
                 {
-                    "zip_name": "05_Proposed_Eviction_Judgment_TRCP510.pdf",
+                    "zip_name": "06_Proposed_Eviction_Judgment_TRCP510.pdf",
                     "doc_id": "tx_17_proposed_judgment",
                     "role_tag": "PROPOSED JUDGMENT",
                     "portal_code": "Proposed Eviction Judgment (Possession & Unpaid Rent)",
@@ -1106,11 +1144,15 @@ def build_departure_packet_zip(
     is_family = track == "family"
     is_criminal = track == "criminal"
     is_eviction = track == "eviction"
+    ev_meta = (case.m6_state or {}).get("eviction") or {}
+    ev_sub_raw = str(ev_meta.get("subtrack") or "landlord_eviction").lower()
+    if ev_sub_raw == "lockout_deposit" and str(ev_meta.get("lockout_kind") or "").lower() == "deposit":
+        ev_sub_raw = "security_deposit"
     subtrack = (
         str(((case.m6_state or {}).get("criminal") or {}).get("subtrack") or "expunction").lower()
         if is_criminal
         else (
-            str(((case.m6_state or {}).get("eviction") or {}).get("subtrack") or "landlord_eviction").lower()
+            ev_sub_raw
             if is_eviction
             else (case.family_subtrack or "").lower()
         )

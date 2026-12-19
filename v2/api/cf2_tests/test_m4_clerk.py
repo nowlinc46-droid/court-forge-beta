@@ -106,10 +106,19 @@ def test_s09_plaintiff_service_computes_answer_clock_and_branches_to_s10(client)
     adv = client.post(f"/api/v2/cases/{cid}/advance", json={"event": "ANSWER_MISSED"})
     assert adv.status_code == 200 and adv.json()["current_station"] == "S10"
 
-    # S10 Default Judgment packet & DOCX
+    # S10 Default Judgment packet & DOCX (strict document-truth: SCRA upload + Default packet)
     client.post(f"/api/v2/cases/{cid}/edu/S10")
     assert client.get(f"/api/v2/cases/{cid}/gate/S10").json()["passed"] is False
     client.put(f"/api/v2/cases/{cid}/stations/S10", json={"scra_checked": True, "last_known_address": True, "damages_type": "liquidated"})
+    assert client.get(f"/api/v2/cases/{cid}/gate/S10").json()["passed"] is False
+    assert client.post(
+        f"/api/v2/cases/{cid}/stations/S10/scra-affidavit",
+        files={"file": ("scra.txt", b"DMDC Non-Military Certificate", "text/plain")},
+    ).status_code == 200
+    assert client.post(
+        f"/api/v2/cases/{cid}/stations/S10/default-packet",
+        files={"file": ("default_motion.txt", b"File-Stamped Default Judgment Motion", "text/plain")},
+    ).status_code == 200
     assert client.get(f"/api/v2/cases/{cid}/gate/S10").json()["passed"] is True
 
     doc = client.get(f"/api/v2/cases/{cid}/stations/S10/docx")

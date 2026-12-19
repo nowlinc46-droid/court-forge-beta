@@ -99,32 +99,108 @@ def _eviction_kit_spec(case: Case) -> dict[str, Any]:
     else:
         step2 = {
             "step": 2,
-            "title": "2. Did this person ever have a lease or permission to live there?",
+            "title": "2. Do you have a written Lease?",
             "mode": "pick_advance",
             "choices": [
                 {
-                    "id": "landlord_eviction",
-                    "icon": "📝",
-                    "label": "Yes — Tenant (Lease / Oral Permission)",
-                    "sublabel": "Unpaid rent, lease breach, or holdover (TRCP 510)",
-                    "active": sub == "landlord_eviction",
-                    "eviction_patch": {"subtrack": "landlord_eviction", "ground": "nonpayment", "had_lawful_entry": True},
+                    "id": "written_lease",
+                    "icon": "📄",
+                    "label": "Yes — Written Lease",
+                    "sublabel": "Drop your lease next to auto-extract rent, deposit & notice days (TRCP 510)",
+                    "active": sub == "landlord_eviction" and ev_meta.get("has_written_lease") is True,
+                    "eviction_patch": {"subtrack": "landlord_eviction", "ground": "nonpayment", "had_lawful_entry": True, "has_written_lease": True},
+                    "next_step": 3,
+                },
+                {
+                    "id": "oral_lease",
+                    "icon": "🤝",
+                    "label": "No — Verbal / Month-to-Month Tenant",
+                    "sublabel": "Tenant had permission without a written lease (standard 3-Day Notice § 24.005)",
+                    "active": sub == "landlord_eviction" and ev_meta.get("has_written_lease") is False,
+                    "eviction_patch": {"subtrack": "landlord_eviction", "ground": "nonpayment", "had_lawful_entry": True, "has_written_lease": False},
                     "next_step": 3,
                 },
                 {
                     "id": "squatter",
                     "icon": "🚪",
-                    "label": "No — Squatter / Unauthorized Occupant",
-                    "sublabel": "Never had lease/permission -> 4-day Summary Disposition",
+                    "label": "No — Squatter / Never Had Permission",
+                    "sublabel": "Unauthorized occupant -> 4-Day Summary Disposition (SB 38)",
                     "active": sub == "squatter",
-                    "eviction_patch": {"subtrack": "squatter", "ground": "squatter", "had_lawful_entry": False},
+                    "eviction_patch": {"subtrack": "squatter", "ground": "squatter", "had_lawful_entry": False, "has_written_lease": False},
                     "next_step": 3,
                 },
             ],
         }
 
-    # Step 3: Subtrack-specific statutory compliance check
-    if sub == "landlord_eviction":
+    # Step 3: Subtrack-specific statutory compliance gates (All 8 Texas Housing & Evictions Branches)
+    has_written_lease = ev_meta.get("has_written_lease")
+    no_lease_reason = str(ev_meta.get("no_lease_reason") or "").strip().lower()  # "unpaid_rent" | "end_m2m"
+
+    if sub == "landlord_eviction" and has_written_lease is False:
+        # Branches 2A (No Lease — Unpaid Rent) & 2B (No Lease — Ending Month-to-Month § 91.001)
+        groups_2 = [
+            {
+                "label": "Why are you ending this verbal / month-to-month tenancy?",
+                "choices": [
+                    {
+                        "id": "no_lease_unpaid",
+                        "label": "Unpaid Rent (Default -> 3-Day Notice § 24.005)",
+                        "active": no_lease_reason == "unpaid_rent",
+                        "eviction_patch": {"no_lease_reason": "unpaid_rent", "ground": "nonpayment"},
+                    },
+                    {
+                        "id": "no_lease_end_m2m",
+                        "label": "No Default — Ending Month-to-Month (1-Month Notice § 91.001)",
+                        "active": no_lease_reason == "end_m2m",
+                        "eviction_patch": {"no_lease_reason": "end_m2m", "ground": "holdover", "notice_type": "notice_to_vacate"},
+                    },
+                ],
+            },
+        ]
+        if no_lease_reason != "end_m2m":
+            groups_2.append({
+                "label": "First time late? (2026 SB 38)",
+                "choices": [
+                    {
+                        "id": "first_late",
+                        "label": "Never Late Before (Pay-or-Vacate Required)",
+                        "active": ev_meta.get("prior_late") is False,
+                        "eviction_patch": {"prior_late": False, "notice_type": "pay_or_vacate"},
+                    },
+                    {
+                        "id": "repeat_late",
+                        "label": "Late in a Prior Month (Notice to Vacate OK)",
+                        "active": ev_meta.get("prior_late") is True,
+                        "eviction_patch": {"prior_late": True, "notice_type": "notice_to_vacate"},
+                    },
+                ],
+            })
+        groups_2.append({
+            "label": "Federal subsidy / federally backed mortgage?",
+            "choices": [
+                {
+                    "id": "cares_yes",
+                    "label": "Yes (30-Day CARES Notice)",
+                    "active": ev_meta.get("covered_property") is True,
+                    "eviction_patch": {"covered_property": True, "notice_days": 30},
+                },
+                {
+                    "id": "cares_no",
+                    "label": "No (3-Day Statutory Floor — No Email Delivery)",
+                    "active": ev_meta.get("covered_property") is False,
+                    "eviction_patch": {"covered_property": False, "notice_days": 3},
+                },
+            ],
+        })
+        step3 = {
+            "step": 3,
+            "title": "3. No-Lease Statutory Gates (Tex. Prop. Code §§ 91.001 & 24.005)",
+            "mode": "toggles_then_next",
+            "groups": groups_2,
+            "next_label": "Upload Proof of Verbal Tenancy →",
+        }
+    elif sub == "landlord_eviction":
+        # Branch 1: Landlord — Written Lease
         step3 = {
             "step": 3,
             "title": "3. Quick 2026 Texas Notice Check (§ 24.005 & CARES Act)",
@@ -165,124 +241,162 @@ def _eviction_kit_spec(case: Case) -> dict[str, Any]:
                     ],
                 },
             ],
-            "next_label": "Next: Drop Papers or Tell Your Story →",
+            "next_label": "Upload Written Lease →",
         }
     elif sub == "squatter":
+        # Branch 3: Landlord — Squatter / Unauthorized Occupant (SB 38)
         step3 = {
             "step": 3,
-            "title": "3. Confirm Squatter Summary Disposition Eligibility (SB 38)",
-            "note": "Summary Disposition (4-day occupant response) is ONLY allowed if the occupant is NOT a current/former tenant, subtenant, or family member and never entered lawfully.",
-            "mode": "pick_advance",
-            "choices": [
+            "title": "3. Confirm Squatter Summary Disposition Gate (SB 38)",
+            "mode": "toggles_then_next",
+            "groups": [
                 {
-                    "id": "squatter_ok",
-                    "icon": "✓",
-                    "label": "Confirmed — Never Had Permission",
-                    "sublabel": "Proceed to 4-day Summary Disposition kit",
-                    "active": ev_meta.get("had_lawful_entry") is False,
-                    "eviction_patch": {"subtrack": "squatter", "had_lawful_entry": False},
-                    "next_step": 4,
-                },
-                {
-                    "id": "squatter_switch",
-                    "icon": "↩️",
-                    "label": "Actually Had Permission -> Switch to Standard Eviction",
-                    "sublabel": "Move to standard Landlord Eviction (TRCP 510)",
-                    "active": False,
-                    "eviction_patch": {"subtrack": "landlord_eviction", "had_lawful_entry": True},
-                    "next_step": 3,
+                    "label": "Confirm occupant NEVER had a lease, sublease, or permission:",
+                    "choices": [
+                        {
+                            "id": "squatter_ok",
+                            "label": "Confirmed — Unauthorized Occupant (4-Day Summary Disposition)",
+                            "active": ev_meta.get("squatter_confirmed") is True,
+                            "eviction_patch": {"subtrack": "squatter", "had_lawful_entry": False, "squatter_confirmed": True},
+                        },
+                        {
+                            "id": "squatter_switch",
+                            "label": "Actually Had Permission -> Switch to Standard Eviction",
+                            "active": False,
+                            "eviction_patch": {"subtrack": "landlord_eviction", "had_lawful_entry": True, "has_written_lease": False},
+                            "next_step": 3,
+                        },
+                    ],
                 },
             ],
+            "next_label": "Upload Proof of Ownership (Deed / Closing Doc) →",
         }
     elif sub == "tenant_defense":
+        # Branch 4: Tenant — Eviction Defense & 5-Day Appeal
         step3 = {
             "step": 3,
             "title": "3. Where does your eviction stand right now?",
-            "mode": "pick_advance",
-            "choices": [
+            "mode": "toggles_then_next",
+            "groups": [
                 {
-                    "id": "notice_only",
-                    "icon": "📝",
-                    "label": "Notice on Door Only",
-                    "sublabel": "Check for premature or missing Pay-or-Vacate defects",
-                    "active": case.posture == "pre_suit",
-                    "s01_patch": {"posture": "pre_suit"},
-                    "eviction_patch": {"subtrack": "tenant_defense"},
-                    "next_step": 4,
-                },
-                {
-                    "id": "served_citation",
-                    "icon": "📬",
-                    "label": "Served JP Citation (Trial Date Set)",
-                    "sublabel": "Check >= 4-day service rule & prep Eviction Answer",
-                    "active": case.posture == "served",
-                    "s01_patch": {"posture": "served"},
-                    "eviction_patch": {"subtrack": "tenant_defense"},
-                    "next_step": 4,
-                },
-                {
-                    "id": "judgment_entered",
-                    "icon": "⚖️",
-                    "label": "JP Judgment Entered (5-Day Sworn Appeal)",
-                    "sublabel": "Strict 5-day sworn appeal + residential rent registry",
-                    "active": case.posture == "judgment",
-                    "s01_patch": {"posture": "judgment"},
-                    "eviction_patch": {"subtrack": "tenant_defense"},
-                    "next_step": 4,
+                    "label": "Current stage:",
+                    "choices": [
+                        {
+                            "id": "notice_only",
+                            "label": "Notice on Door Only (Defect Check)",
+                            "active": case.posture == "pre_suit",
+                            "s01_patch": {"posture": "pre_suit"},
+                            "eviction_patch": {"subtrack": "tenant_defense"},
+                        },
+                        {
+                            "id": "served_citation",
+                            "label": "Served JP Citation (Answer & >=4d Service Check)",
+                            "active": case.posture == "served",
+                            "s01_patch": {"posture": "served"},
+                            "eviction_patch": {"subtrack": "tenant_defense"},
+                        },
+                        {
+                            "id": "judgment_entered",
+                            "label": "JP Judgment Entered (Strict 5-Day Sworn Appeal)",
+                            "active": case.posture == "judgment",
+                            "s01_patch": {"posture": "judgment"},
+                            "eviction_patch": {"subtrack": "tenant_defense"},
+                        },
+                    ],
                 },
             ],
+            "next_label": "Upload Notice on Door / JP Citation →",
         }
     elif sub == "repair_remedy":
+        # Branch 5: Tenant — Repair & Remedy (TRCP 509)
         step3 = {
             "step": 3,
-            "title": "3. Have you already sent a written repair notice (with rent current)?",
-            "mode": "pick_advance",
-            "choices": [
+            "title": "3. Repair & Remedy Statutory Gates (Tex. Prop. Code § 92.056)",
+            "mode": "toggles_then_next",
+            "groups": [
                 {
-                    "id": "repair_sent_yes",
-                    "icon": "✓",
-                    "label": "Yes — Written Notice Already Sent",
-                    "sublabel": "Log your notice date (7-day window) & upload photos",
-                    "active": ev_meta.get("repair_notice_sent") is True,
-                    "eviction_patch": {"subtrack": "repair_remedy", "repair_notice_sent": True},
-                    "next_step": 4,
+                    "label": "Is your rent current right now? (§ 92.056(b)(2))",
+                    "choices": [
+                        {
+                            "id": "rent_current_yes",
+                            "label": "Yes — Rent Is Current",
+                            "active": ev_meta.get("rent_current") is True,
+                            "eviction_patch": {"subtrack": "repair_remedy", "rent_current": True},
+                        },
+                        {
+                            "id": "rent_current_no",
+                            "label": "No — Rent Behind (Must Cure Before Notice)",
+                            "active": ev_meta.get("rent_current") is False,
+                            "eviction_patch": {"subtrack": "repair_remedy", "rent_current": False},
+                        },
+                    ],
                 },
                 {
-                    "id": "repair_sent_no",
-                    "icon": "📝",
-                    "label": "Not Yet — Need Written Notice First",
-                    "sublabel": "Document the health/safety issue & prep certified notice (§ 92.056)",
-                    "active": ev_meta.get("repair_notice_sent") is False,
-                    "eviction_patch": {"subtrack": "repair_remedy", "repair_notice_sent": False},
-                    "next_step": 4,
+                    "label": "Written repair notice already sent?",
+                    "choices": [
+                        {
+                            "id": "repair_sent_yes",
+                            "label": "Yes — Written Notice Sent (7-Day Clock)",
+                            "active": ev_meta.get("repair_notice_sent") is True,
+                            "eviction_patch": {"subtrack": "repair_remedy", "repair_notice_sent": True},
+                        },
+                        {
+                            "id": "repair_sent_no",
+                            "label": "Not Yet — Need Written Repair Notice (§ 92.056)",
+                            "active": ev_meta.get("repair_notice_sent") is False,
+                            "eviction_patch": {"subtrack": "repair_remedy", "repair_notice_sent": False},
+                        },
+                    ],
                 },
             ],
+            "next_label": "Upload Lease & Dated Photos of Condition →",
         }
     else:
+        # Branches 6A (Unlawful Lockout) & 6B (Security Deposit 30-Day Rule)
+        lockout_kind = str(ev_meta.get("lockout_kind") or "").strip().lower()
+        groups_6 = [
+            {
+                "label": "Which housing emergency is this?",
+                "choices": [
+                    {
+                        "id": "lockout_emergency",
+                        "label": "Locked Out / Utilities Shut Off (Ex Parte Writ of Reentry § 92.009)",
+                        "active": lockout_kind == "lockout",
+                        "eviction_patch": {"subtrack": "lockout_deposit", "lockout_kind": "lockout"},
+                    },
+                    {
+                        "id": "deposit_held",
+                        "label": "Security Deposit Withheld (30-Day Rule § 92.103)",
+                        "active": lockout_kind == "deposit",
+                        "eviction_patch": {"subtrack": "lockout_deposit", "lockout_kind": "deposit"},
+                    },
+                ],
+            },
+        ]
+        if lockout_kind == "deposit":
+            groups_6.append({
+                "label": "Did you send your written forwarding address? (§ 92.107)",
+                "choices": [
+                    {
+                        "id": "fwd_yes",
+                        "label": "Yes — Forwarding Address Sent (Starts 30-Day Clock)",
+                        "active": ev_meta.get("forwarding_sent") is True,
+                        "eviction_patch": {"forwarding_sent": True},
+                    },
+                    {
+                        "id": "fwd_no",
+                        "label": "Not Yet — Need Forwarding Address & Deposit Demand",
+                        "active": ev_meta.get("forwarding_sent") is False,
+                        "eviction_patch": {"forwarding_sent": False},
+                    },
+                ],
+            })
         step3 = {
             "step": 3,
-            "title": "3. Which emergency housing issue is this?",
-            "mode": "pick_advance",
-            "choices": [
-                {
-                    "id": "lockout_emergency",
-                    "icon": "🚨",
-                    "label": "Locked Out / Utilities Shut Off",
-                    "sublabel": "Emergency Ex Parte Writ of Reentry (§ 92.009)",
-                    "active": ev_meta.get("lockout_kind") == "lockout",
-                    "eviction_patch": {"subtrack": "lockout_deposit", "lockout_kind": "lockout"},
-                    "next_step": 4,
-                },
-                {
-                    "id": "deposit_held",
-                    "icon": "💰",
-                    "label": "Security Deposit Not Returned",
-                    "sublabel": "30-day statutory return/itemization rule (§ 92.103)",
-                    "active": ev_meta.get("lockout_kind") == "deposit",
-                    "eviction_patch": {"subtrack": "lockout_deposit", "lockout_kind": "deposit"},
-                    "next_step": 4,
-                },
-            ],
+            "title": "3. Lockout / Security Deposit Statutory Gates (Tex. Prop. Code Ch. 92)",
+            "mode": "toggles_then_next",
+            "groups": groups_6,
+            "next_label": "Upload Lease & Proof →",
         }
 
     # Step 4 tailored prompt
@@ -344,7 +458,7 @@ def _eviction_kit_spec(case: Case) -> dict[str, Any]:
         "jp",
         case.fee_path or "pay_fee",
         track="eviction",
-        family_subtrack=sub,
+        family_subtrack=("security_deposit" if sub == "lockout_deposit" and ev_meta.get("lockout_kind") == "deposit" else sub),
     )
 
     initial_step = 1
@@ -352,9 +466,21 @@ def _eviction_kit_spec(case: Case) -> dict[str, Any]:
         initial_step = 4 if len(ev_meta) > 1 else 2
 
     drop_zone_map = {
-        "landlord_eviction": "📂 Drop your Lease, Notice to Pay or Vacate, or Rent Ledger",
+        "landlord_eviction": (
+            "📂 Drop Your Written Lease Agreement (.pdf / photo), Notice to Pay or Vacate, or Rent Ledger"
+            if ev_meta.get("has_written_lease") is not False
+            else "📂 Drop Your Notice to Pay or Vacate, Rent Receipts, or Texts"
+        ),
         "squatter": "📂 Drop Proof of Ownership (Deed / Closing Doc) or Photos",
-        "tenant_defense": "📂 Drop your Notice on Door, JP Citation, Rent Receipts, or Repair Notice",
+        "tenant_defense": (
+            "📂 Drop Your Signed JP Eviction Judgment (.pdf / photo) — Arms Strict 5-Day Appeal Clock"
+            if case.posture == "judgment"
+            else (
+                "📂 Drop Your Served JP Eviction Citation & Petition (.pdf / photo)"
+                if case.posture == "served"
+                else "📂 Drop the Notice Posted on Your Door (+ Lease / Rent Receipts)"
+            )
+        ),
         "repair_remedy": "📂 Drop Dated Photos of Condition & Written Repair Notice Proof",
         "lockout_deposit": (
             "📂 Drop your Lease, Move-Out Proof & Written Forwarding Address"
@@ -381,6 +507,127 @@ def _eviction_kit_spec(case: Case) -> dict[str, Any]:
         next_station = "S03"
         next_cta_label = "Continue to Notice Guard & Deadlines (S03) →"
 
+    # 8-Branch Exact Next-Document Chain (drives Wall Calendar & Filing Gates)
+    is_cares = bool(ev_meta.get("covered_property"))
+    is_first_late = ev_meta.get("prior_late") is False
+    ntv_title = (
+        "30-Day CARES Notice to Vacate (15 U.S.C. § 9058(c))"
+        if is_cares
+        else ("3-Day Notice to Pay or Vacate (§ 24.005)" if is_first_late else "3-Day Notice to Vacate (§ 24.005)")
+    )
+    if sub == "landlord_eviction" and has_written_lease is False and no_lease_reason == "end_m2m":
+        doc_chain = {
+            "branch_code": "2B",
+            "branch_label": "Landlord — No Lease (Ending Month-to-Month § 91.001)",
+            "presuit_question": "1. Have you delivered the 1-Month Written Notice of Termination (§ 91.001)?",
+            "presuit_doc": {"id": "tx_evict_10_termination_notice_91_001", "title": "1-Month Written Notice of Termination (§ 91.001)", "date_field": "notice_to_vacate_date"},
+            "presuit_doc_2": {"id": "tx_evict_01_notice_to_vacate_3day", "title": ntv_title, "date_field": "notice_to_vacate_date"},
+            "lead_question": "2. After termination + 3-Day Notice expired, have you filed the Eviction Petition?",
+            "lead_doc": {"id": "tx_evict_02_eviction_petition_510", "title": "Sworn Original Petition for Eviction (TRCP 510)", "date_field": "petition_filed_date"},
+            "companion_docs": [{"id": "tx_10_military_status_affidavit", "title": "SCRA Military Status Affidavit"}],
+        }
+    elif sub == "landlord_eviction" and has_written_lease is False:
+        doc_chain = {
+            "branch_code": "2A",
+            "branch_label": "Landlord — No Lease (Verbal / Month-to-Month, Unpaid Rent)",
+            "presuit_question": f"1. Have you posted / delivered the {ntv_title} (min 3d, no email)?",
+            "presuit_doc": {"id": "tx_evict_01_notice_to_vacate_3day", "title": ntv_title, "date_field": "notice_to_vacate_date"},
+            "lead_question": "2. Have you filed the Sworn Eviction Petition yet?",
+            "lead_doc": {"id": "tx_evict_02_eviction_petition_510", "title": "Sworn Original Petition for Eviction (TRCP 510)", "date_field": "petition_filed_date"},
+            "companion_docs": [{"id": "tx_10_military_status_affidavit", "title": "SCRA Military Status Affidavit"}],
+        }
+    elif sub == "landlord_eviction":
+        doc_chain = {
+            "branch_code": "1",
+            "branch_label": "Landlord — Written Lease (Unpaid Rent / Breach)",
+            "presuit_question": f"1. Have you posted / delivered the {ntv_title}?",
+            "presuit_doc": {"id": "tx_evict_01_notice_to_vacate_3day", "title": ntv_title, "date_field": "notice_to_vacate_date"},
+            "lead_question": "2. Have you filed the Sworn Eviction Petition yet?",
+            "lead_doc": {"id": "tx_evict_02_eviction_petition_510", "title": "Sworn Original Petition for Eviction (TRCP 510)", "date_field": "petition_filed_date"},
+            "companion_docs": [{"id": "tx_10_military_status_affidavit", "title": "SCRA Military Status Affidavit"}],
+        }
+    elif sub == "squatter":
+        doc_chain = {
+            "branch_code": "3",
+            "branch_label": "Landlord — Squatter / Unauthorized Occupant (SB 38)",
+            "presuit_question": "",
+            "presuit_doc": None,
+            "lead_question": "1. Have you filed your Sworn Eviction Petition + 4-Day Summary Disposition Motion?",
+            "lead_doc": {"id": "tx_evict_08_squatter_summary_disposition", "title": "Sworn Motion for Summary Disposition (4-Day SB 38)", "date_field": "petition_filed_date"},
+            "companion_docs": [
+                {"id": "tx_evict_02_eviction_petition_510", "title": "Sworn Original Petition for Eviction (TRCP 510)"},
+                {"id": "tx_evict_09_proposed_summary_disposition_order", "title": "Proposed Order Granting Summary Disposition"},
+            ],
+        }
+    elif sub == "tenant_defense" and case.posture == "judgment":
+        doc_chain = {
+            "branch_code": "4C",
+            "branch_label": "Tenant — JP Judgment Entered (STRICT 5-Day Sworn Appeal)",
+            "presuit_question": "",
+            "presuit_doc": None,
+            "lead_question": "1. Have you filed your 5-Day Sworn Eviction Appeal & Rent Registry deposit yet?",
+            "lead_doc": {"id": "tx_evict_04_eviction_appeal_5day", "title": "5-Day Sworn Eviction Appeal & Residential Rent Registry (TRCP 510)", "date_field": "judgment_date"},
+            "companion_docs": [
+                {"id": "tx_04_statement_of_inability", "title": "Statement of Inability to Afford Court Costs (TRCP 145)"},
+                {"id": "tx_13_certificate_of_service", "title": "Certificate of Service on Landlord (TRCP 21a)"},
+            ],
+        }
+    elif sub == "tenant_defense" and case.posture == "served":
+        doc_chain = {
+            "branch_code": "4B",
+            "branch_label": "Tenant — Served JP Citation (Answer & >=4d Service Check)",
+            "presuit_question": "1. Have you logged the JP Citation service date to check the >= 4-day service rule?",
+            "presuit_doc": {"id": "tx_evict_03_tenant_eviction_answer", "title": "Served JP Citation & Trial Date Check (>= 4 Days Before Trial)", "date_field": "citation_served_date"},
+            "lead_question": "2. Have you filed your Tenant's Eviction Answer & Statutory Defenses?",
+            "lead_doc": {"id": "tx_evict_03_tenant_eviction_answer", "title": "Tenant's Eviction Answer & Statutory Defenses (TRCP 510)", "date_field": "trial_date"},
+            "companion_docs": [
+                {"id": "tx_13_certificate_of_service", "title": "Certificate of Service on Landlord (TRCP 21a)"},
+                {"id": "tx_evict_04_eviction_appeal_5day", "title": "5-Day Sworn Eviction Appeal (Backup If Judgment Entered)"},
+            ],
+        }
+    elif sub == "tenant_defense":
+        doc_chain = {
+            "branch_code": "4A",
+            "branch_label": "Tenant — Notice on Door Only (Pre-Suit Defect Check)",
+            "presuit_question": "1. Have you uploaded the Notice on Door to check § 24.005 / SB 38 / CARES defects?",
+            "presuit_doc": {"id": "tx_evict_03_tenant_eviction_answer", "title": "Notice on Door (Defect Check — No Lawsuit Filed Yet)", "date_field": "notice_to_vacate_date"},
+            "lead_question": "2. If a JP Citation arrives later, prepare your Tenant's Eviction Answer:",
+            "lead_doc": {"id": "tx_evict_03_tenant_eviction_answer", "title": "Tenant's Eviction Answer & Statutory Defenses (TRCP 510)", "date_field": "citation_served_date"},
+            "companion_docs": [
+                {"id": "tx_13_certificate_of_service", "title": "Certificate of Service on Landlord (TRCP 21a)"},
+            ],
+        }
+    elif sub == "repair_remedy":
+        doc_chain = {
+            "branch_code": "5",
+            "branch_label": "Tenant — Repair & Remedy (TRCP 509)",
+            "presuit_question": "1. Have you sent your Written Health/Safety Repair Notice (§ 92.056 — 7-Day Window)?",
+            "presuit_doc": {"id": "tx_evict_11_repair_notice_92_056", "title": "Written Repair Notice (§ 92.056 — 7-Day Window)", "date_field": "repair_notice_date"},
+            "lead_question": "2. After the 7-day window, have you filed your Repair & Remedy Petition (TRCP 509)?",
+            "lead_doc": {"id": "tx_evict_05_repair_remedy_petition", "title": "Tenant's Petition for Repair & Remedy (TRCP 509)", "date_field": "petition_filed_date"},
+            "companion_docs": [{"id": "tx_03_request_for_citation", "title": "Request for Issuance of Citation (TRCP 501.1)"}],
+        }
+    elif ev_meta.get("lockout_kind") == "deposit":
+        doc_chain = {
+            "branch_code": "6B",
+            "branch_label": "Tenant — Security Deposit Withheld (30-Day Rule § 92.103)",
+            "presuit_question": "1. Have you sent your Written Forwarding Address & 30-Day Deposit Demand (§§ 92.103, 92.107)?",
+            "presuit_doc": {"id": "tx_evict_12_security_deposit_demand_92_103", "title": "30-Day Security Deposit Demand & Forwarding Address (§ 92.103)", "date_field": "surrender_date"},
+            "lead_question": "2. After 30 days elapsed, have you filed your JP Small Claims Original Petition?",
+            "lead_doc": {"id": "tx_01_original_petition", "title": "JP Small Claims Original Petition (TRCP 502.2)", "date_field": "petition_filed_date"},
+            "companion_docs": [{"id": "tx_03_request_for_citation", "title": "Request for Issuance of Citation (TRCP 501.1)"}],
+        }
+    else:
+        doc_chain = {
+            "branch_code": "6A",
+            "branch_label": "Tenant — Unlawful Lockout / Utility Shutoff (Ex Parte § 92.009)",
+            "presuit_question": "",
+            "presuit_doc": None,
+            "lead_question": "1. Have you filed your Emergency Sworn Application for Writ of Reentry (§ 92.009)?",
+            "lead_doc": {"id": "tx_evict_06_writ_of_reentry_lockout", "title": "Sworn Application for Writ of Reentry (§ 92.009)", "date_field": "petition_filed_date"},
+            "companion_docs": [{"id": "tx_evict_07_proposed_writ_of_reentry", "title": "Proposed Ex Parte Writ of Reentry (§ 92.009(c))"}],
+        }
+
     return {
         "kit_id": f"tx_eviction_{sub}",
         "track": "eviction",
@@ -397,6 +644,7 @@ def _eviction_kit_spec(case: Case) -> dict[str, Any]:
         "summary_pills": summary_pills,
         "calendar_actions": calendar_actions_map[sub],
         "packet_docs": packet_docs,
+        "doc_chain": doc_chain,
     }
 
 
@@ -718,6 +966,49 @@ def _civil_kit_spec(case: Case) -> dict[str, Any]:
         else "Continue to Limitations & Pre-Suit Deadlines (S03) →"
     )
 
+    # 6-Branch Exact Civil Next-Document Chain (JP / County / District × Plaintiff / Defendant)
+    if role == "defendant":
+        civil_doc_chain = {
+            "branch_code": f"CIV_DEF_{tier.upper()}",
+            "branch_label": f"Civil Defendant — {tier_labels.get(tier, tier.upper())}",
+            "presuit_question": "",
+            "presuit_doc": None,
+            "lead_question": "Have you filed your Original Answer & served Plaintiff (TRCP 21a)?",
+            "lead_doc": {
+                "id": "tx_05_original_answer",
+                "title": "Defendant's Original Answer (TRCP 92–94)",
+                "date_field": "served_on",
+            },
+            "companion_docs": [
+                {"id": "tx_13_certificate_of_service", "title": "Certificate of Service (TRCP 21a)"},
+                {"id": "tx_06_counterclaim_crossclaim", "title": "Counterclaim / Cross-Claim (TRCP 97 — Optional)"},
+                {"id": "tx_04_statement_of_inability", "title": "Statement of Inability to Afford Costs (TRCP 145)"},
+            ],
+        }
+    else:
+        civil_doc_chain = {
+            "branch_code": f"CIV_PLT_{tier.upper()}",
+            "branch_label": f"Civil Plaintiff — {tier_labels.get(tier, tier.upper())}",
+            "presuit_question": "Does your claim require a Texas pre-suit notice (DTPA 60d / Ins. § 542A 61d / RCLA 60d / TTCA 6mo)?",
+            "presuit_doc": None,
+            "lead_question": "Have you filed your Original Petition & Citation Request?",
+            "lead_doc": {
+                "id": "tx_01_original_petition",
+                "title": "Small Claims Original Petition (TRCP 502.2)" if tier == "jp" else "Plaintiff's Original Petition (TRCP 47 & 79)",
+                "date_field": "filed_on",
+            },
+            "companion_docs": [
+                *(
+                    [{"id": "tx_02_civil_case_info_sheet", "title": "Civil Case Information Sheet (TRCP 78a — Required)"}]
+                    if tier in ("county", "district")
+                    else []
+                ),
+                {"id": "tx_03_request_for_citation", "title": "Request for Issuance of Citation (TRCP 501.1)" if tier == "jp" else "Request for Issuance of Citation (TRCP 99)"},
+                {"id": "tx_10_military_status_affidavit", "title": "SCRA Military Status Affidavit (50 U.S.C. § 3931)"},
+                {"id": "tx_09_cert_last_known_address", "title": "Certificate of Last Known Mailing Address (TRCP 239a)"},
+            ],
+        }
+
     return {
         "kit_id": f"tx_civil_{role or 'plaintiff'}_{'jp' if tier == 'jp' else 'county_district'}",
         "track": "civil",
@@ -734,6 +1025,7 @@ def _civil_kit_spec(case: Case) -> dict[str, Any]:
         "summary_pills": summary_pills,
         "calendar_actions": [],
         "packet_docs": packet_docs,
+        "doc_chain": civil_doc_chain,
     }
 
 

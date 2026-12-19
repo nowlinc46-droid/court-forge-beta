@@ -485,14 +485,19 @@ export function S10Default(props: { locked: boolean }) {
                     </div>
                     <DropZone
                       busy={busy}
-                      label="📥 Drop DoD DMDC Military Status Certificate (.pdf) to verify SCRA"
+                      label={
+                        data.scra_affidavit_uploaded
+                          ? `✓ SCRA Affidavit on file (${data.scra_affidavit_filename || "uploaded"}) — drop to replace`
+                          : "📥 Drop DoD DMDC Military Status Certificate / SCRA Affidavit (.pdf / photo)"
+                      }
                       accept=".pdf,.txt,image/*"
                       onFile={async (f) => {
                         setBusy(true);
                         setErr("");
                         try {
-                          await api.uploadScraProof(id, f);
-                          await save({ scra_checked: true });
+                          const next = await api.uploadS10ScraAffidavit(id, f);
+                          setData(next);
+                          bumpGate();
                         } catch (e) {
                           setErr(e instanceof ApiError ? e.message : "Could not upload SCRA Military Certificate.");
                         } finally {
@@ -500,6 +505,45 @@ export function S10Default(props: { locked: boolean }) {
                         }
                       }}
                     />
+                  </div>
+                ) : null}
+
+                {data.trcp_107h ? (
+                  <div
+                    style={{
+                      padding: "8px 10px",
+                      borderRadius: 8,
+                      background: data.trcp_107h.ready ? "rgba(16,185,129,0.14)" : "rgba(245,158,11,0.12)",
+                      border: data.trcp_107h.ready ? "1px solid rgba(52,211,153,0.5)" : "1px solid rgba(251,191,36,0.5)",
+                      fontSize: 12,
+                      color: data.trcp_107h.ready ? "#86efac" : "#fde68a",
+                    }}
+                  >
+                    <b>{data.trcp_107h.ready ? "✓ TRCP 107(h) Satisfied:" : "🔒 TRCP 107(h) 10-Day Wait:"}</b>{" "}
+                    Return filed {data.trcp_107h.return_filed_on} · {data.trcp_107h.days_on_file} full day(s) on file ·{" "}
+                    {data.trcp_107h.ready
+                      ? "Eligible for default judgment."
+                      : `Earliest default date: ${data.trcp_107h.earliest_default_display}.`}
+                  </div>
+                ) : null}
+
+                {data.default_blockers && data.default_blockers.length > 0 ? (
+                  <div
+                    style={{
+                      padding: "8px 10px",
+                      borderRadius: 8,
+                      background: "rgba(185,28,28,0.16)",
+                      border: "1px solid rgba(248,113,113,0.45)",
+                      fontSize: 12,
+                      color: "#fecaca",
+                    }}
+                  >
+                    <b>🔒 Required before Default Judgment can be filed:</b>
+                    <ul style={{ margin: "4px 0 0 18px", padding: 0 }}>
+                      {data.default_blockers.map((b) => (
+                        <li key={b}>{b}</li>
+                      ))}
+                    </ul>
                   </div>
                 ) : null}
 
