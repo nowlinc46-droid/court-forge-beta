@@ -23,6 +23,7 @@ export function MunicipalTicketWorkbench() {
   const [editDraft, setEditDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [showMailGuide, setShowMailGuide] = useState(false);
+  const [showIneligible, setShowIneligible] = useState(false);
   const [err, setErr] = useState("");
   const [notice, setNotice] = useState("");
   const lastSpokenStageRef = useRef<string>("");
@@ -84,7 +85,13 @@ export function MunicipalTicketWorkbench() {
   };
 
   const doors = summary?.doors ?? [];
-  const selectedDoor = doors.find((d) => d.id === activeDoor) || doors[0];
+  const eligibleDoors = doors.filter((d) => d.eligible);
+  const ineligibleDoors = doors.filter((d) => !d.eligible);
+  const selectedDoor =
+    eligibleDoors.find((d) => d.id === activeDoor) ||
+    eligibleDoors[0] ||
+    doors.find((d) => d.id === activeDoor) ||
+    doors[0];
   const meta = summary?.meta ?? {};
   const CORE_TICKET_FIELDS: { key: string; label: string; placeholder: string }[] = [
     { key: "citation_number", label: "Citation #", placeholder: "e.g. 2058785" },
@@ -636,10 +643,10 @@ export function MunicipalTicketWorkbench() {
             }}
           >
             <div style={{ fontSize: 11.5, fontWeight: 800, color: "#38bdf8", letterSpacing: 0.5 }}>
-              YOUR FREE PLAIN-ENGLISH TICKET RESOLUTION (TAP ANY DOOR)
+              YOUR ELIGIBLE TICKET RESOLUTION OPTIONS ({eligibleDoors.length} AVAILABLE · CCP CH. 45A)
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-              {doors.map((d) => {
+              {eligibleDoors.map((d) => {
                 const on = selectedDoor?.id === d.id;
                 return (
                   <button
@@ -647,15 +654,50 @@ export function MunicipalTicketWorkbench() {
                     type="button"
                     disabled={busy}
                     className={on ? "chip chip-mini chip-on" : "chip chip-mini"}
-                    style={{ opacity: d.eligible ? 1 : 0.62 }}
                     onClick={() => void updateMeta({ chosen_door: d.id })}
                   >
-                    {d.eligible ? "✓ " : "⚠ "}
-                    {d.title.split(" — ")[0]}
+                    ✓ {d.title.split(" — ")[0]}
                   </button>
                 );
               })}
             </div>
+            {ineligibleDoors.length > 0 ? (
+              <div>
+                <button
+                  type="button"
+                  className="chip chip-mini"
+                  style={{ opacity: 0.85, fontSize: 11 }}
+                  onClick={() => setShowIneligible((v) => !v)}
+                >
+                  {showIneligible ? "▾" : "▸"} Why aren't {ineligibleDoors.length} other option{ineligibleDoors.length === 1 ? "" : "s"} shown? (CCP Ch. 45A)
+                </button>
+                {showIneligible ? (
+                  <div
+                    style={{
+                      marginTop: 6,
+                      padding: "8px 10px",
+                      borderRadius: 7,
+                      background: "rgba(127,29,29,0.22)",
+                      border: "1px solid rgba(248,113,113,0.35)",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 6,
+                      fontSize: 11.5,
+                      color: "#fecdd3",
+                    }}
+                  >
+                    {ineligibleDoors.map((d) => (
+                      <div key={d.id}>
+                        <b>{d.title}</b> ({d.rule}):{" "}
+                        {d.disqualifiers.length > 0
+                          ? d.disqualifiers.join(" · ")
+                          : "Not applicable to the selected citation type."}
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
 
             {selectedDoor ? (
               <div

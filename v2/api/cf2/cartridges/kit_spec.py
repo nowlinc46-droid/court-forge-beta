@@ -1246,20 +1246,92 @@ def resolve_case_kit_spec(case: Case) -> dict[str, Any]:
     if trk == "family":
         return _family_kit_spec(case)
     if trk == "municipal":
-        muni = dict((case.m6_state or {}).get("municipal_meta") or {})
-        door = str(muni.get("chosen_door") or "deferred").strip().lower()
+        from cf2.cartridges import tx_municipal
+
+        m6 = dict(case.m6_state or {})
+        muni = dict(m6.get("municipal_meta") or {})
+        summary = tx_municipal.evaluate_municipal_summary(muni, case_m6_state=m6)
+        doors = list(summary.get("doors") or [])
+        eligible_doors = [d for d in doors if d.get("eligible", True)]
+        ineligible_doors = [d for d in doors if not d.get("eligible", True)]
+
+        requested_door = str(muni.get("chosen_door") or "deferred").strip().lower()
+        selected_door = next((d for d in eligible_doors if d["id"] == requested_door), None)
+        if selected_door is None:
+            selected_door = eligible_doors[0] if eligible_doors else (doors[0] if doors else {"id": "contest", "title": "Contest Ticket", "rule": "CCP Art. 45A.151", "pdf_ids": ["tx_mun_05_not_guilty_morton"]})
+        door = str(selected_door.get("id") or "deferred")
+
+        branch_codes = {
+            "deferred": "T1",
+            "dsc": "T2",
+            "compliance": "T3",
+            "ability": "T4",
+            "contest": "T5",
+        }
+        door_companions = {
+            "deferred": [
+                {"slot": "t08_filing_receipt", "label": "Clerk Filing / Special Expense Fee Receipt", "rule": "CCP Art. 45A.302"},
+                {"slot": "t10_dismissal_order", "label": "Signed Deferral Dismissal Order (Day 90-180)", "rule": "CCP Art. 45A.305"},
+            ],
+            "dsc": [
+                {"slot": "t08_filing_receipt", "label": "Court DSC Approval Order + Court Costs Receipt", "rule": "CCP Art. 45A.352"},
+                {"slot": "t09_completion_proof", "label": "TDLR 6-Hr DSC Certificate + TX DPS Type 3A Record (90d)", "rule": "CCP Arts. 45A.355-45A.356"},
+                {"slot": "t10_dismissal_order", "label": "Signed DSC Dismissal Order", "rule": "CCP Art. 45A.357"},
+            ],
+            "compliance": [
+                {"slot": "t09_completion_proof", "label": "Dated Renewal / Remedy Proof (Within 20 Working Days)", "rule": "Transp. Code §§ 502.407 / 521.026"},
+                {"slot": "t10_dismissal_order", "label": "Clerk Administrative Dismissal Receipt ($10-$20 fee)", "rule": "Transp. Code § 502.407"},
+            ],
+            "ability": [
+                {"slot": "t08_filing_receipt", "label": "Ability-to-Pay / Indigency Docket Receipt", "rule": "CCP Art. 45A.251 & Art. 1.053"},
+                {"slot": "t10_dismissal_order", "label": "Signed Payment Plan / Community Service / Waiver Order", "rule": "CCP Arts. 45A.254 / 45A.257"},
+            ],
+            "contest": [
+                {"slot": "t08_filing_receipt", "label": "Filed Not Guilty Plea + Art. 39.14 Discovery Request Receipt", "rule": "CCP Arts. 45A.151 & 39.14"},
+                {"slot": "t09_completion_proof", "label": "Prosecutor Discovery Production (Dashcam / Radar Logs)", "rule": "CCP Art. 39.14"},
+                {"slot": "t10_dismissal_order", "label": "Dismissal or Trial Disposition Order", "rule": "CCP Ch. 45A"},
+            ],
+        }
+        lead_pdf = (selected_door.get("pdf_ids") or ["tx_mun_01_deferred_disposition"])[0]
+        packet_docs = [
+            {
+                "code": "PKT-01",
+                "pdf_id": lead_pdf,
+                "label": str(selected_door.get("title") or "Traffic Resolution Motion"),
+                "rule": str(selected_door.get("rule") or "CCP Ch. 45A"),
+                "required": True,
+            }
+        ]
+        muni_doc_chain = {
+            "branch_code": branch_codes.get(door, "T1"),
+            "branch_label": f"Texas Traffic Ticket — {selected_door.get('title', door.title())}",
+            "starting_proof": "Citation / Ticket Photo or PDF (TRCP 21c Redacted)",
+            "pre_suit_doc": None,
+            "lead_doc": {
+                "pdf_id": lead_pdf,
+                "label": str(selected_door.get("title") or door.title()),
+                "rule": str(selected_door.get("rule") or "CCP Ch. 45A"),
+            },
+            "companion_docs": door_companions.get(door, []),
+            "eligible_doors": [d["id"] for d in eligible_doors],
+            "ineligible_doors": [
+                {"id": d["id"], "title": d["title"], "disqualifiers": list(d.get("disqualifiers") or [])}
+                for d in ineligible_doors
+            ],
+        }
         return {
             "kit_id": f"tx_municipal_{door}",
             "track": "municipal",
             "subtrack": door,
             "wing_badge": "Traffic Ticket Resolution (CCP Ch. 45A)",
             "header_label": "🚦 TRAFFIC TICKET RESOLUTION",
-            "label": f"Texas Traffic Ticket — {door.title()}",
+            "label": f"Texas Traffic Ticket — {selected_door.get('title', door.title())}",
             "initial_step": 1,
             "steps": [],
             "step4_prompt": "",
-            "summary_pills": [door.title()],
+            "summary_pills": [str(selected_door.get("title") or door.title()).split(" — ")[0]],
             "calendar_actions": [],
-            "packet_docs": [],
+            "packet_docs": packet_docs,
+            "doc_chain": muni_doc_chain,
         }
     return _civil_kit_spec(case)

@@ -1894,6 +1894,12 @@ def download_municipal_resolution_kit(case_id: str, door: str = "", db: Session 
 
     chosen = (door or summary["meta"].get("chosen_door") or "deferred").strip().lower()
     door_obj = next((d for d in summary["doors"] if d["id"] == chosen), summary["doors"][0])
+    if not door_obj.get("eligible", True):
+        disq = "; ".join(door_obj.get("disqualifiers") or []) or "Statutorily ineligible under Texas CCP Ch. 45A."
+        raise HTTPException(
+            409,
+            f"{door_obj['title']} is not statutorily eligible for this citation: {disq}",
+        )
 
     # 1-page Printable Municipal Ticket Step Card
     card = fitz.open()
