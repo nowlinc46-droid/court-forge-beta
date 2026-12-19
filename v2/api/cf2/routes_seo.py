@@ -258,6 +258,7 @@ def _render_seo_page(spec: dict[str, Any]) -> str:
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="google-site-verification" content="xv1C9D_77L08DwDHj2iVw1QYwS-FKtVq8ZLL0ZIgm44" />
   <title>{html.escape(spec['title'])}</title>
   <meta name="description" content="{html.escape(spec['description'])}" />
   <link rel="canonical" href="{html.escape(canonical)}" />
