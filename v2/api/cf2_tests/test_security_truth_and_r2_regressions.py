@@ -356,17 +356,18 @@ def test_case_closed_station_without_judgment_filing_is_not_complete(client):
         assert courtroom2["status"] == "done"
 
 
-# 8. Magic-link and demo routing (+ app-first on "/" and explicit "/welcome")
+# 8. Landing-first on bare "/" for new visitors + app shell on ?track=, ?app=, ?mode=demo, ?magic_token=
 def test_routing_app_first_demo_magic_token_and_welcome(client):
-    for path in ("/", "/?mode=demo", "/?magic_token=test-token-123"):
+    for path in ("/", "/welcome"):
+        r_land = client.get(path)
+        assert r_land.status_code == 200, f"{path}: {r_land.status_code}"
+        assert "CourtForge" in r_land.text
+        assert 'id="root"' not in r_land.text, f"{path} should serve landing page first for new visitors"
+
+    for path in ("/?track=municipal", "/?app=1", "/?mode=demo", "/?magic_token=test-token-123"):
         r = client.get(path)
         assert r.status_code == 200, f"{path}: {r.status_code}"
         assert 'id="root"' in r.text, f"{path} did not serve the React app shell"
-
-    r_welcome = client.get("/welcome")
-    assert r_welcome.status_code == 200
-    assert "CourtForge" in r_welcome.text
-    assert 'id="root"' not in r_welcome.text
 
 
 # 9. Pending facts remain unconfirmed until user explicitly accepts

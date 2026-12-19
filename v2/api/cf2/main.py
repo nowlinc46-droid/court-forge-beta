@@ -602,17 +602,19 @@ WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
 if WEB_DIST.exists():
     @app.get("/", include_in_schema=False)
     def index(request: Request):
-        # App enters first on "/" (including ?mode=demo, ?magic_token=, ?app=, ?track=, ?demo=);
-        # "/welcome" and "/landing" remain explicit public landing routes.
+        # Every new unauthenticated visitor hits the public Landing Page first on "/".
+        # App entry triggers on ?track=, ?app=, ?case=, ?magic_token=, ?mode=demo, or an active cf2_session cookie.
         wants_landing = (request.query_params.get("landing") or "").strip().lower() in ("1", "true", "yes")
         wants_app = bool(
             request.query_params.get("app")
             or request.query_params.get("track")
+            or request.query_params.get("case")
             or request.query_params.get("demo")
             or (request.query_params.get("mode") or "").strip().lower() == "demo"
             or request.query_params.get("magic_token")
         )
-        if LANDING_HTML.exists() and wants_landing and not wants_app:
+        has_session = bool((request.cookies.get("cf2_session") or "").strip())
+        if LANDING_HTML.exists() and (wants_landing or (not wants_app and not has_session)):
             return FileResponse(LANDING_HTML, headers={"Cache-Control": "no-store"})
         return FileResponse(WEB_DIST / "index.html", headers={"Cache-Control": "no-store"})
 
