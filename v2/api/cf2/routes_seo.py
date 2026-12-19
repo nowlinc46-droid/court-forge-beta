@@ -36,14 +36,15 @@ SEO_PAGES: dict[str, dict[str, Any]] = {
             "Deferred Disposition (Art. 45A.302), Driving Safety Course (Art. 45A.351), "
             "20-Working-Day Compliance Dismissal, Ability-to-Pay, and Not Guilty / CDL discovery."
         ),
-        "h1": "How to Keep a Texas Traffic Ticket Off Your Driving Record",
+        "h1": "Keep Your Texas Traffic Ticket Off Your Record With Pre-Filled Court Docs ($0 Free)",
         "lead": (
             "Stop before paying a Texas moving violation online: paying online without requesting "
             "Deferred Disposition or a Driving Safety Course enters an automatic GUILTY conviction "
-            "on your TX DPS driving record. Check your eligible Texas CCP Ch. 45A options free before your Appearance Date."
+            "on your TX DPS driving record. Snap a photo of your ticket and CourtForge TX auto-pre-fills "
+            "your exact Texas court motion & affidavit PDFs (court, citation #, charge & dates) so you skip blank forms — just review, sign, and submit for $0."
         ),
-        "cta_label": "Start Free Texas Ticket Resolution →",
-        "cta_sub": "100% Free E2E · Sign in free to scan your ticket & download your pre-filled Texas motion .zip",
+        "cta_label": "Get My Free Pre-Filled Ticket Docs ($0) →",
+        "cta_sub": "100% Free E2E · Snap your ticket → Auto-pre-filled Texas Motion PDFs + Step Card (.zip) after free sign-in",
         "highlights": [
             ("Deferred Disposition (CCP Arts. 45A.301–45A.305)", "Request 90–180 days probation with No Contest plea before your Appearance Date. Complete cleanly and the ticket is dismissed off your DPS record and insurance (not available for CDL holders or work zones with workers present)."),
             ("Driving Safety Course / DSC (CCP Arts. 45A.351–45A.359)", "Statutory right for eligible moving violations (non-CDL, under 25 mph over / under 95 mph, no DSC in past 12 months). Complete a 6-hour TDLR course + TX DPS Type 3A record within 90 days for dismissal."),
