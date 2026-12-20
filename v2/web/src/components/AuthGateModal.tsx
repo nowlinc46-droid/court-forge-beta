@@ -377,6 +377,16 @@ export function AuthGateModal(props: {
                       ? "✓ Create Free Account & Enter Courthouse"
                       : "✓ Sign In & Open My Case"}
                 </button>
+                {authMethod === "login" ? (
+                  <button
+                    type="button"
+                    className="chip chip-mini"
+                    style={{ alignSelf: "center", fontSize: 12 }}
+                    onClick={() => { setAuthMethod("magic"); setStep("email"); setErr(""); setNotice(""); }}
+                  >
+                    ✉ Forgot password? Sign in with a 6-digit email code →
+                  </button>
+                ) : null}
               </>
             ) : step === "email" ? (
               <>
@@ -403,6 +413,14 @@ export function AuthGateModal(props: {
                   onClick={() => void requestCode()}
                 >
                   {busy ? "Sending…" : "✉ Send Magic Link & 6-Digit Code"}
+                </button>
+                <button
+                  type="button"
+                  className="chip chip-mini"
+                  style={{ alignSelf: "center", fontSize: 12 }}
+                  onClick={() => { setAuthMethod("login"); setErr(""); setNotice(""); }}
+                >
+                  ← Back to password sign-in
                 </button>
               </>
             ) : (
