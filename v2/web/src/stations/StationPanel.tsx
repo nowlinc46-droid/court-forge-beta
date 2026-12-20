@@ -124,10 +124,21 @@ export function StationPanel(props: {
   };
 
   const roleNote = caseData?.role === "plaintiff" || caseData?.role === "defendant" ? s.roleNotes?.[caseData.role] : undefined;
+  const prevStationId = s.n > 1 ? `S${String(s.n - 1).padStart(2, "0")}` : null;
 
   return (
     <aside className="panel" aria-label={`Station ${s.n}`}>
       <div className="panel-top">
+        {import.meta.env.DEV && prevStationId ? (
+          <button
+            type="button"
+            className="chip chip-mini"
+            title={`Dev: jump back to ${prevStationId}`}
+            onClick={() => view(prevStationId)}
+          >
+            ← {prevStationId}
+          </button>
+        ) : null}
         <span className="badge">Station {s.n} of 15</span>
         <span className={"status status-" + status}>{STATUS_LABEL[status]}</span>
         {props.onClose ? (

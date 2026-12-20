@@ -36,7 +36,6 @@ const FILING_CODES_FAMILY_DEFENDANT = [
 
 const FILING_CODES_EVICTION_LANDLORD = [
   "Original Petition — Eviction (Forcible Detainer · TRCP 510)",
-  "Writ of Possession Request (Day 6 · TRCP 510)",
 ];
 
 const FILING_CODES_EVICTION_TENANT = [
@@ -44,6 +43,36 @@ const FILING_CODES_EVICTION_TENANT = [
   "5-Day Eviction Appeal Bond / Statement of Inability (TRCP 510.19)",
   "Repair & Remedy Petition (TRCP 509) / Writ of Reentry (§ 92.009)",
 ];
+
+function resolveFilingCodeOptions(opts: {
+  isBc: boolean;
+  isFamily: boolean;
+  isEviction: boolean;
+  isDef: boolean;
+  isJp: boolean;
+  evictionSub: string;
+  familySub: string;
+}): string[] {
+  if (opts.isBc) {
+    return opts.isDef ? FILING_CODES_BC_DEFENDANT : FILING_CODES_BC_PLAINTIFF;
+  }
+  if (opts.isFamily) {
+    if (opts.isDef) return FILING_CODES_FAMILY_DEFENDANT;
+    if (opts.familySub === "sapcr") return [FILING_CODES_FAMILY_PLAINTIFF[1]];
+    if (opts.familySub === "tro_po") return [FILING_CODES_FAMILY_PLAINTIFF[2]];
+    return [FILING_CODES_FAMILY_PLAINTIFF[0]];
+  }
+  if (opts.isEviction) {
+    if (opts.evictionSub === "landlord_eviction" || opts.evictionSub === "squatter") {
+      return FILING_CODES_EVICTION_LANDLORD;
+    }
+    if (opts.evictionSub === "eviction_appeal") return [FILING_CODES_EVICTION_TENANT[1]];
+    if (opts.evictionSub === "repair_lockout") return [FILING_CODES_EVICTION_TENANT[2]];
+    return [FILING_CODES_EVICTION_TENANT[0]];
+  }
+  if (opts.isDef) return FILING_CODES_DEFENDANT;
+  return opts.isJp ? [FILING_CODES_PLAINTIFF[1], FILING_CODES_PLAINTIFF[2]] : [FILING_CODES_PLAINTIFF[0]];
+}
 
 const FILING_CODES_BC_PLAINTIFF = [
   "Notice of Civil Claim (Form 1 — Rule 3-1)",
@@ -85,11 +114,10 @@ export function EFileWorkbench(props: {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [notice, setNotice] = useState("");
-  const [polishedFacts, setPolishedFacts] = useState<string>("");
   const [criminalSummary, setCriminalSummary] = useState<CriminalSummaryData | null>(null);
   const [evictionSummary, setEvictionSummary] = useState<EvictionSummaryData | null>(null);
   const [companionOpen, setCompanionOpen] = useState(false);
-  const [blankKit, setBlankKit] = useState(false);
+  const [packetListOpen, setPacketListOpen] = useState(false);
 
   const id = caseData?.id ?? "";
   const isDef = caseData?.role === "defendant";
@@ -129,30 +157,24 @@ export function EFileWorkbench(props: {
     const isFam = trk === "family";
     const evSub = (evictionSummary?.subtrack || (isDef ? "tenant_defense" : "landlord_eviction")).toLowerCase();
     const famSub = (caseData?.family_subtrack || "divorce").toLowerCase();
-    const validList = isBcJur
-      ? (isDef ? FILING_CODES_BC_DEFENDANT : FILING_CODES_BC_PLAINTIFF)
-      : isFam
-        ? (isDef ? FILING_CODES_FAMILY_DEFENDANT : FILING_CODES_FAMILY_PLAINTIFF)
-        : isEv
-          ? (evSub === "landlord_eviction" || evSub === "squatter" ? FILING_CODES_EVICTION_LANDLORD : FILING_CODES_EVICTION_TENANT)
-          : (isDef ? FILING_CODES_DEFENDANT : isJp ? FILING_CODES_PLAINTIFF : [FILING_CODES_PLAINTIFF[0]]);
+    const validList = resolveFilingCodeOptions({
+      isBc: isBcJur,
+      isFamily: isFam,
+      isEviction: isEv,
+      isDef,
+      isJp,
+      evictionSub: evSub,
+      familySub: famSub,
+    });
 
     if (!filingCode || !validList.includes(filingCode)) {
-      if (isFam && !isDef) {
-        setFilingCode(
-          famSub === "sapcr"
-            ? FILING_CODES_FAMILY_PLAINTIFF[1]
-            : famSub === "tro_po"
-              ? FILING_CODES_FAMILY_PLAINTIFF[2]
-              : FILING_CODES_FAMILY_PLAINTIFF[0],
-        );
-      } else if (!isFam && !isEv && !isBcJur && !isDef && isJp) {
-        setFilingCode(FILING_CODES_PLAINTIFF[1]);
-      } else {
-        setFilingCode(validList[0]);
-      }
+      setFilingCode(validList[0]);
     }
-    if (isDef) setServiceMethod("eservice");
+    if (isDef) {
+      setServiceMethod("eservice");
+    } else if (isEv && !isBcJur) {
+      setServiceMethod("constable");
+    }
   }, [isDef, isJp, filingCode, caseData?.track, caseData?.family_subtrack, caseData, evictionSummary?.subtrack]);
 
   if (!caseData) return null;
@@ -383,13 +405,15 @@ export function EFileWorkbench(props: {
 
   const docReady = Boolean(scan?.ready);
   const canProceedToService = (docReady || alreadyFiled) && caseData.unlocked.includes("S09");
-  const codeOptions = isBc
-    ? (isDef ? FILING_CODES_BC_DEFENDANT : FILING_CODES_BC_PLAINTIFF)
-    : isFamilyTrack
-      ? (isDef ? FILING_CODES_FAMILY_DEFENDANT : FILING_CODES_FAMILY_PLAINTIFF)
-      : isEvictionTrack
-        ? (evictionSub === "landlord_eviction" || evictionSub === "squatter" ? FILING_CODES_EVICTION_LANDLORD : FILING_CODES_EVICTION_TENANT)
-        : (isDef ? FILING_CODES_DEFENDANT : isJp ? FILING_CODES_PLAINTIFF : [FILING_CODES_PLAINTIFF[0]]);
+  const codeOptions = resolveFilingCodeOptions({
+    isBc,
+    isFamily: isFamilyTrack,
+    isEviction: isEvictionTrack,
+    isDef,
+    isJp,
+    evictionSub,
+    familySub: (caseData.family_subtrack || "divorce").toLowerCase(),
+  });
 
   const ledgerAmt = ledgerTotal ?? 0;
   const isFamily = (caseData.track || "civil") === "family";
@@ -417,9 +441,10 @@ export function EFileWorkbench(props: {
       : null;
 
   const effectiveSvcParam = isBc && serviceMethod === "constable" ? "personal_service" : serviceMethod;
-  const departureZipHref = `/api/v2/cases/${id}/stations/S08/departure-packet.zip?filing_code=${encodeURIComponent(
+  const preFilledZipHref = `/api/v2/cases/${id}/stations/S08/departure-packet.zip?filing_code=${encodeURIComponent(
     filingCode,
-  )}&fee_mode=${encodeURIComponent(feeMode)}&service_method=${encodeURIComponent(effectiveSvcParam)}${blankKit ? "&blank=1" : ""}`;
+  )}&fee_mode=${encodeURIComponent(feeMode)}&service_method=${encodeURIComponent(effectiveSvcParam)}`;
+  const blankZipHref = `${preFilledZipHref}&blank=1`;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -605,50 +630,6 @@ export function EFileWorkbench(props: {
             <span style={{ fontSize: 11, color: "#94a3b8" }}>{packetDocs.length} separate PDFs</span>
           </div>
 
-          {/* Statement of Facts Polisher (flows straight into Original Petition Section 3) */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <button
-              type="button"
-              className="chip chip-mini"
-              disabled={busy}
-              onClick={async () => {
-                setBusy(true);
-                setErr("");
-                try {
-                  const res = await api.polishStatementOfFacts(id);
-                  setPolishedFacts(res.narrative);
-                  setNotice(`✓ ${res.notice}`);
-                } catch (e) {
-                  setErr(e instanceof ApiError ? e.message : "Could not polish Statement of Facts.");
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              ✍️ Polish Numbered Statement of Facts ({isDef ? "Pre-Fills Original Answer" : "Pre-Fills Original Petition"})
-            </button>
-            {polishedFacts ? (
-              <div
-                style={{
-                  padding: "8px 10px",
-                  borderRadius: 8,
-                  background: "rgba(15, 23, 42, 0.72)",
-                  border: "1px solid rgba(96, 165, 250, 0.35)",
-                  fontSize: 11.5,
-                  color: "#e2e8f0",
-                  whiteSpace: "pre-wrap",
-                  maxHeight: 150,
-                  overflowY: "auto",
-                }}
-              >
-                <div style={{ fontWeight: 700, color: "#93c5fd", marginBottom: 4 }}>
-                  ✓ Saved for {isDef ? "Original Answer" : "Original Petition"} Pre-Fill (Accepted Facts Only · TRE 408 Offers Excluded):
-                </div>
-                {polishedFacts}
-              </div>
-            ) : null}
-          </div>
-
           {/* One-Click Departure Packet (.zip + Printable Step Card PDF) */}
           {tierInvalidForDeparture ? (
             <button
@@ -705,88 +686,71 @@ export function EFileWorkbench(props: {
               </div>
             </div>
           ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", fontSize: 11.5 }}>
-                <span style={{ color: "#cbd5e1", fontWeight: 700 }}>Kit Mode:</span>
-                <button
-                  type="button"
-                  className={!blankKit ? "chip chip-mini chip-on" : "chip chip-mini"}
-                  onClick={() => setBlankKit(false)}
-                >
-                  ✓ Pre-Filled From My Case
-                </button>
-                <button
-                  type="button"
-                  className={blankKit ? "chip chip-mini chip-on" : "chip chip-mini"}
-                  onClick={() => setBlankKit(true)}
-                >
-                  📄 Blank Fillable Kit
-                </button>
-              </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
               <a
                 className="tap tap-go doc-link"
-                href={departureZipHref}
+                href={preFilledZipHref}
                 download
                 style={{ textAlign: "center", fontSize: 13 }}
               >
-                {blankKit
-                  ? "📦 Download Blank Fillable eFile Kit (.zip · Ordered PDFs + Step Card)"
-                  : "📦 Download Pre-Filled eFile Kit (.zip · Ordered PDFs + Step Card)"}
+                📦 Download Pre-Filled eFile Kit (.zip · Ordered PDFs + Step Card)
+              </a>
+              <a
+                className="chip chip-mini doc-link"
+                href={blankZipHref}
+                download
+                style={{ textAlign: "center", fontSize: 12, padding: "8px 10px" }}
+              >
+                📄 Bulk Download All Blank Fillable PDFs (.zip)
               </a>
             </div>
           )}
-          <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-            {packetDocs.map((doc) => (
-              <div
-                key={doc.tab}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 8,
-                  padding: "8px 10px",
-                  borderRadius: 8,
-                  background: doc.isLead ? "rgba(31,58,95,0.4)" : "rgba(255,255,255,0.04)",
-                  border: doc.isLead ? "1px solid rgba(212,168,67,0.55)" : "1px solid rgba(255,255,255,0.12)",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                  <span
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <button
+              type="button"
+              className="chip chip-mini"
+              style={{ alignSelf: "flex-start" }}
+              onClick={() => setPacketListOpen((v) => !v)}
+            >
+              {packetListOpen ? "▾" : "▸"} Inside this .zip ({packetDocs.length} ordered PDFs)
+            </button>
+            {packetListOpen ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                {packetDocs.map((doc) => (
+                  <div
+                    key={doc.tab}
                     style={{
-                      fontSize: 10.5,
-                      fontWeight: 800,
-                      padding: "2px 6px",
-                      borderRadius: 4,
-                      border: "1px solid #dc2626",
-                      color: "#fca5a5",
-                      background: "rgba(185,28,28,0.18)",
-                      flexShrink: 0,
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      padding: "6px 9px",
+                      borderRadius: 7,
+                      background: doc.isLead ? "rgba(31,58,95,0.4)" : "rgba(255,255,255,0.04)",
+                      border: doc.isLead ? "1px solid rgba(212,168,67,0.55)" : "1px solid rgba(255,255,255,0.12)",
                     }}
                   >
-                    {doc.tab}
-                  </span>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 12.5, fontWeight: 700, color: "#f8fafc" }}>{doc.title}</div>
-                    <div style={{ fontSize: 11, color: "#94a3b8" }}>{doc.rule}</div>
+                    <span
+                      style={{
+                        fontSize: 10,
+                        fontWeight: 800,
+                        padding: "2px 6px",
+                        borderRadius: 4,
+                        border: "1px solid #dc2626",
+                        color: "#fca5a5",
+                        background: "rgba(185,28,28,0.18)",
+                        flexShrink: 0,
+                      }}
+                    >
+                      {doc.tab}
+                    </span>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: "#f8fafc" }}>{doc.title}</div>
+                      <div style={{ fontSize: 10.5, color: "#94a3b8" }}>{doc.rule}</div>
+                    </div>
                   </div>
-                </div>
-                {tierInvalidForDeparture ? (
-                  <button
-                    type="button"
-                    className="chip chip-mini"
-                    disabled
-                    style={{ flexShrink: 0, opacity: 0.45, cursor: "not-allowed" }}
-                    title="Select a valid court tier first"
-                  >
-                    🔒 Tier Required
-                  </button>
-                ) : (
-                  <a className="chip chip-mini doc-link" href={doc.pdfUrl} download style={{ flexShrink: 0 }}>
-                    ⬇ Blank PDF
-                  </a>
-                )}
+                ))}
               </div>
-            ))}
+            ) : null}
           </div>
 
           {/* Spec v5.7 Foundational Companion Proof Drops (never green Original Petition alone) */}
@@ -982,10 +946,10 @@ export function EFileWorkbench(props: {
             />
 
             {/* Live Check Rows — Lights Green Only on Real Recomputation; Halts with Exact Page & Line */}
-            {scan ? (
+            {scan && Array.isArray(scan.checks) && scan.checks.length > 0 ? (
               <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                {scan.checks.map((chk, idx) => {
-                  const revealed = idx < (scanStep || scan.checks.length);
+                {(scan.checks || []).map((chk, idx) => {
+                  const revealed = idx < (scanStep || (scan.checks || []).length);
                   const isHalt = scan.halted_on?.id === chk.id;
                   return (
                     <div
@@ -1054,25 +1018,35 @@ export function EFileWorkbench(props: {
 
           {/* 1. Filing Code */}
           <div style={{ padding: "9px 10px", borderRadius: 8, background: "rgba(31,58,95,0.28)", border: "1px solid rgba(255,255,255,0.12)" }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: "#93c5fd", marginBottom: 4 }}>1 · FILING CODE (#1 REJECTION CAUSE)</div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-              {codeOptions.map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  className={filingCode === code ? "chip chip-mini chip-on" : "chip chip-mini"}
-                  onClick={() => setFilingCode(code)}
-                >
-                  {code}
-                </button>
-              ))}
+            <div style={{ fontSize: 11, fontWeight: 700, color: "#93c5fd", marginBottom: 4 }}>
+              {codeOptions.length === 1
+                ? "1 · FILING CODE (AUTO-MATCHED FOR eFILETEXAS)"
+                : "1 · FILING CODE (#1 REJECTION CAUSE)"}
             </div>
+            {codeOptions.length === 1 ? (
+              <div style={{ fontSize: 12, color: "#e2e8f0", lineHeight: 1.45 }}>
+                <b style={{ color: "#f2c14e" }}>{codeOptions[0]}</b>
+              </div>
+            ) : (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                {codeOptions.map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    className={filingCode === code ? "chip chip-mini chip-on" : "chip chip-mini"}
+                    onClick={() => setFilingCode(code)}
+                  >
+                    {code}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* 2. Fee / Waiver */}
           <div style={{ padding: "9px 10px", borderRadius: 8, background: "rgba(31,58,95,0.28)", border: "1px solid rgba(255,255,255,0.12)" }}>
             <div style={{ fontSize: 11, fontWeight: 700, color: "#93c5fd", marginBottom: 4 }}>
-              {isBc ? "2 · BCSC REGISTRY FEE OR INDIGENT STATUS (RULE 20-5)" : "2 · COURT COSTS OR TRCP 145 WAIVER"}
+              {isBc ? "2 · BCSC REGISTRY FEE OR INDIGENT STATUS (RULE 20-5)" : "2 · eFILETEXAS PAYMENT ACCOUNT"}
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
               <button
@@ -1082,46 +1056,97 @@ export function EFileWorkbench(props: {
               >
                 {isBc
                   ? (isDef ? "Pay CSO Response Fee" : "Pay CSO Registry Fee")
-                  : (isDef ? "$0 Answer Fee" : isJp ? "Pay JP Costs (~$54+)" : "Pay Court Costs (~$350+)")}
+                  : (isDef ? "Answer Filing (0 extra forms)" : "Pay at eFileTexas (0 extra forms)")}
               </button>
               <button
                 type="button"
                 className={feeMode === "fee_waiver" ? "chip chip-mini chip-on" : "chip chip-mini"}
                 onClick={() => void toggleFeeMode("fee_waiver")}
               >
-                {isBc ? "Indigent Status Order (Rule 20-5)" : "TRCP 145 Statement of Inability (#4)"}
+                {isBc ? "Indigent Status Order (Rule 20-5)" : "Fee Waiver · TRCP 145 (+1 form)"}
               </button>
             </div>
+            {!isBc && feeMode === "fee_waiver" ? (
+              <div style={{ fontSize: 11, color: "#cbd5e1", marginTop: 6, lineHeight: 1.4 }}>
+                In eFileTexas, choose <b>Payment Account: Waiver</b> and attach your signed{" "}
+                <b>Statement of Inability to Afford Costs</b> as a separate Lead Document in the same envelope.
+              </div>
+            ) : null}
           </div>
 
           {/* 3. Service */}
           <div style={{ padding: "9px 10px", borderRadius: 8, background: "rgba(31,58,95,0.28)", border: "1px solid rgba(255,255,255,0.12)" }}>
             <div style={{ fontSize: 11, fontWeight: 700, color: "#93c5fd", marginBottom: 4 }}>
-              {isBc ? "3 · BC SERVICE METHOD (RULE 4-3 / 4-2)" : "3 · SERVICE METHOD"}
+              {isBc
+                ? "3 · BC SERVICE METHOD (RULE 4-3 / 4-2)"
+                : isDef
+                  ? "3 · SERVICE METHOD (ANSWER · TRCP 21a)"
+                  : isEvictionTrack
+                    ? "3 · SERVICE METHOD (LOCKED BY TRCP 510.4(d)(1))"
+                    : "3 · SERVICE METHOD (INITIAL CITATION · TRCP 103)"}
             </div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-              <button
-                type="button"
-                className={serviceMethod === "constable" ? "chip chip-mini chip-on" : "chip chip-mini"}
-                onClick={() => setServiceMethod("constable")}
-              >
-                {isBc ? "Personal Service (Rule 4-3 · Form 15)" : "Constable / Sheriff (TRCP 103)"}
-              </button>
-              <button
-                type="button"
-                className={serviceMethod === "process_server" ? "chip chip-mini chip-on" : "chip chip-mini"}
-                onClick={() => setServiceMethod("process_server")}
-              >
-                {isBc ? "BC Process Server" : "Certified Process Server"}
-              </button>
-              <button
-                type="button"
-                className={serviceMethod === "eservice" ? "chip chip-mini chip-on" : "chip chip-mini"}
-                onClick={() => setServiceMethod("eservice")}
-              >
-                {isBc ? "Ordinary Service (Rule 4-2)" : "eService (TRCP 21a)"}
-              </button>
-            </div>
+            {isBc ? (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                <button
+                  type="button"
+                  className={serviceMethod === "constable" ? "chip chip-mini chip-on" : "chip chip-mini"}
+                  onClick={() => setServiceMethod("constable")}
+                >
+                  Personal Service (Rule 4-3 · Form 15)
+                </button>
+                <button
+                  type="button"
+                  className={serviceMethod === "process_server" ? "chip chip-mini chip-on" : "chip chip-mini"}
+                  onClick={() => setServiceMethod("process_server")}
+                >
+                  BC Process Server
+                </button>
+                <button
+                  type="button"
+                  className={serviceMethod === "eservice" ? "chip chip-mini chip-on" : "chip chip-mini"}
+                  onClick={() => setServiceMethod("eservice")}
+                >
+                  Ordinary Service (Rule 4-2)
+                </button>
+              </div>
+            ) : isDef ? (
+              <div style={{ fontSize: 11.5, color: "#e2e8f0", lineHeight: 1.45 }}>
+                <b style={{ color: "#f2c14e" }}>eService (TRCP 21a)</b> — In eFileTexas, choose <b>eFileAndServe</b> and
+                select the opposing party&apos;s Service Contact (no constable or process server needed for an Answer).
+              </div>
+            ) : isEvictionTrack ? (
+              <div style={{ fontSize: 11.5, color: "#e2e8f0", lineHeight: 1.45 }}>
+                <b style={{ color: "#f2c14e" }}>Constable / Sheriff Only</b> — In eFileTexas, choose <b>eFileOnly</b>{" "}
+                → <b>Optional Services → Constable Service</b> (1 per defendant; private process servers &amp; eService
+                cannot serve an initial eviction citation). Paid upfront by Plaintiff (or waived under{" "}
+                <b>TRCP 145</b>); under <b>TRCP 131 &amp; TRCP 510.8(b)</b>, the losing party pays court costs &amp;
+                constable fees in the final judgment.
+              </div>
+            ) : (
+              <>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  <button
+                    type="button"
+                    className={serviceMethod === "constable" ? "chip chip-mini chip-on" : "chip chip-mini"}
+                    onClick={() => setServiceMethod("constable")}
+                  >
+                    Constable / Sheriff (TRCP 103)
+                  </button>
+                  <button
+                    type="button"
+                    className={serviceMethod === "process_server" ? "chip chip-mini chip-on" : "chip chip-mini"}
+                    onClick={() => setServiceMethod("process_server")}
+                  >
+                    Certified Process Server (Issue Citation)
+                  </button>
+                </div>
+                <div style={{ fontSize: 11, color: "#cbd5e1", marginTop: 6, lineHeight: 1.4 }}>
+                  Choose <b>eFileOnly</b> in eFileTexas (eService cannot serve an initial petition). Paid upfront by
+                  Plaintiff (Constable/Sheriff waived under <b>TRCP 145</b>); under <b>TRCP 131</b>, the losing party
+                  pays court costs &amp; service fees in the final judgment.
+                </div>
+              </>
+            )}
           </div>
 
           {/* 4. Preflight Status */}
