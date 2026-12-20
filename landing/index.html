@@ -158,6 +158,195 @@
       font-size: 28px; font-weight: 900; color: #fff; margin-top: 4px;
     }
     .price small { font-size: 13px; color: var(--muted); font-weight: 600; }
+    .card-tabs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+      padding: 4px; border-radius: 10px;
+      background: rgba(10, 16, 29, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      margin-top: 4px;
+    }
+    .card-tab {
+      appearance: none; border: none; background: transparent;
+      color: #cbd5e1; font-size: 12.5px; font-weight: 800;
+      padding: 7px 10px; border-radius: 7px; cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .card-tab:hover { color: #fff; background: rgba(255, 255, 255, 0.06); }
+    .card-tab.active {
+      background: rgba(242, 193, 78, 0.18);
+      color: var(--gold);
+      box-shadow: inset 0 0 0 1px rgba(242, 193, 78, 0.45);
+    }
+    .card.highlight .card-tab.active {
+      background: rgba(52, 211, 153, 0.2);
+      color: #6ee7b7;
+      box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.5);
+    }
+    .tab-panel { display: none; flex-direction: column; gap: 10px; }
+    .tab-panel.active { display: flex; }
+    .kit-thumbs {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+    }
+    .kit-thumbs.cols-2 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .hover-hint {
+      font-size: 11px; color: var(--muted); margin: 0;
+    }
+    .doc-thumb {
+      appearance: none; text-align: left; cursor: pointer;
+      background: rgba(10, 16, 29, 0.78);
+      border: 1.5px solid rgba(148, 163, 184, 0.28);
+      border-radius: 10px; padding: 8px;
+      display: flex; flex-direction: column; gap: 6px;
+      transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+      color: var(--text);
+    }
+    .doc-thumb:hover {
+      transform: translateY(-2px);
+      border-color: rgba(242, 193, 78, 0.6);
+    }
+    .doc-thumb.active {
+      border-color: var(--gold);
+      box-shadow: 0 0 0 1px rgba(242, 193, 78, 0.45), 0 8px 18px rgba(0, 0, 0, 0.35);
+      background: rgba(242, 193, 78, 0.08);
+    }
+    .card.highlight .doc-thumb.active {
+      border-color: var(--emerald);
+      box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.45), 0 8px 18px rgba(0, 0, 0, 0.35);
+      background: rgba(52, 211, 153, 0.08);
+    }
+    .mini-sheet {
+      position: relative;
+      background: #f8fafc;
+      color: #0f172a;
+      border-radius: 5px;
+      padding: 7px 6px 6px;
+      height: 76px;
+      overflow: hidden;
+      font-family: Georgia, 'Times New Roman', serif;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+      border-top: 3px solid #1e3a8a;
+    }
+    .mini-sheet.emerald-top { border-top-color: #15803d; }
+    .mini-sheet.gold-top { border-top-color: #b45309; }
+    .mini-sheet.sky-top { border-top-color: #0369a1; }
+    .mini-court {
+      font-size: 6px; font-weight: 800; letter-spacing: 0.4px;
+      text-transform: uppercase; text-align: center; color: #334155;
+      border-bottom: 1px solid #cbd5e1; padding-bottom: 2px; margin-bottom: 3px;
+    }
+    .mini-title {
+      font-size: 7.2px; font-weight: 900; line-height: 1.15;
+      text-align: center; color: #0f172a; margin-bottom: 4px;
+    }
+    .mini-lines {
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .mini-lines span {
+      display: block; height: 2.5px; background: #cbd5e1; border-radius: 2px;
+    }
+    .mini-lines span:nth-child(2) { width: 84%; }
+    .mini-lines span:nth-child(3) { width: 92%; }
+    .mini-lines span:nth-child(4) { width: 62%; background: #94a3b8; }
+    .mini-stamp {
+      position: absolute; right: 3px; bottom: 3px;
+      font-family: system-ui, sans-serif; font-size: 5.5px; font-weight: 900;
+      letter-spacing: 0.5px; padding: 1px 3px; border-radius: 2px;
+      background: rgba(15, 23, 42, 0.88); color: #f2c14e;
+    }
+    .thumb-label {
+      font-size: 11px; font-weight: 800; line-height: 1.2; color: #f8fafc;
+    }
+    .thumb-cite {
+      font-size: 10px; color: var(--muted); line-height: 1.15;
+    }
+    .kit-detail {
+      background: rgba(10, 16, 29, 0.65);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 10px; padding: 12px 13px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .kit-detail-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .kit-detail-title {
+      font-size: 13px; font-weight: 800; color: var(--gold);
+    }
+    .card.highlight .kit-detail-title { color: #6ee7b7; }
+    .kit-preview-btn {
+      appearance: none; background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(148, 163, 184, 0.32); color: #e2e8f0;
+      font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px;
+      cursor: pointer;
+    }
+    .kit-preview-btn:hover { border-color: var(--gold); color: var(--gold); }
+    .doc-chips {
+      display: flex; flex-wrap: wrap; gap: 5px;
+    }
+    .doc-chip {
+      font-size: 11px; font-weight: 700; color: #e2e8f0;
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      padding: 2px 7px; border-radius: 999px;
+    }
+    .kit-pitch {
+      font-size: 12.5px; color: #cbd5e1; line-height: 1.45; margin: 0;
+    }
+    .kit-pitch b { color: #fff; }
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 100;
+      background: rgba(5, 10, 20, 0.8);
+      backdrop-filter: blur(4px);
+      display: none; align-items: center; justify-content: center;
+      padding: 18px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 520px;
+      background: #121c30; border: 1.5px solid var(--gold);
+      border-radius: 16px; padding: 20px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .modal-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .modal-top h4 { margin: 0; font-size: 16px; color: #fff; }
+    .modal-close {
+      appearance: none; border: 1px solid rgba(148, 163, 184, 0.35);
+      background: rgba(255, 255, 255, 0.06); color: #e2e8f0;
+      border-radius: 8px; padding: 4px 10px; font-weight: 800; cursor: pointer;
+    }
+    .sample-page {
+      background: #fff; color: #0f172a; border-radius: 8px;
+      padding: 18px 20px; font-family: Georgia, 'Times New Roman', serif;
+      border-top: 5px solid #1e3a8a; position: relative;
+      box-shadow: inset 0 0 0 1px #cbd5e1;
+    }
+    .sample-watermark {
+      position: absolute; top: 12px; right: 12px;
+      font-family: system-ui, sans-serif; font-size: 10px; font-weight: 900;
+      letter-spacing: 0.8px; text-transform: uppercase;
+      padding: 3px 7px; border-radius: 4px;
+      background: #fef3c7; color: #92400e; border: 1px solid #f59e0b;
+    }
+    .sample-court {
+      font-size: 11px; font-weight: 800; text-transform: uppercase;
+      letter-spacing: 0.7px; text-align: center; color: #334155;
+      border-bottom: 1.5px solid #94a3b8; padding-bottom: 6px; margin-bottom: 10px;
+    }
+    .sample-title {
+      font-size: 15px; font-weight: 900; text-align: center; margin: 0 0 10px;
+    }
+    .sample-list {
+      font-family: system-ui, sans-serif; font-size: 12.5px; color: #1e293b;
+      margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .modal-pitch {
+      margin: 0; font-size: 13px; color: #cbd5e1; line-height: 1.5;
+    }
     footer {
       padding: 26px 0 38px;
       color: var(--muted); font-size: 12.5px; text-align: center;
@@ -194,68 +383,128 @@
         <p>Explore the 3D Texas Courthouse and organize your case with zero pressure. One-time flat pricing — zero subscriptions.</p>
       </div>
       <div class="grid-2" style="gap:18px;">
-        <div class="card highlight" id="free-ticket">
+        <!-- CARD 1: TRAFFIC TICKET ($0) -->
+        <div class="card highlight" id="free-ticket" data-wing="ticket">
           <span class="tag" style="background:rgba(52,211,153,0.22); color:#6ee7b7;">★ Featured Deal · 100% Free End-to-End</span>
           <h3>🚦 Free Texas Traffic Ticket Resolution</h3>
           <div class="price">$0 <small>100% Free E2E · Free Sign-In Only (No Card)</small></div>
-          <p>Stop before paying a ticket online blindly (which enters an automatic guilty conviction). Everything is included free once you sign in:</p>
-          <ul>
-            <li><b>Deferred Disposition</b> (CCP Art. 45A.302 — off your DPS record) &amp; <b>Driving Safety Course</b> (Art. 45A.351)</li>
-            <li><b>20-Working-Day Compliance Dismissal</b>, <b>Ability-to-Pay</b> &amp; <b>Not Guilty / CDL Discovery (Art. 39.14)</b></li>
-            <li>Automatic statutory eligibility filter — only shows doors your citation actually qualifies for</li>
-            <li><b>Full Pre-Filled Motion Kit (.zip)</b>, printable Step Card, 90d/180d <code>.ics</code> reminders &amp; T08–T10 tracker — <b>$0</b></li>
-          </ul>
+          <div class="card-tabs" role="tablist">
+            <button type="button" class="card-tab active" data-tab="overview">Overview</button>
+            <button type="button" class="card-tab" data-tab="kit">📂 Inside the Kit (4 Combos)</button>
+          </div>
+
+          <div class="tab-panel active" data-panel="overview">
+            <p>Stop before paying a ticket online blindly (which enters an automatic guilty conviction). Everything is included free once you sign in:</p>
+            <ul>
+              <li><b>Deferred Disposition</b> (CCP Art. 45A.302 — off your DPS record) &amp; <b>Driving Safety Course</b> (Art. 45A.351)</li>
+              <li><b>20-Working-Day Compliance Dismissal</b>, <b>Ability-to-Pay</b> &amp; <b>Not Guilty / CDL Discovery (Art. 39.14)</b></li>
+              <li>Automatic statutory eligibility filter — only shows doors your citation actually qualifies for</li>
+              <li><b>Full Pre-Filled Motion Kit (.zip)</b>, printable Step Card, 90d/180d <code>.ics</code> reminders &amp; T08–T10 tracker — <b>$0</b></li>
+            </ul>
+          </div>
+
+          <div class="tab-panel" data-panel="kit">
+            <p class="hover-hint">Hover or tap any combo thumbnail to inspect included docs &amp; what you can do with them:</p>
+            <div class="kit-thumbs cols-2" data-thumbs="ticket"></div>
+            <div class="kit-detail" data-detail="ticket"></div>
+          </div>
+
           <div style="margin-top:auto; padding-top:12px; display:flex; flex-direction:column; gap:8px;">
             <a class="btn btn-emerald" style="width:100%;" href="/?track=municipal">🚦 Start 100% Free Ticket Resolution ($0) →</a>
             <a class="btn btn-outline" style="width:100%; font-size:13px;" href="/tx/traffic-ticket">📖 Read Free TX Ticket Guide (CCP Ch. 45A) →</a>
           </div>
         </div>
 
-        <div class="card" style="border-color:rgba(52,211,153,0.5);">
+        <!-- CARD 2: HOUSING & EVICTIONS ($49) -->
+        <div class="card" style="border-color:rgba(52,211,153,0.5);" data-wing="eviction">
           <span class="tag" style="background:rgba(52,211,153,0.18); color:#6ee7b7;">Live · Texas Housing &amp; Evictions</span>
           <h3>🏠 Housing &amp; Evictions Pass</h3>
           <div class="price">$49 <small>One-Time TRCP 510 Pass</small></div>
-          <p>Landlord or Tenant — dedicated Texas Justice Court (2026 SB 38 / TRCP 510 &amp; Prop. Code Ch. 24/92) workflow:</p>
-          <ul>
-            <li><b>Landlord:</b> 3-Day Notice to Vacate (§ 24.005), JP Eviction Petition, SCRA &amp; 4-Day Squatter Summary (TRCP 510.10)</li>
-            <li><b>Tenant:</b> Eviction Answer, <b>Strict 5-Day Appeal (TRCP 510.19)</b> &amp; Premature-Filing Defect Check</li>
-            <li><b>Repair &amp; Lockout:</b> Repair &amp; Remedy Petition (TRCP 509) &amp; Writ of Reentry (§ 92.009)</li>
-            <li><b>Bates-Merged Exhibit Case Binder (.pdf)</b> + JP Filing Packet (.zip)</li>
-          </ul>
+          <div class="card-tabs" role="tablist">
+            <button type="button" class="card-tab active" data-tab="overview">Overview</button>
+            <button type="button" class="card-tab" data-tab="kit">📂 Inside the Kit (3 Combos)</button>
+          </div>
+
+          <div class="tab-panel active" data-panel="overview">
+            <p>Landlord or Tenant — dedicated Texas Justice Court (2026 SB 38 / TRCP 510 &amp; Prop. Code Ch. 24/92) workflow:</p>
+            <ul>
+              <li><b>Landlord:</b> 3-Day Notice to Vacate (§ 24.005), JP Eviction Petition, SCRA &amp; 4-Day Squatter Summary (TRCP 510.10)</li>
+              <li><b>Tenant:</b> Eviction Answer, <b>Strict 5-Day Appeal (TRCP 510.19)</b> &amp; Premature-Filing Defect Check</li>
+              <li><b>Repair &amp; Lockout:</b> Repair &amp; Remedy Petition (TRCP 509) &amp; Writ of Reentry (§ 92.009)</li>
+              <li><b>Bates-Merged Exhibit Case Binder (.pdf)</b> + JP Filing Packet (.zip)</li>
+            </ul>
+          </div>
+
+          <div class="tab-panel" data-panel="kit">
+            <p class="hover-hint">Hover or tap any combo thumbnail to inspect included docs &amp; what you can do with them:</p>
+            <div class="kit-thumbs" data-thumbs="eviction"></div>
+            <div class="kit-detail" data-detail="eviction"></div>
+          </div>
+
           <div style="margin-top:auto; padding-top:12px; display:flex; flex-direction:column; gap:8px;">
             <a class="btn btn-gold" style="width:100%;" href="/?track=eviction">🏠 Enter Housing &amp; Evictions Wing (Try Free) →</a>
             <a class="btn btn-outline" style="width:100%; font-size:13px;" href="https://whop.com/courtforge-pro-se-courthouse/texas-housing-evictions-pass-trcp-510/">🔓 Buy Housing &amp; Evictions Pass ($49 One-Time) →</a>
           </div>
         </div>
 
-        <div class="card gold-border">
+        <!-- CARD 3: CIVIL LAWSUIT ($100) -->
+        <div class="card gold-border" data-wing="civil">
           <span class="tag" style="background:rgba(242,193,78,0.18); color:#f2c14e;">Live · Texas Civil Court</span>
           <h3>⚖️ Civil Lawsuit Courthouse</h3>
           <div class="price">$100 <small>One-Time Full Civil Suite</small></div>
-          <p>Plaintiff or Defendant — Texas JP, County Court at Law, District Court &amp; Texas Business Court (Ch. 25A):</p>
-          <ul>
-            <li><b>True Bates-Merged Exhibit Case Binder (.pdf)</b> + <b>Full 42-Form Texas Civil Library</b></li>
-            <li><b>Vision Batch OCR</b>, <b>Whole-Case Cross-Compare</b> &amp; exact TRCP 4 deadline clocks</li>
-            <li>Live 6-gate eFileTexas Preflight Scanner &amp; 4-Tab Law Library Education</li>
-            <li>Pre-filled eFileTexas <b>Filing Packet (.zip)</b> + <b>Ticket Kit access included</b></li>
-          </ul>
+          <div class="card-tabs" role="tablist">
+            <button type="button" class="card-tab active" data-tab="overview">Overview</button>
+            <button type="button" class="card-tab" data-tab="kit">📂 Inside the Kit (3 Combos)</button>
+          </div>
+
+          <div class="tab-panel active" data-panel="overview">
+            <p>Plaintiff or Defendant — Texas JP, County Court at Law, District Court &amp; Texas Business Court (Ch. 25A):</p>
+            <ul>
+              <li><b>True Bates-Merged Exhibit Case Binder (.pdf)</b> + <b>Full 42-Form Texas Civil Library</b></li>
+              <li><b>Vision Batch OCR</b>, <b>Whole-Case Cross-Compare</b> &amp; exact TRCP 4 deadline clocks</li>
+              <li>Live 6-gate eFileTexas Preflight Scanner &amp; 4-Tab Law Library Education</li>
+              <li>Pre-filled eFileTexas <b>Filing Packet (.zip)</b> + <b>Ticket Kit access included</b></li>
+            </ul>
+          </div>
+
+          <div class="tab-panel" data-panel="kit">
+            <p class="hover-hint">Hover or tap any combo thumbnail to inspect included docs &amp; what you can do with them:</p>
+            <div class="kit-thumbs" data-thumbs="civil"></div>
+            <div class="kit-detail" data-detail="civil"></div>
+          </div>
+
           <div style="margin-top:auto; padding-top:12px; display:flex; flex-direction:column; gap:8px;">
             <a class="btn btn-gold" style="width:100%;" href="/?track=civil">⚖️ Enter Civil Courthouse (Try Free) →</a>
             <a class="btn btn-outline" style="width:100%; font-size:13px;" href="https://whop.com/courtforge-pro-se-courthouse/products/full-civil-courthouse-suite-tx-bc/">🔓 Buy Full Civil Suite ($100 One-Time) →</a>
           </div>
         </div>
 
-        <div class="card">
+        <!-- CARD 4: FAMILY & CUSTODY ($129) -->
+        <div class="card" data-wing="family">
           <span class="tag" style="background:rgba(56,189,248,0.18); color:#7dd3fc;">Live · Texas Family &amp; Custody</span>
           <h3>👨‍👩‍👧 Texas Family &amp; Custody</h3>
           <div class="price">$129 <small>One-Time Family Suite</small></div>
-          <p>Divorce (Agreed or Contested), SAPCR Custody/Support, or TRO / Protective Orders:</p>
-          <ul>
-            <li>Automatic <b>TRCP 21c minor-initials privacy shield</b> &amp; JP Court lock</li>
-            <li><b>§ 154.125 ($11,700 cap)</b> Support Calculator, <b>Expanded SPO (≤50 mi)</b> &amp; <b>Uncontested Prove-Up Script</b></li>
-            <li>11 fillable Texas Family PDFs, 60-day wait, RON &amp; § 6.4035 Waiver guard</li>
-            <li>Family <b>eFileTexas Packet (.zip)</b> &amp; <b>Bates-Merged Exhibit Case Binder (.pdf)</b></li>
-          </ul>
+          <div class="card-tabs" role="tablist">
+            <button type="button" class="card-tab active" data-tab="overview">Overview</button>
+            <button type="button" class="card-tab" data-tab="kit">📂 Inside the Kit (4 Combos)</button>
+          </div>
+
+          <div class="tab-panel active" data-panel="overview">
+            <p>Divorce (Agreed or Contested), SAPCR Custody/Support, or TRO / Protective Orders:</p>
+            <ul>
+              <li>Automatic <b>TRCP 21c minor-initials privacy shield</b> &amp; JP Court lock</li>
+              <li><b>§ 154.125 ($11,700 cap)</b> Support Calculator, <b>Expanded SPO (≤50 mi)</b> &amp; <b>Uncontested Prove-Up Script</b></li>
+              <li>11 fillable Texas Family PDFs, 60-day wait, RON &amp; § 6.4035 Waiver guard</li>
+              <li>Family <b>eFileTexas Packet (.zip)</b> &amp; <b>Bates-Merged Exhibit Case Binder (.pdf)</b></li>
+            </ul>
+          </div>
+
+          <div class="tab-panel" data-panel="kit">
+            <p class="hover-hint">Hover or tap any combo thumbnail to inspect included docs &amp; what you can do with them:</p>
+            <div class="kit-thumbs cols-2" data-thumbs="family"></div>
+            <div class="kit-detail" data-detail="family"></div>
+          </div>
+
           <div style="margin-top:auto; padding-top:12px; display:flex; flex-direction:column; gap:8px;">
             <a class="btn btn-gold" style="width:100%;" href="/?track=family">👨‍👩‍👧 Enter Family &amp; Custody Wing (Try Free) →</a>
             <a class="btn btn-outline" style="width:100%; font-size:13px;" href="https://whop.com/courtforge-pro-se-courthouse/texas-family-custody-suite">🔓 Buy Family Suite ($129 One-Time) →</a>
@@ -285,9 +534,359 @@
     </div>
   </footer>
 
+  <!-- SAMPLE PREVIEW MODAL -->
+  <div class="modal-backdrop" id="kit-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-box">
+      <div class="modal-top">
+        <h4 id="modal-title">Sample Kit Preview</h4>
+        <button type="button" class="modal-close" id="modal-close">✕ Close</button>
+      </div>
+      <div class="sample-page" id="modal-sample">
+        <span class="sample-watermark">Sample · Blank Fillable Preview</span>
+        <div class="sample-court" id="modal-court"></div>
+        <div class="sample-title" id="modal-doc-title"></div>
+        <ul class="sample-list" id="modal-docs"></ul>
+      </div>
+      <p class="modal-pitch" id="modal-pitch"></p>
+    </div>
+  </div>
+
   <!-- Silently wakes Render free-tier backend while visitor reads the landing page -->
   <script>
     fetch("/healthz", { cache: "no-store" }).catch(() => {});
+
+    (function initKitTabs() {
+      const KIT_DATA = {
+        ticket: [
+          {
+            id: "deferred",
+            topClass: "emerald-top",
+            court: "TX Municipal / JP Court",
+            sheetTitle: "Request for Deferred Disposition",
+            stamp: "CCP 45A.302",
+            label: "Deferred Disposition",
+            cite: "CCP Art. 45A.302",
+            docs: [
+              "Pre-Filled Deferred Disposition Request (.pdf)",
+              "Plea of No Contest Form",
+              "Clerk Submission Step Card",
+              "90d / 180d Probation .ics Reminders"
+            ],
+            pitch: "<b>What you can do:</b> Review, sign, and submit by clerk window, court portal, or USPS Certified Mail (RRR) to request probation instead of a TX DPS moving-violation conviction — then track your compliance period to dismissal."
+          },
+          {
+            id: "dsc",
+            topClass: "emerald-top",
+            court: "TX Municipal / JP Court",
+            sheetTitle: "Driving Safety Course + Affidavit",
+            stamp: "CCP 45A.351",
+            label: "Driving Safety Course",
+            cite: "CCP Art. 45A.351",
+            docs: [
+              "DSC Election & Request Motion (.pdf)",
+              "Sworn Eligibility Affidavit (RON-Ready)",
+              "90-Day Certificate & Type 3A Checklist",
+              "Printable Clerk Step Card + .ics"
+            ],
+            pitch: "<b>What you can do:</b> Check eligibility automatically, sign the sworn DSC affidavit (in person or via Remote Online Notary), and file your request before your appearance date to keep the ticket off your driving record."
+          },
+          {
+            id: "compliance",
+            topClass: "emerald-top",
+            court: "TX Municipal / JP Court",
+            sheetTitle: "20-Day Compliance Dismissal",
+            stamp: "SAFE HARBOR",
+            label: "Compliance Dismissal",
+            cite: "20-Working-Day Window",
+            docs: [
+              "Compliance Dismissal Motion (.pdf)",
+              "Proof-of-Correction Exhibit Cover Sheet",
+              "20-Working-Day Statutory Clock (.ics)",
+              "Clerk Filing & Fee Step Card"
+            ],
+            pitch: "<b>What you can do:</b> For fixable citations (expired registration, DL, or insurance), attach your proof of cure and submit within the 20-working-day statutory window to request dismissal for a small administrative fee."
+          },
+          {
+            id: "hardship",
+            topClass: "emerald-top",
+            court: "TX Municipal / JP Court",
+            sheetTitle: "Not Guilty / Discovery / Hardship",
+            stamp: "ART. 39.14",
+            label: "Not Guilty & Hardship",
+            cite: "Art. 39.14 · Ability-to-Pay",
+            docs: [
+              "Not Guilty Plea & Pre-Trial Request (.pdf)",
+              "Michael Morton Discovery Demand (Art. 39.14)",
+              "Ability-to-Pay / Community Service Request",
+              "CDL-Safe Option Checklist & Step Card"
+            ],
+            pitch: "<b>What you can do:</b> Request officer notes/dashcam under Art. 39.14, protect a CDL from automatic online guilty pleas, or formally request an Ability-to-Pay hearing, payment plan, or community service."
+          }
+        ],
+        eviction: [
+          {
+            id: "landlord",
+            topClass: "emerald-top",
+            court: "TX Justice Court · TRCP 510",
+            sheetTitle: "3-Day Notice + JP Eviction Packet",
+            stamp: "§ 24.005",
+            label: "Landlord Eviction",
+            cite: "SB 38 · TRCP 510",
+            docs: [
+              "3-Day Notice to Vacate (Prop. Code § 24.005)",
+              "JP Eviction Petition (TRCP 510.3)",
+              "SCRA Military Status Affidavit",
+              "4-Day Squatter Summary Motion (TRCP 510.10)",
+              "Bates-Merged Exhibit Case Binder (.pdf)"
+            ],
+            pitch: "<b>What you can do:</b> Generate a clean, chronologically verified notice-and-petition packet, mail your 3-Day Notice via Certified Mail RRR, file cleanly in Justice Court, and bring a Bates-stamped exhibit binder to the hearing."
+          },
+          {
+            id: "tenant",
+            topClass: "emerald-top",
+            court: "TX Justice Court · TRCP 510",
+            sheetTitle: "Eviction Answer & 5-Day Appeal",
+            stamp: "TRCP 510.19",
+            label: "Tenant Defense & Appeal",
+            cite: "Strict 5-Day Appeal",
+            docs: [
+              "Tenant Eviction Answer & Defect Checklist",
+              "Premature-Filing / Notice Defect Log",
+              "5-Day Appeal Bond / Statement of Inability",
+              "Strict TRCP 510.19 Deadline Clock (.ics)",
+              "Bates-Merged Exhibit Case Binder (.pdf)"
+            ],
+            pitch: "<b>What you can do:</b> Spot notice or timing defects before trial, organize rent receipts and repair photos into a numbered binder, and file a timely 5-day County Court appeal or pauper's affidavit without missing the clock."
+          },
+          {
+            id: "repair",
+            topClass: "emerald-top",
+            court: "TX Justice Court · Ch. 92",
+            sheetTitle: "Repair & Remedy / Writ of Reentry",
+            stamp: "TRCP 509",
+            label: "Repair & Lockout",
+            cite: "TRCP 509 · § 92.009",
+            docs: [
+              "Repair & Remedy Petition (TRCP 509)",
+              "Sworn Complaint for Writ of Reentry (§ 92.009)",
+              "Written Repair Notice & RRR Proof Log",
+              "JP Filing Packet (.zip) + Step Card"
+            ],
+            pitch: "<b>What you can do:</b> Document health/safety repair requests or an unlawful lockout with dated photo evidence, then file directly in Justice Court for a Writ of Reentry or Repair & Remedy hearing."
+          }
+        ],
+        civil: [
+          {
+            id: "plaintiff",
+            topClass: "gold-top",
+            court: "TX JP / County / District / Bus. Ct",
+            sheetTitle: "Plaintiff Original Petition Packet",
+            stamp: "TRCP 47(c)",
+            label: "Plaintiff Filing Packet",
+            cite: "TRCP 47(c) · 78a · 145",
+            docs: [
+              "Original Petition (JP, County, District, or Ch. 25A)",
+              "Civil Case Information Sheet (TRCP 78a)",
+              "Citation Issuance Request (TRCP 99)",
+              "TRCP 145 Fee-Waiver Statement (Conditional)",
+              "6-Gate eFileTexas Preflight Report"
+            ],
+            pitch: "<b>What you can do:</b> Verify court-tier dollar caps and TRCP 47(c) relief bands, pass the 6-gate eFileTexas PDF preflight scanner, and export an ordered .zip filing packet ready to upload to eFileTexas or hand to an attorney."
+          },
+          {
+            id: "defendant",
+            topClass: "gold-top",
+            court: "TX JP / County / District Court",
+            sheetTitle: "Original Answer & Counterclaim",
+            stamp: "TRCP 92/97",
+            label: "Defendant Answer",
+            cite: "TRCP 92 · 97(a) · 194.2",
+            docs: [
+              "Original Answer & Affirmative Defenses",
+              "Compulsory Counterclaim (TRCP 97(a))",
+              "Jury Demand & Fee Checklist",
+              "TRCP 194.2 Initial Disclosures Clock (30d)",
+              "Craddock Default Set-Aside Motion (if needed)"
+            ],
+            pitch: "<b>What you can do:</b> Lock in your exact Monday 10:00 AM / 14-day Answer deadline (with TRCP 4 holiday rollovers), assemble your Answer and Counterclaim packet, and stay ahead of mandatory disclosures."
+          },
+          {
+            id: "binder",
+            topClass: "gold-top",
+            court: "42-Form Texas Civil Library",
+            sheetTitle: "Bates Case Binder & Motions",
+            stamp: "BATES PDF",
+            label: "Bates Binder & 42 Forms",
+            cite: "OCR · Cross-Compare · Trial",
+            docs: [
+              "Hyperlinked Bates-Merged Exhibit Binder (.pdf)",
+              "Side-by-Side Conflict Log (CONF-01+)",
+              "TRE 408-Safe Damages Ledger",
+              "42-Form Civil Library (Discovery, Mediation, Trial, Appeal)",
+              "Attorney Handoff / Brief (.zip) + Free Ticket Kit"
+            ],
+            pitch: "<b>What you can do:</b> Turn scattered screenshots, contracts, and texts into a courtroom-ready Bates PDF with clickable links—use it yourself at mediation/trial or hand it to a Texas lawyer to cut thousands in prep time."
+          }
+        ],
+        family: [
+          {
+            id: "divorce",
+            topClass: "sky-top",
+            court: "TX District / Family Court",
+            sheetTitle: "Original Petition for Divorce",
+            stamp: "60-DAY CLOCK",
+            label: "Divorce (Agreed/Contested)",
+            cite: "Tex. Fam. Code Ch. 6",
+            docs: [
+              "Original Petition for Divorce (Fillable PDF)",
+              "60-Day Statutory Wait Clock (.ics)",
+              "§ 6.4035 Waiver of Service Guard (RON-Ready)",
+              "Uncontested Prove-Up Script & Final Decree Kit"
+            ],
+            pitch: "<b>What you can do:</b> File cleanly in District Court (JP lock prevents wrong-court rejections), avoid void pre-filing waivers under § 6.4035, track your 60-day wait, and bring a plain-English prove-up script to court."
+          },
+          {
+            id: "sapcr",
+            topClass: "sky-top",
+            court: "TX District / Family Court",
+            sheetTitle: "SAPCR Custody & Support Kit",
+            stamp: "§ 154.125",
+            label: "SAPCR Custody & Support",
+            cite: "§ 154.125 · Expanded SPO",
+            docs: [
+              "Original SAPCR Petition (Fillable PDF)",
+              "§ 154.125 ($11,700 Cap) Support Worksheet",
+              "Expanded Standard Possession Order (≤50 mi)",
+              "TRCP 21c Automatic Minor-Initials Shield"
+            ],
+            pitch: "<b>What you can do:</b> Calculate guideline child support, map out Expanded SPO schedules, auto-redact minor children's full names to initials (TRCP 21c), and export an eFileTexas-ready packet + Bates exhibit binder."
+          },
+          {
+            id: "tro",
+            topClass: "sky-top",
+            court: "TX District / Family Court",
+            sheetTitle: "TRO / Protective Order Packet",
+            stamp: "TRCP 21c",
+            label: "TRO & Protective Orders",
+            cite: "Emergency Relief & Shield",
+            docs: [
+              "Emergency TRO / Protective Order Forms",
+              "Sworn Supporting Affidavit Template (RON-Ready)",
+              "Dated Incident Timeline & Exhibit Binder (.pdf)",
+              "Automatic Minor-Initials Privacy Redaction"
+            ],
+            pitch: "<b>What you can do:</b> Organize dated incidents, screenshots, and sworn statements into a clean, privacy-redacted binder and eFileTexas packet you can file promptly or hand directly to family counsel."
+          },
+          {
+            id: "respondent",
+            topClass: "sky-top",
+            court: "TX District / Family Court",
+            sheetTitle: "Respondent Answer & Counter",
+            stamp: "ANSWER KIT",
+            label: "Respondent Track",
+            cite: "Answer · Counter-Petition",
+            docs: [
+              "Respondent Original Answer (Fillable PDF)",
+              "Counter-Petition for Divorce / SAPCR",
+              "Monday 10:00 AM Answer Deadline Clock (.ics)",
+              "Family eFileTexas Packet (.zip) + Bates Binder"
+            ],
+            pitch: "<b>What you can do:</b> Protect your rights after being served—track your exact Texas Answer deadline, organize your financial/parenting records into a Bates binder, and file your Answer without scrambling."
+          }
+        ]
+      };
+
+      const modal = document.getElementById("kit-modal");
+      const modalTitle = document.getElementById("modal-title");
+      const modalCourt = document.getElementById("modal-court");
+      const modalDocTitle = document.getElementById("modal-doc-title");
+      const modalDocs = document.getElementById("modal-docs");
+      const modalPitch = document.getElementById("modal-pitch");
+      const modalClose = document.getElementById("modal-close");
+
+      function openModal(item) {
+        modalTitle.textContent = item.label + " — Sample Kit Contents";
+        modalCourt.textContent = item.court + " · " + item.cite;
+        modalDocTitle.textContent = item.sheetTitle;
+        modalDocs.innerHTML = item.docs.map(d => "<li>" + d + "</li>").join("");
+        modalPitch.innerHTML = item.pitch;
+        modal.classList.add("open");
+      }
+
+      function closeModal() {
+        modal.classList.remove("open");
+      }
+
+      if (modalClose) modalClose.addEventListener("click", closeModal);
+      if (modal) {
+        modal.addEventListener("click", e => {
+          if (e.target === modal) closeModal();
+        });
+      }
+      document.addEventListener("keydown", e => {
+        if (e.key === "Escape") closeModal();
+      });
+
+      Object.keys(KIT_DATA).forEach(wing => {
+        const items = KIT_DATA[wing];
+        const thumbsEl = document.querySelector('[data-thumbs="' + wing + '"]');
+        const detailEl = document.querySelector('[data-detail="' + wing + '"]');
+        if (!thumbsEl || !detailEl) return;
+
+        function renderDetail(idx) {
+          const item = items[idx];
+          thumbsEl.querySelectorAll(".doc-thumb").forEach((btn, i) => {
+            btn.classList.toggle("active", i === idx);
+          });
+          detailEl.innerHTML =
+            '<div class="kit-detail-head">' +
+              '<span class="kit-detail-title">' + item.label + ' (' + item.cite + ')</span>' +
+              '<button type="button" class="kit-preview-btn">🔍 Preview Sample</button>' +
+            '</div>' +
+            '<div class="doc-chips">' +
+              item.docs.map(d => '<span class="doc-chip">📄 ' + d + '</span>').join("") +
+            '</div>' +
+            '<p class="kit-pitch">' + item.pitch + '</p>';
+          const previewBtn = detailEl.querySelector(".kit-preview-btn");
+          if (previewBtn) {
+            previewBtn.addEventListener("click", () => openModal(item));
+          }
+        }
+
+        items.forEach((item, idx) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "doc-thumb" + (idx === 0 ? " active" : "");
+          btn.innerHTML =
+            '<div class="mini-sheet ' + item.topClass + '">' +
+              '<div class="mini-court">' + item.court + '</div>' +
+              '<div class="mini-title">' + item.sheetTitle + '</div>' +
+              '<div class="mini-lines"><span></span><span></span><span></span><span></span></div>' +
+              '<div class="mini-stamp">' + item.stamp + '</div>' +
+            '</div>' +
+            '<div class="thumb-label">' + item.label + '</div>' +
+            '<div class="thumb-cite">' + item.cite + '</div>';
+          btn.addEventListener("mouseenter", () => renderDetail(idx));
+          btn.addEventListener("focus", () => renderDetail(idx));
+          btn.addEventListener("click", () => renderDetail(idx));
+          thumbsEl.appendChild(btn);
+        });
+
+        renderDetail(0);
+      });
+
+      document.querySelectorAll(".card[data-wing]").forEach(card => {
+        const tabs = card.querySelectorAll(".card-tab");
+        const panels = card.querySelectorAll(".tab-panel");
+        tabs.forEach(tab => {
+          tab.addEventListener("click", () => {
+            const target = tab.getAttribute("data-tab");
+            tabs.forEach(t => t.classList.toggle("active", t === tab));
+            panels.forEach(p => p.classList.toggle("active", p.getAttribute("data-panel") === target));
+          });
+        });
+      });
+    })();
   </script>
 </body>
 </html>
