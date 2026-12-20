@@ -32,7 +32,16 @@ export function AuthGateModal(props: {
 }) {
   const [mode, setMode] = useState<"signin" | "demo">("signin");
   const [step, setStep] = useState<"email" | "code">("email");
-  const [authMethod, setAuthMethod] = useState<"register" | "login" | "magic">("register");
+  const [authMethod, setAuthMethod] = useState<"register" | "login" | "magic">(() => {
+    try {
+      const a = (new URLSearchParams(window.location.search).get("auth") || "").trim().toLowerCase();
+      if (a === "login" || a === "signin") return "login";
+      if (a === "magic") return "magic";
+    } catch {
+      // ignore
+    }
+    return "register";
+  });
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [inviteCode, setInviteCode] = useState(() => {
