@@ -11,10 +11,14 @@ from __future__ import annotations
 import html
 import json
 import os
+from functools import lru_cache
 from typing import Any
 
-from fastapi import APIRouter
-from fastapi.responses import HTMLResponse
+import fitz
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import HTMLResponse, Response
+
+from cf2 import library_42
 
 router = APIRouter(include_in_schema=False)
 
@@ -502,3 +506,132 @@ def seo_tx_civil_lawsuit():
 @router.get("/tx/family-divorce", response_class=HTMLResponse)
 def seo_tx_family_divorce():
     return HTMLResponse(content=_render_seo_page(SEO_PAGES["family-divorce"]), headers={"Cache-Control": "public, max-age=3600"})
+
+
+# Strict allowlist: ONLY documents included in the 4 live Texas kits
+KIT_SAMPLE_DOC_IDS: frozenset[str] = frozenset({
+    # Wing 1 · Traffic Ticket ($0)
+    "tx_mun_01_deferred_disposition",
+    "tx_mun_02_dsc_request_affidavit",
+    "tx_mun_03_compliance_dismissal",
+    "tx_mun_04_ability_to_pay",
+    "tx_mun_05_not_guilty_morton",
+    # Wing 2 · Housing & Evictions ($49)
+    "tx_evict_01_notice_to_vacate_3day",
+    "tx_evict_02_eviction_petition_510",
+    "tx_evict_03_tenant_eviction_answer",
+    "tx_evict_04_eviction_appeal_5day",
+    "tx_evict_05_repair_remedy_petition",
+    "tx_evict_06_writ_of_reentry_lockout",
+    "tx_evict_07_proposed_writ_of_reentry",
+    "tx_evict_08_squatter_summary_disposition",
+    "tx_evict_09_proposed_summary_disposition_order",
+    "tx_evict_12_security_deposit_demand_92_103",
+    # Wing 3 · Civil Lawsuit ($100) + shared required companions
+    "tx_01_original_petition",
+    "tx_02_civil_case_info_sheet",
+    "tx_03_request_for_citation",
+    "tx_04_statement_of_inability",
+    "tx_05_original_answer",
+    "tx_09_cert_last_known_address",
+    "tx_10_military_status_affidavit",
+    "tx_13_certificate_of_service",
+    "tx_16_proposed_order",
+    "tx_17_proposed_judgment",
+    "cf_sample_bates_binder",
+    # Wing 4 · Family & Custody ($129)
+    "tx_fam_01_original_petition_divorce",
+    "tx_fam_02_original_petition_sapcr",
+    "tx_fam_03_waiver_of_service",
+    "tx_fam_04_respondents_original_answer_family",
+    "tx_fam_05_financial_info_statement",
+    "tx_fam_06_final_decree_proveup_checklist",
+    "tx_fam_07_tro_application_affidavit",
+    "tx_fam_08_bvs_vs165_checklist",
+    "tx_fam_09_spo_parenting_plan_worksheet",
+    "tx_fam_10_uncontested_proveup_script",
+    "tx_fam_11_support_and_espo_summary",
+    "tx_fam_12_proposed_tro_order",
+})
+
+
+def _build_blank_bates_binder_pdf() -> bytes:
+    """Render a clean 1-page blank Bates-Merged Exhibit Case Binder cover & register example."""
+    doc = fitz.open()
+    page = doc.new_page(width=612, height=792)
+    navy = (0.11, 0.21, 0.36)
+    gold = (0.76, 0.56, 0.14)
+    slate = (0.35, 0.42, 0.52)
+    ink = (0.10, 0.13, 0.18)
+    border = (0.78, 0.82, 0.88)
+
+    page.draw_rect(fitz.Rect(0, 0, 612, 92), fill=navy, color=None)
+    page.draw_rect(fitz.Rect(0, 92, 612, 97), fill=gold, color=None)
+    page.insert_textbox(fitz.Rect(44, 22, 568, 52), "COURTFORGE TX  -  BATES-MERGED EXHIBIT CASE BINDER", fontsize=15, fontname="hebo", color=(1, 1, 1), align=fitz.TEXT_ALIGN_CENTER)
+    page.insert_textbox(fitz.Rect(44, 54, 568, 80), "Hyperlinked Trial & Attorney Handoff Binder (Blank Example Layout)", fontsize=10.5, fontname="helv", color=(0.95, 0.85, 0.58), align=fitz.TEXT_ALIGN_CENTER)
+
+    page.insert_textbox(fitz.Rect(44, 118, 568, 152), "CAUSE NO. _____________________   |   COURT: ___________________________________, TEXAS", fontsize=10, fontname="hebo", color=ink)
+    page.insert_textbox(fitz.Rect(44, 142, 568, 174), "PARTIES:  ______________________________  v.  ______________________________", fontsize=10, fontname="helv", color=ink)
+
+    sections = [
+        ("TAB 1  -  MASTER CHRONOLOGICAL TIMELINE & ACCEPTED FACTS", "Date-ordered user-confirmed facts with primary-source exhibit citations (EX-01+)."),
+        ("TAB 2  -  TRE 408-SAFE DAMAGES LEDGER", "Separates provable damages from settlement offers (Tex. R. Evid. 408)."),
+        ("TAB 3  -  STATUTORY DEADLINE CLOCKS (TRCP 4 ROLLOVER)", "Deterministic Texas filing, answer, disclosure, and appeal clocks."),
+        ("TAB 4  -  SIDE-BY-SIDE CONFLICT LOG (CONF-01+)", "Neutral Record A vs. Record B factual comparison across uploaded exhibits."),
+        ("TAB 5  -  BATES-STAMPED EXHIBIT REGISTER (CF-0001 TO CF-XXXX)", "Clickable jump links to every authenticated, TRCP 21c-redacted exhibit."),
+    ]
+    y = 192
+    for title, desc in sections:
+        page.draw_rect(fitz.Rect(44, y, 568, y + 66), fill=(0.97, 0.98, 0.99), color=border, width=1.0)
+        page.draw_rect(fitz.Rect(44, y, 50, y + 66), fill=gold, color=None)
+        page.insert_textbox(fitz.Rect(62, y + 10, 554, y + 32), title, fontsize=10.5, fontname="hebo", color=navy)
+        page.insert_textbox(fitz.Rect(62, y + 33, 554, y + 58), desc, fontsize=9.5, fontname="helv", color=slate)
+        y += 80
+
+    page.draw_rect(fitz.Rect(44, 616, 568, 696), fill=(0.98, 0.97, 0.93), color=gold, width=1.2)
+    page.insert_textbox(fitz.Rect(58, 628, 554, 686), "BATES STAMP FOOTER EXAMPLE:   EX-01  |  CF-0001  |  TRCP 21c REDACTED\nEvery accepted exhibit is automatically Bates-numbered, bookmarked, and linked from the Table of Contents.", fontsize=9.5, fontname="helv", color=ink)
+
+    page.insert_textbox(fitz.Rect(44, 736, 568, 768), "Self-help clerical organization (Tex. Gov't Code s. 81.101, subsec. c) - Not a law firm or legal advice.", fontsize=8.5, fontname="helv", color=slate, align=fitz.TEXT_ALIGN_CENTER)
+    out = doc.tobytes()
+    doc.close()
+    return out
+
+
+@lru_cache(maxsize=64)
+def _render_sample_preview_png(doc_id: str) -> bytes:
+    if doc_id == "cf_sample_bates_binder":
+        pdf_bytes = _build_blank_bates_binder_pdf()
+    else:
+        pdf_bytes, _ = library_42.generate_library_42_pdf(doc_id, prefill=None)
+
+    doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+    try:
+        page = doc[0]
+        # Clean diagonal sample watermark so visitors can read every line while protecting fillable PDFs
+        pt = fitz.Point(95, 520)
+        page.insert_text(
+            pt,
+            "BLANK SAMPLE PREVIEW",
+            fontsize=40,
+            fontname="hebo",
+            color=(0.80, 0.84, 0.90),
+            morph=(pt, fitz.Matrix(35)),
+            overlay=True,
+            fill_opacity=0.30,
+        )
+        pix = page.get_pixmap(dpi=132, alpha=False)
+        return pix.tobytes("png")
+    finally:
+        doc.close()
+
+
+@router.get("/api/v2/public/sample-preview/{doc_id}.png", include_in_schema=False)
+def public_kit_sample_preview(doc_id: str):
+    if doc_id not in KIT_SAMPLE_DOC_IDS:
+        raise HTTPException(status_code=404, detail="Sample document not in active kits.")
+    png_bytes = _render_sample_preview_png(doc_id)
+    return Response(
+        content=png_bytes,
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )

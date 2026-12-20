@@ -298,29 +298,33 @@
       display: flex; flex-wrap: wrap; gap: 5px;
     }
     .doc-chip {
+      appearance: none; cursor: pointer;
       font-size: 11px; font-weight: 700; color: #e2e8f0;
       background: rgba(30, 41, 59, 0.9);
       border: 1px solid rgba(148, 163, 184, 0.25);
-      padding: 2px 7px; border-radius: 999px;
+      padding: 3px 8px; border-radius: 999px;
+      transition: border-color 0.14s ease, color 0.14s ease;
     }
+    .doc-chip:hover { border-color: var(--gold); color: var(--gold); }
     .kit-pitch {
       font-size: 12.5px; color: #cbd5e1; line-height: 1.45; margin: 0;
     }
     .kit-pitch b { color: #fff; }
     .modal-backdrop {
       position: fixed; inset: 0; z-index: 100;
-      background: rgba(5, 10, 20, 0.8);
-      backdrop-filter: blur(4px);
+      background: rgba(5, 10, 20, 0.86);
+      backdrop-filter: blur(5px);
       display: none; align-items: center; justify-content: center;
-      padding: 18px;
+      padding: 16px;
     }
     .modal-backdrop.open { display: flex; }
     .modal-box {
-      width: 100%; max-width: 520px;
+      width: 100%; max-width: 820px; max-height: 92vh;
       background: #121c30; border: 1.5px solid var(--gold);
-      border-radius: 16px; padding: 20px;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
-      display: flex; flex-direction: column; gap: 14px;
+      border-radius: 16px; padding: 18px 20px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+      display: flex; flex-direction: column; gap: 12px;
+      overflow: hidden;
     }
     .modal-top {
       display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -329,35 +333,43 @@
     .modal-close {
       appearance: none; border: 1px solid rgba(148, 163, 184, 0.35);
       background: rgba(255, 255, 255, 0.06); color: #e2e8f0;
-      border-radius: 8px; padding: 4px 10px; font-weight: 800; cursor: pointer;
+      border-radius: 8px; padding: 5px 12px; font-weight: 800; cursor: pointer;
     }
-    .sample-page {
-      background: #fff; color: #0f172a; border-radius: 8px;
-      padding: 18px 20px; font-family: Georgia, 'Times New Roman', serif;
-      border-top: 5px solid #1e3a8a; position: relative;
-      box-shadow: inset 0 0 0 1px #cbd5e1;
+    .modal-close:hover { border-color: var(--gold); color: var(--gold); }
+    .modal-doc-tabs {
+      display: flex; flex-wrap: wrap; gap: 6px;
     }
-    .sample-watermark {
-      position: absolute; top: 12px; right: 12px;
-      font-family: system-ui, sans-serif; font-size: 10px; font-weight: 900;
-      letter-spacing: 0.8px; text-transform: uppercase;
-      padding: 3px 7px; border-radius: 4px;
-      background: #fef3c7; color: #92400e; border: 1px solid #f59e0b;
+    .modal-doc-tab {
+      appearance: none; cursor: pointer;
+      font-size: 11.5px; font-weight: 800;
+      padding: 5px 10px; border-radius: 999px;
+      background: rgba(10, 16, 29, 0.75);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      color: #cbd5e1;
     }
-    .sample-court {
-      font-size: 11px; font-weight: 800; text-transform: uppercase;
-      letter-spacing: 0.7px; text-align: center; color: #334155;
-      border-bottom: 1.5px solid #94a3b8; padding-bottom: 6px; margin-bottom: 10px;
+    .modal-doc-tab.active {
+      background: rgba(242, 193, 78, 0.2);
+      border-color: var(--gold);
+      color: var(--gold);
     }
-    .sample-title {
-      font-size: 15px; font-weight: 900; text-align: center; margin: 0 0 10px;
+    .modal-img-wrap {
+      flex: 1 1 auto; overflow-y: auto;
+      background: #0a101d; border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      padding: 12px; text-align: center;
+      min-height: 260px;
     }
-    .sample-list {
-      font-family: system-ui, sans-serif; font-size: 12.5px; color: #1e293b;
-      margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px;
+    .modal-img-wrap img {
+      width: 100%; max-width: 720px; height: auto;
+      border-radius: 6px; background: #fff;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+      display: block; margin: 0 auto;
+    }
+    .modal-loading {
+      color: var(--muted); font-size: 13px; padding: 48px 12px;
     }
     .modal-pitch {
-      margin: 0; font-size: 13px; color: #cbd5e1; line-height: 1.5;
+      margin: 0; font-size: 13px; color: #cbd5e1; line-height: 1.45;
     }
     footer {
       padding: 26px 0 38px;
@@ -415,7 +427,7 @@
           </div>
 
           <div class="tab-panel" data-panel="kit">
-            <p class="hover-hint">Hover or tap any combo thumbnail to inspect included docs &amp; what you can do with them:</p>
+            <p class="hover-hint">Hover to read kit contents · Click any thumbnail or doc to view the full-size blank Texas example:</p>
             <div class="kit-thumbs cols-2" data-thumbs="ticket"></div>
             <div class="kit-detail" data-detail="ticket"></div>
           </div>
@@ -447,7 +459,7 @@
           </div>
 
           <div class="tab-panel" data-panel="kit">
-            <p class="hover-hint">Hover or tap any combo thumbnail to inspect included docs &amp; what you can do with them:</p>
+            <p class="hover-hint">Hover to read kit contents · Click any thumbnail or doc to view the full-size blank Texas example:</p>
             <div class="kit-thumbs" data-thumbs="eviction"></div>
             <div class="kit-detail" data-detail="eviction"></div>
           </div>
@@ -478,7 +490,7 @@
           </div>
 
           <div class="tab-panel" data-panel="kit">
-            <p class="hover-hint">Hover or tap any combo thumbnail to inspect included docs &amp; what you can do with them:</p>
+            <p class="hover-hint">Hover to read kit contents · Click any thumbnail or doc to view the full-size blank Texas example:</p>
             <div class="kit-thumbs" data-thumbs="civil"></div>
             <div class="kit-detail" data-detail="civil"></div>
           </div>
@@ -509,7 +521,7 @@
           </div>
 
           <div class="tab-panel" data-panel="kit">
-            <p class="hover-hint">Hover or tap any combo thumbnail to inspect included docs &amp; what you can do with them:</p>
+            <p class="hover-hint">Hover to read kit contents · Click any thumbnail or doc to view the full-size blank Texas example:</p>
             <div class="kit-thumbs cols-2" data-thumbs="family"></div>
             <div class="kit-detail" data-detail="family"></div>
           </div>
@@ -542,18 +554,16 @@
     </div>
   </footer>
 
-  <!-- SAMPLE PREVIEW MODAL -->
+  <!-- FULL-SIZE BLANK EXAMPLE MODAL -->
   <div class="modal-backdrop" id="kit-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-box">
       <div class="modal-top">
-        <h4 id="modal-title">Sample Kit Preview</h4>
+        <h4 id="modal-title">Full-Size Blank Example</h4>
         <button type="button" class="modal-close" id="modal-close">✕ Close</button>
       </div>
-      <div class="sample-page" id="modal-sample">
-        <span class="sample-watermark">Sample · Blank Fillable Preview</span>
-        <div class="sample-court" id="modal-court"></div>
-        <div class="sample-title" id="modal-doc-title"></div>
-        <ul class="sample-list" id="modal-docs"></ul>
+      <div class="modal-doc-tabs" id="modal-doc-tabs"></div>
+      <div class="modal-img-wrap" id="modal-img-wrap">
+        <div class="modal-loading">Loading full-size blank Texas court example…</div>
       </div>
       <p class="modal-pitch" id="modal-pitch"></p>
     </div>
@@ -575,10 +585,7 @@
             label: "Deferred Disposition",
             cite: "CCP Art. 45A.302",
             docs: [
-              "Pre-Filled Deferred Disposition Request (.pdf)",
-              "Plea of No Contest Form",
-              "Clerk Submission Step Card",
-              "90d / 180d Probation .ics Reminders"
+              { label: "Request for Deferred Disposition (LEAD)", docId: "tx_mun_01_deferred_disposition" }
             ],
             pitch: "<b>What you can do:</b> Take this complete paired packet and <b>eFile / portal-submit it</b>, <b>1-click USPS Certified Mail (RRR)</b> it straight to the court, or walk it into the clerk's window — everything the court requires for Deferred Disposition is already bundled."
           },
@@ -591,10 +598,7 @@
             label: "Driving Safety Course",
             cite: "CCP Art. 45A.351",
             docs: [
-              "DSC Election & Request Motion (.pdf)",
-              "Sworn Eligibility Affidavit (RON-Ready)",
-              "90-Day Certificate & Type 3A Checklist",
-              "Printable Clerk Step Card + .ics"
+              { label: "DSC Request & Sworn Affidavit (LEAD)", docId: "tx_mun_02_dsc_request_affidavit" }
             ],
             pitch: "<b>What you can do:</b> Notarize the paired Sworn Affidavit (in person or via Remote Online Notary), then <b>eFile / portal-submit it</b> or <b>1-click Certified Mail (RRR)</b> the whole packet directly to the court before your appearance date."
           },
@@ -607,10 +611,7 @@
             label: "Compliance Dismissal",
             cite: "20-Working-Day Window",
             docs: [
-              "Compliance Dismissal Motion (.pdf)",
-              "Proof-of-Correction Exhibit Cover Sheet",
-              "20-Working-Day Statutory Clock (.ics)",
-              "Clerk Filing & Fee Step Card"
+              { label: "20-Day Compliance Dismissal Motion (LEAD)", docId: "tx_mun_03_compliance_dismissal" }
             ],
             pitch: "<b>What you can do:</b> Attach your proof of cure (registration, DL, or insurance) to the paired motion + cover sheet, then <b>1-click Certified Mail (RRR)</b> it, upload it to the court portal, or hand it directly to the clerk."
           },
@@ -623,10 +624,8 @@
             label: "Not Guilty & Hardship",
             cite: "Art. 39.14 · Ability-to-Pay",
             docs: [
-              "Not Guilty Plea & Pre-Trial Request (.pdf)",
-              "Michael Morton Discovery Demand (Art. 39.14)",
-              "Ability-to-Pay / Community Service Request",
-              "CDL-Safe Option Checklist & Step Card"
+              { label: "Not Guilty Plea & Art. 39.14 Discovery (LEAD)", docId: "tx_mun_05_not_guilty_morton" },
+              { label: "Ability-to-Pay / Community Service Request", docId: "tx_mun_04_ability_to_pay" }
             ],
             pitch: "<b>What you can do:</b> Take the complete paired packet and <b>eFile it</b> or <b>1-click USPS Certified Mail (RRR)</b> it straight to the municipal/JP court (or prosecutor) to demand Art. 39.14 discovery, enter a CDL-safe plea, or request an Ability-to-Pay hearing."
           }
@@ -641,11 +640,13 @@
             label: "Landlord Eviction",
             cite: "SB 38 · TRCP 510",
             docs: [
-              "3-Day Notice to Vacate (Prop. Code § 24.005)",
-              "Sworn JP Eviction Petition (LEAD)",
-              "SCRA Military Status Affidavit (50 U.S.C. § 3931)",
-              "Cert. of Last Known Address (TRCP 239a) + Citation Req.",
-              "Proposed Eviction Judgment + Bates Binder (.pdf)"
+              { label: "3-Day Notice to Vacate (§ 24.005)", docId: "tx_evict_01_notice_to_vacate_3day" },
+              { label: "Sworn JP Eviction Petition (LEAD)", docId: "tx_evict_02_eviction_petition_510" },
+              { label: "SCRA Military Status Affidavit", docId: "tx_10_military_status_affidavit" },
+              { label: "Cert. of Last Known Address (TRCP 239a)", docId: "tx_09_cert_last_known_address" },
+              { label: "Request for Citation", docId: "tx_03_request_for_citation" },
+              { label: "Proposed Eviction Judgment", docId: "tx_17_proposed_judgment" },
+              { label: "4-Day Squatter Summary Motion (SB 38)", docId: "tx_evict_08_squatter_summary_disposition" }
             ],
             pitch: "<b>What you can do:</b> <b>1-click Certified Mail (RRR)</b> your 3-Day Notice first, then <b>eFile</b> the complete lead + required companion packet (SCRA, TRCP 239a, Citation Request & Proposed Judgment) straight to Justice Court — zero missing companion forms."
           },
@@ -658,11 +659,10 @@
             label: "Tenant Defense & Appeal",
             cite: "Strict 5-Day Appeal",
             docs: [
-              "Tenant's Eviction Answer (LEAD)",
-              "5-Day Sworn Eviction Appeal (TRCP 510.19)",
-              "Certificate of Service (TRCP 21a)",
-              "Statement of Inability / Pauper's Appeal (TRCP 145)",
-              "Bates-Merged Exhibit Case Binder (.pdf)"
+              { label: "Tenant's Eviction Answer (LEAD)", docId: "tx_evict_03_tenant_eviction_answer" },
+              { label: "5-Day Sworn Eviction Appeal (TRCP 510.19)", docId: "tx_evict_04_eviction_appeal_5day" },
+              { label: "Certificate of Service (TRCP 21a)", docId: "tx_13_certificate_of_service" },
+              { label: "Statement of Inability / Pauper's Appeal (TRCP 145)", docId: "tx_04_statement_of_inability" }
             ],
             pitch: "<b>What you can do:</b> Take the complete paired Answer + Certificate of Service + 5-Day Appeal packet and <b>eFile it</b>, <b>1-click Certified Mail (RRR)</b> it to the court/landlord, or hand-deliver it to the JP clerk before the strict 5-day clock expires."
           },
@@ -675,10 +675,11 @@
             label: "Repair & Lockout",
             cite: "TRCP 509 · § 92.009",
             docs: [
-              "Repair & Remedy Petition (LEAD) + Citation Req.",
-              "Proposed Order for Repair & Remedy (§ 92.0563)",
-              "Sworn Writ of Reentry App. + Proposed Ex Parte Writ",
-              "30-Day Security Deposit Demand (§ 92.103) + Step Card"
+              { label: "Repair & Remedy Petition (LEAD)", docId: "tx_evict_05_repair_remedy_petition" },
+              { label: "Proposed Order for Repair & Remedy", docId: "tx_16_proposed_order" },
+              { label: "Sworn Writ of Reentry App. (Lockout)", docId: "tx_evict_06_writ_of_reentry_lockout" },
+              { label: "Proposed Ex Parte Writ of Reentry", docId: "tx_evict_07_proposed_writ_of_reentry" },
+              { label: "30-Day Security Deposit Demand (§ 92.103)", docId: "tx_evict_12_security_deposit_demand_92_103" }
             ],
             pitch: "<b>What you can do:</b> <b>1-click Certified Mail (RRR)</b> your written repair/deposit notice, or take the paired Petition + Proposed Order/Writ and <b>eFile</b> or walk it straight into the Justice Court clerk's window."
           }
@@ -693,11 +694,10 @@
             label: "Plaintiff Filing Packet",
             cite: "TRCP 47(c) · 78a · 145",
             docs: [
-              "Original Petition (LEAD — JP, County, District, or Ch. 25A)",
-              "Civil Case Information Sheet (TRCP 78a — auto-omitted in JP)",
-              "Request for Issuance of Citation (TRCP 99 / 501.1)",
-              "TRCP 145 Statement of Inability (Conditional)",
-              "00_STEP_CARD + 6-Gate eFileTexas Preflight"
+              { label: "Original Petition (LEAD)", docId: "tx_01_original_petition" },
+              { label: "Civil Case Information Sheet (TRCP 78a)", docId: "tx_02_civil_case_info_sheet" },
+              { label: "Request for Issuance of Citation", docId: "tx_03_request_for_citation" },
+              { label: "TRCP 145 Statement of Inability (Conditional)", docId: "tx_04_statement_of_inability" }
             ],
             pitch: "<b>What you can do:</b> Upload the ordered lead + required companion PDFs straight to <b>eFileTexas</b> (with exact filing codes on your Step Card), <b>1-click Certified Mail (RRR)</b> pre-suit notices, or hand the turnkey .zip packet to an attorney."
           },
@@ -710,10 +710,9 @@
             label: "Defendant Answer",
             cite: "TRCP 92 · 97(a) · 194.2",
             docs: [
-              "Original Answer & Defenses (LEAD)",
-              "Certificate of Service (TRCP 21a — Required Companion)",
-              "Compulsory Counterclaim (TRCP 97(a)) & Jury Demand",
-              "TRCP 145 Fee Waiver (Conditional) + 30d Disclosures Clock"
+              { label: "Original Answer & Defenses (LEAD)", docId: "tx_05_original_answer" },
+              { label: "Certificate of Service (TRCP 21a)", docId: "tx_13_certificate_of_service" },
+              { label: "TRCP 145 Statement of Inability (Conditional)", docId: "tx_04_statement_of_inability" }
             ],
             pitch: "<b>What you can do:</b> Take your paired Answer + Certificate of Service packet and <b>eFile it on eFileTexas</b> or <b>1-click Certified Mail (RRR)</b> it to the court and opposing party before your Monday 10:00 AM / 14-day deadline."
           },
@@ -726,10 +725,7 @@
             label: "Bates Case Binder",
             cite: "OCR · Cross-Compare · Brief",
             docs: [
-              "Hyperlinked Bates-Merged Exhibit Binder (.pdf)",
-              "Side-by-Side Conflict Log (CONF-01+)",
-              "TRE 408-Safe Damages Ledger",
-              "Attorney Handoff / Brief (.zip) + Free Ticket Kit"
+              { label: "Bates-Merged Exhibit Case Binder (.pdf)", docId: "cf_sample_bates_binder" }
             ],
             pitch: "<b>What you can do:</b> Compile your exhibits into a courtroom-ready Bates PDF with clickable links to bring to mediation or trial, attach alongside your eFiled packet, or hand straight to a Texas lawyer as a turnkey brief."
           }
@@ -744,10 +740,13 @@
             label: "Divorce (Agreed/Contested)",
             cite: "Tex. Fam. Code Ch. 6",
             docs: [
-              "Original Petition for Divorce (LEAD)",
-              "Civil Case Info Sheet (TRCP 78a) + Citation Request",
-              "BVS Form VS-165 & Standing Orders Checklist",
-              "Post-Filing Waiver (§ 6.4035) + Prove-Up Script + Proposed Decree"
+              { label: "Original Petition for Divorce (LEAD)", docId: "tx_fam_01_original_petition_divorce" },
+              { label: "Civil Case Info Sheet (TRCP 78a)", docId: "tx_02_civil_case_info_sheet" },
+              { label: "Request for Citation", docId: "tx_03_request_for_citation" },
+              { label: "BVS VS-165 & Standing Orders Checklist", docId: "tx_fam_08_bvs_vs165_checklist" },
+              { label: "Post-Filing Waiver of Service (§ 6.4035)", docId: "tx_fam_03_waiver_of_service" },
+              { label: "Uncontested Prove-Up Hearing Script", docId: "tx_fam_10_uncontested_proveup_script" },
+              { label: "Proposed Final Decree Worksheet", docId: "tx_fam_06_final_decree_proveup_checklist" }
             ],
             pitch: "<b>What you can do:</b> Upload the complete ordered lead + companion packet straight to <b>eFileTexas</b> (with exact District Court filing codes), serve via Citation or post-filing RON Waiver, and bring your Prove-Up Script & Proposed Decree to court."
           },
@@ -760,10 +759,12 @@
             label: "SAPCR Custody & Support",
             cite: "§ 154.125 · Expanded SPO",
             docs: [
-              "Original SAPCR Petition (LEAD)",
-              "Civil Case Info Sheet (TRCP 78a) + Citation Request",
-              "§ 154.125 ($11,700 Cap) Support & Expanded SPO Summary",
-              "BVS VS-165 Checklist + Proposed Order + TRCP 21c Shield"
+              { label: "Original SAPCR Petition (LEAD)", docId: "tx_fam_02_original_petition_sapcr" },
+              { label: "Civil Case Info Sheet (TRCP 78a)", docId: "tx_02_civil_case_info_sheet" },
+              { label: "Request for Citation", docId: "tx_03_request_for_citation" },
+              { label: "§ 154.125 Support & Expanded SPO Summary", docId: "tx_fam_11_support_and_espo_summary" },
+              { label: "SPO / ESPO Parenting Plan Worksheet", docId: "tx_fam_09_spo_parenting_plan_worksheet" },
+              { label: "BVS VS-165 & Standing Orders Checklist", docId: "tx_fam_08_bvs_vs165_checklist" }
             ],
             pitch: "<b>What you can do:</b> Take the complete minor-redacted lead + companion packet and <b>eFile it on eFileTexas</b>, or hand the organized .zip + Bates exhibit binder directly to a family attorney to save hours of prep."
           },
@@ -776,10 +777,11 @@
             label: "TRO & Protective Orders",
             cite: "Emergency Relief & Shield",
             docs: [
-              "Application for TRO / Temporary Orders (LEAD)",
-              "Proposed Ex Parte TRO & Hearing Order (TRCP 680)",
-              "Civil Case Info Sheet (TRCP 78a) + Citation Request",
-              "BVS/Standing Orders + Minor-Initials Bates Binder (.pdf)"
+              { label: "Application for TRO / Temporary Orders (LEAD)", docId: "tx_fam_07_tro_application_affidavit" },
+              { label: "Proposed Ex Parte TRO & Hearing Order (TRCP 680)", docId: "tx_fam_12_proposed_tro_order" },
+              { label: "Civil Case Info Sheet (TRCP 78a)", docId: "tx_02_civil_case_info_sheet" },
+              { label: "Request for Citation", docId: "tx_03_request_for_citation" },
+              { label: "BVS VS-165 & Standing Orders Checklist", docId: "tx_fam_08_bvs_vs165_checklist" }
             ],
             pitch: "<b>What you can do:</b> Notarize your sworn affidavit (RON or in person), then <b>eFile</b> or walk the paired TRO Application + Proposed Ex Parte Order + CIS straight to the District Court clerk."
           },
@@ -792,10 +794,10 @@
             label: "Respondent Track",
             cite: "Answer · Counter-Petition",
             docs: [
-              "Respondent's Original Answer — Family (LEAD)",
-              "Financial Information Statement (TRCP 194.2(c) — 30d)",
-              "Certificate of Service (TRCP 21a — Required Companion)",
-              "TRCP 145 Fee Waiver (Conditional) + Bates Binder (.pdf)"
+              { label: "Respondent's Original Answer — Family (LEAD)", docId: "tx_fam_04_respondents_original_answer_family" },
+              { label: "Financial Information Statement (TRCP 194.2(c))", docId: "tx_fam_05_financial_info_statement" },
+              { label: "Certificate of Service (TRCP 21a)", docId: "tx_13_certificate_of_service" },
+              { label: "TRCP 145 Statement of Inability (Conditional)", docId: "tx_04_statement_of_inability" }
             ],
             pitch: "<b>What you can do:</b> Take your paired Answer + Certificate of Service + Financial Info Statement and <b>eFile it on eFileTexas</b> or <b>1-click Certified Mail (RRR)</b> it before your Monday 10:00 AM Answer deadline."
           }
@@ -804,19 +806,43 @@
 
       const modal = document.getElementById("kit-modal");
       const modalTitle = document.getElementById("modal-title");
-      const modalCourt = document.getElementById("modal-court");
-      const modalDocTitle = document.getElementById("modal-doc-title");
-      const modalDocs = document.getElementById("modal-docs");
+      const modalDocTabs = document.getElementById("modal-doc-tabs");
+      const modalImgWrap = document.getElementById("modal-img-wrap");
       const modalPitch = document.getElementById("modal-pitch");
       const modalClose = document.getElementById("modal-close");
 
-      function openModal(item) {
-        modalTitle.textContent = item.label + " — Sample Kit Contents";
-        modalCourt.textContent = item.court + " · " + item.cite;
-        modalDocTitle.textContent = item.sheetTitle;
-        modalDocs.innerHTML = item.docs.map(d => "<li>" + d + "</li>").join("");
+      function showModalDoc(item, docIdx) {
+        const doc = item.docs[docIdx] || item.docs[0];
+        modalTitle.textContent = doc.label + " — Full-Size Blank Example";
+        modalDocTabs.querySelectorAll(".modal-doc-tab").forEach((b, i) => {
+          b.classList.toggle("active", i === docIdx);
+        });
+        modalImgWrap.innerHTML = '<div class="modal-loading">Loading full-size blank Texas court example…</div>';
+        const img = new Image();
+        img.alt = doc.label + " blank Texas example";
+        img.onload = () => {
+          modalImgWrap.innerHTML = "";
+          modalImgWrap.appendChild(img);
+        };
+        img.onerror = () => {
+          modalImgWrap.innerHTML = '<div class="modal-loading">Preview unavailable while server is waking up — please click again in a moment.</div>';
+        };
+        img.src = "/api/v2/public/sample-preview/" + encodeURIComponent(doc.docId) + ".png";
+      }
+
+      function openModal(item, startDocIdx) {
+        modalDocTabs.innerHTML = "";
+        item.docs.forEach((d, i) => {
+          const tb = document.createElement("button");
+          tb.type = "button";
+          tb.className = "modal-doc-tab" + (i === startDocIdx ? " active" : "");
+          tb.textContent = "📄 " + d.label;
+          tb.addEventListener("click", () => showModalDoc(item, i));
+          modalDocTabs.appendChild(tb);
+        });
         modalPitch.innerHTML = item.pitch;
         modal.classList.add("open");
+        showModalDoc(item, startDocIdx || 0);
       }
 
       function closeModal() {
@@ -847,22 +873,29 @@
           detailEl.innerHTML =
             '<div class="kit-detail-head">' +
               '<span class="kit-detail-title">' + item.label + ' (' + item.cite + ')</span>' +
-              '<button type="button" class="kit-preview-btn">🔍 Preview Sample</button>' +
+              '<button type="button" class="kit-preview-btn">🔍 Full-Size Blank Example</button>' +
             '</div>' +
             '<div class="doc-chips">' +
-              item.docs.map(d => '<span class="doc-chip">📄 ' + d + '</span>').join("") +
+              item.docs.map((d, di) => '<button type="button" class="doc-chip" data-doc-idx="' + di + '">📄 ' + d.label + '</button>').join("") +
             '</div>' +
             '<p class="kit-pitch">' + item.pitch + '</p>';
           const previewBtn = detailEl.querySelector(".kit-preview-btn");
           if (previewBtn) {
-            previewBtn.addEventListener("click", () => openModal(item));
+            previewBtn.addEventListener("click", () => openModal(item, 0));
           }
+          detailEl.querySelectorAll(".doc-chip").forEach(chip => {
+            chip.addEventListener("click", () => {
+              const di = parseInt(chip.getAttribute("data-doc-idx") || "0", 10);
+              openModal(item, di);
+            });
+          });
         }
 
         items.forEach((item, idx) => {
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "doc-thumb" + (idx === 0 ? " active" : "");
+          btn.title = "Click to open full-size blank Texas example";
           btn.innerHTML =
             '<div class="mini-sheet ' + item.topClass + '">' +
               '<div class="mini-court">' + item.court + '</div>' +
@@ -874,7 +907,10 @@
             '<div class="thumb-cite">' + item.cite + '</div>';
           btn.addEventListener("mouseenter", () => renderDetail(idx));
           btn.addEventListener("focus", () => renderDetail(idx));
-          btn.addEventListener("click", () => renderDetail(idx));
+          btn.addEventListener("click", () => {
+            renderDetail(idx);
+            openModal(item, 0);
+          });
           thumbsEl.appendChild(btn);
         });
 
