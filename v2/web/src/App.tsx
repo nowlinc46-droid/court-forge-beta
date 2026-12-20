@@ -382,7 +382,7 @@ export function App() {
               }}
             >
               <span>
-                🎬 <b>LIVE DEMO (Read-Only)</b> · Sample Cedar Hill Municipal Citation #2058785 (DWLI + Expired Reg Warning)
+                🎬 <b>LIVE DEMO (Read-Only)</b> · Sample City Municipal Citation #TX-0001234 (Speeding 48 in 35)
               </span>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                 <button

@@ -2126,9 +2126,9 @@ async def scan_municipal_ticket_photo(case_id: str, file: UploadFile = File(...)
             '"subtrack": "moving|paperwork|cdl_high_speed", '
             '"has_cdl": false, "over_25_or_95": false, "work_zone_workers": false, "school_zone": false}.\n'
             "Rules:\n"
-            "- Put actual CITATION offenses in violation_desc (e.g. 'CITATION: DWLI - 3101' or 'Speeding 52 in 40'), and put WARNING-only items in warnings_desc.\n"
+            "- Put actual CITATION offenses in violation_desc (e.g. 'Speeding 48 in 35' or 'Expired Registration'), and put WARNING-only items in warnings_desc.\n"
             "- If the ticket says 'WITHIN 30 DAYS FROM THE DATE OF THIS CITATION' (or similar N days), set appearance_window_days to that integer (e.g. 30).\n"
-            "- If court_name is not printed on the top half, check the agency header (e.g. 'Cedar Hill Police Department' -> court_city='Cedar Hill, TX').\n"
+            "- If court_name is not printed on the top half, check the agency header (e.g. 'Sample City Police Department' -> court_city='Sample City, TX').\n"
             "- Set has_cdl=true if CDL is YES; over_25_or_95=true if >=25 mph over limit or >=95 mph; work_zone_workers=true if workers present is YES; school_zone=true if school zone is YES.\n"
             "- Set subtrack='paperwork' for DWLI, expired registration/inspection/DL, or fail to display license plates/DL."
         )

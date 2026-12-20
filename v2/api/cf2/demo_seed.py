@@ -3,7 +3,7 @@
 Creates three shared, deterministic demo cases on first read:
   - Civil:     `demo-tamara-ellis` (Tamara Ellis v. Lone Star Movers LLC)
   - Family:    `demo-tx-family-0001` (In the Matter of the Marriage of Jordan Baker and Taylor Baker)
-  - Municipal: `demo-tx-ticket-0001` (Cedar Hill Municipal Court Citation #2058785)
+  - Municipal: `demo-tx-ticket-0001` (Sample City Municipal Court Citation #TX-0001234)
 
 All mutating HTTP methods targeting `/cases/<demo_id>` are blocked with 403
 in `main.py` so visitors can freely roam the 3D Courthouse and inspect every track
@@ -558,7 +558,7 @@ def ensure_demo_family_case(db: Session) -> Case:
 
 
 def ensure_demo_municipal_case(db: Session) -> Case:
-    """Seed deterministic read-only Texas Free City Ticket demo case (Cedar Hill Citation #2058785)."""
+    """Seed deterministic read-only Texas Free City Ticket demo case (Sample City Citation #TX-0001234)."""
     existing = db.get(Case, DEMO_MUNICIPAL_CASE_ID)
     if existing:
         return existing
@@ -569,10 +569,10 @@ def ensure_demo_municipal_case(db: Session) -> Case:
         track="municipal",
         role="defendant",
         court_tier="jp",
-        county="Cedar Hill",
-        court_name="Cedar Hill Municipal Court",
+        county="Sample City",
+        court_name="Sample City Municipal Court",
         posture="after",
-        cause_number="2058785",
+        cause_number="TX-0001234",
         current_station="S01",
         unlocked=[
             "S01", "S02", "S03", "S04", "S05", "S06", "S07",
@@ -583,19 +583,19 @@ def ensure_demo_municipal_case(db: Session) -> Case:
         story_runs=1,
         m6_state={
             "municipal_meta": {
-                "subtrack": "paperwork",
-                "citation_number": "2058785",
-                "court_name": "Cedar Hill Municipal Court",
-                "court_city": "Cedar Hill, TX",
-                "court_address": "285 Uptown Blvd #100, Cedar Hill, TX 75104",
-                "court_phone": "469-272-2930",
-                "court_website": "https://www.cedarhilltx.com/municipalcourt",
-                "violation_desc": "DWLI (Driving While License Invalid) — Tex. Transp. Code § 521.457",
-                "warnings_desc": "Warning only: Expired Motor Vehicle Registration (no plea required)",
+                "subtrack": "speeding_moving",
+                "citation_number": "TX-0001234",
+                "court_name": "Sample City Municipal Court",
+                "court_city": "Sample City, TX",
+                "court_address": "100 Main St #100, Sample City, TX 75000",
+                "court_phone": "555-010-0199",
+                "court_website": "https://www.example-court.tx.us",
+                "violation_desc": "Speeding 48 mph in a 35 mph zone — Tex. Transp. Code § 545.351",
+                "warnings_desc": "Warning only: Expired Inspection Sticker (no plea required)",
                 "dl_state": "TX",
                 "dl_class": "C",
-                "fine_amount": "$296.00",
-                "officer_name": "Ofc. R. Morales #412",
+                "fine_amount": "$195.00",
+                "officer_name": "Ofc. J. Doe #000",
                 "citation_date": "2026-05-01",
                 "appearance_date": "2026-06-01",
                 "appearance_window_days": 30,
@@ -619,20 +619,20 @@ def ensure_demo_municipal_case(db: Session) -> Case:
             Party(
                 case_id=DEMO_MUNICIPAL_CASE_ID,
                 side="plaintiff",
-                name="City of Cedar Hill",
+                name="City of Sample City",
                 is_user=False,
                 confirmed=True,
                 source="ocr",
-                address="285 Uptown Blvd #100, Cedar Hill, TX 75104",
+                address="100 Main St #100, Sample City, TX 75000",
             ),
             Party(
                 case_id=DEMO_MUNICIPAL_CASE_ID,
                 side="defendant",
-                name="Alex Rivera",
+                name="Jordan Taylor",
                 is_user=True,
                 confirmed=True,
                 source="ocr",
-                address="714 Belt Line Rd, Cedar Hill, TX 75104",
+                address="200 Oak Ave, Sample City, TX 75000",
             ),
         ]
     )
@@ -643,8 +643,8 @@ def ensure_demo_municipal_case(db: Session) -> Case:
                 case_id=DEMO_MUNICIPAL_CASE_ID,
                 kind="event",
                 fact_type="fact",
-                text="Cedar Hill Municipal Court Citation #2058785 issued May 1, 2026 for DWLI with written warning for expired registration (accepted from scanned ticket).",
-                quote="Citation #2058785 — Cedar Hill Municipal Court — DWLI + Expired Registration Warning.",
+                text="Sample City Municipal Court Citation #TX-0001234 issued May 1, 2026 for Speeding 48 in 35 (accepted from sample ticket).",
+                quote="Citation #TX-0001234 — Sample City Municipal Court — Speeding 48 in 35.",
                 occurred_on=date(2026, 5, 1),
                 source="ocr",
                 confirmed=True,

@@ -94,22 +94,22 @@ export function MunicipalTicketWorkbench() {
     doors[0];
   const meta = summary?.meta ?? {};
   const CORE_TICKET_FIELDS: { key: string; label: string; placeholder: string }[] = [
-    { key: "citation_number", label: "Citation #", placeholder: "e.g. 2058785" },
-    { key: "court_name", label: "Municipal / JP Court", placeholder: "e.g. Cedar Hill Municipal Court" },
-    { key: "court_city", label: "City / Jurisdiction", placeholder: "e.g. Cedar Hill, TX" },
-    { key: "court_address", label: "Court Address", placeholder: "e.g. 285 Uptown Blvd #100, Cedar Hill, TX 75104" },
-    { key: "court_phone", label: "Court Phone", placeholder: "e.g. 469-272-2930" },
-    { key: "court_website", label: "Court Website / E-Court", placeholder: "e.g. www.cedarhilltx.com" },
-    { key: "citation_date", label: "Offense / Issue Date", placeholder: "YYYY-MM-DD (e.g. 2026-11-11)" },
-    { key: "appearance_date", label: "Appearance Date / Deadline", placeholder: "YYYY-MM-DD (e.g. 2026-12-11)" },
-    { key: "violation_desc", label: "Citation Charge(s)", placeholder: "e.g. DWLI - 3101 or Speeding 52 in 40" },
-    { key: "warnings_desc", label: "Warnings Only (No Plea Required)", placeholder: "e.g. Failure to display plates" },
-    { key: "dl_state", label: "Driver's License State", placeholder: "e.g. TX or KS" },
+    { key: "citation_number", label: "Citation #", placeholder: "e.g. TX-0001234" },
+    { key: "court_name", label: "Municipal / JP Court", placeholder: "e.g. Sample City Municipal Court" },
+    { key: "court_city", label: "City / Jurisdiction", placeholder: "e.g. Sample City, TX" },
+    { key: "court_address", label: "Court Address", placeholder: "e.g. 100 Main St #100, Sample City, TX 75000" },
+    { key: "court_phone", label: "Court Phone", placeholder: "e.g. 555-010-0199" },
+    { key: "court_website", label: "Court Website / E-Court", placeholder: "e.g. www.example-court.tx.us" },
+    { key: "citation_date", label: "Offense / Issue Date", placeholder: "YYYY-MM-DD (e.g. 2026-05-01)" },
+    { key: "appearance_date", label: "Appearance Date / Deadline", placeholder: "YYYY-MM-DD (e.g. 2026-06-01)" },
+    { key: "violation_desc", label: "Citation Charge(s)", placeholder: "e.g. Speeding 48 in 35" },
+    { key: "warnings_desc", label: "Warnings Only (No Plea Required)", placeholder: "e.g. Warning: Expired inspection sticker" },
+    { key: "dl_state", label: "Driver's License State", placeholder: "e.g. TX" },
     { key: "dl_class", label: "License Class", placeholder: "e.g. C" },
-    { key: "posted_speed", label: "Posted Speed Limit", placeholder: "e.g. 40" },
-    { key: "alleged_speed", label: "Cited Speed", placeholder: "e.g. 52" },
-    { key: "fine_amount", label: "Listed Fine", placeholder: "e.g. $215.00" },
-    { key: "officer_name", label: "Issuing Officer", placeholder: "e.g. C WALDEN 243" },
+    { key: "posted_speed", label: "Posted Speed Limit", placeholder: "e.g. 35" },
+    { key: "alleged_speed", label: "Cited Speed", placeholder: "e.g. 48" },
+    { key: "fine_amount", label: "Listed Fine", placeholder: "e.g. $195.00" },
+    { key: "officer_name", label: "Issuing Officer", placeholder: "e.g. Ofc. J. Doe #000" },
   ];
   const pendingFields = (meta.pending_fields as Record<string, { label: string; value: string; status: string }> | undefined) ?? {};
   const pendingEntries = Object.entries(pendingFields).filter(([, row]) => row && typeof row === "object");
