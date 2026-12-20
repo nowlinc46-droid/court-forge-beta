@@ -918,9 +918,19 @@ export function MyClerkKiosk(props: {
             </div>
           ) : null}
 
-          {/* 1-Click to Speak · 2-Click to Type Mic (hidden on Eviction track — Lease/Doc upload lives inside gated Step 3) */}
+          {/* Unified Speak · Type · Drag & Drop Intake Card (hidden on Eviction track — Lease/Doc upload lives inside gated Step 3) */}
           {(caseData.track || "civil") !== "eviction" ? (
           <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragActive(true);
+            }}
+            onDragLeave={() => setDragActive(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragActive(false);
+              if (e.dataTransfer?.files?.length) void handleDropFiles(e.dataTransfer.files);
+            }}
             style={{
               display: "flex",
               flexDirection: "column",
@@ -928,42 +938,80 @@ export function MyClerkKiosk(props: {
               gap: 10,
               padding: "18px 16px",
               borderRadius: 12,
-              background: "rgba(31,58,95,0.32)",
-              border: "1px solid rgba(212,168,67,0.5)",
+              background: dragActive ? "rgba(212,168,67,0.16)" : "rgba(31,58,95,0.32)",
+              border: dragActive ? "2px dashed #f2c14e" : "1px solid rgba(212,168,67,0.5)",
               opacity: caseData.role || caseData.track === "criminal" ? 1 : 0.5,
               pointerEvents: caseData.role || caseData.track === "criminal" ? "auto" : "none",
+              transition: "all 0.2s ease",
             }}
           >
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleMicClick}
-              aria-label="Click once to speak, double-click to type"
-              style={{
-                width: 78,
-                height: 78,
-                borderRadius: "50%",
-                border: micListening ? "3px solid #f2c14e" : "2px solid #d4a843",
-                background: micListening ? "rgba(212,168,67,0.32)" : "rgba(20,30,48,0.9)",
-                color: "#fff8e8",
-                fontSize: 32,
-                cursor: "pointer",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              {micListening ? "⏹" : "🎙️"}
-            </button>
-            <div style={{ fontSize: 13.5, fontWeight: 700 }}>
-              {micListening ? "Listening… click once to stop" : "Click once to Speak · Click twice to Type"}
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 14, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleMicClick}
+                aria-label="Click once to speak, double-click to type"
+                style={{
+                  width: 74,
+                  height: 74,
+                  borderRadius: "50%",
+                  border: micListening ? "3px solid #f2c14e" : "2px solid #d4a843",
+                  background: micListening ? "rgba(212,168,67,0.32)" : "rgba(20,30,48,0.9)",
+                  color: "#fff8e8",
+                  fontSize: 30,
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                {micListening ? "⏹" : "🎙️"}
+              </button>
+              <label
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 8,
+                  padding: "11px 16px",
+                  borderRadius: 999,
+                  background: "rgba(15,23,42,0.85)",
+                  border: "1.5px dashed rgba(212,168,67,0.65)",
+                  color: "#fde68a",
+                  fontSize: 13,
+                  fontWeight: 800,
+                  cursor: busy ? "not-allowed" : "pointer",
+                }}
+              >
+                <span>📂 Drop or Upload Files</span>
+                <input
+                  type="file"
+                  accept=".pdf,.txt,image/*,video/*,audio/*"
+                  multiple
+                  disabled={busy}
+                  style={{ display: "none" }}
+                  onChange={(e) => {
+                    if (e.target.files?.length) void handleDropFiles(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            </div>
+            <div style={{ fontSize: 13.5, fontWeight: 700, textAlign: "center" }}>
+              {micListening
+                ? "Listening… click once to stop"
+                : dragActive
+                  ? "Drop files here to index & redact (TRCP 21c)"
+                  : "Click once to Speak · Click twice to Type · Drop or Upload Files"}
             </div>
             <div className="hint" style={{ margin: 0, textAlign: "center" }}>
-              Speak or type your case story to index &amp; redact it and reveal deadlines — or ask My Clerk a{" "}
+              {activeKitSpec?.drop_zone_label
+                ? `${activeKitSpec.drop_zone_label.replace(/^📂\s*/, "")} — `
+                : ""}
+              PDF, TXT, images, audio, or video (up to 500 MB). Auto-redacts PII (TRCP 21c), indexes facts, and reveals{" "}
               {((caseData as { jurisdiction?: string }).jurisdiction || "TX") === "BC"
                 ? "BC Supreme Court"
                 : "Texas"}{" "}
-              procedure question.
+              deadlines below.
             </div>
             {micStatus ? <div className="hint" style={{ margin: 0, color: "#7dd3fc" }}>{micStatus}</div> : null}
 
@@ -1022,40 +1070,11 @@ export function MyClerkKiosk(props: {
             </div>
           ) : null}
 
-          {/* Drag & Drop Zone (hidden on Eviction track — Lease/Doc upload lives inside gated Step 3) */}
-          {(caseData.track || "civil") !== "eviction" ? (
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragActive(true);
-            }}
-            onDragLeave={() => setDragActive(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDragActive(false);
-              if (e.dataTransfer?.files?.length) void handleDropFiles(e.dataTransfer.files);
-            }}
-            style={{
-              borderRadius: 10,
-              border: dragActive ? "2px dashed #d4a843" : "1px solid transparent",
-              background: dragActive ? "rgba(212,168,67,0.12)" : "transparent",
-              transition: "all 0.2s ease",
-            }}
-          >
-            <DropZone
-              busy={busy}
-              label={activeKitSpec?.drop_zone_label || "📂 Drag & drop served papers, court receipts, PDFs, photos, or video here"}
-              hint="PDF, TXT, images, audio, or video (up to 500 MB). Auto-redacts PII (TRCP 21c), indexes facts, and reveals deadlines below."
-              accept=".pdf,.txt,image/*,video/*,audio/*"
-              onFile={(f) => void handleDropFiles([f])}
-            />
-          </div>
-          ) : null}
-
           {notice ? <p className="run-badge">{notice}</p> : null}
           {err ? <p className="error">{err}</p> : null}
 
-          {/* Indexed Redacted Copy & Revealed Relevance / Deadlines (Accept / Cut) */}
+          {/* Indexed Redacted Copy & Revealed Relevance / Deadlines (auto-hides until at least 1 item exists) */}
+          {indexCount + deadlineCount > 0 ? (
           <div
             style={{
               borderRadius: 12,
@@ -1491,6 +1510,7 @@ export function MyClerkKiosk(props: {
               </div>
             )}
           </div>
+          ) : null}
 
           {props.onNextStep ? (
             <div style={{ display: "flex", justifyContent: "flex-end", paddingTop: 2 }}>

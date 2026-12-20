@@ -293,72 +293,115 @@ export function App() {
           <span style={{ fontSize: 13, fontWeight: 900, letterSpacing: 0.7, color: "#6ee7b7" }}>
             🚦 COURTFORGE TX · FREE CITY TICKET RESOLUTION
           </span>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-            {!demoMode ? (
-              <button
-                type="button"
-                className="tool"
-                onClick={async () => {
-                  await openIsolatedTrack("civil");
-                  setHallView(true);
-                  setKioskOpen(false);
+          <div style={{ position: "relative" }}>
+            <button
+              type="button"
+              className="tool"
+              onClick={() => setSettingsMenuOpen((v) => !v)}
+              aria-expanded={settingsMenuOpen}
+            >
+              {auth?.authenticated ? "👤 Account ▾" : "🔑 Account ▾"}
+            </button>
+            {settingsMenuOpen ? (
+              <div
+                style={{
+                  position: "absolute",
+                  right: 0,
+                  top: "calc(100% + 6px)",
+                  minWidth: 230,
+                  padding: 8,
+                  borderRadius: 10,
+                  background: "rgba(15, 23, 42, 0.98)",
+                  border: "1px solid rgba(242, 193, 78, 0.4)",
+                  boxShadow: "0 14px 36px rgba(0, 0, 0, 0.55)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 6,
+                  zIndex: 60,
                 }}
               >
-                ← Texas Courthouse (Switch Track)
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="tool"
-                onClick={() => void loadDemoTrack("civil", { openHall: true, openKiosk: false })}
-              >
-                ← 3D Grand Hall (Civil Demo)
-              </button>
-            )}
-            {auth ? (
-              <button
-                type="button"
-                className="tool"
-                onClick={async () => {
-                  if (auth.authenticated) {
-                    await api.logout().catch(() => null);
-                    const me = await api.getAuthMe().catch(() => null);
-                    setAuth(me);
-                    setAuthModalOpen(true);
-                  } else {
-                    setAuthModalOpen(true);
-                  }
-                }}
-              >
-                {auth.authenticated ? `👤 ${auth.user?.email} · Sign out` : "🔑 Sign in"}
-              </button>
-            ) : null}
-            {!demoMode ? (
-              <button
-                type="button"
-                className={"tool" + (confirmDelete ? " tool-warn" : "")}
-                onClick={async () => {
-                  if (!confirmDelete) {
-                    setConfirmDelete(true);
-                    window.setTimeout(() => setConfirmDelete(false), 4000);
-                    return;
-                  }
-                  setConfirmDelete(false);
-                  await api.deleteCase(caseData.id).catch(() => null);
-                  localStorage.removeItem(CASE_KEY);
-                  const fresh = await api.createCase();
-                  localStorage.setItem(CASE_KEY, fresh.id);
-                  resetBadges();
-                  setCase(fresh);
-                  send({ type: "SET_POSTURE", posture: "" });
-                  send({ type: "SYNC", station: fresh.current_station });
-                  view("S01");
-                  setHallView(true);
-                  bumpGate();
-                }}
-              >
-                {confirmDelete ? "⚠ Tap again to wipe data" : "🗑️ Delete data"}
-              </button>
+                {auth?.authenticated && auth.user?.email ? (
+                  <div style={{ fontSize: 11.5, color: "#94a3b8", padding: "2px 6px", wordBreak: "break-all" }}>
+                    {auth.user.email}
+                  </div>
+                ) : null}
+                {auth ? (
+                  <button
+                    type="button"
+                    className="tool"
+                    style={{ width: "100%", textAlign: "left" }}
+                    onClick={async () => {
+                      setSettingsMenuOpen(false);
+                      if (auth.authenticated) {
+                        await api.logout().catch(() => null);
+                        const me = await api.getAuthMe().catch(() => null);
+                        setAuth(me);
+                        setAuthModalOpen(true);
+                      } else {
+                        setAuthModalOpen(true);
+                      }
+                    }}
+                  >
+                    {auth.authenticated ? "🚪 Sign out" : "🔑 Sign in"}
+                  </button>
+                ) : null}
+                {!demoMode ? (
+                  <button
+                    type="button"
+                    className="tool"
+                    style={{ width: "100%", textAlign: "left" }}
+                    onClick={async () => {
+                      setSettingsMenuOpen(false);
+                      await openIsolatedTrack("civil");
+                      setHallView(true);
+                      setKioskOpen(false);
+                    }}
+                  >
+                    🏛️ Switch Wing (Courthouse)
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="tool"
+                    style={{ width: "100%", textAlign: "left" }}
+                    onClick={() => {
+                      setSettingsMenuOpen(false);
+                      void loadDemoTrack("civil", { openHall: true, openKiosk: false });
+                    }}
+                  >
+                    🏛️ 3D Grand Hall (Civil Demo)
+                  </button>
+                )}
+                {!demoMode ? (
+                  <button
+                    type="button"
+                    className={"tool" + (confirmDelete ? " tool-warn" : "")}
+                    style={{ width: "100%", textAlign: "left" }}
+                    onClick={async () => {
+                      if (!confirmDelete) {
+                        setConfirmDelete(true);
+                        window.setTimeout(() => setConfirmDelete(false), 4000);
+                        return;
+                      }
+                      setConfirmDelete(false);
+                      setSettingsMenuOpen(false);
+                      await api.deleteCase(caseData.id).catch(() => null);
+                      localStorage.removeItem(CASE_KEY);
+                      const fresh = await api.createCase();
+                      localStorage.setItem(CASE_KEY, fresh.id);
+                      resetBadges();
+                      setCase(fresh);
+                      send({ type: "SET_POSTURE", posture: "" });
+                      send({ type: "SYNC", station: fresh.current_station });
+                      view("S01");
+                      setHallView(true);
+                      bumpGate();
+                    }}
+                  >
+                    {confirmDelete ? "⚠ Tap again to wipe data" : "🗑️ Delete My Data"}
+                  </button>
+                ) : null}
+              </div>
             ) : null}
           </div>
         </header>

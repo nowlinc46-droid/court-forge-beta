@@ -24,6 +24,7 @@ export function MunicipalTicketWorkbench() {
   const [busy, setBusy] = useState(false);
   const [showMailGuide, setShowMailGuide] = useState(false);
   const [showIneligible, setShowIneligible] = useState(false);
+  const [proofGate, setProofGate] = useState<"t08_filing_receipt" | "t09_completion_proof" | "t10_dismissal_order">("t08_filing_receipt");
   const [err, setErr] = useState("");
   const [notice, setNotice] = useState("");
   const lastSpokenStageRef = useRef<string>("");
@@ -855,91 +856,132 @@ export function MunicipalTicketWorkbench() {
                   </div>
                 ) : null}
 
-                {/* Document-Gated T08–T10 Tracker ("No Document, No Green") */}
-                <div
-                  style={{
-                    padding: "10px 12px",
-                    borderRadius: 9,
-                    background: "rgba(15,23,42,0.72)",
-                    border: "1px solid rgba(242,193,78,0.38)",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 8,
-                  }}
-                >
-                  <div style={{ fontSize: 11, fontWeight: 800, color: "#f2c14e", letterSpacing: 0.5 }}>
-                    DOCUMENT-GATED RESOLUTION TRACKER (NO DOCUMENT, NO GREEN)
-                  </div>
-                  {(
-                    [
-                      {
-                        key: "t08_filing_receipt" as const,
-                        title: "T08 · Clerk Filing / Certified Mail Receipt",
-                        hint: "Drop file-stamped copy, city portal confirmation, or Certified Mail tracking receipt",
-                      },
-                      {
-                        key: "t09_completion_proof" as const,
-                        title: "T09 · Court Order & Completion Proof",
-                        hint: "Drop DSC Certificate + TX DPS Type 3A, Deferred Compliance Affidavit, or Renewal Receipt",
-                      },
-                      {
-                        key: "t10_dismissal_order" as const,
-                        title: "T10 · Final Signed Order of Dismissal",
-                        hint: "Drop Clerk's Dismissal Order to store permanently as your DPS & insurance shield",
-                      },
-                    ]
-                  ).map((gate) => {
-                    const rec = summary?.docs?.[gate.key];
-                    return (
-                      <div
-                        key={gate.key}
-                        style={{
-                          padding: "8px 10px",
-                          borderRadius: 8,
-                          background: rec ? "rgba(20,83,45,0.28)" : "rgba(30,41,59,0.55)",
-                          border: rec ? "1px solid rgba(52,211,153,0.55)" : "1px solid rgba(148,163,184,0.28)",
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: 5,
-                        }}
-                      >
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, fontSize: 12 }}>
-                          <b style={{ color: rec ? "#6ee7b7" : "#f8fafc" }}>
-                            {rec ? "✓ " : "○ "}
-                            {gate.title}
-                          </b>
-                          <span style={{ fontSize: 10.5, fontWeight: 800, color: rec ? "#34d399" : "#94a3b8" }}>
-                            {rec ? `GREEN · ${rec.exhibit_code}` : "PENDING PROOF"}
-                          </span>
-                        </div>
-                        {rec ? (
-                          <div style={{ fontSize: 11, color: "#a7f3d0" }}>On file: {rec.filename}</div>
-                        ) : (
-                          <DropZone
-                            busy={busy}
-                            label={`📥 ${gate.hint}`}
-                            accept=".pdf,image/*"
-                            onFile={async (f) => {
-                              setBusy(true);
-                              setErr("");
-                              setNotice("");
-                              try {
-                                const res = await api.uploadMunicipalProof(id, gate.key, f);
-                                setSummary(res.summary);
-                                setNotice(res.notice);
-                                bumpGate();
-                              } catch (e) {
-                                setErr(e instanceof ApiError ? e.message : "Could not upload proof document.");
-                              } finally {
-                                setBusy(false);
-                              }
-                            }}
-                          />
-                        )}
+                {/* Document-Gated T08–T10 Tracker: 1 Unified Drop Zone + Corresponding Checklist ("No Document, No Green") */}
+                {(() => {
+                  const PROOF_GATES = [
+                    {
+                      key: "t08_filing_receipt" as const,
+                      code: "T08",
+                      title: "T08 · Clerk Filing / Certified Mail Receipt",
+                      hint: "file-stamped copy, city portal confirmation, or Certified Mail tracking receipt",
+                    },
+                    {
+                      key: "t09_completion_proof" as const,
+                      code: "T09",
+                      title: "T09 · Court Order & Completion Proof",
+                      hint: "DSC Certificate + TX DPS Type 3A, Deferred Compliance Affidavit, or Renewal Receipt",
+                    },
+                    {
+                      key: "t10_dismissal_order" as const,
+                      code: "T10",
+                      title: "T10 · Final Signed Order of Dismissal",
+                      hint: "Clerk's Dismissal Order to store permanently as your DPS & insurance shield",
+                    },
+                  ];
+                  const activeGate = PROOF_GATES.find((g) => g.key === proofGate) ?? PROOF_GATES[0];
+                  const doneCount = PROOF_GATES.filter((g) => Boolean(summary?.docs?.[g.key])).length;
+                  return (
+                    <div
+                      style={{
+                        padding: "10px 12px",
+                        borderRadius: 9,
+                        background: "rgba(15,23,42,0.72)",
+                        border: "1px solid rgba(242,193,78,0.38)",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 8,
+                      }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                        <span style={{ fontSize: 11, fontWeight: 800, color: "#f2c14e", letterSpacing: 0.5 }}>
+                          DOCUMENT-GATED RESOLUTION TRACKER (NO DOCUMENT, NO GREEN)
+                        </span>
+                        <span style={{ fontSize: 10.5, fontWeight: 800, color: doneCount === 3 ? "#34d399" : "#cbd5e1" }}>
+                          {doneCount}/3 FILED
+                        </span>
                       </div>
-                    );
-                  })}
-                </div>
+
+                      {/* Single Unified Drop Zone */}
+                      <DropZone
+                        busy={busy}
+                        label={`📥 Drop ${activeGate.code}: ${activeGate.hint}`}
+                        accept=".pdf,image/*"
+                        onFile={async (f) => {
+                          setBusy(true);
+                          setErr("");
+                          setNotice("");
+                          try {
+                            const res = await api.uploadMunicipalProof(id, activeGate.key, f);
+                            setSummary(res.summary);
+                            setNotice(res.notice);
+                            bumpGate();
+                            const nextPending = PROOF_GATES.find((g) => !res.summary?.docs?.[g.key]);
+                            if (nextPending) setProofGate(nextPending.key);
+                          } catch (e) {
+                            setErr(e instanceof ApiError ? e.message : "Could not upload proof document.");
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                      />
+
+                      {/* Corresponding Checklist (click any row to target that gate in the drop zone above) */}
+                      <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                        {PROOF_GATES.map((gate) => {
+                          const rec = summary?.docs?.[gate.key];
+                          const isSelected = activeGate.key === gate.key;
+                          return (
+                            <button
+                              key={gate.key}
+                              type="button"
+                              onClick={() => setProofGate(gate.key)}
+                              style={{
+                                width: "100%",
+                                textAlign: "left",
+                                cursor: "pointer",
+                                padding: "7px 10px",
+                                borderRadius: 7,
+                                background: rec
+                                  ? "rgba(20,83,45,0.28)"
+                                  : isSelected
+                                    ? "rgba(242,193,78,0.12)"
+                                    : "rgba(30,41,59,0.5)",
+                                border: isSelected
+                                  ? "1.5px solid #f2c14e"
+                                  : rec
+                                    ? "1px solid rgba(52,211,153,0.55)"
+                                    : "1px solid rgba(148,163,184,0.25)",
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: 2,
+                              }}
+                            >
+                              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, fontSize: 12 }}>
+                                <b style={{ color: rec ? "#6ee7b7" : isSelected ? "#fde68a" : "#f8fafc" }}>
+                                  {rec ? "☑ " : "☐ "}
+                                  {gate.title}
+                                </b>
+                                <span
+                                  style={{
+                                    fontSize: 10,
+                                    fontWeight: 800,
+                                    color: rec ? "#34d399" : isSelected ? "#f2c14e" : "#94a3b8",
+                                    whiteSpace: "nowrap",
+                                  }}
+                                >
+                                  {rec ? `GREEN · ${rec.exhibit_code}` : isSelected ? "DROP TARGET" : "PENDING PROOF"}
+                                </span>
+                              </div>
+                              {rec ? (
+                                <div style={{ fontSize: 11, color: "#a7f3d0" }}>On file: {rec.filename}</div>
+                              ) : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
