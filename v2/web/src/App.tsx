@@ -160,8 +160,10 @@ export function App() {
           if (activeIntent === "family" || activeIntent === "eviction" || activeIntent === "civil") {
             setHallView(false);
             setKioskOpen(true);
+            setGuideOpen(false);
+          } else {
+            setGuideOpen(true);
           }
-          setGuideOpen(true);
         }
         localStorage.setItem(CASE_KEY, c.id);
         if (qsCase || qsTrack) window.history.replaceState({}, "", window.location.pathname);
@@ -182,6 +184,10 @@ export function App() {
   useEffect(() => {
     document.title = "CourtForge TX · Texas Courthouse";
   }, [caseData]);
+
+  useEffect(() => {
+    useUi.getState().setIsDev(Boolean(auth?.is_dev));
+  }, [auth?.is_dev]);
 
   // App always opens in the Grand Marble Hall; explicit room/stage clicks call setHallView(false).
 
@@ -1138,8 +1144,10 @@ export function App() {
                 if (intendedTrack === "family" || intendedTrack === "eviction" || intendedTrack === "civil") {
                   setHallView(false);
                   setKioskOpen(true);
+                  setGuideOpen(false);
+                } else {
+                  setGuideOpen(true);
                 }
-                setGuideOpen(true);
               }
               if (c) {
                 setCase(c);

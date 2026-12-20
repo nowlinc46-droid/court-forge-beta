@@ -88,9 +88,13 @@ def _google_client_id() -> str:
     return (os.getenv("GOOGLE_CLIENT_ID") or "").strip()
 
 
+DEFAULT_DEV_EMAILS = {"nowlinc46@gmail.com"}
+
+
 def dev_emails() -> set[str]:
     raw = os.getenv("CF2_DEV_EMAILS") or ""
-    return {e.strip().lower() for e in raw.split(",") if e.strip()}
+    env_set = {e.strip().lower() for e in raw.split(",") if e.strip()}
+    return DEFAULT_DEV_EMAILS | env_set
 
 
 def is_dev_user(user: User | None) -> bool:
@@ -236,6 +240,7 @@ def read_me(request: Request, db: Session = Depends(get_db)):
         "invite_required": bool(_valid_invite_codes()),
         "google_client_id": _google_client_id(),
         "user": {"id": user.id, "email": user.email} if user else None,
+        "is_dev": is_dev_user(user),
         "active_case_id": active_case_id,
         "enabled_tracks": enabled_tracks,
     }

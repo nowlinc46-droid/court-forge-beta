@@ -1254,6 +1254,7 @@ export interface AuthMeData {
   invite_required: boolean;
   google_client_id?: string;
   user: { id: string; email: string } | null;
+  is_dev?: boolean;
   active_case_id: string;
   enabled_tracks?: string[];
 }

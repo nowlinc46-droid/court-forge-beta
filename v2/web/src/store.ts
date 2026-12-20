@@ -19,6 +19,7 @@ interface UiState {
   matrixOverlay: "closed" | "loading" | "ready";
   matrixS02: S02Data | null;
   deskTabReq: "story" | "preflight" | "support" | null;
+  isDev: boolean;
   setCase: (c: CaseData) => void;
   view: (sid: string) => void;
   bumpGate: () => void;
@@ -31,6 +32,7 @@ interface UiState {
   setAppealBadge: (s: string) => void;
   setMatrixOverlay: (mode: "closed" | "loading" | "ready", data?: S02Data | null) => void;
   setDeskTabReq: (tab: "story" | "preflight" | "support" | null) => void;
+  setIsDev: (v: boolean) => void;
   resetBadges: () => void;
 }
 
@@ -49,6 +51,7 @@ export const useUi = create<UiState>((set) => ({
   matrixOverlay: "closed",
   matrixS02: null,
   deskTabReq: null,
+  isDev: false,
   setCase: (c) => set({ caseData: c }),
   view: (sid) => set({ viewing: sid }),
   bumpGate: () => set((s) => ({ gateTick: s.gateTick + 1 })),
@@ -58,6 +61,7 @@ export const useUi = create<UiState>((set) => ({
   setFeeBadge: (feeBadge) => set({ feeBadge }),
   setClerkBadge: (clerkBadge) => set({ clerkBadge }),
   setServiceBadge: (serviceBadge) => set({ serviceBadge }),
+  setIsDev: (isDev) => set({ isDev }),
   setAppealBadge: (appealBadge) => set({ appealBadge }),
   setMatrixOverlay: (matrixOverlay, data) =>
     set((s) => ({ matrixOverlay, matrixS02: data !== undefined ? data : s.matrixS02 })),
