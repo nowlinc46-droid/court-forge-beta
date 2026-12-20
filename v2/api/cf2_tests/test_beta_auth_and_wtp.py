@@ -178,14 +178,14 @@ def test_three_track_readonly_demo_cases_and_guards(client, monkeypatch):
     mun = r_mun.json()
     assert mun["id"] == "demo-tx-ticket-0001"
     assert mun["track"] == "municipal"
-    assert mun["cause_number"] == "2058785"
+    assert mun["cause_number"] == "TX-0001234"
 
     mun_sum_r = client.get("/api/v2/cases/demo-tx-ticket-0001/municipal/summary")
     assert mun_sum_r.status_code == 200, mun_sum_r.text
     mun_sum = mun_sum_r.json()
-    assert mun_sum["meta"]["citation_number"] == "2058785"
-    assert "Cedar Hill Municipal Court" in mun_sum["meta"]["court_name"]
-    assert "DWLI" in mun_sum["meta"]["violation_desc"]
+    assert mun_sum["meta"]["citation_number"] == "TX-0001234"
+    assert "Sample City Municipal Court" in mun_sum["meta"]["court_name"]
+    assert "Speeding" in mun_sum["meta"]["violation_desc"]
     assert "Expired" in mun_sum["meta"]["warnings_desc"]
     assert mun_sum["meta"]["ticket_confirmed"] is True
     door_ids = {d["id"] for d in mun_sum["doors"]}
