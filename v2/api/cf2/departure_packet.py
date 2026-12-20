@@ -327,44 +327,44 @@ def resolve_ordered_packet_specs(
                 {
                     "zip_name": "01_Statutory_Notice_Pay_or_Vacate_24_005.pdf",
                     "doc_id": "tx_evict_01_notice_to_vacate_3day",
-                    "role_tag": "PRE-SUIT",
-                    "portal_code": "Notice to Pay Rent or Vacate / Notice to Vacate (Serve BEFORE Filing)",
-                    "rule": "Tex. Prop. Code §§ 24.0042, 24.005 (SB 38); 15 U.S.C. § 9058(c)",
+                    "role_tag": "ATTACHMENT",
+                    "portal_code": "Exhibit / Attachment to Petition (Serve BEFORE Filing)",
+                    "rule": "Tex. Prop. Code 24.005",
                 },
                 {
                     "zip_name": "02_Sworn_Original_Petition_Eviction_TRCP510_LEAD.pdf",
                     "doc_id": "tx_evict_02_eviction_petition_510",
-                    "role_tag": "LEAD",
-                    "portal_code": "Sworn Original Petition for Eviction (Forcible Detainer) & SCRA",
-                    "rule": "TRCP 510 (eff. Jan 1, 2026); 50 U.S.C. § 3931",
+                    "role_tag": "LEAD DOC",
+                    "portal_code": "Original Petition - Eviction (Forcible Detainer)",
+                    "rule": "TRCP 510 (2026)",
                 },
                 {
                     "zip_name": "03_SCRA_Military_Status_Affidavit_50USC3931.pdf",
                     "doc_id": "tx_10_military_status_affidavit",
-                    "role_tag": "REQUIRED",
-                    "portal_code": "Servicemembers Civil Relief Act (SCRA) Military Status Affidavit",
-                    "rule": "50 U.S.C. § 3931 (Required Before Default)",
+                    "role_tag": "ATTACHMENT",
+                    "portal_code": "Affidavit - Military Status (SCRA)",
+                    "rule": "50 U.S.C. 3931",
                 },
                 {
                     "zip_name": "04_Certificate_of_Last_Known_Address_TRCP239a.pdf",
                     "doc_id": "tx_09_cert_last_known_address",
-                    "role_tag": "REQUIRED",
-                    "portal_code": "Certificate of Last Known Mailing Address (Required Before Default)",
-                    "rule": "TRCP 239a & TRCP 503.1(d)",
+                    "role_tag": "ATTACHMENT",
+                    "portal_code": "Certificate of Last Known Mailing Address",
+                    "rule": "TRCP 239a / 503.1(d)",
                 },
                 {
                     "zip_name": "05_Request_for_Citation_TRCP510.pdf",
                     "doc_id": "tx_03_request_for_citation",
                     "role_tag": "SERVICE",
-                    "portal_code": "Request for Issuance of Eviction Citation (>= 4 Days Before Trial)",
-                    "rule": "TRCP 510 (eff. Jan 1, 2026)",
+                    "portal_code": "Request for Citation (+ Optional Svc: Constable)",
+                    "rule": "TRCP 510.4(d)(1)",
                 },
                 {
                     "zip_name": "06_Proposed_Eviction_Judgment_TRCP510.pdf",
                     "doc_id": "tx_17_proposed_judgment",
-                    "role_tag": "PROPOSED JUDGMENT",
-                    "portal_code": "Proposed Eviction Judgment (Possession & Unpaid Rent)",
-                    "rule": "TRCP 510 (eff. Jan 1, 2026)",
+                    "role_tag": "HEARING",
+                    "portal_code": "Proposed Order / Judgment (or Bring to Hearing)",
+                    "rule": "TRCP 510.8",
                 },
             ]
         if waiver and not any(d["doc_id"] == "tx_04_statement_of_inability" for d in edocs):
@@ -721,14 +721,17 @@ def build_step_card_pdf(
     """Render a crisp 1-page (auto-flowing to 2 if needed) printable Portal Step Card PDF."""
     jur = (case.jurisdiction or "TX").upper()
     is_bc = jur == "BC"
-    is_family = (case.track or "civil").lower() == "family"
+    track = (case.track or "civil").lower()
+    is_family = track == "family"
+    is_eviction = track == "eviction"
     is_def = (case.role or "plaintiff").lower() == "defendant"
-    tier = (case.court_tier or ("supreme" if is_bc else ("district" if is_family else "county"))).lower()
+    tier = (case.court_tier or ("supreme" if is_bc else ("jp" if is_eviction else ("district" if is_family else "county")))).lower()
     is_jp = tier == "jp"
     waiver = (fee_mode or "pay_fee") == "fee_waiver"
 
     plts = [p.name for p in parties if p.side == "plaintiff" and p.name]
     defs = [p.name for p in parties if p.side == "defendant" and p.name]
+    constable_qty = max(1, len(defs))
     if is_family:
         caption = f"In re {plts[0] if plts else 'Petitioner (TBD)'} & {', '.join(defs[:2]) if defs else 'Respondent (TBD)'}"
     else:
@@ -814,92 +817,122 @@ def build_step_card_pdf(
         return cur_y + 24.0
 
     # ── SECTION 1: PORTAL SCREENS ──
-    y = _section_bar("1.", "EXACT PORTAL SCREEN SEQUENCE", y)
+    y = _section_bar("1.", "EXACT PORTAL SCREEN SEQUENCE (DYNAMIC FOR YOUR CASE)", y)
     if is_bc:
         screens = [
-            "Screen 1 — Official Forms: Open www2.gov.bc.ca (Supreme Court Civil Forms) and transfer your Drafting Worksheet into the official prescribed Form.",
-            "Screen 2 — Sign In to CSO: Open https://justice.gov.bc.ca/cso/ -> Sign in with BCeID -> Select 'eFile' -> 'Supreme Court Civil'.",
-            f"Screen 3 — Registry & Parties: Choose your BC Supreme Court Registry ({case.county or 'e.g., Vancouver / Victoria'}), confirm Plaintiff & Defendant names.",
-            "Screen 4 — Upload Documents: Upload each official prescribed PDF in the exact order shown in Section 2 below.",
-            "Screen 5 — Fee & Submit: Pay the CSO Registry Fee or attach your Rule 20-5 Indigent Status Order, then click Submit.",
+            "Screen 1 - Official Forms: Open www2.gov.bc.ca (Supreme Court Civil Forms) and transfer your Drafting Worksheet into the official prescribed Form.",
+            "Screen 2 - Sign In to CSO: Open https://justice.gov.bc.ca/cso/ -> Sign in with BCeID -> Select 'eFile' -> 'Supreme Court Civil'.",
+            f"Screen 3 - Registry & Parties: Choose your BC Supreme Court Registry ({case.county or 'e.g., Vancouver / Victoria'}), confirm Plaintiff & Defendant names.",
+            "Screen 4 - Upload Documents: Upload each official prescribed PDF in the exact order shown in Section 2 below.",
+            "Screen 5 - Fee & Submit: Pay the CSO Registry Fee or attach your Rule 20-5 Indigent Status Order, then click Submit.",
         ]
     else:
+        county_lbl = f"{case.county} County" if case.county else "Your Texas County"
+        if is_eviction and not is_def:
+            loc_str = f"{county_lbl} - Justice of the Peace (Precinct where property is located; Tex. Prop. Code 24.004)"
+            cat_str = "Civil - Landlord/Tenant (or Eviction)  |  Case Type: Eviction / Forcible Detainer"
+        elif is_family:
+            fam_sub = (case.family_subtrack or "divorce").lower()
+            loc_str = f"{county_lbl} - District Court"
+            cat_str = (
+                "Family - Parent-Child Relationship (SAPCR)"
+                if fam_sub == "sapcr"
+                else ("Family - Protective Order / TRO" if fam_sub == "tro_po" else "Family - Marriage Relationship (Divorce)")
+            )
+        else:
+            loc_str = f"{county_lbl} - {_tier_label(jur, tier)}"
+            cat_str = "Civil - Small Claims / Debt Claim" if is_jp else "Civil - Contract / Injury / Other Civil"
+        filing_type_str = "EFileAndServe (eServe opposing party)" if is_def else "EFile (eFileOnly - DO NOT pick EFileAndServe)"
+        plt_str = ", ".join(plts) if plts else "Plaintiff (from your caption)"
+        def_str = ", ".join(defs) if defs else "Defendant (from your caption)"
         screens = [
-            "Screen 1 — Sign In: Open https://www.efiletexas.gov/ -> Sign in (or register free Self-Represented / Filer account).",
-            f"Screen 2 — Start Filing: Click '{'File Into Existing Case' if (is_def or case.cause_number) else 'Start a New Case'}' -> Select County ({case.county or 'your Texas county'}) & {_tier_label(jur, tier)}.",
-            "Screen 3 — Case Info & Parties: Enter Plaintiff and Defendant legal names exactly as shown in your caption (leave Cause # blank on new cases).",
-            "Screen 4 — Filings Tab: Add each PDF from this .zip in the exact order in Section 2, matching the Filing Code shown for each document.",
-            "Screen 5 — Fees & Submit: Select your payment account OR attach Statement of Inability (TRCP 145), verify Summary, and click Submit.",
+            "Screen 1 - Sign In: Open https://www.efiletexas.gov/ -> Sign in (or register free Self-Represented account).",
+            f"Screen 2 - Case Setup: Click '{'File Into Existing Case' if (is_def or case.cause_number) else 'Start a New Case'}' -> Location: {loc_str} -> Category: {cat_str}.",
+            f"Screen 3 - Parties (Copy Verbatim): Plaintiff/Petitioner: {plt_str}  |  Defendant/Respondent: {def_str}.",
+            f"Screen 4 - Filings Tab: Set Filing Type = {filing_type_str}. Upload each PDF from Section 2 using the exact Filing Code & Lead/Attachment role shown.",
+            f"Screen 5 - Optional Services, Payment & Submit: {'Select Service Contacts for eService.' if is_def else f'Add Optional Services -> Constable Service x {constable_qty} (Skip Service Contacts).'} Choose Payment Account ({'Waiver + attach TRCP 145 PDF' if waiver else 'Credit Card / eCheck'}) -> Submit.",
         ]
     for s in screens:
-        h = 22.0 if len(s) > 98 else 14.5
-        page.insert_textbox(fitz.Rect(MARGIN_X + 6, y, PAGE_W - MARGIN_X - 4, y + h), f"• {s}", fontsize=8.4, fontname="helv", color=TEXT_DARK)
-        y += h + 2.0
-    y += 6.0
+        h = 24.0 if len(s) > 96 else 14.5
+        page.insert_textbox(fitz.Rect(MARGIN_X + 6, y, PAGE_W - MARGIN_X - 4, y + h), f"- {s}", fontsize=8.1, fontname="helv", color=TEXT_DARK)
+        y += h + 1.5
+    y += 4.0
 
     # ── SECTION 2: UPLOAD ORDER & FILING CODES ──
-    y = _section_bar("2.", "EXACT UPLOAD ORDER & PORTAL FILING CODES", y)
-    col_x = [MARGIN_X, MARGIN_X + 218, MARGIN_X + 286, PAGE_W - MARGIN_X]
+    y = _section_bar("2.", "EXACT UPLOAD ORDER, ROLE & eFILETEXAS FILING CODES", y)
+    col_x = [MARGIN_X, MARGIN_X + 214, MARGIN_X + 286, PAGE_W - MARGIN_X]
     # Table header
     page.draw_rect(fitz.Rect(MARGIN_X, y, PAGE_W - MARGIN_X, y + 17), color=BORDER, fill=NAVY, width=0.5)
     page.insert_text((col_x[0] + 6, y + 12), "FILE IN THIS .ZIP (UPLOAD ORDER)", fontsize=7.8, fontname="hebo", color=WHITE)
-    page.insert_text((col_x[1] + 5, y + 12), "TYPE", fontsize=7.8, fontname="hebo", color=WHITE)
-    page.insert_text((col_x[2] + 5, y + 12), "EXACT PORTAL FILING CODE / RULE", fontsize=7.8, fontname="hebo", color=WHITE)
+    page.insert_text((col_x[1] + 5, y + 12), "UPLOAD AS", fontsize=7.8, fontname="hebo", color=WHITE)
+    page.insert_text((col_x[2] + 5, y + 12), "EXACT eFILETEXAS FILING CODE / RULE", fontsize=7.8, fontname="hebo", color=WHITE)
     y += 17.0
 
     for idx, sp in enumerate(ordered_specs):
-        row_h = 22.0
+        row_h = 20.0
         bg = WHITE if idx % 2 == 0 else LIGHT_BG
         page.draw_rect(fitz.Rect(MARGIN_X, y, PAGE_W - MARGIN_X, y + row_h), color=BORDER, fill=bg, width=0.45)
-        code_txt = filing_code if idx == 0 and filing_code else sp["portal_code"]
-        page.insert_text((col_x[0] + 6, y + 14), _clip(sp["zip_name"], 38), fontsize=7.9, fontname="hebo", color=TEXT_DARK)
-        page.insert_text((col_x[1] + 5, y + 14), sp["role_tag"], fontsize=7.6, fontname="hebo", color=NAVY)
-        page.insert_text((col_x[2] + 5, y + 14), _clip(f"{code_txt} ({sp['rule']})", 46), fontsize=7.8, fontname="helv", color=TEXT_DARK)
+        is_lead_row = sp["role_tag"] in ("LEAD", "LEAD DOC")
+        code_txt = filing_code if is_lead_row and filing_code else sp["portal_code"]
+        page.insert_text((col_x[0] + 6, y + 13), _clip(sp["zip_name"], 38), fontsize=7.7, fontname="hebo", color=TEXT_DARK)
+        page.insert_text((col_x[1] + 5, y + 13), _clip(sp["role_tag"], 12), fontsize=7.4, fontname="hebo", color=NAVY)
+        page.insert_text((col_x[2] + 5, y + 13), _clip(f"{code_txt} ({sp['rule']})", 48), fontsize=7.6, fontname="helv", color=TEXT_DARK)
         y += row_h
-    y += 10.0
+    y += 8.0
 
     # ── SECTION 3: FEE & SERVICE METHOD ──
-    y = _section_bar("3.", "FEE / WAIVER & SERVICE SELECTION", y)
+    y = _section_bar("3.", "PAYMENT ACCOUNT & SERVICE RULES", y)
     if is_bc:
         fee_txt = (
             "Rule 20-5 Indigent Status Order (attach signed order / application to waive BCSC registry fees)."
             if waiver
-            else ("BC CSO Response Filing Fee (~$25 CAD + CSO fee)." if is_def else "BC CSO Notice of Civil Claim Registry Fee (~$200 CAD + CSO fee).")
+            else ("BC CSO Response Filing Fee." if is_def else "BC CSO Notice of Civil Claim Registry Fee.")
         )
         svc_txt = {
-            "constable": "Personal Service (BCSC Rule 4-3) — complete Form 15 Affidavit of Personal Service after serving.",
-            "process_server": "BC Process Server (BCSC Rule 4-3) — obtain signed Form 15 Affidavit of Personal Service.",
-            "eservice": "Ordinary Service (BCSC Rule 4-2) — for post-appearance documents / Response.",
-        }.get(service_method, "Personal Service (BCSC Rule 4-3 · Form 15)")
+            "constable": "Personal Service (BCSC Rule 4-3) - complete Form 15 Affidavit of Personal Service after serving.",
+            "process_server": "BC Process Server (BCSC Rule 4-3) - obtain signed Form 15 Affidavit of Personal Service.",
+            "eservice": "Ordinary Service (BCSC Rule 4-2) - for post-appearance documents / Response.",
+        }.get(service_method, "Personal Service (BCSC Rule 4-3)")
     else:
         fee_txt = (
-            "TRCP 145 Statement of Inability to Afford Court Costs — attach PDF #4 (or #3 in JP/Answer) as a separate filing in the same envelope ($0 upfront)."
+            "Payment Account: WAIVER - Attach Statement_of_Inability_TRCP145.pdf as a separate Lead Document (Filing Code: Statement of Inability to Afford Costs)."
             if waiver
-            else ("$0 Answer Filing Fee (Standard Texas Answer)." if is_def else ("Justice Court Filing Fee (~$54+ plus Constable service fee)." if is_jp else "County / District Court Filing Fee (~$350+ plus citation & service fees)."))
+            else (
+                "Standard Answer Filing (0 extra forms; no payment account required)."
+                if is_def
+                else "Payment Account: Credit Card / eCheck (0 extra forms; paid at eFileTexas checkout)."
+            )
         )
-        svc_txt = {
-            "constable": "County Constable / Sheriff (TRCP 103) — request Citation Issuance with Petition.",
-            "process_server": "JBCC-Certified Process Server (TRCP 103) — request Citation returned to you for server.",
-            "eservice": "eFileTexas Electronic Service (TRCP 21a) — select opposing party/counsel in eService tab.",
-        }.get(service_method, "County Constable / Sheriff (TRCP 103)")
+        if is_def:
+            svc_txt = "eService (TRCP 21a) - Choose EFileAndServe and select opposing party's Service Contact."
+        elif is_eviction:
+            svc_txt = (
+                f"Constable / Sheriff ONLY (TRCP 510.4(d)(1)) - Choose EFile (eFileOnly) -> Optional Services -> Constable Service x {constable_qty}. "
+                "Paid upfront by Plaintiff (or waived under TRCP 145); losing party pays costs & service fees in final judgment (TRCP 131 & 510.8(b))."
+            )
+        else:
+            svc_txt = (
+                f"{'JBCC-Certified Process Server (Issue Citation)' if service_method == 'process_server' else f'Constable / Sheriff (Optional Services -> Constable Service x {constable_qty})'} "
+                "(TRCP 103) - Choose EFile (eFileOnly). Paid upfront by Plaintiff (Constable waived under TRCP 145); losing party pays costs in final judgment (TRCP 131)."
+            )
 
     box3 = fitz.Rect(MARGIN_X, y, PAGE_W - MARGIN_X, y + 72)
     page.draw_rect(box3, color=BORDER, fill=LIGHT_BG, width=0.6)
     page.insert_textbox(
-        fitz.Rect(MARGIN_X + 8, y + 6, PAGE_W - MARGIN_X - 8, y + 38),
-        f"FEE PATH: {fee_txt}",
-        fontsize=8.2,
+        fitz.Rect(MARGIN_X + 8, y + 6, PAGE_W - MARGIN_X - 8, y + 34),
+        f"PAYMENT ACCOUNT: {fee_txt}",
+        fontsize=8.0,
         fontname="helv",
         color=TEXT_DARK,
     )
     page.insert_textbox(
-        fitz.Rect(MARGIN_X + 8, y + 39, PAGE_W - MARGIN_X - 8, y + 69),
+        fitz.Rect(MARGIN_X + 8, y + 35, PAGE_W - MARGIN_X - 8, y + 70),
         f"SERVICE METHOD: {svc_txt}",
-        fontsize=8.2,
+        fontsize=8.0,
         fontname="helv",
         color=TEXT_DARK,
     )
-    y += 80.0
+    y += 78.0
 
     # ── SECTION 4: WHAT RECEIPT TO BRING BACK TO COURTFORGE ──
     y = _section_bar("4.", "WHAT RECEIPT TO BRING BACK TO COURTFORGE (UNLOCKS SERVICE)", y)

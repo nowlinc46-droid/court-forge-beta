@@ -1176,6 +1176,19 @@ def download_attorney_handoff_zip(case_id: str, db: Session = Depends(get_db)):
     import fitz
 
     case = _case(db, case_id)
+    from cf2 import routes_m4
+
+    kit_gate = routes_m4._s08_kit_gate_info(db, case)
+    if kit_gate["kit_locked"]:
+        raise HTTPException(
+            402,
+            {
+                "code": "PAYMENT_REQUIRED",
+                "detail": f"{kit_gate['kit_track_label']} Attorney Review Handoff ({kit_gate['kit_price_display']} one-time) requires kit unlock.",
+                "price_display": kit_gate["kit_price_display"],
+                "checkout_url": kit_gate["kit_checkout_url"],
+            },
+        )
     jur = (case.jurisdiction or "TX").upper()
     is_bc = jur == "BC"
     parties = list(db.scalars(select(Party).where(Party.case_id == case.id)).all())
@@ -1222,21 +1235,81 @@ def download_attorney_handoff_zip(case_id: str, db: Session = Depends(get_db)):
 
     y += 14.0
     page.insert_textbox(
-        fitz.Rect(m, y, 612 - m, y + 90),
+        fitz.Rect(m, y, 612 - m, y + 76),
         "CONTENTS OF THIS HANDOFF BUNDLE:\n"
-        "  00_ATTORNEY_REVIEW_COVER_MEMO.pdf — This 1-page clerical overview\n"
-        "  01_CourtForge_Case_Binder.pdf — Full hyperlinked, Bates-stamped Case Binder of user-accepted records\n"
-        "  02_Portal_Step_Card.pdf — Portal filing checklist & upload order\n\n"
+        "  00_ATTORNEY_REVIEW_COVER_MEMO.pdf - This 1-page clerical overview & TX attorney referral directory\n"
+        "  01_CourtForge_Case_Binder.pdf - Full hyperlinked, Bates-stamped Case Binder of user-accepted records\n"
+        "  02_Portal_Step_Card.pdf - Portal filing checklist, dropdowns & upload order\n\n"
         "Prepared by a self-represented litigant using CourtForge for optional unbundled attorney review (Non-UPL).",
-        fontsize=8.8,
+        fontsize=8.6,
         fontname="helv",
         color=(0.20, 0.24, 0.30),
     )
+    y += 82.0
+
+    # Free & Low-Cost Attorney Referral Directory (Clickable PDF links + printable URLs)
+    if not is_bc:
+        tx_resources = [
+            (
+                "State Bar of Texas - Lawyer Referral & Information Service (LRIS)  |  1-800-252-9690",
+                "https://www.texasbar.com/lris",
+                "Low-cost ~30-minute consultation with a licensed Texas attorney (also ask about Modest Means).",
+            ),
+            (
+                "TexasLawHelp.org - Free Legal Help Finder (by Texas County)",
+                "https://texaslawhelp.org/legal-help/legal-help-finder",
+                "Find free legal aid & clinics (Lone Star Legal Aid, Legal Aid of NorthWest TX, TX RioGrande Legal Aid).",
+            ),
+            (
+                "Texas Free Legal Answers (State Bar of Texas / ABA)",
+                "https://texas.freelegalanswers.org",
+                "Free online Q&A answered by volunteer licensed Texas attorneys for income-qualifying Texans.",
+            ),
+            (
+                "Texas Legal Services Center (TLSC)",
+                "https://www.tlsc.org",
+                "Free statewide civil, housing/eviction, and family law legal advice hotlines.",
+            ),
+        ]
+        box_h = 26.0 + len(tx_resources) * 38.0
+        if y + box_h > 760.0:
+            y = max(460.0, 760.0 - box_h)
+        page.draw_rect(
+            fitz.Rect(m, y, 612 - m, y + box_h),
+            color=(0.76, 0.60, 0.24),
+            fill=(0.99, 0.98, 0.94),
+            width=1.0,
+        )
+        page.insert_text(
+            (m + 10, y + 16),
+            "WHERE TO FIND FREE OR LOW-COST TEXAS ATTORNEY REVIEW (CLICKABLE LINKS):",
+            fontsize=8.8,
+            fontname="hebo",
+            color=(0.11, 0.21, 0.36),
+        )
+        ry = y + 32.0
+        for title, url, desc in tx_resources:
+            page.insert_text((m + 10, ry), title, fontsize=8.3, fontname="hebo", color=(0.11, 0.21, 0.36))
+            url_rect = fitz.Rect(m + 10, ry + 3, 612 - m - 10, ry + 15)
+            page.insert_text((m + 10, ry + 12), url, fontsize=8.0, fontname="helv", color=(0.06, 0.32, 0.68))
+            page.insert_link({"kind": fitz.LINK_URI, "from": url_rect, "uri": url})
+            page.insert_text((m + 10, ry + 23), desc, fontsize=7.6, fontname="helv", color=(0.25, 0.29, 0.35))
+            ry += 38.0
+
     memo_bytes = memo_doc.tobytes()
 
     binder_bytes, _ = binder_compiler.compile_case_binder_pdf(db, case)
-    tier = (case.court_tier or ("supreme" if is_bc else "county")).lower()
-    ordered_specs = departure_packet.resolve_ordered_packet_specs(jur, case.role or "plaintiff", tier, case.fee_path or "pay_fee")
+    track = (case.track or "civil").lower()
+    ev_meta = (case.m6_state or {}).get("eviction") or {}
+    subtrack = (
+        str(ev_meta.get("subtrack") or "landlord_eviction").lower()
+        if track == "eviction"
+        else (case.family_subtrack or "").lower()
+    )
+    tier = (case.court_tier or ("supreme" if is_bc else ("jp" if track == "eviction" else "county"))).lower()
+    ordered_specs = departure_packet.resolve_ordered_packet_specs(
+        jur, case.role or "plaintiff", tier, case.fee_path or "pay_fee", track=track, family_subtrack=subtrack
+    )
     step_card_bytes = departure_packet.build_step_card_pdf(
         case=case,
         parties=parties,

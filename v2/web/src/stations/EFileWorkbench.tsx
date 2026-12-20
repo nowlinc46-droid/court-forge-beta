@@ -116,7 +116,6 @@ export function EFileWorkbench(props: {
   const [notice, setNotice] = useState("");
   const [criminalSummary, setCriminalSummary] = useState<CriminalSummaryData | null>(null);
   const [evictionSummary, setEvictionSummary] = useState<EvictionSummaryData | null>(null);
-  const [companionOpen, setCompanionOpen] = useState(false);
   const [packetListOpen, setPacketListOpen] = useState(false);
 
   const id = caseData?.id ?? "";
@@ -753,81 +752,6 @@ export function EFileWorkbench(props: {
             ) : null}
           </div>
 
-          {/* Spec v5.7 Foundational Companion Proof Drops (never green Original Petition alone) */}
-          {!isDef && !isBc && (s08?.packet_gates ?? []).length > 0 ? (
-            <div
-              style={{
-                padding: "9px 10px",
-                borderRadius: 9,
-                background: "rgba(255,255,255,0.03)",
-                border: "1px solid rgba(148,163,184,0.22)",
-                display: "flex",
-                flexDirection: "column",
-                gap: 7,
-                fontSize: 12,
-              }}
-            >
-              <button
-                type="button"
-                className="chip chip-mini"
-                style={{ alignSelf: "flex-start" }}
-                onClick={() => setCompanionOpen((v) => !v)}
-              >
-                {companionOpen ? "▾ 📎 Companion Proof Uploads" : "▸ 📎 Companion Proof Uploads"}
-              </button>
-              {companionOpen ? (
-                <>
-                  {(
-                    [
-                      ...(!isJp ? [["civil_case_info_sheet", "Civil Case Information Sheet (TRCP 78a)", "civil_case_info_sheet"]] : []),
-                      [
-                        feeMode === "fee_waiver" ? "inability_statement" : "fee_receipt",
-                        feeMode === "fee_waiver" ? "Signed Statement of Inability" : "Filing Fee Payment Receipt",
-                        "fee_or_inability",
-                      ],
-                      ["petition_exhibits", "Petition Exhibits (optional, separate from S04 Vault)", "petition_exhibits"],
-                    ] as [string, string, string][]
-                  ).map(([docKind, lbl, gateId]) => {
-                    const row = (s08?.packet_gates ?? []).find((g) => g.id === gateId);
-                    const statusLabel = !row?.status || row.status === "UNTESTED" ? "Not Uploaded" : row.status;
-                    return (
-                      <div key={docKind} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                        <div style={{ display: "flex", justifyContent: "space-between", gap: 6, alignItems: "center" }}>
-                          <span>
-                            {row?.satisfied ? "✓ " : "○ "}
-                            <b>{lbl}</b>
-                          </span>
-                          <span className="rule" style={{ fontSize: 10.5 }}>
-                            {statusLabel}
-                          </span>
-                        </div>
-                        <DropZone
-                          busy={busy}
-                          label={`Drop ${lbl} (.pdf / photo)`}
-                          accept=".pdf,.txt,image/*"
-                          onFile={async (f) => {
-                            setBusy(true);
-                            setErr("");
-                            try {
-                              const next = await api.uploadS08Companion(id, docKind, f);
-                              setS08(next);
-                              setNotice(next.notice);
-                              bumpGate();
-                            } catch (e) {
-                              setErr(e instanceof ApiError ? e.message : "Could not upload companion document.");
-                            } finally {
-                              setBusy(false);
-                            }
-                          }}
-                        />
-                      </div>
-                    );
-                  })}
-                </>
-              ) : null}
-            </div>
-          ) : null}
-
           {/* Visible Case Ledger Total BEFORE the scanner judges (Civil Track Only) */}
           {!isFamilyTrack && !isCriminalTrack && !isEvictionTrack ? (
           <div
@@ -1233,69 +1157,73 @@ export function EFileWorkbench(props: {
               🎙️ Open My Clerk Kiosk (Intake &amp; Redact)
             </button>
           ) : null}
-          <button
-            type="button"
-            className="chip chip-mini chip-on"
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              setErr("");
-              try {
-                const res = await fetch(`/api/v2/cases/${id}/binder.pdf`, { credentials: "include" });
-                if (res.status === 402) {
-                  const j = await res.json().catch(() => ({ detail: "Full Civil Suite & Compiled Case Binder requires checkout ($100.00)." }));
-                  setErr(`🔒 ${j.detail || "Full Civil Suite & Compiled Case Binder requires checkout ($100.00) — complete your checkout or preview first."}`);
-                  return;
-                }
-                if (!res.ok) throw new Error("Could not compile Case Binder PDF.");
-                const blob = await res.blob();
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement("a");
-                a.href = url;
-                a.download = isBc ? `CourtForge_BC_Case_Binder_${id.slice(0, 8)}.pdf` : `CourtForge_TX_Case_Binder_${id.slice(0, 8)}.pdf`;
-                document.body.appendChild(a);
-                a.click();
-                a.remove();
-                URL.revokeObjectURL(url);
-                setNotice("✓ Interactive Bates-Stamped Case Binder (.pdf) downloaded.");
-              } catch (e) {
-                setErr(e instanceof Error ? e.message : "Could not compile Case Binder PDF.");
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            📘 Compile Case Binder (.pdf)
-          </button>
-          <button
-            type="button"
-            className="chip chip-mini"
-            disabled={busy}
-            title="Prepares a 3-copy (Judge + Opposing + Litigant) tabbed court binder print & ship order or FedEx Office spec sheet"
-            onClick={async () => {
-              setBusy(true);
-              setErr("");
-              try {
-                const res = await api.orderPrintBinders(id, 3);
-                setNotice(`✓ ${res.notice}`);
-                window.open(res.spec_pdf_url, "_blank", "noopener,noreferrer");
-              } catch (e) {
-                setErr(e instanceof ApiError ? e.message : "Could not prepare Print & Ship binder order.");
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            🖨️ Print &amp; Ship 3 Court Binders
-          </button>
-          <a
-            className="chip chip-mini doc-link"
-            href={`/api/v2/cases/${id}/services/attorney-handoff.zip`}
-            download
-            title="Exports Cover Memo + Bates Case Binder + Portal Step Card for optional 1-hour unbundled attorney review"
-          >
-            🤝 Export Attorney Review Handoff (.zip)
-          </a>
+          {s08?.kit_locked ? (
+            <>
+              <a
+                className="chip chip-mini doc-link"
+                href={s08.kit_checkout_url || "https://whop.com/courtforge-pro-se-courthouse/"}
+                target="_blank"
+                rel="noreferrer"
+                title={`Unlock ${s08.kit_track_label || "Texas"} Kit (${s08.kit_price_display || "$49.00"} one-time) to download Case Binder`}
+              >
+                🔒 Case Binder (.pdf)
+              </a>
+              <a
+                className="chip chip-mini doc-link"
+                href={s08.kit_checkout_url || "https://whop.com/courtforge-pro-se-courthouse/"}
+                target="_blank"
+                rel="noreferrer"
+                title={`Unlock ${s08.kit_track_label || "Texas"} Kit (${s08.kit_price_display || "$49.00"} one-time) to export Attorney Review Handoff`}
+              >
+                🔒 Attorney Review Handoff (.zip)
+              </a>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="chip chip-mini chip-on"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setErr("");
+                  try {
+                    const res = await fetch(`/api/v2/cases/${id}/binder.pdf`, { credentials: "include" });
+                    if (res.status === 402) {
+                      const j = await res.json().catch(() => ({ detail: "Compiled Case Binder requires your track kit unlock." }));
+                      setErr(`🔒 ${j.detail || "Compiled Case Binder requires your track kit unlock."}`);
+                      return;
+                    }
+                    if (!res.ok) throw new Error("Could not compile Case Binder PDF.");
+                    const blob = await res.blob();
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = isBc ? `CourtForge_BC_Case_Binder_${id.slice(0, 8)}.pdf` : `CourtForge_TX_Case_Binder_${id.slice(0, 8)}.pdf`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    URL.revokeObjectURL(url);
+                    setNotice("✓ Interactive Bates-Stamped Case Binder (.pdf) downloaded.");
+                  } catch (e) {
+                    setErr(e instanceof Error ? e.message : "Could not compile Case Binder PDF.");
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                📘 Compile Case Binder (.pdf)
+              </button>
+              <a
+                className="chip chip-mini doc-link"
+                href={`/api/v2/cases/${id}/services/attorney-handoff.zip`}
+                download
+                title="Exports Cover Memo (with TX Free/Low-Cost Attorney Directory) + Bates Case Binder + Portal Step Card"
+              >
+                🤝 Export Attorney Review Handoff (.zip)
+              </a>
+            </>
+          )}
         </div>
         {props.onNextStep ? (
           <button
