@@ -88,7 +88,7 @@ def _google_client_id() -> str:
     return (os.getenv("GOOGLE_CLIENT_ID") or "").strip()
 
 
-DEFAULT_DEV_EMAILS = {"nowlinc46@gmail.com"}
+DEFAULT_DEV_EMAILS = {"nowlinc46@gmail.com", "cliftonnowlin5150@gmail.com"}
 
 
 def dev_emails() -> set[str]:
