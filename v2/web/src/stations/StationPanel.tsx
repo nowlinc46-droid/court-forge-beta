@@ -33,7 +33,7 @@ export function StationPanel(props: {
   onClose?: () => void;
   onOpenEduScreen?: (stationId: string) => void;
 }) {
-  const { caseData, viewing, setCase, view, gateTick, isDev } = useUi();
+  const { caseData, viewing, setCase, view, gateTick } = useUi();
   const s = stationById(viewing);
   const status = statusOf(caseData, viewing);
   const heard = !!caseData?.edu_heard.includes(viewing);
@@ -129,11 +129,11 @@ export function StationPanel(props: {
   return (
     <aside className="panel" aria-label={`Station ${s.n}`}>
       <div className="panel-top">
-        {(import.meta.env.DEV || isDev) && prevStationId ? (
+        {prevStationId ? (
           <button
             type="button"
             className="chip chip-mini"
-            title={`Dev: jump back to ${prevStationId}`}
+            title={`Go back to ${prevStationId}`}
             onClick={() => view(prevStationId)}
           >
             ← {prevStationId}

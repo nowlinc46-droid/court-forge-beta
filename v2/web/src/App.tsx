@@ -866,9 +866,28 @@ export function App() {
                 <span style={{ fontSize: 12, letterSpacing: 1.2, color: "#e8c46b", fontWeight: 700 }}>
                   🖥️ DESK COMPUTER · eFILE WORKBENCH
                 </span>
-                <button type="button" className="chip chip-mini" onClick={() => setPanelOpen(false)}>
-                  ✕ Back to Room
-                </button>
+                <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                  <button
+                    type="button"
+                    className="chip chip-mini"
+                    onClick={() => {
+                      view("S04");
+                      setPanelOpen(true);
+                    }}
+                  >
+                    ← Evidence Vault
+                  </button>
+                  <button
+                    type="button"
+                    className="chip chip-mini"
+                    onClick={() => {
+                      setPanelOpen(false);
+                      setHallView(true);
+                    }}
+                  >
+                    🏛️ Grand Hall
+                  </button>
+                </div>
               </div>
               <div style={{ padding: "16px 20px" }}>
                 <EFileWorkbench
@@ -891,7 +910,10 @@ export function App() {
           )
         ) : viewing === "S03" ? (
           <WallCalendarModal
-            onClose={() => setPanelOpen(false)}
+            onClose={() => {
+              setPanelOpen(false);
+              setHallView(true);
+            }}
             onNextStep={() => {
               view("S04");
               setPanelOpen(true);
@@ -942,9 +964,28 @@ export function App() {
                 <span style={{ fontSize: 12, letterSpacing: 1.2, color: "#e8c46b", fontWeight: 700 }}>
                   📂 CASE EVIDENCE BINDER · 500 MB VAULT
                 </span>
-                <button type="button" className="chip chip-mini" onClick={() => setPanelOpen(false)}>
-                  ✕ Back to Room
-                </button>
+                <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                  <button
+                    type="button"
+                    className="chip chip-mini"
+                    onClick={() => {
+                      view("S03");
+                      setPanelOpen(true);
+                    }}
+                  >
+                    ← Clocks (S03)
+                  </button>
+                  <button
+                    type="button"
+                    className="chip chip-mini"
+                    onClick={() => {
+                      setPanelOpen(false);
+                      setHallView(true);
+                    }}
+                  >
+                    🏛️ Grand Hall
+                  </button>
+                </div>
               </div>
               <div style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 14 }}>
                 <S04Vault locked={false} />

@@ -465,7 +465,7 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
               📅 Add to Phone Calendar
             </a>
             <button type="button" className="chip chip-mini" onClick={props.onClose}>
-              ✕ Back to Room
+              🏛️ Grand Hall
             </button>
           </div>
         </div>
