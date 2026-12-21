@@ -1657,12 +1657,12 @@ def run_clerical_intake_debrief(
         raw_json = det_json
         verified = filter_and_verify_debrief(raw_json, safe_text, llm_free_rein=False)
     else:
-        # LLM has free rein on raw statement parsing — DO NOT pollute Gemini's clean output
-        # with regex fragments; only attach deterministic statutory clock math (DTPA +60d, Ch. 38 +30d).
+        # Enforce strict source-text grounding on LLM extractions (no unsupported/invented facts);
+        # also attach deterministic statutory clock math (DTPA +60d, Ch. 38 +30d) when missing.
         if not raw_json.get("statutory_deadlines") and det_json.get("statutory_deadlines"):
             raw_json = dict(raw_json)
             raw_json["statutory_deadlines"] = det_json["statutory_deadlines"]
-        verified = filter_and_verify_debrief(raw_json, safe_text, llm_free_rein=True)
+        verified = filter_and_verify_debrief(raw_json, safe_text, llm_free_rein=False)
 
     # Pull 100% verbatim-quoted public judicial standards strictly from the read-only .gov SQLite Rule Pack
     from app.services.rule_packs import role4_search_state_rules

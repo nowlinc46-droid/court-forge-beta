@@ -67,8 +67,13 @@ def test_whop_paywall_blocks_unpaid_and_webhook_auto_unlocks(monkeypatch: pytest
         assert good.json()["product_kind"] == "municipal_kit"
         assert good.json()["unlocked_cases"] >= 1
 
-        # 5. Summary & .zip kit now unlock automatically!
+        # 5. Summary & .zip kit now unlock automatically (after confirming ticket facts)!
         s2 = client.get(f"/api/v2/cases/{cid}/municipal/summary")
         assert s2.status_code == 200
         assert s2.json()["kit_unlocked"] is True
+        # Unconfirmed ticket cannot claim statutory eligibility for deferred yet
+        doors_unconfirmed = {d["id"]: d for d in s2.json()["doors"]}
+        assert doors_unconfirmed["deferred"]["eligible"] is False
+        assert doors_unconfirmed["deferred"]["needs_confirmation"] is True
+        client.put(f"/api/v2/cases/{cid}/municipal/meta", json={"ticket_confirmed": True})
         assert client.get(f"/api/v2/cases/{cid}/municipal/kit.zip?door=deferred").status_code == 200

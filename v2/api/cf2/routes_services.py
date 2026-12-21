@@ -734,6 +734,53 @@ async def parse_served_petition_pdf(
     }
 
 
+@router.get("/services/served-petition/pending")
+def get_pending_served_petition(case_id: str, db: Session = Depends(get_db)):
+    """Rehydrate the latest unconfirmed PENDING served-petition parse so reopening Intake never loses it."""
+    case = _case(db, case_id)
+    orders = list(
+        db.scalars(
+            select(ServiceOrder)
+            .where(
+                ServiceOrder.case_id == case.id,
+                ServiceOrder.service_kind == "served_petition_parse",
+                ServiceOrder.status == "pending",
+            )
+            .order_by(ServiceOrder.created_at.desc())
+        ).all()
+    )
+    if not orders:
+        return {"pending": None}
+    order = orders[0]
+    payload = dict(order.payload or {})
+    pending_fields = list(payload.get("pending_fields") or [])
+    return {
+        "pending": {
+            "order_id": order.id,
+            "status": "pending",
+            "filename": payload.get("filename") or "served_petition.pdf",
+            "pending_fields": pending_fields,
+            "notice": (
+                f"Pending review restored: {len(pending_fields)} field(s) awaiting your explicit ✓ Accept."
+                if pending_fields
+                else "Served papers stored as pending — confirm to file them into your Evidence Vault."
+            ),
+        }
+    }
+
+
+@router.post("/services/served-petition/dismiss")
+def dismiss_served_petition_parse(case_id: str, body: dict, db: Session = Depends(get_db)):
+    """Dismiss an unconfirmed PENDING served-petition parse without writing any fields to the case."""
+    case = _case(db, case_id)
+    oid = str((body or {}).get("order_id") or "").strip()
+    order = db.get(ServiceOrder, oid) if oid else None
+    if order and order.case_id == case.id and order.service_kind == "served_petition_parse":
+        order.status = "dismissed"
+        db.commit()
+    return {"ok": True}
+
+
 @router.post("/services/served-petition/commit")
 def commit_served_petition_parse(
     case_id: str,

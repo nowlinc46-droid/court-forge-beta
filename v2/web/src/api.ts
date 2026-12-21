@@ -1123,6 +1123,10 @@ export const api = {
     fd.append("file", file);
     return call<PendingParseResult>(`/cases/${id}/services/served-petition/parse`, { method: "POST", body: fd });
   },
+  getPendingServedPetition: (id: string) =>
+    call<{ pending: PendingParseResult | null }>(`/cases/${id}/services/served-petition/pending`),
+  dismissServedPetition: (id: string, order_id: string) =>
+    call<{ ok: boolean }>(`/cases/${id}/services/served-petition/dismiss`, json("POST", { order_id })),
   commitServedPetition: (id: string, order_id: string, accepted_fields: { field: string; value: string }[]) =>
     call<{ order_id: string; status: string; written: string[]; notice: string }>(
       `/cases/${id}/services/served-petition/commit`,

@@ -126,6 +126,12 @@ def evaluate_municipal_summary(
     over_25 = bool(meta.get("over_25_or_95"))
     work_zone = bool(meta.get("work_zone_workers"))
     dsc_12m = bool(meta.get("dsc_last_12m"))
+    facts_confirmed = bool(meta.get("ticket_confirmed"))
+    missing_facts: list[str] = []
+    if not facts_confirmed:
+        missing_facts.append(
+            "Confirm your citation details (offense type, CDL status, speed ≥25 over / ≥95 mph, and work-zone status) before confirming statutory eligibility."
+        )
 
     cit_date = _parse_iso(meta.get("citation_date"))
     app_date = _parse_iso(meta.get("appearance_date"))
@@ -142,6 +148,8 @@ def evaluate_municipal_summary(
 
     # Statutory DSC disqualifiers (Tex. Code Crim. Proc. Ch. 45A, Arts. 45A.351–45A.359, eff. Jan 1, 2025)
     dsc_disqualifiers: list[str] = []
+    if missing_facts:
+        dsc_disqualifiers.extend(missing_facts)
     if subtrack == "paperwork":
         dsc_disqualifiers.append("Driving Safety Course (CCP Art. 45A.351) applies to moving violations — for expired registration or DL paperwork, use 20-Working-Day Compliance Dismissal instead.")
     if has_cdl:
@@ -154,12 +162,16 @@ def evaluate_municipal_summary(
         dsc_disqualifiers.append("Only one Driving Safety Course dismissal is allowed per 12-month period (CCP Art. 45A.352(b)).")
 
     deferred_disqualifiers: list[str] = []
+    if missing_facts:
+        deferred_disqualifiers.extend(missing_facts)
     if has_cdl:
         deferred_disqualifiers.append("CDL holders are generally ineligible for Deferred Disposition on moving violations (CCP Art. 45A.301).")
     if work_zone:
         deferred_disqualifiers.append("Construction zone offenses with workers present are generally ineligible for Deferred Disposition (CCP Art. 45A.301).")
 
     compliance_disqualifiers: list[str] = []
+    if missing_facts:
+        compliance_disqualifiers.extend(missing_facts)
     if subtrack != "paperwork":
         compliance_disqualifiers.append("20-Working-Day Compliance Dismissal applies to fixable paperwork defects (expired registration, expired DL, or fail to display DL) — not speeding/moving violations.")
 
@@ -170,6 +182,7 @@ def evaluate_municipal_summary(
             "rule": "Tex. Code Crim. Proc. Arts. 45A.301–45A.307",
             "plea": "No Contest (Nolo Contendere) or Guilty",
             "eligible": len(deferred_disqualifiers) == 0,
+            "needs_confirmation": bool(missing_facts),
             "disqualifiers": deferred_disqualifiers,
             "badge": "MOST POPULAR · OFF RECORD",
             "summary": "Ask the Judge/Clerk for a 90–180 day probation period (no new moving violations). Complete it cleanly and the ticket is DISMISSED under Art. 45A.305 — zero points, never reported to TX DPS or insurance.",
@@ -187,6 +200,7 @@ def evaluate_municipal_summary(
             "rule": "Tex. Code Crim. Proc. Arts. 45A.351–45A.359",
             "plea": "No Contest (Nolo Contendere) or Guilty",
             "eligible": len(dsc_disqualifiers) == 0 and subtrack != "paperwork",
+            "needs_confirmation": bool(missing_facts),
             "disqualifiers": dsc_disqualifiers,
             "badge": "STATUTORY RIGHT · OFF RECORD",
             "summary": "Finish a 6-hour TDLR-approved online course within 90 days + submit your TX DPS Type 3A driving record → DISMISSED off your record and insurance (Arts. 45A.355–45A.357).",
@@ -204,6 +218,7 @@ def evaluate_municipal_summary(
             "rule": "Transp. Code §§ 502.407, 521.025, 521.026",
             "plea": "Administrative Proof of Remedy ($10–$20 fee)",
             "eligible": len(compliance_disqualifiers) == 0,
+            "needs_confirmation": bool(missing_facts),
             "disqualifiers": compliance_disqualifiers,
             "badge": "FIX & DISMISS · $10–$20 FEE",
             "summary": "For expired registration, expired driver's license, or fail to display DL: fix the issue within 20 working days, show proof + pay a $10–$20 clerk fee → dismissed outright.",

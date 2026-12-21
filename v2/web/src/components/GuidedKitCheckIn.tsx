@@ -211,8 +211,21 @@ export function GuidedKitCheckIn({
             <div style={{ marginTop: 2 }}>
               <DropZone
                 busy={busy}
-                label={spec.drop_zone_label || "📂 Upload Your Written Lease Agreement (.pdf / photo)"}
-                hint="Both statutory gates confirmed — drop your Lease PDF/photo to auto-redact PII (TRCP 21c), extract parties & rent, and arm your Texas eviction clock."
+                label={
+                  spec.drop_zone_label ||
+                  (spec.track === "family"
+                    ? "📂 Upload Petition, Marriage Certificate, Parenting Order, or Financial Proof (.pdf / photo)"
+                    : spec.track === "eviction"
+                      ? "📂 Upload Your Written Lease Agreement (.pdf / photo)"
+                      : "📂 Upload Contracts, Notices, or Supporting Documents (.pdf / photo)")
+                }
+                hint={
+                  spec.track === "family"
+                    ? "Gates confirmed — drop your Family document to auto-redact PII & minor names (TRCP 21c), extract parties as PENDING, and arm your Texas Family clocks."
+                    : spec.track === "eviction"
+                      ? "Both statutory gates confirmed — drop your Lease PDF/photo to auto-redact PII (TRCP 21c), extract parties & rent as PENDING, and arm your Texas eviction clock."
+                      : "Gates confirmed — drop your document to auto-redact PII (TRCP 21c), extract parties & dates as PENDING, and arm your Texas statutory clocks."
+                }
                 accept=".pdf,.txt,image/*"
                 onFile={async (f) => {
                   if (onFileUpload) {
@@ -235,7 +248,11 @@ export function GuidedKitCheckIn({
                 textAlign: "center",
               }}
             >
-              🔒 Complete Gate 1 &amp; Gate 2 above to unlock Lease Upload
+              {spec.track === "family"
+                ? "🔒 Complete the Family gates above to unlock Document Upload"
+                : spec.track === "eviction"
+                  ? "🔒 Complete Gate 1 & Gate 2 above to unlock Lease Upload"
+                  : "🔒 Complete the gates above to unlock Document Upload"}
             </div>
           )}
         </div>

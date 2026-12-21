@@ -92,6 +92,31 @@ export function MyClerkKiosk(props: {
     }
   }, [id, caseData?.track]);
 
+  useEffect(() => {
+    if (!id) {
+      setPendingServed(null);
+      setServedAccepted({});
+      return;
+    }
+    let cancelled = false;
+    void api
+      .getPendingServedPetition(id)
+      .then((res) => {
+        if (cancelled) return;
+        const p = res?.pending ?? null;
+        setPendingServed(p);
+        const m: Record<string, boolean> = {};
+        (p?.pending_fields || []).forEach((pf) => {
+          m[pf.field] = false;
+        });
+        setServedAccepted(m);
+      })
+      .catch(() => null);
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
   if (!caseData) return null;
 
   const ensurePrepUnlocked = async () => {
@@ -823,7 +848,7 @@ export function MyClerkKiosk(props: {
                     setPendingServed(parsed);
                     const m: Record<string, boolean> = {};
                     parsed.pending_fields.forEach((pf) => {
-                      m[pf.field] = true;
+                      m[pf.field] = false;
                     });
                     setServedAccepted(m);
                     setNotice(parsed.notice);
@@ -876,7 +901,7 @@ export function MyClerkKiosk(props: {
                           className={keep ? "chip chip-mini chip-on" : "chip chip-mini"}
                           onClick={() => setServedAccepted((prev) => ({ ...prev, [pf.field]: !keep }))}
                         >
-                          {keep ? "✓ Accept" : "✕ Cut"}
+                          {keep ? "✓ Accepted" : "☐ Tap to Accept"}
                         </button>
                       </div>
                     );
@@ -909,7 +934,17 @@ export function MyClerkKiosk(props: {
                     >
                       ✓ Confirm &amp; Write to Record
                     </button>
-                    <button type="button" className="chip chip-mini" onClick={() => setPendingServed(null)}>
+                    <button
+                      type="button"
+                      className="chip chip-mini"
+                      disabled={busy}
+                      onClick={async () => {
+                        const oid = pendingServed.order_id;
+                        setPendingServed(null);
+                        setServedAccepted({});
+                        await api.dismissServedPetition(id, oid).catch(() => null);
+                      }}
+                    >
                       ✕ Cancel
                     </button>
                   </div>

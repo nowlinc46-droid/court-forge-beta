@@ -564,7 +564,7 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
                 setPendingParse(parsed);
                 const initMap: Record<string, boolean> = {};
                 parsed.pending_fields.forEach((pf) => {
-                  initMap[pf.field] = true;
+                  initMap[pf.field] = false;
                 });
                 setAcceptedMap(initMap);
                 setNotice(parsed.notice);
@@ -618,7 +618,7 @@ export function BackWingClocks(props: { stationId: "S11" | "S12" | "S13" | "S14"
                         className={keep ? "chip chip-mini chip-on" : "chip chip-mini"}
                         onClick={() => setAcceptedMap((m) => ({ ...m, [pf.field]: !keep }))}
                       >
-                        {keep ? "✓ Accept" : "✕ Cut"}
+                        {keep ? "✓ Accepted" : "☐ Tap to Accept"}
                       </button>
                     </div>
                   );
