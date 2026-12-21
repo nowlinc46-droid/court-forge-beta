@@ -27,7 +27,7 @@ services:
       - key: CF2_MUNICIPAL_FREE_E2E
         value: "on"
       - key: CF2_BINDER_PRICE_CENTS
-        value: "10000"
+        value: "4900"
       - key: CF2_BETA_INVITE_CODE
         value: ""
       - key: CF2_PUBLIC_ORIGIN

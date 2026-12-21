@@ -179,7 +179,7 @@ def _s08_kit_gate_info(db: Session, case: Case) -> dict:
         product_kind = "eviction_suite"
         track_label = "Texas Housing & Evictions"
     elif trk == "family":
-        price_disp = "$129.00"
+        price_disp = "$49.00"
         checkout_url = (
             os.getenv("CF2_WHOP_FAMILY_URL")
             or "https://whop.com/courtforge-pro-se-courthouse/texas-family-custody-suite"

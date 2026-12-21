@@ -2,7 +2,7 @@
 
 - Default local / beta promo mode: CF2_PAYWALL_MODE=off (Binder unlocked immediately; price still shown transparently).
 - Production web checkout: CF2_PAYWALL_MODE=stripe + STRIPE_SECRET_KEY -> Stripe Checkout Session -> webhook completes ServiceOrder.
-- Configurable price: CF2_BINDER_PRICE_CENTS (default 10000 = $100.00).
+- Configurable price: CF2_BINDER_PRICE_CENTS (default 4900 = $49.00).
 """
 from __future__ import annotations
 
@@ -22,12 +22,12 @@ router = APIRouter(prefix="/api/v2")
 
 
 def binder_price_cents() -> int:
-    raw = (os.getenv("CF2_BINDER_PRICE_CENTS") or "10000").strip()
+    raw = (os.getenv("CF2_BINDER_PRICE_CENTS") or "4900").strip()
     try:
         val = int(raw)
-        return val if val >= 0 else 10000
+        return val if val >= 0 else 4900
     except ValueError:
-        return 10000
+        return 4900
 
 
 def binder_price_display() -> str:
@@ -216,7 +216,7 @@ def start_binder_checkout(case_id: str, db: Session = Depends(get_db)):
                 os.getenv("CF2_WHOP_FAMILY_URL")
                 or "https://whop.com/courtforge-pro-se-courthouse/texas-family-custody-suite"
             ).strip()
-            price_disp = "$129.00"
+            price_disp = "$49.00"
         elif trk_low == "eviction":
             whop_url = (
                 os.getenv("CF2_WHOP_EVICTION_URL")

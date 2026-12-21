@@ -99,7 +99,7 @@ def test_tier1_exit_doors_binder_preview_ics_and_pending_trial_setting(client):
     # 2. Binder Preview (transparent price + single-summed total + beta_earned gate active by default)
     prev = client.get(f"/api/v2/cases/{cid}/binder/preview").json()
     assert prev["claimed_total"] == 4340.0
-    assert prev["price_display"] == "$100.00"
+    assert prev["price_display"] == "$49.00"
     assert prev["paywall_mode"] == "beta_earned"
     assert prev["unlocked"] is False
     assert prev["pipeline_earned"] is False

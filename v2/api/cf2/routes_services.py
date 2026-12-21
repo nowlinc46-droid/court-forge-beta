@@ -1897,7 +1897,7 @@ async def whop_payment_webhook(request: Request, db: Session = Depends(get_db)):
         kind = "family_suite"
     elif any(k in prod_blob for k in ("eviction", "housing", "landlord", "tenant")):
         kind = "eviction_suite"
-    elif "civil" in prod_blob or "suite" in prod_blob or amt_cents >= 5000:
+    elif "civil" in prod_blob or "suite" in prod_blob or amt_cents >= 4500:
         kind = "civil_suite"
     elif "ticket" in prod_blob or "traffic" in prod_blob or "municipal" in prod_blob or amt_cents >= 1000:
         kind = "municipal_kit"
