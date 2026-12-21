@@ -2665,3 +2665,156 @@ def put_eviction_meta(case_id: str, body: EvictionMetaIn, db: Session = Depends(
     db.commit()
     entitled = _case_has_whop_entitlement(db, case, "eviction_suite")
     return tx_eviction.build_eviction_summary(case, has_whop_entitlement=entitled)
+
+
+# ---------------------------------------------------------------------------
+# FREE Guided eFile Prep (Live By-Appointment Screen-Share Support · Non-UPL)
+# ---------------------------------------------------------------------------
+_GUIDED_EFILE_WINDOWS = (
+    "Next Available",
+    "Morning (9 AM–12 PM CT)",
+    "Afternoon (12–4 PM CT)",
+    "Evening (4–7 PM CT)",
+)
+
+
+class GuidedEFilePrepIn(BaseModel):
+    preferred_window: str = "Next Available"
+    contact_email: str = ""
+    contact_phone: str = ""
+    has_efile_account: bool = False
+    note: str = ""
+
+
+def _guided_booking_url() -> str:
+    return (os.getenv("CF2_GUIDED_EFILE_BOOKING_URL") or "").strip()
+
+
+@beta_router.get("/public/guided-efile-config")
+def get_public_guided_efile_config():
+    """Public config for /welcome landing page so booking CTA auto-switches to Cal.com/Calendly when configured."""
+    url = _guided_booking_url()
+    return {
+        "booking_url": url,
+        "mode": "external_calendar" if url else "in_app_request",
+        "availability_note": "By Appointment · Most sessions available within 24–72 hours (subject to availability).",
+        "deadline_warning": "Court deadline in under 72 hours? Do not wait for a live session — use your eFile Step Card and submit directly on eFileTexas.gov right away.",
+    }
+
+
+@router.get("/services/guided-efile-prep")
+def get_guided_efile_prep(case_id: str, db: Session = Depends(get_db)):
+    """Return Guided eFile Prep booking config and any logged appointment requests for this case."""
+    case = _case(db, case_id)
+    url = _guided_booking_url()
+    orders = list(
+        db.scalars(
+            select(ServiceOrder)
+            .where(ServiceOrder.case_id == case.id, ServiceOrder.service_kind == "guided_efile_prep")
+            .order_by(ServiceOrder.created_at.desc())
+        ).all()
+    )
+    return {
+        "booking_url": url,
+        "mode": "external_calendar" if url else "in_app_request",
+        "windows": list(_GUIDED_EFILE_WINDOWS),
+        "availability_note": "By Appointment · Most sessions available within 24–72 hours (subject to availability).",
+        "deadline_warning": "Court deadline in under 72 hours? Do not wait for a live session — use your eFile Step Card and submit directly on eFileTexas.gov right away.",
+        "disclaimer": "Step-by-step clerical & technical screen-share guidance — not done for you. You file in your own name on your own eFileTexas.gov account. No acceptance guarantee — the court clerk decides.",
+        "existing_requests": [
+            {
+                "id": o.id,
+                "status": o.status,
+                "preferred_window": (o.payload or {}).get("preferred_window", "Next Available"),
+                "has_efile_account": bool((o.payload or {}).get("has_efile_account")),
+                "created_at": o.created_at.isoformat() if o.created_at else "",
+            }
+            for o in orders[:5]
+        ],
+    }
+
+
+@router.post("/services/guided-efile-prep", status_code=201)
+def request_guided_efile_prep(case_id: str, body: GuidedEFilePrepIn, db: Session = Depends(get_db)):
+    """Log a $0 Free Guided eFile Prep appointment request (TRCP 21c scrubbed) and notify support via Resend."""
+    import httpx
+    from cf2 import ai_brain
+
+    case = _case(db, case_id)
+    window = (body.preferred_window or "Next Available").strip()[:64]
+    if window not in _GUIDED_EFILE_WINDOWS:
+        window = "Next Available"
+    safe_note, _ = ai_brain.mask_pii((body.note or "").strip()[:400])
+    contact_email = (body.contact_email or "").strip()[:160]
+    if not contact_email and case.user_id:
+        u = db.get(User, case.user_id)
+        if u and u.email:
+            contact_email = u.email.strip()
+    contact_phone = re.sub(r"[^0-9+() .-]", "", (body.contact_phone or "").strip())[:32]
+
+    order = ServiceOrder(
+        case_id=case.id,
+        service_kind="guided_efile_prep",
+        station_id="S08",
+        status="pending",
+        provider="resend" if (os.getenv("RESEND_API_KEY") or "").strip() else "local",
+        external_ref=f"GEP-{uuid.uuid4().hex[:6].upper()}",
+        amount_cents=0,
+        payload={
+            "track": case.track or "civil",
+            "role": case.role or "",
+            "county": case.county or "",
+            "preferred_window": window,
+            "has_efile_account": bool(body.has_efile_account),
+            "contact_email": contact_email,
+            "contact_phone": contact_phone,
+            "note": safe_note,
+        },
+    )
+    db.add(order)
+    db.commit()
+    db.refresh(order)
+
+    emailed = False
+    resend_key = (os.getenv("RESEND_API_KEY") or "").strip()
+    support_to = (os.getenv("CF2_SUPPORT_EMAIL") or "admin@iconintelligenceent.com").strip()
+    from_addr = (os.getenv("CF2_FROM_EMAIL") or "CourtForge TX <onboarding@resend.dev>").strip()
+    if resend_key and support_to:
+        try:
+            html_body = (
+                f"<h3>New FREE Guided eFile Prep Request ({order.external_ref})</h3>"
+                f"<p><b>Track:</b> {case.track or 'civil'} ({case.role or 'unspecified'}) · <b>County:</b> {case.county or 'unspecified'}</p>"
+                f"<p><b>Preferred Window:</b> {window}</p>"
+                f"<p><b>Has eFileTexas Account:</b> {'Yes' if body.has_efile_account else 'No / Needs Walkthrough'}</p>"
+                f"<p><b>User Contact:</b> {contact_email or '(not provided)'} {('· ' + contact_phone) if contact_phone else ''}</p>"
+                f"<p><b>Clerical Note (TRCP 21c Scrubbed):</b> {safe_note or '(none)'}</p>"
+                f"<hr><p style='font-size:12px;color:#64748b;'>Reminder: Clerical/technical screen-share only (Tex. Gov't Code § 81.101(c)). User shares their own screen and types their own eFileTexas password.</p>"
+            )
+            r = httpx.post(
+                "https://api.resend.com/emails",
+                headers={"Authorization": f"Bearer {resend_key}", "Content-Type": "application/json"},
+                json={
+                    "from": from_addr,
+                    "to": [support_to],
+                    "reply_to": contact_email if "@" in contact_email else None,
+                    "subject": f"[CourtForge] Free Guided eFile Prep ({order.external_ref}) — {(case.track or 'civil').title()}",
+                    "html": html_body,
+                },
+                timeout=10.0,
+            )
+            emailed = 200 <= r.status_code < 300
+        except Exception:
+            emailed = False
+
+    return {
+        "order_id": order.id,
+        "ref": order.external_ref,
+        "status": order.status,
+        "preferred_window": window,
+        "emailed": emailed,
+        "notice": (
+            f"Appointment request {order.external_ref} logged for {window}. "
+            "Most live screen-share sessions are scheduled within 24–72 hours (subject to availability). "
+            "If your court deadline is under 72 hours, do not wait — submit directly on eFileTexas.gov using your Step Card."
+        ),
+    }

@@ -117,6 +117,13 @@ export function EFileWorkbench(props: {
   const [criminalSummary, setCriminalSummary] = useState<CriminalSummaryData | null>(null);
   const [evictionSummary, setEvictionSummary] = useState<EvictionSummaryData | null>(null);
   const [packetListOpen, setPacketListOpen] = useState(false);
+  const [guidedOpen, setGuidedOpen] = useState(false);
+  const [guidedWindow, setGuidedWindow] = useState("Next Available");
+  const [guidedEmail, setGuidedEmail] = useState("");
+  const [guidedHasAcct, setGuidedHasAcct] = useState(false);
+  const [guidedNote, setGuidedNote] = useState("");
+  const [guidedBusy, setGuidedBusy] = useState(false);
+  const [guidedRef, setGuidedRef] = useState("");
 
   const id = caseData?.id ?? "";
   const isDef = caseData?.role === "defendant";
@@ -1121,6 +1128,143 @@ export function EFileWorkbench(props: {
               {isBc ? "↗ Open BC Court Services Online (CSO)" : `↗ Open eFileTexas.gov (${filingCode})`}
             </a>
           </div>
+
+          {/* 5b. FREE Guided eFile Prep (Live By-Appointment Screen-Share · Non-UPL) */}
+          {!isBc ? (
+            <div
+              style={{
+                padding: "10px 11px",
+                borderRadius: 9,
+                background: "linear-gradient(135deg, rgba(16,185,129,0.14), rgba(31,58,95,0.36))",
+                border: "1px solid rgba(52,211,153,0.45)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 6,
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, flexWrap: "wrap" }}>
+                <b style={{ fontSize: 11.5, color: "#6ee7b7", letterSpacing: 0.4 }}>
+                  🎥 FREE GUIDED eFILE PREP (LIVE SCREEN-SHARE)
+                </b>
+                <span className="rule" style={{ borderColor: "rgba(52,211,153,0.45)", color: "#a7f3d0" }}>
+                  $0 · By Appointment
+                </span>
+              </div>
+              <div style={{ fontSize: 11.5, color: "#e2e8f0", lineHeight: 1.4 }}>
+                <b>Step-by-step with you — not done for you.</b> Meet live on screen-share while you upload in your own name on your own{" "}
+                <code>eFileTexas.gov</code> account, with clerical follow-up if the clerk returns a formatting rejection.
+              </div>
+              <div style={{ fontSize: 10.5, color: "#fde68a", lineHeight: 1.35 }}>
+                ⏰ Most sessions available within 24–72 hrs (subject to availability). <b>Court deadline under 72 hrs?</b> Don&apos;t wait — file directly on eFileTexas.gov using your Step Card right away.
+              </div>
+              {s08?.guided_efile_booking_url ? (
+                <a
+                  className="chip chip-mini chip-on doc-link"
+                  href={s08.guided_efile_booking_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{ textAlign: "center" }}
+                >
+                  📅 Book FREE Guided eFile Prep Session ↗
+                </a>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="chip chip-mini chip-on"
+                    onClick={() => setGuidedOpen((v) => !v)}
+                  >
+                    {guidedOpen ? "▾ Hide Appointment Request" : "📅 Request FREE Live Screen-Share Session ($0)"}
+                  </button>
+                  {guidedOpen ? (
+                    <div
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 7,
+                        padding: "8px 9px",
+                        borderRadius: 8,
+                        background: "rgba(10,16,29,0.75)",
+                        border: "1px solid rgba(148,163,184,0.28)",
+                      }}
+                    >
+                      <div style={{ fontSize: 11, fontWeight: 700, color: "#93c5fd" }}>Preferred Time Window (Central Time):</div>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+                        {["Next Available", "Morning (9 AM–12 PM CT)", "Afternoon (12–4 PM CT)", "Evening (4–7 PM CT)"].map((win) => (
+                          <button
+                            key={win}
+                            type="button"
+                            className={guidedWindow === win ? "chip chip-mini chip-on" : "chip chip-mini"}
+                            onClick={() => setGuidedWindow(win)}
+                          >
+                            {win}
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        className={guidedHasAcct ? "chip chip-mini chip-on" : "chip chip-mini"}
+                        onClick={() => setGuidedHasAcct((v) => !v)}
+                        style={{ alignSelf: "flex-start" }}
+                      >
+                        {guidedHasAcct ? "✓ I already have an eFileTexas.gov account" : "☐ I already have an eFileTexas.gov account"}
+                      </button>
+                      <input
+                        data-optional-edit
+                        className="edit-box"
+                        value={guidedEmail}
+                        onChange={(e) => setGuidedEmail(e.target.value)}
+                        placeholder="Best email for your Google Meet invite (optional if signed in)"
+                        aria-label="Best email for Guided eFile Prep invite (optional)"
+                      />
+                      <input
+                        data-optional-edit
+                        className="edit-box"
+                        value={guidedNote}
+                        onChange={(e) => setGuidedNote(e.target.value)}
+                        placeholder="Optional note (e.g., clerk rejection code or county — no SSNs)"
+                        aria-label="Optional clerical note for Guided eFile Prep"
+                      />
+                      <button
+                        type="button"
+                        className="tap tap-go"
+                        disabled={guidedBusy}
+                        onClick={async () => {
+                          setGuidedBusy(true);
+                          setErr("");
+                          try {
+                            const res = await api.requestGuidedEFilePrep(id, {
+                              preferred_window: guidedWindow,
+                              contact_email: guidedEmail.trim(),
+                              has_efile_account: guidedHasAcct,
+                              note: guidedNote.trim(),
+                            });
+                            setGuidedRef(res.ref);
+                            setNotice(`✓ ${res.notice}`);
+                            setGuidedOpen(false);
+                          } catch (ex) {
+                            setErr(ex instanceof ApiError ? ex.message : "Could not log Guided eFile Prep request.");
+                          } finally {
+                            setGuidedBusy(false);
+                          }
+                        }}
+                      >
+                        {guidedBusy ? "Sending Request…" : "✓ Request Free Guided eFile Prep ($0)"}
+                      </button>
+                    </div>
+                  ) : null}
+                  {guidedRef ? (
+                    <div style={{ fontSize: 11.5, color: "#86efac", fontWeight: 700 }}>
+                      ✓ Request logged ({guidedRef}) · Watch your email for your screen-share invite.
+                    </div>
+                  ) : null}
+                </>
+              )}
+              <div style={{ fontSize: 10, color: "#94a3b8", lineHeight: 1.35 }}>
+                Clerical &amp; technical portal guidance only (Tex. Gov&apos;t Code § 81.101(c)). Not legal advice. No acceptance guarantee — the court clerk decides.
+              </div>
+            </div>
+          ) : null}
 
           {/* 6. File-Stamped Receipt */}
           <div

@@ -474,6 +474,31 @@ export interface OpposingDiffResult {
   notice: string;
 }
 
+export interface GuidedEFilePrepState {
+  booking_url: string;
+  mode: "external_calendar" | "in_app_request";
+  windows: string[];
+  availability_note: string;
+  deadline_warning: string;
+  disclaimer: string;
+  existing_requests: {
+    id: string;
+    status: string;
+    preferred_window: string;
+    has_efile_account: boolean;
+    created_at: string;
+  }[];
+}
+
+export interface GuidedEFilePrepRequestResult {
+  order_id: string;
+  ref: string;
+  status: string;
+  preferred_window: string;
+  emailed: boolean;
+  notice: string;
+}
+
 export interface MissedLinksResult {
   provider: string;
   untranscribed_images: number;
@@ -579,6 +604,7 @@ export interface S08Data {
   kit_price_display?: string;
   kit_checkout_url?: string;
   kit_track_label?: string;
+  guided_efile_booking_url?: string;
   has_waiver: boolean;
   waiver_docx_url: string;
   cause_number: string;
@@ -1095,6 +1121,19 @@ export const api = {
     fd.append("file", file);
     return call<OpposingDiffResult>(`/cases/${id}/stations/S04/opposing-diff`, { method: "POST", body: fd });
   },
+  getGuidedEFilePrep: (id: string) =>
+    call<GuidedEFilePrepState>(`/cases/${id}/services/guided-efile-prep`),
+  requestGuidedEFilePrep: (
+    id: string,
+    body: {
+      preferred_window: string;
+      contact_email?: string;
+      contact_phone?: string;
+      has_efile_account?: boolean;
+      note?: string;
+    },
+  ) =>
+    call<GuidedEFilePrepRequestResult>(`/cases/${id}/services/guided-efile-prep`, json("POST", body)),
   polishStatementOfFacts: (id: string) =>
     call<{ narrative: string; paragraphs: string[]; fact_count: number; provider: string; notice: string }>(
       `/cases/${id}/services/polish-facts`,

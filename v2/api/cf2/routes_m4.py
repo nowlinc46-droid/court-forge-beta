@@ -251,6 +251,7 @@ def _s08_out(db: Session, case: Case, notice: str = "") -> dict:
         "kit_price_display": kit_gate["kit_price_display"],
         "kit_checkout_url": kit_gate["kit_checkout_url"],
         "kit_track_label": kit_gate["kit_track_label"],
+        "guided_efile_booking_url": (os.getenv("CF2_GUIDED_EFILE_BOOKING_URL") or "").strip(),
         "has_waiver": case.fee_path == "fee_waiver",
         "waiver_docx_url": f"/api/v2/cases/{case.id}/stations/S07/docx",
         "cause_number": case.cause_number or "",

@@ -579,6 +579,48 @@
       </div>
     </div>
   </section>
+
+  <!-- FREE GUIDED eFILE PREP (LIVE BY-APPOINTMENT SCREEN-SHARE) -->
+  <section class="section" id="guided-efile-prep">
+    <div class="wrap">
+      <div class="card highlight" style="border-color:rgba(52,211,153,0.55); background:linear-gradient(135deg, rgba(16,185,129,0.12), rgba(20,30,52,0.92));">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px;">
+          <span class="tag" style="margin:0; background:rgba(52,211,153,0.22); color:#6ee7b7;">🎥 FREE · Live Screen-Share by Appointment</span>
+          <span style="font-size:12px; color:#fde68a; font-weight:700;">Most sessions available within 24–72 hrs (subject to availability)</span>
+        </div>
+        <h2 style="margin:0 0 8px; font-size:clamp(22px, 3.2vw, 30px); line-height:1.2;">
+          FREE Guided eFile Prep — <span style="color:#6ee7b7;">Step-by-Step With You, Not Done For You.</span>
+        </h2>
+        <p style="margin:0 0 16px; color:#cbd5e1; font-size:14.5px; max-width:780px; line-height:1.55;">
+          Nervous about clicking the wrong filing code on <b>eFileTexas.gov</b>? Book a free live screen-share walkthrough.
+          You stay in full control of your own account and documents while we walk through uploads, PDF checks, and eService step by step —
+          including clerical follow-up if the clerk returns a formatting rejection.
+        </p>
+        <div class="grid-2" style="gap:12px; margin-bottom:16px;">
+          <div style="padding:12px 14px; border-radius:10px; background:rgba(10,16,29,0.65); border:1px solid rgba(148,163,184,0.22);">
+            <b style="color:var(--gold); font-size:13px;">1 · Book Your Free Session</b>
+            <p style="margin:4px 0 0; font-size:12.5px; color:#cbd5e1;">Pick a time window inside Station 8 (eFile Workbench) across Traffic, Evictions, Civil &amp; Small Claims, or Family.</p>
+          </div>
+          <div style="padding:12px 14px; border-radius:10px; background:rgba(10,16,29,0.65); border:1px solid rgba(148,163,184,0.22);">
+            <b style="color:var(--gold); font-size:13px;">2 · Live Screen-Share Guidance</b>
+            <p style="margin:4px 0 0; font-size:12.5px; color:#cbd5e1;">Meet live on Google Meet. You share your screen and type your own password — we guide each portal field in real time.</p>
+          </div>
+          <div style="padding:12px 14px; border-radius:10px; background:rgba(10,16,29,0.65); border:1px solid rgba(148,163,184,0.22);">
+            <b style="color:var(--gold); font-size:13px;">3 · You Submit in Your Own Name</b>
+            <p style="margin:4px 0 0; font-size:12.5px; color:#cbd5e1;">Your case, your eFileTexas account, your documents. Zero legal advice — strictly clerical &amp; technical filing support.</p>
+          </div>
+          <div style="padding:12px 14px; border-radius:10px; background:rgba(10,16,29,0.65); border:1px solid rgba(148,163,184,0.22);">
+            <b style="color:var(--gold); font-size:13px;">4 · Clerical Rejection Follow-Up</b>
+            <p style="margin:4px 0 0; font-size:12.5px; color:#cbd5e1;">If the clerk returns your envelope for a clerical or formatting fix, we help you troubleshoot and re-upload. No acceptance guarantee — clerk decides.</p>
+          </div>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:12px;">
+          <a id="guided-efile-cta" class="btn btn-emerald" href="/?app=1&amp;auth=register">🎥 Start &amp; Book Free Guided eFile Prep →</a>
+          <span style="font-size:12px; color:#fde68a;">⏰ Court deadline under 72 hours? Don&apos;t wait — file directly on eFileTexas.gov using your Step Card immediately.</span>
+        </div>
+      </div>
+    </div>
+  </section>
   </main>
 
   <footer>
@@ -615,6 +657,20 @@
   <!-- Silently wakes Render free-tier backend while visitor reads the landing page -->
   <script>
     fetch("/healthz", { cache: "no-store" }).catch(() => {});
+    fetch("/api/v2/public/guided-efile-config", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((cfg) => {
+        if (cfg && cfg.booking_url) {
+          const el = document.getElementById("guided-efile-cta");
+          if (el) {
+            el.setAttribute("href", cfg.booking_url);
+            el.setAttribute("target", "_blank");
+            el.setAttribute("rel", "noreferrer");
+            el.textContent = "📅 Book Your FREE Guided eFile Prep Session ↗";
+          }
+        }
+      })
+      .catch(() => {});
 
     (function initKitTabs() {
       const KIT_DATA = {
