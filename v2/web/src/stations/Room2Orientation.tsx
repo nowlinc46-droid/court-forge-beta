@@ -144,11 +144,8 @@ export function Room2Orientation(props: {
       advanced = true;
       if (slide < 3) {
         setSlide((s) => s + 1);
-      } else if (!props.alreadyDone) {
-        finishSlideshow();
-      } else {
-        setSlide(0);
       }
+      // Never auto-complete the briefing without an explicit user tap on the final slide.
     };
 
     let nextTimer: ReturnType<typeof setTimeout> | null = null;

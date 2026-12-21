@@ -75,5 +75,5 @@ def test_whop_paywall_blocks_unpaid_and_webhook_auto_unlocks(monkeypatch: pytest
         doors_unconfirmed = {d["id"]: d for d in s2.json()["doors"]}
         assert doors_unconfirmed["deferred"]["eligible"] is False
         assert doors_unconfirmed["deferred"]["needs_confirmation"] is True
-        client.put(f"/api/v2/cases/{cid}/municipal/meta", json={"ticket_confirmed": True})
+        client.put(f"/api/v2/cases/{cid}/municipal/meta", json={"ticket_confirmed": True, "citation_number": "TX-WHOP-001"})
         assert client.get(f"/api/v2/cases/{cid}/municipal/kit.zip?door=deferred").status_code == 200

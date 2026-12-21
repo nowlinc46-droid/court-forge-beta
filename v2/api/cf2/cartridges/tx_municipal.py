@@ -127,10 +127,15 @@ def evaluate_municipal_summary(
     work_zone = bool(meta.get("work_zone_workers"))
     dsc_12m = bool(meta.get("dsc_last_12m"))
     facts_confirmed = bool(meta.get("ticket_confirmed"))
+    has_citation_fact = bool(
+        str(meta.get("violation_desc") or "").strip()
+        or str(meta.get("citation_number") or "").strip()
+        or str(meta.get("citation_date") or "").strip()
+    )
     missing_facts: list[str] = []
-    if not facts_confirmed:
+    if not facts_confirmed or not has_citation_fact:
         missing_facts.append(
-            "Confirm your citation details (offense type, CDL status, speed ≥25 over / ≥95 mph, and work-zone status) before confirming statutory eligibility."
+            "Confirm your citation details (citation/offense, CDL status, speed ≥25 over / ≥95 mph, and work-zone status) before confirming statutory eligibility."
         )
 
     cit_date = _parse_iso(meta.get("citation_date"))
@@ -180,17 +185,17 @@ def evaluate_municipal_summary(
             "id": "deferred",
             "title": "Deferred Disposition — Off Your Driving Record",
             "rule": "Tex. Code Crim. Proc. Arts. 45A.301–45A.307",
-            "plea": "No Contest (Nolo Contendere) or Guilty",
+            "plea": "Statutory Option: Guilty or No Contest Plea (CCP Art. 45A.302)",
             "eligible": len(deferred_disqualifiers) == 0,
             "needs_confirmation": bool(missing_facts),
             "disqualifiers": deferred_disqualifiers,
-            "badge": "MOST POPULAR · OFF RECORD",
-            "summary": "Ask the Judge/Clerk for a 90–180 day probation period (no new moving violations). Complete it cleanly and the ticket is DISMISSED under Art. 45A.305 — zero points, never reported to TX DPS or insurance.",
+            "badge": "STATUTORY DEFERRAL · ART. 45A.302",
+            "summary": "Under CCP Art. 45A.302, a court may grant a 90–180 day deferral period. Upon verified compliance with the court's order, the complaint is dismissed under Art. 45A.305.",
             "free_roadmap_steps": [
-                "1. DO NOT pay the fine online as a regular guilty plea — contact the Municipal/JP Clerk ON OR BEFORE your Appearance Date and ask for Deferred Disposition (CCP Art. 45A.302).",
-                "2. Enter a plea of No Contest (Nolo Contendere) and pay the court's Special Expense Fee (usually close to the base fine + court costs).",
-                "3. Follow the Judge's deferral conditions (typically 90–180 days with no new moving citations; under-25 drivers must also take a driving safety course under Art. 45A.304).",
-                "4. At the end of the deferral period, submit any required compliance affidavit — the court enters a DISMISSAL (Art. 45A.305) so it stays off your driving record and auto insurance.",
+                "1. Note: Paying a fine online without a deferral order typically enters a guilty plea/conviction (Tex. Code Crim. Proc. Art. 27.14(c)). Requests for Deferred Disposition are submitted to the Municipal/JP Clerk on or before the Appearance Date (CCP Art. 45A.302).",
+                "2. Under CCP Art. 45A.302, a Deferred Disposition request is paired with a plea of Guilty or No Contest (Nolo Contendere) and the court's Special Expense Fee.",
+                "3. Courts typically set a 90–180 day deferral period with conditions stated in the court's written order (drivers under age 25 are required by Art. 45A.304 to complete a driving safety course).",
+                "4. After the deferral period ends, submitting any required compliance affidavit allows the court to enter a dismissal order under Art. 45A.305.",
             ],
             "pdf_ids": ["tx_mun_01_deferred_disposition"],
         },
@@ -198,17 +203,17 @@ def evaluate_municipal_summary(
             "id": "dsc",
             "title": "Driving Safety Course (Defensive Driving)",
             "rule": "Tex. Code Crim. Proc. Arts. 45A.351–45A.359",
-            "plea": "No Contest (Nolo Contendere) or Guilty",
+            "plea": "Statutory Option: Guilty or No Contest Plea (CCP Art. 45A.352)",
             "eligible": len(dsc_disqualifiers) == 0 and subtrack != "paperwork",
             "needs_confirmation": bool(missing_facts),
             "disqualifiers": dsc_disqualifiers,
-            "badge": "STATUTORY RIGHT · OFF RECORD",
-            "summary": "Finish a 6-hour TDLR-approved online course within 90 days + submit your TX DPS Type 3A driving record → DISMISSED off your record and insurance (Arts. 45A.355–45A.357).",
+            "badge": "STATUTORY COURSE · ART. 45A.351",
+            "summary": "Under CCP Arts. 45A.351–45A.359, eligible drivers may request a 90-day period to complete a TDLR-approved 6-hour course and submit a TX DPS Type 3A driving record for statutory dismissal.",
             "free_roadmap_steps": [
-                "1. ON OR BEFORE your Appearance Date, submit a No Contest plea + Sworn DSC Affidavit + proof of valid TX liability insurance + TX Driver's License + court costs (~$144) under CCP Art. 45A.352.",
-                "2. Wait for the court's approval order (do not take the course before confirming the court grants DSC unless allowed by that court).",
-                "3. Within 90 days (Art. 45A.355), complete a TDLR-approved 6-hour Driving Safety Course (~$25 online) and order your Certified Type 3A Driving Record from TX DPS.",
-                "4. Turn in BOTH the signed course certificate and Type 3A driving record before Day 90 (Art. 45A.356) → citation is DISMISSED off your record.",
+                "1. Under CCP Art. 45A.352, a DSC request submitted on or before the Appearance Date includes a Guilty or No Contest plea, Sworn DSC Affidavit, proof of TX liability insurance, TX Driver's License, and statutory court costs.",
+                "2. Confirm the court's written approval order before enrolling (local court procedures vary on course start timing).",
+                "3. Within the 90-day period set by the court's order (Art. 45A.355), complete a TDLR-approved 6-hour Driving Safety Course and obtain a Certified Type 3A Driving Record from TX DPS.",
+                "4. File both the signed course certificate and Type 3A driving record by the court's deadline (Art. 45A.356) for statutory dismissal.",
             ],
             "pdf_ids": ["tx_mun_02_dsc_request_affidavit"],
         },
@@ -251,16 +256,16 @@ def evaluate_municipal_summary(
             "id": "contest",
             "title": "Contest Ticket — Not Guilty Plea & Discovery",
             "rule": "Tex. Code Crim. Proc. Arts. 45A.151, 45A.154 & Art. 39.14",
-            "plea": "Not Guilty (Bench or Jury Trial)",
+            "plea": "Statutory Option: Not Guilty Plea (Bench or Jury Trial · Art. 45A.151)",
             "eligible": True,
             "disqualifiers": [],
-            "badge": "FIGHT TICKET · CDL PATH",
-            "summary": "Enter Not Guilty ONLY when you want to contest guilt (or for CDL holders ineligible for Deferred/DSC). Triggers your Michael Morton Act right to dashcam, bodycam & radar logs.",
+            "badge": "CONTEST / TRIAL · ART. 39.14",
+            "summary": "A Not Guilty plea (CCP Art. 45A.151) preserves the right to a bench or jury trial where the State bears the burden of proof, and enables Michael Morton Act discovery (CCP Art. 39.14).",
             "free_roadmap_steps": [
-                "1. Submit a written Plea of Not Guilty ON OR BEFORE your Appearance Date and choose Bench Trial (Judge) or Jury Trial (CCP Arts. 45A.151 / 45A.154).",
-                "2. Serve a written Michael Morton Act Discovery Request (CCP Art. 39.14) on the City Prosecutor requesting dashcam/bodycam video, officer notes, and radar/lidar calibration logs.",
-                "3. Review the discovery and organize your own photos, GPS logs, or witness statements before your Pre-Trial or Trial date.",
-                "4. Attend your scheduled docket cleanly — missing a trial setting can trigger a Failure to Appear warrant (Art. 45A.104).",
+                "1. Under CCP Arts. 45A.151 / 45A.154, a written Not Guilty plea filed on or before the Appearance Date requests a Bench Trial (Judge) or Jury Trial.",
+                "2. Under the Michael Morton Act (CCP Art. 39.14), a written discovery request to the City Prosecutor requests dashcam/bodycam video, officer notes, and radar/lidar calibration logs.",
+                "3. Organize any photos, GPS logs, or witness statements before the scheduled Pre-Trial or Trial date.",
+                "4. Appear at all scheduled settings (failure to appear can trigger an FTA warrant under Art. 45A.104).",
             ],
             "pdf_ids": ["tx_mun_05_not_guilty_morton"],
         },

@@ -56,7 +56,7 @@ def test_cross_user_isolation_and_unauthenticated_rejection(monkeypatch: pytest.
 
         # Unpaid User A cannot bypass Whop 402 paywall on Civil binder, while signed-in Ticket kit is Free E2E (200)
         assert client_a.get(f"/api/v2/cases/{cid_a}/binder.pdf").status_code == 402
-        assert client_a.get(f"/api/v2/cases/{cid_a}/municipal/kit.zip?door=deferred").status_code == 200
+        assert client_a.get(f"/api/v2/cases/{cid_a}/municipal/kit.zip?door=contest").status_code == 200
 
         # Corrupt / malformed file uploads must NEVER cause a 500 server crash
         corrupt_bytes = b"NOT_A_REAL_PDF_OR_IMAGE_\x00\xff\xfe_GARBAGE"

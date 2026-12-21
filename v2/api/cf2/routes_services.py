@@ -2054,16 +2054,18 @@ def download_municipal_resolution_kit(case_id: str, door: str = "", db: Session 
     court_city = str(meta_dict.get("court_name") or meta_dict.get("court_city") or case.county or "Texas Municipal / JP Court").strip()
     app_date_str = str(summary.get("appearance_date") or "").strip()
 
-    # Build deterministic RFC 5545 .ics calendar reminders for 90-day DSC & 180-day Deferred Disposition completion
+    # Build deterministic RFC 5545 .ics calendar reminders ONLY from confirmed dates and ONLY matching the selected option.
+    # Never invent deadlines from today's date when no appearance/order date is confirmed, and never emit DSC/Deferred
+    # probation deadlines for the Contest / Ability-to-Pay / Compliance options.
     from datetime import date as _date, datetime as _dt, timedelta as _td, timezone as _tz
-    try:
-        anchor_day = _date.fromisoformat(app_date_str[:10]) if app_date_str else _date.today()
-    except ValueError:
-        anchor_day = _date.today()
-    dsc_due = anchor_day + _td(days=90)
-    dsc_warn = dsc_due - _td(days=7)
-    def_due = anchor_day + _td(days=180)
-    def_warn = def_due - _td(days=7)
+
+    anchor_day: _date | None = None
+    if app_date_str:
+        try:
+            anchor_day = _date.fromisoformat(app_date_str[:10])
+        except ValueError:
+            anchor_day = None
+
     dtstamp = _dt.now(_tz.utc).strftime("%Y%m%dT%H%M%SZ")
 
     def _ics_event(uid_suffix: str, day: _date, title: str, desc: str) -> str:
@@ -2080,37 +2082,63 @@ def download_municipal_resolution_kit(case_id: str, door: str = "", db: Session 
             "END:VEVENT\r\n"
         )
 
+    ics_events: list[str] = []
+    if anchor_day is not None:
+        ics_events.append(
+            _ics_event(
+                "appearance-date",
+                anchor_day,
+                f"Appearance Date: Citation {cite_no} ({court_city})",
+                f"Confirmed appearance date for citation {cite_no} in {court_city} (CCP Art. 45A.104). Verify exact docket time on your citation.",
+            )
+        )
+        if door_obj["id"] == "dsc":
+            dsc_due = anchor_day + _td(days=90)
+            dsc_warn = dsc_due - _td(days=7)
+            ics_events.append(
+                _ics_event(
+                    "dsc-7d",
+                    dsc_warn,
+                    f"Est. 7-Day Check: TX Driving Safety Course ({cite_no})",
+                    f"Estimated check based on appearance date — verify your actual 90-day deadline on the court's signed DSC order for {cite_no} in {court_city} (CCP Art. 45A.355).",
+                )
+            )
+            ics_events.append(
+                _ics_event(
+                    "dsc-90d",
+                    dsc_due,
+                    f"Est. 90-Day Milestone: TX Driving Safety Course Proof ({cite_no})",
+                    f"Estimated 90-day Driving Safety Course milestone for citation {cite_no} in {court_city} (CCP Arts. 45A.351-45A.359). Confirm exact date on your signed court order.",
+                )
+            )
+        elif door_obj["id"] == "deferred":
+            def_due = anchor_day + _td(days=180)
+            def_warn = def_due - _td(days=7)
+            ics_events.append(
+                _ics_event(
+                    "def-7d",
+                    def_warn,
+                    f"Est. 7-Day Check: TX Deferred Disposition ({cite_no})",
+                    f"Estimated check based on appearance date — verify your actual deferral end date on the court's signed Deferred Disposition order for {cite_no} in {court_city} (CCP Art. 45A.305).",
+                )
+            )
+            ics_events.append(
+                _ics_event(
+                    "def-180d",
+                    def_due,
+                    f"Est. 180-Day Milestone: TX Deferred Disposition ({cite_no})",
+                    f"Estimated max 180-day Deferred Disposition milestone for citation {cite_no} in {court_city} (CCP Arts. 45A.301-45A.307). Confirm exact deferral length on your signed court order.",
+                )
+            )
+
     ics_content = (
         "BEGIN:VCALENDAR\r\n"
         "VERSION:2.0\r\n"
-        "PRODID:-//CourtForge TX//Municipal Probation Reminders//EN\r\n"
+        "PRODID:-//CourtForge TX//Municipal Court Reminders//EN\r\n"
         "CALSCALE:GREGORIAN\r\n"
-        + _ics_event(
-            "dsc-7d",
-            dsc_warn,
-            f"7-Day Warning: TX Driving Safety Course Due ({cite_no})",
-            f"Verify your TDLR course certificate + DPS Type 3A driving record are filed with {court_city} within 90 days (CCP Art. 45A.355).",
-        )
-        + _ics_event(
-            "dsc-90d",
-            dsc_due,
-            f"90-Day Deadline: TX Driving Safety Course Proof ({cite_no})",
-            f"90-day Driving Safety Course completion deadline for citation {cite_no} in {court_city} (CCP Arts. 45A.351-45A.359). Confirm exact date on your court order.",
-        )
-        + _ics_event(
-            "def-7d",
-            def_warn,
-            f"7-Day Warning: TX Deferred Disposition Ends ({cite_no})",
-            f"Check that all Deferred Disposition conditions (special expense fee, no new moving violations) are satisfied for {cite_no} in {court_city} (CCP Art. 45A.305).",
-        )
-        + _ics_event(
-            "def-180d",
-            def_due,
-            f"180-Day Milestone: TX Deferred Disposition Completion ({cite_no})",
-            f"Confirm final dismissal order off your driving record for citation {cite_no} in {court_city} (CCP Arts. 45A.301-45A.307). Confirm exact deferral length on your court order.",
-        )
+        + "".join(ics_events)
         + "END:VCALENDAR\r\n"
-    )
+    ) if ics_events else ""
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
@@ -2131,8 +2159,9 @@ def download_municipal_resolution_kit(case_id: str, door: str = "", db: Session 
         warrant_pf["opt_2"] = True
         warrant_pdf, _ = library_42.generate_library_42_pdf("tx_mun_06_warrant_recall_safe_harbor", prefill=warrant_pf)
         zf.writestr("05_Motion_to_Recall_Warrant_Safe_Harbor_45A104.pdf", warrant_pdf)
-        # Bonus 06: 90-Day DSC & 180-Day Deferred Disposition Calendar Reminders (.ics)
-        zf.writestr("06_Probation_Completion_Reminders.ics", ics_content.encode("utf-8"))
+        # Bonus 06: Calendar Reminders (.ics) — included ONLY when confirmed dates exist
+        if ics_content:
+            zf.writestr("06_Probation_Completion_Reminders.ics", ics_content.encode("utf-8"))
 
     db.add(ServiceOrder(case_id=case.id, service_kind="municipal_kit", status="downloaded", payload={"door": door_obj["id"]}))
     db.commit()

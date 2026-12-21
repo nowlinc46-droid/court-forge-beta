@@ -156,9 +156,11 @@ def test_deliverable_c_ticket_warrant_motion_and_ics_reminders(monkeypatch: pyte
             json={
                 "citation_number": "TX-2026-88412",
                 "court_city": "Austin Municipal Court",
+                "violation_desc": "Speeding 45 in 35 mph zone",
                 "citation_date": "2026-05-26",
                 "appearance_date": "2026-06-15",
                 "chosen_door": "deferred",
+                "ticket_confirmed": True,
             },
         )
         assert m_put.status_code == 200, m_put.text
@@ -182,11 +184,20 @@ def test_deliverable_c_ticket_warrant_motion_and_ics_reminders(monkeypatch: pyte
         ics_txt = zf.read("06_Probation_Completion_Reminders.ics").decode("utf-8")
         assert "BEGIN:VCALENDAR" in ics_txt
         assert "END:VCALENDAR" in ics_txt
-        assert ics_txt.count("BEGIN:VEVENT") == 4
+        # Deferred option with confirmed appearance date emits Appearance Date + 7d/180d Deferred milestones (no DSC events)
+        assert ics_txt.count("BEGIN:VEVENT") == 3
         assert "TX-2026-88412" in ics_txt
-        # 2026-06-15 + 90 days = 2026-09-13; + 180 days = 2026-12-12
-        assert "DTSTART;VALUE=DATE:20260913" in ics_txt
+        assert "DTSTART;VALUE=DATE:20260615" in ics_txt
         assert "DTSTART;VALUE=DATE:20261212" in ics_txt
+        assert "dsc-90d" not in ics_txt
+
+        # Contest option with NO confirmed dates must NOT invent any .ics deadlines
+        cid2 = client.post("/api/v2/cases").json()["id"]
+        client.put(f"/api/v2/cases/{cid2}/stations/S01", json={"track": "municipal", "role": "defendant"})
+        kres_contest = client.get(f"/api/v2/cases/{cid2}/municipal/kit.zip?door=contest")
+        assert kres_contest.status_code == 200, kres_contest.text
+        zf2 = zipfile.ZipFile(io.BytesIO(kres_contest.content))
+        assert "06_Probation_Completion_Reminders.ics" not in set(zf2.namelist())
 
 
 def test_family_s03_has_zero_civil_dtpa_or_debt_bleed_and_civil_plaintiff_party_card(monkeypatch: pytest.MonkeyPatch):
