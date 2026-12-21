@@ -205,7 +205,7 @@ def _municipal_ladder(s: dict[str, Any]) -> list[GuideGate]:
                 "You've completed your Texas Due Process briefing! Tap any free resolution door (Deferred Disposition, "
                 "Driving Safety Course, Compliance, Ability-to-Pay, or Contest) for your exact step-by-step resolution."
             ),
-            hint="Free Text Resolution · $20 Optional Full Kit",
+            hint="100% Free End-to-End Resolution Kit ($0)",
             passed=s["mun_resolution"],
             missing="Select a resolution path (Deferred, DSC, Compliance, Ability-to-Pay, or Contest).",
             handoff_line="Resolution path ready! Download your §-caption kit and .ics reminders.",

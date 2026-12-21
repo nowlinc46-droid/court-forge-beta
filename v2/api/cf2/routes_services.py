@@ -1981,6 +1981,19 @@ def update_municipal_meta(case_id: str, body: MunicipalMetaIn, db: Session = Dep
     meta = {**tx_municipal.DEFAULT_MUNICIPAL_META, **dict(m6.get("municipal_meta") or {})}
     updates = body.model_dump(exclude_none=True)
     meta.update(updates)
+    # Re-classify subtrack automatically when user edits violation_desc or alleged_speed without setting subtrack
+    if "subtrack" not in updates and ("violation_desc" in updates or "alleged_speed" in updates):
+        vlow = str(meta.get("violation_desc") or "").lower()
+        has_speed = bool(str(meta.get("alleged_speed") or "").strip()) or any(
+            k in vlow for k in ("speed", "mph", "red light", "stop sign", "moving", "unsafe", "lane", "fail to yield", "tailgat")
+        )
+        is_paperwork = any(
+            k in vlow for k in ("expired registration", "expired dl", "expired driver", "fail to display", "no dl", "inspection", "registration")
+        )
+        if has_speed:
+            meta["subtrack"] = "cdl_high_speed" if (meta.get("has_cdl") or meta.get("over_25_or_95")) else "moving"
+        elif is_paperwork:
+            meta["subtrack"] = "paperwork"
     m6["municipal_meta"] = meta
     case.m6_state = m6
     if updates.get("citation_number"):

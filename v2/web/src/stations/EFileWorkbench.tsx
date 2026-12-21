@@ -154,7 +154,8 @@ export function EFileWorkbench(props: {
     const isBcJur = ((caseData as { jurisdiction?: string } | null)?.jurisdiction || "TX").toUpperCase() === "BC";
     const isEv = trk === "eviction";
     const isFam = trk === "family";
-    const evSub = (evictionSummary?.subtrack || (isDef ? "tenant_defense" : "landlord_eviction")).toLowerCase();
+    const evSubRaw = (evictionSummary?.subtrack || (isDef ? "tenant_defense" : "landlord_eviction")).toLowerCase();
+    const evSub = evSubRaw === "tenant_defense" && caseData?.posture === "judgment" ? "eviction_appeal" : evSubRaw;
     const famSub = (caseData?.family_subtrack || "divorce").toLowerCase();
     const validList = resolveFilingCodeOptions({
       isBc: isBcJur,
@@ -410,7 +411,7 @@ export function EFileWorkbench(props: {
     isEviction: isEvictionTrack,
     isDef,
     isJp,
-    evictionSub,
+    evictionSub: evictionSub === "tenant_defense" && caseData.posture === "judgment" ? "eviction_appeal" : evictionSub,
     familySub: (caseData.family_subtrack || "divorce").toLowerCase(),
   });
 
@@ -1225,6 +1226,61 @@ export function EFileWorkbench(props: {
             </>
           )}
         </div>
+        {isFamilyTrack && !isBc ? (
+          <div
+            style={{
+              marginTop: 8,
+              padding: "10px 12px",
+              borderRadius: 9,
+              background: "rgba(30,58,95,0.22)",
+              border: "1px solid rgba(56,189,248,0.35)",
+              display: "flex",
+              flexDirection: "column",
+              gap: 6,
+            }}
+          >
+            <div style={{ fontSize: 11.5, fontWeight: 800, color: "#7dd3fc", letterSpacing: 0.4 }}>
+              🏛️ OFFICIAL TEXAS SUPREME COURT FINAL DECREE &amp; STATE COMPANION FORMS
+            </div>
+            <div style={{ fontSize: 11.5, color: "#cbd5e1", lineHeight: 1.4 }}>
+              For agreed divorces with children or real property, pair your CourtForge packet with the official Texas Supreme Court / TexasLawHelp long-form Final Decree and clerk-required Form VS-165:
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              <a
+                className="chip chip-mini"
+                href="https://www.txcourts.gov/programs-services/self-help/self-represented-litigants/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                ⚖️ TX Supreme Court Forms ↗
+              </a>
+              <a
+                className="chip chip-mini"
+                href="https://texaslawhelp.org/family-divorce-children/divorce"
+                target="_blank"
+                rel="noreferrer"
+              >
+                📄 Official Final Decree Sets (A/B/SAPCR) ↗
+              </a>
+              <a
+                className="chip chip-mini"
+                href="https://www.dshs.texas.gov/vital-statistics/vital-statistics-forms"
+                target="_blank"
+                rel="noreferrer"
+              >
+                📋 Official DSHS Form VS-165 ↗
+              </a>
+              <a
+                className="chip chip-mini"
+                href="https://www.texasattorneygeneral.gov/child-support"
+                target="_blank"
+                rel="noreferrer"
+              >
+                🧾 TX OAG Income Withholding (IWO) ↗
+              </a>
+            </div>
+          </div>
+        ) : null}
         {props.onNextStep ? (
           <button
             type="button"

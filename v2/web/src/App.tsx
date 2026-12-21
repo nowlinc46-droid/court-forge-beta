@@ -621,7 +621,7 @@ export function App() {
         ) : null}
 
         {/* Quiet Top-Right ⚙️ Account & Case Menu (replaces 5 permanent floating pills) */}
-        <div style={{ position: "fixed", top: 12, right: 14, zIndex: 45 }}>
+        <div style={{ position: "fixed", top: 12, right: 14, zIndex: 95 }}>
           <button
             type="button"
             aria-label="Account and case settings"
@@ -802,7 +802,15 @@ export function App() {
             {caseData.role || caseData.court_tier ? (
               <span style={{ fontSize: 11.5, color: "#cbd5e1", marginLeft: 6 }}>
                 {[
-                  caseData.role ? (caseData.role === "plaintiff" ? "Plaintiff" : "Defendant") : "",
+                  caseData.role
+                    ? (caseData.track || "civil") === "family"
+                      ? caseData.role === "plaintiff"
+                        ? "Petitioner"
+                        : "Respondent"
+                      : caseData.role === "plaintiff"
+                        ? "Plaintiff"
+                        : "Defendant"
+                    : "",
                   caseData.court_tier === "jp"
                     ? "Justice Court"
                     : caseData.court_tier === "county"

@@ -225,10 +225,18 @@ def _extract_opposing_party_candidates(text: str, exclude_names: set[str] | None
         r"\b(?:served\s+[^.]{0,80}?\bby\s+(?:Plaintiff\s+)?|sued\s+by\s+(?:Plaintiff\s+)?)([A-Z][A-Za-z0-9&'.,-]+(?:\s+[A-Z][A-Za-z0-9&'.,-]+){0,5})",
         r"\b(?:co-?defendant|defendant|plaintiff|broker|principal|owner|manager|supervisor|employer)\s+([A-Z][A-Za-z'.,-]+(?:\s+[A-Z][A-Za-z'.,-]+){0,4})",
     )
+    _BIZ_AND_WORDS = {"remodeling", "roofing", "painting", "plumbing", "construction", "services", "exterior", "repair", "properties", "supply", "heating", "cooling", "design", "sons", "associates"}
     for pat in cue_pats:
         for m in re.finditer(pat, raw):
-            for grp in m.groups():
-                if grp:
+            grps = [g for g in m.groups() if g]
+            if len(grps) == 2 and (
+                "d/b/a" in grps[0].lower()
+                or "dba" in grps[0].lower()
+                or grps[1].strip().lower() in _BIZ_AND_WORDS
+            ):
+                _add(f"{grps[0].strip()} and {grps[1].strip()}")
+            else:
+                for grp in grps:
                     _add(grp)
 
     return found[:5]

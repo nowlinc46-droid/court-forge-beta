@@ -957,6 +957,24 @@ def build_step_card_pdf(
         fontname="helv",
         color=TEXT_DARK,
     )
+    y += 82.0
+
+    # ── FAMILY ONLY: OFFICIAL TEXAS SUPREME COURT DECREE & DSHS FORM VS-165 LINKS ──
+    if (case.track or "").lower() == "family" and not is_bc and y + 54 < PAGE_H - 42:
+        fam_links = [
+            ("Texas Supreme Court Approved Divorce Forms (Set 1)", "https://www.txcourts.gov/programs-services/self-help/self-represented-litigants/"),
+            ("TexasLawHelp Official Final Decree Sets (No Kids / With Kids / SAPCR)", "https://texaslawhelp.org/family-divorce-children/divorce"),
+            ("Official Texas DSHS Form VS-165 (Required by Clerk at Final Hearing)", "https://www.dshs.texas.gov/vital-statistics/vital-statistics-forms"),
+        ]
+        fbox = fitz.Rect(MARGIN_X, y, PAGE_W - MARGIN_X, y + 52)
+        page.draw_rect(fbox, color=NAVY, fill=LIGHT_BG, width=0.8)
+        page.insert_text((MARGIN_X + 8, y + 11), "OFFICIAL TEXAS SUPREME COURT FINAL DECREE & VS-165 FORMS (CLICKABLE):", fontsize=7.6, fontname="hebo", color=NAVY)
+        ly = y + 22
+        for lbl, url in fam_links:
+            link_rect = fitz.Rect(MARGIN_X + 8, ly - 8, PAGE_W - MARGIN_X - 8, ly + 2)
+            page.insert_text((MARGIN_X + 8, ly), f"• {lbl}  ->  {url}", fontsize=7.0, fontname="helv", color=(0.07, 0.28, 0.56))
+            page.insert_link({"kind": fitz.LINK_URI, "from": link_rect, "uri": url})
+            ly += 11
 
     # Non-UPL Footer
     fy = PAGE_H - 36
@@ -1238,5 +1256,5 @@ def build_departure_packet_zip(
         else (f"CourtForge_{jur}_Eviction" if is_eviction else f"CourtForge_{jur}")
     )
     blank_tag = "_Blank_Fillable" if blank else ""
-    zip_filename = f"{prefix}{blank_tag}_Attorney_Handoff_Brief_{_slug(case.county or tier)}.zip"
+    zip_filename = f"{prefix}{blank_tag}_eFile_Kit_{_slug(case.county or tier)}.zip"
     return buf.getvalue(), zip_filename

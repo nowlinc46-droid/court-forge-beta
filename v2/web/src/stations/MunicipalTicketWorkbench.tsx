@@ -611,7 +611,7 @@ export function MunicipalTicketWorkbench() {
                 <div>
                   <div style={{ fontSize: 10, color: "#94a3b8", textTransform: "uppercase", fontWeight: 700 }}>Speed / Zone</div>
                   <div style={{ color: "#f1f5f9", fontWeight: 600 }}>
-                    {meta.alleged_speed ? `${String(meta.alleged_speed)} mph` : "?"} in {meta.posted_speed ? `${String(meta.posted_speed)} mph` : "?"}
+                    {meta.alleged_speed ? `${String(meta.alleged_speed).replace(/\s*mph\s*$/i, "").trim()} mph` : "?"} in {meta.posted_speed ? `${String(meta.posted_speed).replace(/\s*mph\s*$/i, "").trim()} mph` : "?"}
                     {meta.school_zone ? " · School Zone" : ""}
                   </div>
                 </div>

@@ -1555,7 +1555,10 @@ export function MyClerkKiosk(props: {
                 onClick={() => {
                   stopSpeaking();
                   const nextSid = activeKitSpec?.next_station;
-                  if (nextSid && nextSid !== "S03" && props.onJumpStation) {
+                  const ctaText = activeKitSpec?.next_cta_label || "";
+                  if (ctaText.includes("S03") || ctaText.includes("Wall Calendar") || nextSid === "S03") {
+                    props.onNextStep?.();
+                  } else if (nextSid && props.onJumpStation) {
                     props.onJumpStation(nextSid);
                   } else {
                     props.onNextStep?.();
