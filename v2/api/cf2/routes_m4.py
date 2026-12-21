@@ -193,7 +193,7 @@ def _s08_kit_gate_info(db: Session, case: Case) -> dict:
         price_disp = routes_billing.binder_price_display()
         checkout_url = (os.getenv("CF2_WHOP_CIVIL_URL") or tx_municipal.WHOP_CIVIL_SUITE_URL).strip()
         product_kind = "civil_suite"
-        track_label = "Texas Civil Courthouse"
+        track_label = "Texas Civil & Small Claims"
 
     if mode != "whop":
         return {

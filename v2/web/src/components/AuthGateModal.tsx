@@ -244,7 +244,7 @@ export function AuthGateModal(props: {
         >
           <b style={{ color: "#f2c14e" }}>Free Sign-In · Traffic Tickets 100% Free ($0)</b> — no card needed to sign in.
           <br />
-          <span>🚦 Tickets <b>$0 FREE</b></span> · <span>🏠 Housing <b>$49</b></span> · <span>⚖️ Civil <b>$49</b></span> ·{" "}
+          <span>🚦 Tickets <b>$0 FREE</b></span> · <span>🏠 Housing <b>$49</b></span> · <span>⚖️ Civil &amp; Small Claims <b>$49</b></span> ·{" "}
           <span>👨‍👩‍👧 Family <b>$49</b></span>
         </div>
 
