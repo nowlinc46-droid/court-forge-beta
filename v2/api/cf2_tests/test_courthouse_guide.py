@@ -96,6 +96,7 @@ def test_courthouse_guide_pro_model_tier_and_flash_fallback(monkeypatch: pytest.
             return _FakeResp(429, "")  # Simulate Pro quota exhausted -> auto-fallback to Flash
         return _FakeResp(200, "Neutral Texas procedural steps under TRCP.")
 
+    monkeypatch.setenv("GEMINI_API_KEY", "test-ci-key")
     monkeypatch.setattr(ai_brain.httpx, "post", _fake_post)
 
     with TestClient(app) as client:

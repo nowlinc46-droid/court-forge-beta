@@ -149,8 +149,10 @@ def test_s08_requires_cis_for_county_district_plaintiff_but_not_jp(client):
 
 
 def test_s10_fork_b_enforces_answer_passed_trcp107h_and_scra_upload(client):
+    from cf2 import clocks
+
     cid = _prep_case(client, role="plaintiff", tier="county")
-    today = date.today()
+    today = clocks.today_tx()
 
     # Disallowed extension rejected (422)
     bad = client.post(

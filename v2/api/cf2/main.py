@@ -599,7 +599,7 @@ if LANDING_HTML.exists():
 
 
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
-if WEB_DIST.exists():
+if LANDING_HTML.exists() or WEB_DIST.exists():
     @app.get("/", include_in_schema=False)
     def index(request: Request):
         # Every new unauthenticated visitor hits the public Landing Page first on "/".
@@ -614,8 +614,9 @@ if WEB_DIST.exists():
             or request.query_params.get("magic_token")
         )
         has_session = bool((request.cookies.get("cf2_session") or "").strip())
-        if LANDING_HTML.exists() and (wants_landing or (not wants_app and not has_session)):
+        if LANDING_HTML.exists() and (wants_landing or not WEB_DIST.exists() or (not wants_app and not has_session)):
             return FileResponse(LANDING_HTML, headers={"Cache-Control": "no-store"})
         return FileResponse(WEB_DIST / "index.html", headers={"Cache-Control": "no-store"})
 
+if WEB_DIST.exists():
     app.mount("/", StaticFiles(directory=str(WEB_DIST), html=True), name="web")
