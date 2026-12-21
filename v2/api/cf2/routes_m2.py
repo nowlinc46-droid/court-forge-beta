@@ -690,3 +690,393 @@ def check_missed_links(case_id: str, db: Session = Depends(get_db)):
         "suggestions": suggestions[:12],
         "notice": notice,
     }
+
+
+_SCREENSHOT_TIMELINE_SCHEMA: dict = {
+    "type": "OBJECT",
+    "properties": {
+        "messages": {
+            "type": "ARRAY",
+            "items": {
+                "type": "OBJECT",
+                "properties": {
+                    "date_iso": {"type": "STRING"},
+                    "time_text": {"type": "STRING"},
+                    "sender": {"type": "STRING"},
+                    "message_text": {"type": "STRING"},
+                    "source_file": {"type": "STRING"},
+                },
+                "required": ["sender", "message_text"],
+            },
+        }
+    },
+    "required": ["messages"],
+}
+
+_OPPOSING_DIFF_SCHEMA: dict = {
+    "type": "OBJECT",
+    "properties": {
+        "conflicts": {
+            "type": "ARRAY",
+            "items": {
+                "type": "OBJECT",
+                "properties": {
+                    "topic": {"type": "STRING"},
+                    "user_fact": {"type": "STRING"},
+                    "opposing_quote": {"type": "STRING"},
+                },
+                "required": ["topic", "user_fact", "opposing_quote"],
+            },
+        },
+        "opposing_statements": {
+            "type": "ARRAY",
+            "items": {
+                "type": "OBJECT",
+                "properties": {
+                    "speaker": {"type": "STRING"},
+                    "quote": {"type": "STRING"},
+                    "occurred_on": {"type": "STRING"},
+                },
+                "required": ["speaker", "quote"],
+            },
+        },
+    },
+    "required": ["conflicts", "opposing_statements"],
+}
+
+
+@router.post("/stations/S04/screenshots-to-timeline", status_code=201)
+async def batch_screenshots_to_timeline(
+    case_id: str,
+    files: list[UploadFile] = File(...),
+    db: Session = Depends(get_db),
+):
+    """Batch Text-Screenshot -> Chronological TRCP 21c Log (all extracted items land PENDING for explicit user Accept/Cut)."""
+    import base64
+    from datetime import date as _date
+    from cf2 import ai_brain, vault_storage
+    from cf2.models import CaseStatement
+
+    case = _case(db, case_id)
+    if not files:
+        raise HTTPException(422, "Select at least one screenshot image.")
+    batch = files[:10]
+    existing_n = len(db.scalars(select(Exhibit.id).where(Exhibit.case_id == case.id)).all())
+
+    media_parts: list[dict] = []
+    saved_exhibits: list[Exhibit] = []
+    filenames: list[str] = []
+
+    for idx, up in enumerate(batch, start=1):
+        raw = await up.read()
+        if not raw:
+            continue
+        if len(raw) > 25 * 1024 * 1024:
+            raise HTTPException(413, f"{up.filename or 'Screenshot'} exceeds 25 MB.")
+        fname = re.sub(r"[^A-Za-z0-9._ -]", "_", up.filename or f"screenshot_{idx}.png")[:120]
+        mime = (up.content_type or "image/png").lower()
+        if not mime.startswith("image/"):
+            mime = "image/png"
+        key = f"s04_ss_{uuid.uuid4().hex[:8]}_{fname}"
+        vault_storage.put_bytes(f"{case.id}/{key}", raw, content_type=mime)
+        ex = Exhibit(
+            case_id=case.id,
+            locker_no=existing_n + len(saved_exhibits) + 1,
+            owner="user",
+            label=f"Text Screenshot — {_clean_label(fname)}"[:200],
+            filename=fname,
+            storage_key=f"{case.id}/{key}",
+            mime=mime,
+            size_bytes=len(raw),
+            origin="screenshot_batch",
+        )
+        db.add(ex)
+        saved_exhibits.append(ex)
+        filenames.append(fname)
+        media_parts.append({"mimeType": mime, "data": base64.b64encode(raw).decode("ascii")})
+
+    if not saved_exhibits:
+        raise HTTPException(422, "All uploaded screenshot files were empty.")
+    db.flush()
+
+    sys_prompt = (
+        "You are CourtForge's Texas clerical screenshot transcription engine (strictly non-UPL, Tex. Gov't Code § 81.101(c)). "
+        "Read the attached phone text-message / email screenshots in chronological order. "
+        "Extract ONLY verbatim messages visible in the screenshots (sender, date_iso YYYY-MM-DD or empty string, time_text, message_text, source_file). "
+        "Never invent messages, dates, or legal conclusions. Scrub any SSN, DOB, or financial account numbers."
+    )
+    user_prompt = (
+        f"Attached {len(media_parts)} screenshot(s): {', '.join(filenames)}. "
+        "Return strict JSON matching the schema with chronological 'messages' (max 25)."
+    )
+    parsed, model_used = ai_brain.generate_multimodal_json(
+        sys_prompt,
+        user_prompt,
+        media_parts,
+        response_schema=_SCREENSHOT_TIMELINE_SCHEMA,
+    )
+    provider = "google_gemini" if parsed else "offline"
+    messages_raw = list((parsed or {}).get("messages") or [])
+
+    added_facts = 0
+    added_stmts = 0
+    stmt_seq = len(db.scalars(select(CaseStatement.id).where(CaseStatement.case_id == case.id)).all())
+    for m in messages_raw[:25]:
+        if not isinstance(m, dict):
+            continue
+        sender_raw = str(m.get("sender") or "Text Message").strip()[:80]
+        body_raw = str(m.get("message_text") or "").strip()[:320]
+        if not body_raw:
+            continue
+        safe_body, _ = ai_brain.mask_pii(body_raw)
+        safe_sender, _ = ai_brain.mask_pii(sender_raw)
+        dt_str = str(m.get("date_iso") or "").strip()[:10]
+        occ_dt = None
+        if re.match(r"^\d{4}-\d{2}-\d{2}$", dt_str):
+            try:
+                occ_dt = _date.fromisoformat(dt_str)
+            except ValueError:
+                occ_dt = None
+        t_txt = str(m.get("time_text") or "").strip()[:24]
+        src_f = str(m.get("source_file") or filenames[0]).strip()[:80]
+        fact_txt = f"[{safe_sender}{(' · ' + t_txt) if t_txt else ''}]: {safe_body}"[:360]
+        db.add(
+            Fact(
+                case_id=case.id,
+                kind="event",
+                fact_type="fact",
+                text=fact_txt,
+                occurred_on=occ_dt,
+                source="doc",
+                confirmed=False,  # STRICT PENDING LAW
+            )
+        )
+        added_facts += 1
+        stmt_seq += 1
+        db.add(
+            CaseStatement(
+                case_id=case.id,
+                code=f"STMT-{stmt_seq:02d}",
+                speaker=safe_sender[:160],
+                quote=safe_body[:320],
+                occurred_on=occ_dt,
+                source_type="sms",
+                exhibit_id=saved_exhibits[0].id if saved_exhibits else "",
+                confirmed=False,  # STRICT PENDING LAW
+            )
+        )
+        added_stmts += 1
+
+    db.commit()
+    return {
+        "provider": provider,
+        "model": model_used,
+        "exhibits_added": len(saved_exhibits),
+        "pending_facts_added": added_facts,
+        "pending_statements_added": added_stmts,
+        "notice": (
+            f"Archived {len(saved_exhibits)} screenshot(s) in Vault and staged {added_facts} chronological message(s) as PENDING (TRCP 21c redacted) for your ✓ Accept / ✕ Cut."
+            if added_facts
+            else f"Archived {len(saved_exhibits)} screenshot(s) in Vault (offline/no messages auto-extracted — tap 🔍 Transcribe or add facts manually)."
+        ),
+    }
+
+
+@router.post("/stations/S04/opposing-diff", status_code=201)
+async def opposing_record_diff(
+    case_id: str,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    """Side-by-Side Opposing Record Diff (f6 Dialectic Engine): compares uploaded opposing doc against user's CONFIRMED facts only.
+    All discrepancies (CONF) and opposing party statements (TRE 801(d)(2)) land as PENDING (confirmed=False).
+    """
+    import fitz
+    from datetime import date as _date
+    from cf2 import ai_brain, vault_storage
+    from cf2.models import CaseConflict, CaseStatement
+
+    case = _case(db, case_id)
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(422, "That file is empty.")
+    if len(raw) > 25 * 1024 * 1024:
+        raise HTTPException(413, "File exceeds 25 MB.")
+
+    fname = re.sub(r"[^A-Za-z0-9._ -]", "_", file.filename or "opposing_record.pdf")[:120]
+    key = f"s04_opp_{uuid.uuid4().hex[:8]}_{fname}"
+    mime = file.content_type or ("application/pdf" if fname.lower().endswith(".pdf") else "text/plain")
+    vault_storage.put_bytes(f"{case.id}/{key}", raw, content_type=mime)
+
+    existing_n = len(db.scalars(select(Exhibit.id).where(Exhibit.case_id == case.id)).all())
+    ex = Exhibit(
+        case_id=case.id,
+        locker_no=existing_n + 1,
+        owner="opposing",
+        label=f"Opposing Record — {_clean_label(fname)}"[:200],
+        filename=fname,
+        storage_key=f"{case.id}/{key}",
+        mime=mime,
+        size_bytes=len(raw),
+        origin="opposing_diff",
+    )
+    db.add(ex)
+    db.flush()
+
+    extracted_txt = ""
+    if fname.lower().endswith(".pdf") or raw.startswith(b"%PDF"):
+        try:
+            with fitz.open(stream=raw, filetype="pdf") as pdf:
+                extracted_txt = "\n".join((p.get_text("text") or "").strip() for p in pdf if p.get_text("text"))
+        except Exception:
+            extracted_txt = ""
+    else:
+        extracted_txt = raw.decode("utf-8", errors="ignore")
+
+    safe_opp, _ = ai_brain.mask_pii(extracted_txt.strip())
+    confirmed_facts = list(
+        db.scalars(select(Fact).where(Fact.case_id == case.id, Fact.confirmed.is_(True)).order_by(Fact.occurred_on)).all()
+    )
+    user_facts_block = "\n".join(
+        f"- [{f.occurred_on.isoformat() if f.occurred_on else 'NO DATE'}] {f.text}"
+        for f in confirmed_facts[:25]
+    ) or "(No confirmed user facts yet)"
+
+    sys_prompt = (
+        "You are CourtForge's neutral Texas Record Diff engine (strictly non-UPL, Tex. Gov't Code § 81.101(c)). "
+        "Compare ONLY the user's CONFIRMED FACTS against the OPPOSING DOCUMENT (TRCP 21c redacted). "
+        "RULES: (1) Never give legal advice, verdicts, or labels like 'lie', 'perjury', 'fraud', or 'wins'. "
+        "(2) Every 'opposing_quote' and 'quote' MUST be copied verbatim from the OPPOSING DOCUMENT. "
+        "(3) Preserve negations verbatim ('denies', 'did not', 'never'). "
+        "(4) Return strict JSON with 'conflicts' (side-by-side factual discrepancies) and 'opposing_statements' (party assertions under TRE 801(d)(2))."
+    )
+    user_prompt = (
+        f"USER CONFIRMED FACTS:\n{user_facts_block}\n\n"
+        f"OPPOSING DOCUMENT ({fname}, TRCP 21c REDACTED):\n{safe_opp[:8000]}\n\n"
+        "Return strict JSON matching the schema."
+    )
+    parsed, model_used = ai_brain.generate_json(
+        sys_prompt,
+        user_prompt,
+        max_tokens=1400,
+        temperature=0.0,
+        timeout=28.0,
+        response_schema=_OPPOSING_DIFF_SCHEMA,
+    )
+    provider = "google_gemini" if parsed else "offline"
+
+    opp_low = re.sub(r"\s+", " ", safe_opp.lower())
+    opp_words = set(re.findall(r"[a-z0-9]{3,}", opp_low))
+
+    def _is_grounded_in_opp(q: str) -> bool:
+        qn = re.sub(r"\s+", " ", (q or "").strip().lower())
+        if not qn:
+            return False
+        if qn in opp_low:
+            return True
+        ws = re.findall(r"[a-z0-9]{4,}", qn)
+        return bool(ws) and (sum(1 for w in ws if w in opp_words) / len(ws)) >= 0.6
+
+    added_conflicts = 0
+    added_statements = 0
+    conf_seq = len(db.scalars(select(CaseConflict.id).where(CaseConflict.case_id == case.id)).all())
+    stmt_seq = len(db.scalars(select(CaseStatement.id).where(CaseStatement.case_id == case.id)).all())
+
+    if isinstance(parsed, dict):
+        for c in (parsed.get("conflicts") or [])[:6]:
+            if not isinstance(c, dict):
+                continue
+            uf = str(c.get("user_fact") or "").strip()[:260]
+            oq = str(c.get("opposing_quote") or "").strip()[:260]
+            topic = str(c.get("topic") or "Side-by-side factual discrepancy").strip()[:120]
+            if uf and oq and _is_grounded_in_opp(oq):
+                conf_seq += 1
+                db.add(
+                    CaseConflict(
+                        case_id=case.id,
+                        code=f"CONF-{conf_seq:02d}",
+                        topic=topic,
+                        record_a=uf,
+                        record_b=f"[{fname}] {oq}"[:300],
+                        exhibit_id=ex.id,
+                        confirmed=False,  # STRICT PENDING LAW
+                    )
+                )
+                added_conflicts += 1
+        for s in (parsed.get("opposing_statements") or [])[:6]:
+            if not isinstance(s, dict):
+                continue
+            sp = str(s.get("speaker") or "Opposing Party").strip()[:160]
+            q = str(s.get("quote") or "").strip()[:300]
+            dt_s = str(s.get("occurred_on") or "").strip()[:10]
+            occ_dt = None
+            if re.match(r"^\d{4}-\d{2}-\d{2}$", dt_s):
+                try:
+                    occ_dt = _date.fromisoformat(dt_s)
+                except ValueError:
+                    occ_dt = None
+            if q and _is_grounded_in_opp(q):
+                stmt_seq += 1
+                db.add(
+                    CaseStatement(
+                        case_id=case.id,
+                        code=f"STMT-{stmt_seq:02d}",
+                        speaker=sp,
+                        quote=q,
+                        occurred_on=occ_dt,
+                        source_type="doc",
+                        exhibit_id=ex.id,
+                        confirmed=False,  # STRICT PENDING LAW
+                    )
+                )
+                added_statements += 1
+    else:
+        # Deterministic offline fallback: flag explicit opposing denials/assertions grounded verbatim in the uploaded doc
+        for line in safe_opp.splitlines():
+            ln = line.strip()
+            if len(ln) < 18:
+                continue
+            if re.search(r"\b(denies|denied|never|did not|paid in full|was not|no notice|refuses|admits)\b", ln, flags=re.I):
+                stmt_seq += 1
+                db.add(
+                    CaseStatement(
+                        case_id=case.id,
+                        code=f"STMT-{stmt_seq:02d}",
+                        speaker="Opposing Party",
+                        quote=ln[:300],
+                        source_type="doc",
+                        exhibit_id=ex.id,
+                        confirmed=False,
+                    )
+                )
+                added_statements += 1
+                if confirmed_facts and added_conflicts < 3:
+                    conf_seq += 1
+                    db.add(
+                        CaseConflict(
+                            case_id=case.id,
+                            code=f"CONF-{conf_seq:02d}",
+                            topic="Opposing record assertion vs. your confirmed record",
+                            record_a=confirmed_facts[0].text[:260],
+                            record_b=f"[{fname}] {ln[:240]}"[:300],
+                            exhibit_id=ex.id,
+                            confirmed=False,
+                        )
+                    )
+                    added_conflicts += 1
+                if added_statements >= 4:
+                    break
+
+    db.commit()
+    return {
+        "provider": provider,
+        "model": model_used,
+        "exhibit_id": ex.id,
+        "pending_conflicts_added": added_conflicts,
+        "pending_statements_added": added_statements,
+        "notice": (
+            f"Opposing record archived ({fname}) — staged {added_conflicts} PENDING side-by-side discrepancy(ies) and {added_statements} PENDING opposing statement(s) (TRE 801(d)(2)) for your ✓ Accept / ✕ Cut."
+            if (added_conflicts or added_statements)
+            else f"Opposing record archived ({fname}) — no direct discrepancies auto-detected against your confirmed facts."
+        ),
+    }

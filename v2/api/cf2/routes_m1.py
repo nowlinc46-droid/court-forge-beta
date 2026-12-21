@@ -414,6 +414,15 @@ def reject_fact(case_id: str, fact_id: str, db: Session = Depends(get_db)):
     return _s02_out(db, case)
 
 
+@router.get("/stations/S02/next-question")
+def get_s02_next_question(case_id: str, db: Session = Depends(get_db)):
+    """Smart Gap-Filling Follow-Up ('Teach It You'): returns the single next missing clerical gate fact."""
+    from cf2 import ai_brain
+
+    case = _case(db, case_id)
+    return ai_brain.next_clerical_intake_question(db, case)
+
+
 @router.post("/parties")
 def add_party(case_id: str, body: NewPartyIn, db: Session = Depends(get_db)):
     case = _case(db, case_id, "S02")

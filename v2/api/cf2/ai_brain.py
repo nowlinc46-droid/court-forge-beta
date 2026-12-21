@@ -239,43 +239,255 @@ def generate_json(
     max_tokens: int = 1200,
     temperature: float = 0.0,
     timeout: float = 24.0,
+    response_schema: dict | None = None,
 ) -> tuple[dict | None, str]:
-    """Call the unified Gemini model in JSON mode and return (parsed_dict, model_name)."""
+    """Call the unified Gemini model in strict JSON mode (optional native responseSchema) and return (parsed_dict, model_name)."""
     key = api_key()
     if not key:
         return None, ""
     default_m = active_model()
     candidates = [default_m] if default_m == DEFAULT_GEMINI_MODEL else [default_m, DEFAULT_GEMINI_MODEL]
-    payload = {
-        "systemInstruction": {"parts": [{"text": system_prompt}]},
-        "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
-        "generationConfig": {
-            "temperature": temperature,
-            "topP": 1.0,
-            "seed": 42,
-            "maxOutputTokens": max_tokens,
-            "responseMimeType": "application/json",
-        },
+    base_gen: dict = {
+        "temperature": temperature,
+        "topP": 1.0,
+        "seed": 42,
+        "maxOutputTokens": max_tokens,
+        "responseMimeType": "application/json",
     }
+    schema_gen = {**base_gen, "responseSchema": response_schema} if response_schema else base_gen
+    gen_attempts = [schema_gen, base_gen] if response_schema else [base_gen]
     for model in candidates:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-        try:
-            r = httpx.post(url, params={"key": key}, json=payload, timeout=timeout)
-            if r.status_code != 200:
+        for gen_cfg in gen_attempts:
+            payload = {
+                "systemInstruction": {"parts": [{"text": system_prompt}]},
+                "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+                "generationConfig": gen_cfg,
+            }
+            try:
+                r = httpx.post(url, params={"key": key}, json=payload, timeout=timeout)
+                if r.status_code != 200:
+                    continue
+                data = r.json()
+                parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                raw = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+                if not raw:
+                    continue
+                if raw.startswith("```"):
+                    raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.S).strip()
+                parsed = json.loads(raw)
+                if isinstance(parsed, dict):
+                    return parsed, model
+            except Exception:
                 continue
-            data = r.json()
-            parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
-            raw = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
-            if not raw:
-                continue
-            if raw.startswith("```"):
-                raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.S).strip()
-            parsed = json.loads(raw)
-            if isinstance(parsed, dict):
-                return parsed, model
-        except Exception:
-            continue
     return None, ""
+
+
+def generate_multimodal_json(
+    system_prompt: str,
+    user_prompt: str,
+    media_parts: list[dict],
+    *,
+    max_tokens: int = 2048,
+    temperature: float = 0.0,
+    timeout: float = 35.0,
+    response_schema: dict | None = None,
+) -> tuple[dict | None, str]:
+    """Call unified Gemini Flash multimodal (images/screenshots) in strict JSON mode with optional native responseSchema."""
+    key = api_key()
+    if not key or not media_parts:
+        return None, ""
+    default_m = active_model()
+    candidates = [default_m] if default_m == DEFAULT_GEMINI_MODEL else [default_m, DEFAULT_GEMINI_MODEL]
+    user_parts: list[dict] = [{"text": user_prompt}]
+    for mp in media_parts[:10]:
+        b64 = mp.get("data") or ""
+        mime = mp.get("mimeType") or "image/png"
+        if b64:
+            user_parts.append({"inlineData": {"mimeType": mime, "data": b64}})
+    base_gen: dict = {
+        "temperature": temperature,
+        "topP": 1.0,
+        "seed": 42,
+        "maxOutputTokens": max_tokens,
+        "responseMimeType": "application/json",
+    }
+    schema_gen = {**base_gen, "responseSchema": response_schema} if response_schema else base_gen
+    gen_attempts = [schema_gen, base_gen] if response_schema else [base_gen]
+    for model in candidates:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        for gen_cfg in gen_attempts:
+            payload = {
+                "systemInstruction": {"parts": [{"text": system_prompt}]},
+                "contents": [{"role": "user", "parts": user_parts}],
+                "generationConfig": gen_cfg,
+            }
+            try:
+                r = httpx.post(url, params={"key": key}, json=payload, timeout=timeout)
+                if r.status_code != 200:
+                    continue
+                data = r.json()
+                parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                raw = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+                if not raw:
+                    continue
+                if raw.startswith("```"):
+                    raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.S).strip()
+                parsed = json.loads(raw)
+                if isinstance(parsed, dict):
+                    return parsed, model
+            except Exception:
+                continue
+    return None, ""
+
+
+_SIX_BUCKET_SCHEMA: dict = {
+    "type": "OBJECT",
+    "properties": {
+        "statements": {
+            "type": "ARRAY",
+            "items": {
+                "type": "OBJECT",
+                "properties": {
+                    "speaker": {"type": "STRING"},
+                    "quote": {"type": "STRING"},
+                    "occurred_on": {"type": "STRING"},
+                    "source_type": {"type": "STRING"},
+                },
+                "required": ["speaker", "quote"],
+            },
+        },
+        "conflicts": {
+            "type": "ARRAY",
+            "items": {
+                "type": "OBJECT",
+                "properties": {
+                    "topic": {"type": "STRING"},
+                    "record_a": {"type": "STRING"},
+                    "record_b": {"type": "STRING"},
+                },
+                "required": ["topic", "record_a", "record_b"],
+            },
+        },
+    },
+    "required": ["statements", "conflicts"],
+}
+
+
+def next_clerical_intake_question(db: Session, case: Case) -> dict:
+    """Deterministic Smart Gap-Filling Follow-Up ('Teach It You'): returns the single highest-priority missing clerical fact."""
+    trk = (case.track or "civil").lower()
+    role = (case.role or "plaintiff").lower()
+    from cf2.models import MoneyItem
+    parties = list(db.scalars(select(Party).where(Party.case_id == case.id)).all())
+    facts = list(db.scalars(select(Fact).where(Fact.case_id == case.id)).all())
+    money_items = list(db.scalars(select(MoneyItem).where(MoneyItem.case_id == case.id)).all())
+    has_opp = any(p.name and not p.is_user for p in parties)
+    has_dated_fact = any(f.occurred_on is not None for f in facts)
+    has_money = any(f.kind == "money" and (f.amount or 0) > 0 for f in facts) or any((m.amount or 0) > 0 for m in money_items)
+
+    if trk == "eviction":
+        ev = dict((case.m6_state or {}).get("eviction") or {})
+        if not has_opp:
+            who = "Tenant / Occupant" if role != "defendant" else "Landlord / Property Manager"
+            return {
+                "done": False,
+                "field": "opposing_party",
+                "question": f"Who is the {who} named on the lease or notice?",
+                "hint": "Speak or type their full name (or company name) so CourtForge can stage a PENDING party card.",
+                "rule": "TRCP 510.3",
+                "quick_prompts": [f"The {who.lower()} is ", "We have a written lease at "],
+            }
+        if not ev.get("notice_date") and not has_dated_fact:
+            return {
+                "done": False,
+                "field": "notice_date",
+                "question": "What date was the Notice to Vacate (or Pay or Vacate) posted or delivered, and how was it delivered?",
+                "hint": "Under Tex. Prop. Code § 24.005, the exact delivery date and method control when filing is legally allowed.",
+                "rule": "Tex. Prop. Code § 24.005",
+                "quick_prompts": ["Notice was taped inside the front door on ", "Notice was sent by certified mail on "],
+            }
+        if not has_money and role != "defendant":
+            return {
+                "done": False,
+                "field": "unpaid_rent",
+                "question": "What is the monthly rent and total unpaid rent balance (excluding late fees)?",
+                "hint": "Under TRCP 510.3(a), Justice Court eviction petitions may join unpaid rent up to $20,000.",
+                "rule": "TRCP 510.3(a)",
+                "quick_prompts": ["Monthly rent is $", "Unpaid rent balance is $"],
+            }
+        return {"done": True, "field": "", "question": "", "hint": "Core Housing & Eviction intake fields are captured.", "rule": "TRCP 510", "quick_prompts": []}
+
+    if trk == "family":
+        fmeta = dict(case.family_meta or {})
+        if not has_opp:
+            return {
+                "done": False,
+                "field": "opposing_party",
+                "question": "What is the other spouse's or co-parent's full legal name (and county of residence)?",
+                "hint": "Never enter minor children's full names — use initials only (e.g., A.B.) under TRCP 21c.",
+                "rule": "TRCP 21c · Tex. Fam. Code § 6.402",
+                "quick_prompts": ["My spouse is ", "We live in Texas county: "],
+            }
+        if not has_dated_fact:
+            return {
+                "done": False,
+                "field": "marriage_or_separation_date",
+                "question": "When did the marriage (or separation) occur, and how long have you lived in Texas and this county?",
+                "hint": "Texas divorce requires 6 months in Texas and 90 days in the filing county (Tex. Fam. Code § 6.301).",
+                "rule": "Tex. Fam. Code § 6.301",
+                "quick_prompts": ["We married on ", "I have lived in Texas over 6 months and in this county over 90 days."],
+            }
+        if fmeta.get("has_children") and not (fmeta.get("minor_initials") or []):
+            return {
+                "done": False,
+                "field": "minor_initials",
+                "question": "What are the minor children's initials only (e.g., W.S., J.S.) and ages?",
+                "hint": "TRCP 21c prohibits full minor names or dates of birth in public court filings.",
+                "rule": "TRCP 21c",
+                "quick_prompts": ["Children initials: "],
+            }
+        return {"done": True, "field": "", "question": "", "hint": "Core Texas Family intake fields are captured.", "rule": "Tex. Fam. Code", "quick_prompts": []}
+
+    # Civil & Small Claims (default)
+    if not has_opp:
+        who = "person or company you are suing" if role != "defendant" else "Plaintiff who sued you"
+        return {
+            "done": False,
+            "field": "opposing_party",
+            "question": f"Who is the {who} (full name or exact business / LLC name)?",
+            "hint": "Speak or drop a contract, invoice, or served petition — everything lands as PENDING for your ✓ Accept.",
+            "rule": "TRCP 79 / TRCP 502.2",
+            "quick_prompts": ["I am suing ", "I was served by "],
+        }
+    if role == "defendant" and not case.served_on:
+        return {
+            "done": False,
+            "field": "served_on",
+            "question": "What exact date were you served with the lawsuit papers?",
+            "hint": "Your Texas Answer deadline (14 days in JP · Monday at 10 AM after 20 days in County/District) runs from the exact service date.",
+            "rule": "TRCP 99(b) / TRCP 502.5",
+            "quick_prompts": ["I was served on "],
+        }
+    if not has_dated_fact:
+        return {
+            "done": False,
+            "field": "incident_date",
+            "question": "What date did the breach, damage, or main incident happen?",
+            "hint": "This anchors your Texas statutory limitations clock (2 years for torts, 4 years for written contracts under CPRC Ch. 16).",
+            "rule": "Tex. Civ. Prac. & Rem. Code Ch. 16",
+            "quick_prompts": ["The breach happened on ", "The incident occurred on "],
+        }
+    if role != "defendant" and not has_money:
+        return {
+            "done": False,
+            "field": "claimed_damages",
+            "question": "What dollar amount of out-of-pocket loss or unpaid balance are you seeking?",
+            "hint": "Determines your Texas court tier (≤$20,000 Justice Court · $20,001–$250,000 County Court · >$250,000 District Court).",
+            "rule": "TRCP 47(c)",
+            "quick_prompts": ["My out-of-pocket repair/loss is $", "They still owe me $"],
+        }
+    return {"done": True, "field": "", "question": "", "hint": "Core Civil & Small Claims intake fields are captured.", "rule": "TRCP 47", "quick_prompts": []}
 
 
 _SIX_BUCKET_SYSTEM = (
@@ -304,6 +516,7 @@ def extract_statements_and_conflicts(raw_text: str) -> dict:
             max_tokens=1100,
             temperature=0.0,
             timeout=22.0,
+            response_schema=_SIX_BUCKET_SCHEMA,
         )
         if isinstance(parsed, dict):
             clean_low = re.sub(r"\s+", " ", clean.lower())

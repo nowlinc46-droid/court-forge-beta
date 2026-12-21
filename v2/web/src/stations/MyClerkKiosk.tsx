@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, type CaseGraphData, type CriminalSummaryData, type KitSpecData, type PendingParseResult, type S02Data, type S03Data, type S04Data } from "../api";
+import { api, ApiError, type CaseGraphData, type CriminalSummaryData, type KitSpecData, type NextClericalQuestion, type PendingParseResult, type S02Data, type S03Data, type S04Data } from "../api";
 import { GuidedKitCheckIn } from "../components/GuidedKitCheckIn";
 import { speak, stopSpeaking } from "../edu/speak";
 import { DropZone } from "../input/cards";
@@ -42,6 +42,7 @@ export function MyClerkKiosk(props: {
   const [copied, setCopied] = useState(false);
   const [criminalSummary, setCriminalSummary] = useState<CriminalSummaryData | null>(null);
   const [activeKitSpec, setActiveKitSpec] = useState<KitSpecData | null>(null);
+  const [nextQ, setNextQ] = useState<NextClericalQuestion | null>(null);
 
   useEffect(() => {
     void api
@@ -85,6 +86,11 @@ export function MyClerkKiosk(props: {
       void refreshReview(false);
     }
   }, [caseData?.id, caseData?.unlocked.length, refreshReview]);
+
+  useEffect(() => {
+    if (!id || !caseData?.unlocked.includes("S02")) return;
+    void api.getS02NextQuestion(id).then(setNextQ).catch(() => null);
+  }, [id, s02, caseData?.county, caseData?.role, caseData?.unlocked]);
 
   useEffect(() => {
     if (id && caseData?.track === "criminal") {
@@ -948,6 +954,52 @@ export function MyClerkKiosk(props: {
                       ✕ Cancel
                     </button>
                   </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {/* Smart Clerical Gap-Filling Prompt ("Teach It You" — 1 missing Texas clerical fact at a time) */}
+          {(caseData.track || "civil") !== "eviction" &&
+          (caseData.role || caseData.track === "criminal") &&
+          nextQ &&
+          !nextQ.done &&
+          nextQ.question ? (
+            <div
+              style={{
+                padding: "10px 14px",
+                borderRadius: 10,
+                background: "linear-gradient(135deg, rgba(20,40,70,0.72), rgba(24,33,49,0.9))",
+                border: "1px solid rgba(96,165,250,0.45)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 6,
+              }}
+            >
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                <span style={{ fontSize: 11.5, fontWeight: 800, color: "#93c5fd", letterSpacing: 0.4 }}>
+                  🧭 NEXT CLERICAL FACT TO FILL
+                </span>
+                {nextQ.rule ? <span className="rule">{nextQ.rule}</span> : null}
+              </div>
+              <div style={{ fontSize: 13, color: "#f8fafc", fontWeight: 600, lineHeight: 1.4 }}>{nextQ.question}</div>
+              {nextQ.hint ? <div style={{ fontSize: 11.5, color: "#cbd5e1", lineHeight: 1.35 }}>{nextQ.hint}</div> : null}
+              {nextQ.quick_prompts?.length ? (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 2 }}>
+                  {nextQ.quick_prompts.map((qp) => (
+                    <button
+                      key={qp}
+                      type="button"
+                      className="chip chip-mini"
+                      disabled={busy}
+                      onClick={() => {
+                        setShowTypeBox(true);
+                        setTextInput((prev) => (prev.trim() ? `${prev.trim()} ${qp} ` : `${qp} `));
+                      }}
+                    >
+                      + {qp}
+                    </button>
+                  ))}
                 </div>
               ) : null}
             </div>

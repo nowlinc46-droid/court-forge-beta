@@ -447,6 +447,33 @@ export interface MissedLinkSuggestion {
   reason: string;
 }
 
+export interface NextClericalQuestion {
+  done: boolean;
+  field: string;
+  question: string;
+  hint: string;
+  rule: string;
+  quick_prompts: string[];
+}
+
+export interface ScreenshotsTimelineResult {
+  provider: string;
+  model: string;
+  exhibits_added: number;
+  pending_facts_added: number;
+  pending_statements_added: number;
+  notice: string;
+}
+
+export interface OpposingDiffResult {
+  provider: string;
+  model: string;
+  exhibit_id: string;
+  pending_conflicts_added: number;
+  pending_statements_added: number;
+  notice: string;
+}
+
 export interface MissedLinksResult {
   provider: string;
   untranscribed_images: number;
@@ -777,6 +804,7 @@ export const api = {
 
   // Station 2
   getS02: (id: string) => call<S02Data>(`/cases/${id}/stations/S02`),
+  getS02NextQuestion: (id: string) => call<NextClericalQuestion>(`/cases/${id}/stations/S02/next-question`),
   story: (id: string, text: string) => call<S02Data>(`/cases/${id}/stations/S02/story`, json("POST", { text })),
   document: (id: string, file: File) => {
     const fd = new FormData();
@@ -1057,6 +1085,16 @@ export const api = {
       `/cases/${id}/services/cross-compare`,
       { method: "POST" },
     ),
+  uploadScreenshotsToTimeline: (id: string, files: File[]) => {
+    const fd = new FormData();
+    files.forEach((f) => fd.append("files", f));
+    return call<ScreenshotsTimelineResult>(`/cases/${id}/stations/S04/screenshots-to-timeline`, { method: "POST", body: fd });
+  },
+  runOpposingDiff: (id: string, file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return call<OpposingDiffResult>(`/cases/${id}/stations/S04/opposing-diff`, { method: "POST", body: fd });
+  },
   polishStatementOfFacts: (id: string) =>
     call<{ narrative: string; paragraphs: string[]; fact_count: number; provider: string; notice: string }>(
       `/cases/${id}/services/polish-facts`,

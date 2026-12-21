@@ -162,6 +162,90 @@ export function S04Vault(props: { locked: boolean }) {
         onFile={(f) => void run(() => api.uploadExhibit(id, f))}
       />
 
+      {/* 1-Tap AI Multimodal Intake: Batch Text Screenshots -> Chronological Log & Opposing Doc Diff (f6) */}
+      <div
+        style={{
+          marginTop: 8,
+          padding: "10px 12px",
+          borderRadius: 9,
+          background: "linear-gradient(135deg, rgba(15,23,42,0.72), rgba(31,58,95,0.42))",
+          border: "1px solid rgba(147,197,253,0.38)",
+          display: "flex",
+          flexDirection: "column",
+          gap: 8,
+        }}
+      >
+        <div style={{ fontSize: 11.5, fontWeight: 700, color: "#93c5fd" }}>
+          ⚡ AI Evidence Tools (TRCP 21c Redacted · Every Item Lands PENDING for Your ✓ Accept / ✕ Cut)
+        </div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          <label
+            className="chip chip-mini chip-on"
+            style={{ cursor: busy || intelBusy ? "not-allowed" : "pointer", opacity: busy || intelBusy ? 0.6 : 1 }}
+          >
+            <span>{intelBusy ? "Working…" : "📱 Batch Text Screenshots → Chronological Log"}</span>
+            <input
+              type="file"
+              multiple
+              accept="image/*"
+              disabled={busy || intelBusy}
+              style={{ display: "none" }}
+              onChange={async (e) => {
+                const files = Array.from(e.target.files || []).slice(0, 10);
+                e.target.value = "";
+                if (!files.length) return;
+                setIntelBusy(true);
+                setErr("");
+                setIntelNotice(`Transcribing ${files.length} screenshot(s) into a chronological TRCP 21c log…`);
+                try {
+                  const res = await api.uploadScreenshotsToTimeline(id, files);
+                  setIntelNotice(`✓ ${res.notice}`);
+                  const refreshed = await api.getS04(id);
+                  accept(refreshed);
+                  bumpGate();
+                } catch (ex) {
+                  setErr(ex instanceof ApiError ? ex.message : "Could not process text screenshots.");
+                } finally {
+                  setIntelBusy(false);
+                }
+              }}
+            />
+          </label>
+          <label
+            className="chip chip-mini"
+            style={{ cursor: busy || intelBusy ? "not-allowed" : "pointer", opacity: busy || intelBusy ? 0.6 : 1 }}
+          >
+            <span>⚖️ Opposing Doc Diff (Answer / Notice / Email)</span>
+            <input
+              type="file"
+              accept=".pdf,.txt"
+              disabled={busy || intelBusy}
+              style={{ display: "none" }}
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                setIntelBusy(true);
+                setErr("");
+                setIntelNotice(`Running side-by-side record diff on ${file.name}…`);
+                try {
+                  const res = await api.runOpposingDiff(id, file);
+                  setIntelNotice(`✓ ${res.notice}`);
+                  const refreshed = await api.getS04(id);
+                  accept(refreshed);
+                  bumpGate();
+                } catch (ex) {
+                  setErr(ex instanceof ApiError ? ex.message : "Could not run opposing record diff.");
+                } finally {
+                  setIntelBusy(false);
+                }
+              }}
+            />
+          </label>
+        </div>
+        {intelNotice ? <small style={{ color: "#dbeafe" }}>{intelNotice}</small> : null}
+      </div>
+
       {data.notice ? <p className="run-badge">{data.notice}</p> : null}
 
       {data.declared_evidence.length ? (
