@@ -148,6 +148,12 @@ def evaluate_municipal_summary(
         rolled, _, _ = clocks.roll_non_court_day(cit_date + timedelta(days=max(1, win_days)))
         app_date = rolled
 
+    has_date_fact = bool(cit_date or app_date)
+    if not has_date_fact and not missing_facts:
+        missing_facts.append(
+            "Confirm your citation date or appearance date and statutory eligibility details (CDL, speed ≥25 over / ≥95 mph, work zone, prior DSC) before confirming eligibility."
+        )
+
     today = clocks.today_tx()
     days_to_appearance = (app_date - today).days if app_date else None
 

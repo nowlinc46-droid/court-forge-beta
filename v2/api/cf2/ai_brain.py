@@ -306,11 +306,41 @@ def extract_statements_and_conflicts(raw_text: str) -> dict:
             timeout=22.0,
         )
         if isinstance(parsed, dict):
-            stmts = [s for s in (parsed.get("statements") or []) if isinstance(s, dict) and str(s.get("quote") or "").strip()]
+            clean_low = re.sub(r"\s+", " ", clean.lower())
+            clean_words = set(re.findall(r"[a-z0-9]{3,}", clean_low))
+
+            def _grounded_text(snippet: str) -> bool:
+                s = re.sub(r"\s+", " ", (snippet or "").strip().lower())
+                if not s:
+                    return False
+                if s in clean_low:
+                    return True
+                words = [w for w in re.findall(r"[a-z0-9]{4,}", s)]
+                if not words:
+                    return False
+                hits = sum(1 for w in words if w in clean_words)
+                return (hits / len(words)) >= 0.6
+
+            def _grounded_speaker(speaker: str) -> bool:
+                sp = (speaker or "").strip()
+                if not sp or sp.lower() in ("user", "party / witness", "party", "witness", "plaintiff", "defendant", "unknown"):
+                    return True
+                toks = [w for w in re.findall(r"[a-z0-9]{3,}", sp.lower()) if w not in ("the", "and", "inc", "llc", "corp")]
+                return not toks or any(t in clean_words for t in toks)
+
+            stmts = [
+                s
+                for s in (parsed.get("statements") or [])
+                if isinstance(s, dict)
+                and _grounded_text(str(s.get("quote") or ""))
+                and _grounded_speaker(str(s.get("speaker") or ""))
+            ]
             confs = [
                 c
                 for c in (parsed.get("conflicts") or [])
-                if isinstance(c, dict) and str(c.get("record_a") or "").strip() and str(c.get("record_b") or "").strip()
+                if isinstance(c, dict)
+                and _grounded_text(str(c.get("record_a") or ""))
+                and _grounded_text(str(c.get("record_b") or ""))
             ]
             return {"statements": stmts[:6], "conflicts": confs[:5], "provider": "google_gemini"}
 

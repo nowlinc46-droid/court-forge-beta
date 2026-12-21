@@ -269,6 +269,7 @@ export function App() {
   if (isMunicipalTrack && caseData && !(auth && (authModalOpen || (auth.auth_required && !auth.authenticated && !demoMode)))) {
     return (
       <div
+        key="municipal-shell"
         className="app ticket-shell"
         style={{
           height: "100vh",
@@ -323,7 +324,7 @@ export function App() {
                   display: "flex",
                   flexDirection: "column",
                   gap: 6,
-                  zIndex: 60,
+                  zIndex: 95,
                 }}
               >
                 {auth?.authenticated && auth.user?.email ? (
@@ -471,7 +472,7 @@ export function App() {
   }
 
   return (
-    <div className="app">
+    <div key="courthouse-shell" className="app">
       <div className="stage">
         <Courthouse
           overview={hallView}
