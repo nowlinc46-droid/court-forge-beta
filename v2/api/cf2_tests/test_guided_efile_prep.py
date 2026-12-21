@@ -98,3 +98,34 @@ def test_guided_efile_prep_external_calendar_url_and_welcome_section(client, mon
     assert "Step-by-Step With You, Not Done For You." in html
     assert "No acceptance guarantee" in html
     assert "Court deadline under 72 hours?" in html
+    assert 'id="guided-efile-form"' in html
+    assert "30-minute session" in html
+    assert "Never enter your eFileTexas password" in html
+
+
+def test_public_welcome_guided_efile_booking_request_scrubs_pii(client):
+    bad = client.post(
+        "/api/v2/public/guided-efile-request",
+        json={"contact_email": "not-an-email"},
+    )
+    assert bad.status_code == 422
+
+    ok = client.post(
+        "/api/v2/public/guided-efile-request",
+        json={
+            "name": "Alex Tester",
+            "contact_email": "alex.tester@example.com",
+            "preferred_window": "Morning (9 AM–12 PM CT)",
+            "filing_and_court": "Eviction Answer Harris JP Pct 1 SSN 123-45-6789",
+            "pdfs_ready": "yes",
+            "has_efile_account": False,
+            "fee_or_waiver": "fee_waiver",
+            "deadline_date": "2027-01-15",
+        },
+    )
+    assert ok.status_code == 201
+    data = ok.json()
+    assert data["ref"].startswith("GEP-")
+    assert data["status"] == "requested"
+    assert data["preferred_window"] == "Morning (9 AM–12 PM CT)"
+    assert "123-45-6789" not in data["filing_and_court"]

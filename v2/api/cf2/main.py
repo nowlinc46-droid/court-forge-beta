@@ -51,7 +51,7 @@ from cf2.routes_m4 import router as m4_router
 from cf2.routes_m5 import router as m5_router
 from cf2.routes_m6 import router as m6_router
 from cf2.routes_pins import router as pins_router
-from cf2.routes_seo import router as seo_router
+from cf2.routes_seo import local_seo_urls, router as seo_router
 from cf2.routes_services import beta_router, router as services_router
 from cf2.routes_truth import router as truth_router
 
@@ -573,6 +573,7 @@ def serve_sitemap():
         (f"{origin}/tx/eviction", "0.95"),
         (f"{origin}/tx/civil-lawsuit", "0.95"),
         (f"{origin}/tx/family-divorce", "0.95"),
+        *local_seo_urls(origin),
         (f"{origin}/terms", "0.3"),
         (f"{origin}/privacy", "0.3"),
         (f"{origin}/disclaimer", "0.3"),

@@ -2690,6 +2690,18 @@ def _guided_booking_url() -> str:
     return (os.getenv("CF2_GUIDED_EFILE_BOOKING_URL") or "").strip()
 
 
+class PublicGuidedEFileRequestIn(BaseModel):
+    name: str = ""
+    contact_email: str
+    contact_phone: str = ""
+    preferred_window: str = "Next Available"
+    filing_and_court: str = ""
+    pdfs_ready: str = "yes"
+    has_efile_account: bool = False
+    fee_or_waiver: str = "filing_fee"
+    deadline_date: str = ""
+
+
 @beta_router.get("/public/guided-efile-config")
 def get_public_guided_efile_config():
     """Public config for /welcome landing page so booking CTA auto-switches to Cal.com/Calendly when configured."""
@@ -2697,8 +2709,82 @@ def get_public_guided_efile_config():
     return {
         "booking_url": url,
         "mode": "external_calendar" if url else "in_app_request",
+        "windows": list(_GUIDED_EFILE_WINDOWS),
         "availability_note": "By Appointment · Most sessions available within 24–72 hours (subject to availability).",
         "deadline_warning": "Court deadline in under 72 hours? Do not wait for a live session — use your eFile Step Card and submit directly on eFileTexas.gov right away.",
+    }
+
+
+@beta_router.post("/public/guided-efile-request", status_code=201)
+def create_public_guided_efile_request(body: PublicGuidedEFileRequestIn):
+    """Public /welcome booking step for FREE Guided eFile Prep (no login wall; TRCP 21c PII-scrubbed)."""
+    import html as _html
+    import httpx
+    from cf2 import ai_brain
+
+    contact_email = (body.contact_email or "").strip()[:160]
+    if "@" not in contact_email or "." not in contact_email.split("@")[-1]:
+        raise HTTPException(422, "Please enter a valid email address so we can send your Google Meet link.")
+
+    window = (body.preferred_window or "Next Available").strip()[:64]
+    if window not in _GUIDED_EFILE_WINDOWS:
+        window = "Next Available"
+
+    safe_name, _ = ai_brain.mask_pii((body.name or "").strip()[:100])
+    safe_filing, _ = ai_brain.mask_pii((body.filing_and_court or "").strip()[:240])
+    safe_deadline, _ = ai_brain.mask_pii((body.deadline_date or "").strip()[:60])
+    contact_phone = re.sub(r"[^0-9+() .-]", "", (body.contact_phone or "").strip())[:32]
+    pdfs_ready = "Yes — PDFs ready to upload" if (body.pdfs_ready or "").strip().lower() in ("yes", "true", "ready") else "Still preparing PDFs"
+    fee_choice = "Fee Waiver (TRCP 145 Statement of Inability)" if "waiver" in (body.fee_or_waiver or "").lower() else "Court Filing Fee"
+    ref = f"GEP-{uuid.uuid4().hex[:6].upper()}"
+
+    emailed = False
+    resend_key = (os.getenv("RESEND_API_KEY") or "").strip()
+    support_to = (os.getenv("CF2_SUPPORT_EMAIL") or "admin@iconintelligenceent.com").strip()
+    from_addr = (os.getenv("CF2_FROM_EMAIL") or "CourtForge TX <onboarding@resend.dev>").strip()
+    if resend_key and support_to:
+        try:
+            html_body = (
+                f"<h3>New Public /welcome FREE Guided eFile Prep Booking ({ref})</h3>"
+                f"<p><b>Name:</b> {_html.escape(safe_name or '(not provided)')}<br>"
+                f"<b>Email:</b> {_html.escape(contact_email)}"
+                f"{(' · <b>Phone:</b> ' + _html.escape(contact_phone)) if contact_phone else ''}</p>"
+                f"<p><b>Preferred Time Window:</b> {_html.escape(window)}</p>"
+                f"<hr>"
+                f"<p><b>1. Filing &amp; Texas Court/County:</b> {_html.escape(safe_filing or '(not provided)')}</p>"
+                f"<p><b>2. Finished PDFs Ready?</b> {_html.escape(pdfs_ready)}</p>"
+                f"<p><b>3. Existing eFileTexas Account?</b> {'Yes' if body.has_efile_account else 'No / Needs setup walkthrough'}</p>"
+                f"<p><b>4. Filing Fee or Fee Waiver:</b> {_html.escape(fee_choice)}</p>"
+                f"<p><b>5. Court Deadline Date:</b> {_html.escape(safe_deadline or '(none listed)')}</p>"
+                f"<hr><p style='font-size:12px;color:#64748b;'>30-min live screen-share for 1 eFileTexas envelope · Clerical/technical guidance only (Tex. Gov't Code § 81.101(c)). User logs in, types, pays court fees, and presses Submit in their own name.</p>"
+            )
+            r = httpx.post(
+                "https://api.resend.com/emails",
+                headers={"Authorization": f"Bearer {resend_key}", "Content-Type": "application/json"},
+                json={
+                    "from": from_addr,
+                    "to": [support_to],
+                    "reply_to": contact_email,
+                    "subject": f"[CourtForge] FREE Guided eFile Prep Booking ({ref}) — {window}",
+                    "html": html_body,
+                },
+                timeout=10.0,
+            )
+            emailed = 200 <= r.status_code < 300
+        except Exception:
+            emailed = False
+
+    return {
+        "ref": ref,
+        "status": "requested",
+        "preferred_window": window,
+        "filing_and_court": safe_filing,
+        "emailed": emailed,
+        "notice": (
+            f"Booking request {ref} received for {window}! "
+            "We will email your Google Meet time confirmation shortly (most sessions available within 24–72 hours, subject to availability). "
+            "If your court deadline is under 72 hours, do not wait — submit directly on eFileTexas.gov right away."
+        ),
     }
 
 

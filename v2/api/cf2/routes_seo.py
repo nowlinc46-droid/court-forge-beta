@@ -257,6 +257,11 @@ def _render_seo_page(spec: dict[str, Any]) -> str:
         f'<a class="nav-pill{" active" if s["slug"] == spec["slug"] else ""}" href="/tx/{s["slug"]}">{html.escape(s["h1"].split("(")[0].strip())}</a>'
         for s in SEO_PAGES.values()
     )
+    base_track_slug = spec.get("base_slug") or spec["slug"]
+    metro_links = "".join(
+        f'<a class="nav-pill{" active" if spec.get("metro_slug") == m_slug else ""}" href="/tx/{m_slug}/{base_track_slug}">{html.escape(m["city"])} ({html.escape(m["county"])})</a>'
+        for m_slug, m in TX_METROS.items()
+    )
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -264,6 +269,9 @@ def _render_seo_page(spec: dict[str, Any]) -> str:
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="google-site-verification" content="xv1C9D_77L08DwDHj2iVw1QYwS-FKtVq8ZLL0ZIgm44" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/favicon-96x96.png" sizes="96x96" type="image/png" />
+  <link rel="shortcut icon" href="/favicon.ico" />
   <title>{html.escape(spec['title'])}</title>
   <meta name="description" content="{html.escape(spec['description'])}" />
   <link rel="canonical" href="{html.escape(canonical)}" />
@@ -472,6 +480,11 @@ def _render_seo_page(spec: dict[str, Any]) -> str:
       {other_links}
     </nav>
 
+    <h2 class="section-title">Local Texas City &amp; County Guides</h2>
+    <nav class="nav-cluster" aria-label="Texas Metro Court Guides">
+      {metro_links}
+    </nav>
+
     <footer>
       <p><strong>Non-UPL Disclosure (Tex. Gov't Code § 81.101(c)):</strong> CourtForge TX provides clerical document organization, deterministic statutory deadline calculation, and neutral Texas Rules of Civil Procedure / statutory education only. CourtForge TX is not a law firm and does not provide legal advice, legal strategy, or attorney representation.</p>
       <p>
@@ -486,6 +499,203 @@ def _render_seo_page(spec: dict[str, Any]) -> str:
 </body>
 </html>
 """
+
+
+TX_METROS: dict[str, dict[str, str]] = {
+    "houston": {
+        "city": "Houston",
+        "county": "Harris County",
+        "municipal_court": "City of Houston Municipal Courts",
+        "jp_court": "Harris County Justice Courts (Precincts 1–8)",
+        "district_court": "Harris County Civil & Family District Courts",
+    },
+    "dallas": {
+        "city": "Dallas",
+        "county": "Dallas County",
+        "municipal_court": "City of Dallas Municipal Court",
+        "jp_court": "Dallas County Justice Courts (Precincts 1–5)",
+        "district_court": "Dallas County Civil & Family District Courts",
+    },
+    "austin": {
+        "city": "Austin",
+        "county": "Travis County",
+        "municipal_court": "Austin Municipal Court",
+        "jp_court": "Travis County Justice Courts (Precincts 1–5)",
+        "district_court": "Travis County Civil & Family District Courts",
+    },
+    "san-antonio": {
+        "city": "San Antonio",
+        "county": "Bexar County",
+        "municipal_court": "San Antonio Municipal Court",
+        "jp_court": "Bexar County Justice Courts (Precincts 1–4)",
+        "district_court": "Bexar County Civil & Family District Courts",
+    },
+    "fort-worth": {
+        "city": "Fort Worth",
+        "county": "Tarrant County",
+        "municipal_court": "Fort Worth Municipal Court",
+        "jp_court": "Tarrant County Justice Courts (Precincts 1–8)",
+        "district_court": "Tarrant County Civil & Family District Courts",
+    },
+}
+
+
+def local_seo_urls(origin: str) -> list[tuple[str, str]]:
+    """Return all 20 Texas metro/county SEO URLs for /sitemap.xml."""
+    base = origin.rstrip("/")
+    out: list[tuple[str, str]] = []
+    for metro_slug in TX_METROS:
+        for track_slug in SEO_PAGES:
+            out.append((f"{base}/tx/{metro_slug}/{track_slug}", "0.85"))
+    return out
+
+
+def _build_local_seo_spec(metro_slug: str, track_slug: str) -> dict[str, Any]:
+    metro = TX_METROS[metro_slug]
+    base = SEO_PAGES[track_slug]
+    city = metro["city"]
+    county = metro["county"]
+    if track_slug == "traffic-ticket":
+        court_label = f"{metro['municipal_court']} & {metro['jp_court']}"
+        title = f"{city} & {county} Traffic Ticket Forms & CCP Ch. 45A Guide ($0 Free) | CourtForge TX"
+        h1 = f"{city} & {county} Traffic Ticket Resolution Guide ($0 Free)"
+        lead = (
+            f"Received a moving violation or compliance citation in {court_label}? "
+            "Organize your Deferred Disposition (CCP Art. 45A.302), Driving Safety Course (Art. 45A.351), "
+            "20-working-day compliance dismissal, or Not Guilty / Art. 39.14 discovery packet in one clerical workspace ($0 free)."
+        )
+    elif track_slug == "eviction":
+        court_label = metro["jp_court"]
+        title = f"{county} ({city}) Eviction & Housing Forms 2026 (SB 38 / TRCP 510) | CourtForge TX"
+        h1 = f"{county} & {city} Eviction Procedure Guide (2026 SB 38 / TRCP 510)"
+        lead = (
+            f"Preparing a landlord eviction packet, tenant answer, or 5-day eviction appeal for {court_label}? "
+            "Track 2026 SB 38 notice requirements (Tex. Prop. Code § 24.005), standalone TRCP 510 timelines, "
+            "and eFileTexas.gov formatting steps in one $49 flat-rate self-help workspace."
+        )
+    elif track_slug == "civil-lawsuit":
+        court_label = f"{metro['jp_court']} & {metro['district_court']}"
+        title = f"{county} ({city}) Civil & Small Claims Court Forms (TRCP) | CourtForge TX"
+        h1 = f"{county} & {city} Civil & Small Claims Self-Help Guide"
+        lead = (
+            f"Filing or answering a Small Claims (up to $20,000), County, or District civil lawsuit in {court_label}? "
+            "Organize your facts, evidence binder, statutory deadlines (TRCP 4 / 99(b) / 502.5), and fillable eFileTexas.gov packet for a flat $49."
+        )
+    else:
+        court_label = metro["district_court"]
+        title = f"{county} ({city}) Divorce & SAPCR Custody Self-Help Forms (Tex. Fam. Code) | CourtForge TX"
+        h1 = f"{county} & {city} Family, Divorce & Custody Self-Help Guide"
+        lead = (
+            f"Organizing an uncontested divorce, SAPCR custody petition, or family answer for {court_label}? "
+            "Track the 60-day divorce waiting period (Tex. Fam. Code § 6.702), TRCP 21c minor-initial redaction, "
+            "and eFileTexas.gov submission steps in one $49 flat-rate workspace."
+        )
+
+    local_card = (
+        f"Local Filing Courts: {city} & {county}",
+        f"Filings in {court_label} generally submit through eFileTexas.gov (County/District and participating JP courts) "
+        f"or the local municipal clerk portal. CourtForge TX includes FREE Guided eFile Prep by appointment to walk through portal formatting steps while you stay in control of your own account.",
+    )
+    local_faq = (
+        f"Where do I file self-represented {city} / {county} court documents?",
+        f"Most {county} County and District civil and family filings use the statewide eFileTexas.gov portal, while {metro['municipal_court']} and {metro['jp_court']} accept filings via their local clerk portal, in person, or eFileTexas where enabled. Always confirm local clerk filing rules and fees before submitting.",
+    )
+    return {
+        "slug": f"{metro_slug}/{track_slug}",
+        "base_slug": track_slug,
+        "metro_slug": metro_slug,
+        "track": base["track"],
+        "badge": f"{city.upper()} · {county.upper()} · {base['badge']}",
+        "title": title,
+        "description": lead,
+        "h1": h1,
+        "lead": lead,
+        "cta_label": base["cta_label"],
+        "cta_sub": base["cta_sub"],
+        "highlights": [local_card, *base["highlights"]],
+        "faqs": [local_faq, *base["faqs"]],
+    }
+
+
+FAVICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#172542"/>
+      <stop offset="100%" stop-color="#0a101d"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f7d57c"/>
+      <stop offset="100%" stop-color="#c9942a"/>
+    </linearGradient>
+  </defs>
+  <rect width="96" height="96" rx="20" fill="url(#bg)"/>
+  <rect x="4" y="4" width="88" height="88" rx="16" fill="none" stroke="url(#gold)" stroke-width="3.5"/>
+  <path d="M48 18 L74 30 L22 30 Z" fill="url(#gold)"/>
+  <rect x="24" y="33" width="48" height="4.5" rx="2" fill="url(#gold)"/>
+  <rect x="28" y="41" width="7" height="26" rx="2" fill="#f8fafc"/>
+  <rect x="44.5" y="41" width="7" height="26" rx="2" fill="#f8fafc"/>
+  <rect x="61" y="41" width="7" height="26" rx="2" fill="#f8fafc"/>
+  <rect x="21" y="70" width="54" height="6" rx="2.5" fill="url(#gold)"/>
+</svg>
+"""
+
+
+@lru_cache(maxsize=4)
+def _render_favicon_png(size: int = 96) -> bytes:
+    """Render a crisp square navy-and-gold CourtForge courthouse icon PNG for Google Search."""
+    doc = fitz.open()
+    try:
+        page = doc.new_page(width=size, height=size)
+        navy = (0.06, 0.11, 0.21)
+        gold = (0.91, 0.72, 0.27)
+        ivory = (0.97, 0.98, 0.99)
+        s = size / 96.0
+        page.draw_rect(fitz.Rect(0, 0, size, size), fill=navy, color=None)
+        page.draw_rect(fitz.Rect(4 * s, 4 * s, 92 * s, 92 * s), color=gold, width=3.5 * s)
+        # Pediment triangle
+        page.draw_polyline(
+            [fitz.Point(48 * s, 18 * s), fitz.Point(74 * s, 30 * s), fitz.Point(22 * s, 30 * s), fitz.Point(48 * s, 18 * s)],
+            color=gold,
+            fill=gold,
+            closePath=True,
+        )
+        # Architrave & base
+        page.draw_rect(fitz.Rect(23 * s, 33 * s, 73 * s, 37.5 * s), fill=gold, color=None)
+        page.draw_rect(fitz.Rect(20 * s, 70 * s, 76 * s, 76 * s), fill=gold, color=None)
+        # Three courthouse columns
+        for x in (28, 44.5, 61):
+            page.draw_rect(fitz.Rect(x * s, 41 * s, (x + 7) * s, 67 * s), fill=ivory, color=None)
+        pix = page.get_pixmap(dpi=72, alpha=False)
+        return pix.tobytes("png")
+    finally:
+        doc.close()
+
+
+@router.get("/favicon.svg", include_in_schema=False)
+def seo_favicon_svg():
+    return Response(
+        content=FAVICON_SVG,
+        media_type="image/svg+xml",
+        headers={"Cache-Control": "public, max-age=604800"},
+    )
+
+
+@router.get("/favicon-96x96.png", include_in_schema=False)
+def seo_favicon_png():
+    return Response(
+        content=_render_favicon_png(96),
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=604800"},
+    )
+
+
+@router.get("/favicon.ico", include_in_schema=False)
+def seo_favicon_ico():
+    return Response(
+        content=_render_favicon_png(48),
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=604800"},
+    )
 
 
 @router.get("/tx/traffic-ticket", response_class=HTMLResponse)
@@ -506,6 +716,16 @@ def seo_tx_civil_lawsuit():
 @router.get("/tx/family-divorce", response_class=HTMLResponse)
 def seo_tx_family_divorce():
     return HTMLResponse(content=_render_seo_page(SEO_PAGES["family-divorce"]), headers={"Cache-Control": "public, max-age=3600"})
+
+
+@router.get("/tx/{metro_slug}/{track_slug}", response_class=HTMLResponse)
+def seo_tx_metro_guide(metro_slug: str, track_slug: str):
+    if metro_slug not in TX_METROS or track_slug not in SEO_PAGES:
+        raise HTTPException(status_code=404, detail="Texas local guide not found.")
+    return HTMLResponse(
+        content=_render_seo_page(_build_local_seo_spec(metro_slug, track_slug)),
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
 
 
 # Strict allowlist: ONLY documents included in the 4 live Texas kits
