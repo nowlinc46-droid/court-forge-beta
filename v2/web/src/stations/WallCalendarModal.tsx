@@ -50,7 +50,7 @@ function saveNotes(caseId: string, notes: Record<string, string>) {
  * Opens directly to the interactive calendar grid + daily notes, with compact
  * Texas deadline computation (Accept / Cut + tap-a-day trigger) so Stage 2 completes itself.
  */
-export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () => void }) {
+export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () => void; embedded?: boolean }) {
   const { caseData, setCase, bumpGate, gateTick } = useUi();
   const now = new Date();
   const todayIso = toIso(now.getFullYear(), now.getMonth(), now.getDate());
@@ -410,43 +410,16 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
   const noticeOptions = (s03?.notice_options ?? []).filter((o) => o.decision !== "not_applicable");
   const families = s03?.claim_families ?? [];
 
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Interactive Case Wall Calendar"
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 78,
-        background: "rgba(10, 14, 22, 0.86)",
-        backdropFilter: "blur(6px)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 18,
-      }}
-    >
-      <div
-        style={{
-          width: "min(860px, 95vw)",
-          maxHeight: "90vh",
-          overflowY: "auto",
-          background: "#141a24",
-          border: "2px solid #d4a843",
-          borderRadius: 14,
-          boxShadow: "0 24px 70px rgba(0,0,0,0.78)",
-          color: "#f4efe4",
-        }}
-      >
+  const innerCalendar = (
+    <>
         {/* Header */}
         <div
           style={{
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
-            padding: "11px 16px",
-            background: "linear-gradient(90deg, #1f3350, #2c2117)",
+            padding: props.embedded ? "6px 4px 10px" : "11px 16px",
+            background: props.embedded ? "transparent" : "linear-gradient(90deg, #1f3350, #2c2117)",
             borderBottom: "1px solid rgba(212,168,67,0.45)",
           }}
         >
@@ -464,9 +437,11 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
             >
               📅 Add to Phone Calendar
             </a>
-            <button type="button" className="chip chip-mini" onClick={props.onClose}>
-              🏛️ Grand Hall
-            </button>
+            {!props.embedded ? (
+              <button type="button" className="chip chip-mini" onClick={props.onClose}>
+                🏛️ Grand Hall
+              </button>
+            ) : null}
           </div>
         </div>
 
@@ -1734,6 +1709,41 @@ export function WallCalendarModal(props: { onClose: () => void; onNextStep?: () 
             </div>
           ) : null}
         </div>
+    </>
+  );
+
+  if (props.embedded) return innerCalendar;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Interactive Case Wall Calendar"
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 78,
+        background: "rgba(10, 14, 22, 0.86)",
+        backdropFilter: "blur(6px)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: 18,
+      }}
+    >
+      <div
+        style={{
+          width: "min(860px, 95vw)",
+          maxHeight: "90vh",
+          overflowY: "auto",
+          background: "#141a24",
+          border: "2px solid #d4a843",
+          borderRadius: 14,
+          boxShadow: "0 24px 70px rgba(0,0,0,0.78)",
+          color: "#f4efe4",
+        }}
+      >
+        {innerCalendar}
       </div>
     </div>
   );

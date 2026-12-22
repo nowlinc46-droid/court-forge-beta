@@ -32,6 +32,7 @@ export function StationPanel(props: {
   onGate: (passed: boolean) => void;
   onClose?: () => void;
   onOpenEduScreen?: (stationId: string) => void;
+  embedded?: boolean;
 }) {
   const { caseData, viewing, setCase, view, gateTick } = useUi();
   const s = stationById(viewing);

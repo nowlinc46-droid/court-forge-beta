@@ -514,7 +514,7 @@ export function CourthouseGuideDrawer(props: {
   const [showDevNotes, setShowDevNotes] = useState(false);
   const [devNotes, setDevNotes] = useState<{ id: string; station_id: string; track: string; note: string; created_at: string }[]>([]);
   const [pipeline, setPipeline] = useState<PipelineData | null>(null);
-  const [showMap, setShowMap] = useState(false);
+  const [showMap, setShowMap] = useState(true);
   const [showIdeas, setShowIdeas] = useState(false);
   const [demoAuto, setDemoAuto] = useState(false);
   const [demoBeatIdx, setDemoBeatIdx] = useState(0);
@@ -1160,7 +1160,7 @@ export function CourthouseGuideDrawer(props: {
               </div>
             ) : null}
 
-            {/* Expandable Inline Courthouse Navigator Map (Replaces Bottom 11-Pill Bar) */}
+            {/* End-to-End Station Stepper (Every Station Presented Start to Finish) */}
             {showMap && !isMunicipal && pipeline ? (
               <div
                 style={{
@@ -1170,19 +1170,19 @@ export function CourthouseGuideDrawer(props: {
                   border: "1px solid rgba(242, 193, 78, 0.45)",
                   display: "flex",
                   flexDirection: "column",
-                  gap: 8,
+                  gap: 6,
                 }}
               >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <span style={{ fontSize: 10.5, fontWeight: 800, color: "#f2c14e", letterSpacing: 0.5 }}>
-                    COURTHOUSE NAVIGATOR · TAP ANY DESTINATION
+                    END-TO-END CASE ROADMAP ({pipeline.completed_count}/{pipeline.total_stages} DONE)
                   </span>
                   <button
                     type="button"
                     onClick={() => setShowMap(false)}
                     style={{ background: "none", border: "none", color: "#94a3b8", fontSize: 10.5, cursor: "pointer" }}
                   >
-                    Hide
+                    Collapse
                   </button>
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>

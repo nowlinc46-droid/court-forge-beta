@@ -9,6 +9,7 @@ import { AuthGateModal } from "./components/AuthGateModal";
 import { BetaDisclaimerGate } from "./components/BetaDisclaimerGate";
 import { BinderValueModal } from "./components/BinderValueModal";
 import { CourthouseGuideDrawer } from "./components/CourthouseGuideDrawer";
+import { GuideStageShell } from "./components/GuideStageShell";
 import { EFileWorkbench } from "./stations/EFileWorkbench";
 import { MunicipalTicketWorkbench } from "./stations/MunicipalTicketWorkbench";
 import { MyClerkKiosk } from "./stations/MyClerkKiosk";
@@ -475,9 +476,10 @@ export function App() {
     <div key="courthouse-shell" className="app">
       <div className="stage">
         <Courthouse
-          overview={hallView}
+          overview={demoMode ? hallView : false}
           panelOpen={panelOpen}
           focusScreen={focusScreen}
+          backdropOnly={!demoMode}
           onOpenPanel={() => {
             if (viewing === "S02" && !orientDone) {
               setPanelOpen(false);
@@ -832,7 +834,16 @@ export function App() {
         ) : null}
         {loadError ? <div className="load-error">{loadError}</div> : null}
       </div>
-      {panelOpen && !orientationOpen && matrixOverlay === "closed" && viewing !== "S01" && viewing !== "S06" ? (
+      {!demoMode && !authModalOpen && caseData && !orientationOpen && matrixOverlay === "closed" && !lockedWing ? (
+        <GuideStageShell
+          canMove={canMove}
+          onGate={(passed) => send({ type: "GATE", passed })}
+          onSynced={(station) => send({ type: "SYNC", station })}
+          onOpenBinder={() => setBinderModalOpen(true)}
+          onOpenGuideDrawer={() => setGuideOpen((v) => !v)}
+        />
+      ) : null}
+      {demoMode && panelOpen && !orientationOpen && matrixOverlay === "closed" && viewing !== "S01" && viewing !== "S06" ? (
         viewing === "S02" || viewing === "S08" ? (
           (
           <div
@@ -1103,7 +1114,7 @@ export function App() {
           }}
         />
       ) : null}
-      {kioskOpen ? (
+      {demoMode && kioskOpen ? (
         <MyClerkKiosk
           onClose={() => setKioskOpen(false)}
           onNextStep={() => {
@@ -1212,7 +1223,7 @@ export function App() {
           }}
         />
       ) : null}
-      {trafficWindowOpen && caseData ? (
+      {demoMode && trafficWindowOpen && caseData ? (
         <div
           role="dialog"
           aria-modal="true"

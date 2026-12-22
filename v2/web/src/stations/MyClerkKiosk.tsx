@@ -18,6 +18,7 @@ export function MyClerkKiosk(props: {
   onClose: () => void;
   onJumpStation?: (sid: string) => void;
   onNextStep?: () => void;
+  embedded?: boolean;
 }) {
   const { caseData, setCase, bumpGate } = useUi();
   const [micListening, setMicListening] = useState(false);
@@ -496,35 +497,9 @@ export function MyClerkKiosk(props: {
     }
   };
 
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="My Clerk Self-Service Kiosk"
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 82,
-        background: "rgba(10, 14, 22, 0.86)",
-        backdropFilter: "blur(6px)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 18,
-      }}
-    >
-      <div
-        style={{
-          width: "min(840px, 95vw)",
-          maxHeight: "90vh",
-          overflowY: "auto",
-          background: "#141a24",
-          border: "2px solid #d4a843",
-          borderRadius: 14,
-          boxShadow: "0 24px 70px rgba(0,0,0,0.75)",
-          color: "#f4efe4",
-        }}
-      >
+  const bodyContent = (
+    <>
+      {!props.embedded ? (
         <div
           style={{
             display: "flex",
@@ -555,8 +530,9 @@ export function MyClerkKiosk(props: {
             ✕ Close
           </button>
         </div>
+      ) : null}
 
-        <div style={{ padding: "18px 20px", display: "flex", flexDirection: "column", gap: 14 }}>
+      <div style={{ padding: props.embedded ? "4px 2px" : "18px 20px", display: "flex", flexDirection: "column", gap: 14 }}>
           {/* 1-Tap Role Gate (Authoritative — Never Guessed) */}
           <div
             style={{
@@ -1643,6 +1619,41 @@ export function MyClerkKiosk(props: {
             </div>
           ) : null}
         </div>
+    </>
+  );
+
+  if (props.embedded) return bodyContent;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="My Clerk Self-Service Kiosk"
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 82,
+        background: "rgba(10, 14, 22, 0.86)",
+        backdropFilter: "blur(6px)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: 18,
+      }}
+    >
+      <div
+        style={{
+          width: "min(840px, 95vw)",
+          maxHeight: "90vh",
+          overflowY: "auto",
+          background: "#141a24",
+          border: "2px solid #d4a843",
+          borderRadius: 14,
+          boxShadow: "0 24px 70px rgba(0,0,0,0.75)",
+          color: "#f4efe4",
+        }}
+      >
+        {bodyContent}
       </div>
     </div>
   );
