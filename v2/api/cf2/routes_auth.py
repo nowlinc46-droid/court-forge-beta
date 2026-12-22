@@ -194,6 +194,47 @@ def _send_magic_email(email: str, code: str, magic_url: str) -> bool:
         return False
 
 
+def _send_welcome_email(email: str) -> bool:
+    """Best-effort Non-UPL welcome email via Resend when a new CourtForge TX account is created."""
+    resend_key = (os.getenv("RESEND_API_KEY") or "").strip()
+    if not resend_key or not email:
+        return False
+    sender = (os.getenv("CF2_FROM_EMAIL") or "CourtForge TX <login@courtforgetx.com>").strip()
+    support_email = (os.getenv("CF2_SUPPORT_EMAIL") or "admin@iconintelligenceent.com").strip()
+    origin = (os.getenv("CF2_PUBLIC_ORIGIN") or "https://courtforge.iconintelligenceent.com").rstrip("/")
+    try:
+        r = httpx.post(
+            "https://api.resend.com/emails",
+            headers={"Authorization": f"Bearer {resend_key}"},
+            json={
+                "from": sender,
+                "to": [email],
+                "reply_to": support_email,
+                "subject": "Welcome to CourtForge TX — Your Texas Self-Help Courthouse",
+                "html": (
+                    "<div style='font-family:system-ui,-apple-system,sans-serif;max-width:560px;color:#0f172a;line-height:1.55;'>"
+                    "<h2 style='margin:0 0 10px;color:#111c32;'>⚖️ Welcome to CourtForge TX</h2>"
+                    "<p>Your Texas Self-Help Courthouse account is ready. Pick your track anytime:</p>"
+                    "<ul>"
+                    "<li><b>Texas Traffic Tickets (CCP Ch. 45A):</b> $0 Free End-to-End</li>"
+                    "<li><b>Housing &amp; Evictions (2026 SB 38 / TRCP 510):</b> $49 one-time</li>"
+                    "<li><b>Civil &amp; Small Claims (JP, County &amp; District):</b> $49 one-time</li>"
+                    "<li><b>Family &amp; Custody (Divorce &amp; SAPCR):</b> $49 one-time</li>"
+                    "</ul>"
+                    f"<p><a href='{origin}/?app=1' style='display:inline-block;padding:10px 18px;background:#111c32;color:#f2c14e;text-decoration:none;border-radius:8px;font-weight:bold;'>Open My Courthouse →</a></p>"
+                    f"<p style='font-size:13px;color:#334155;'>Need help navigating eFileTexas.gov? Book a <b>FREE 30-min Guided eFile Prep</b> live screen-share session at <a href='{origin}/welcome#guided-efile-booking-box'>{origin}/welcome</a>.</p>"
+                    "<hr style='border:none;border-top:1px solid #e2e8f0;margin:16px 0;'>"
+                    "<p style='font-size:11.5px;color:#64748b;'>Not a law firm and not legal advice. CourtForge TX provides self-help clerical organization and Texas procedural education only (Tex. Gov't Code § 81.101(c)).</p>"
+                    "</div>"
+                ),
+            },
+            timeout=5.0,
+        )
+        return r.status_code < 400
+    except Exception:
+        return False
+
+
 class RequestLinkIn(BaseModel):
     email: str
     invite_code: str = ""
@@ -272,6 +313,7 @@ def register_with_password(body: RegisterIn, response: Response, db: Session = D
     user = User(email=email, password_hash=_hash_password(password), invite_code_used=supplied)
     db.add(user)
     db.flush()
+    _send_welcome_email(email)
     return _issue_session(user, response, db)
 
 
@@ -337,6 +379,7 @@ def login_with_google(body: GoogleAuthIn, response: Response, db: Session = Depe
     user = User(email=email, google_sub=sub, invite_code_used=supplied)
     db.add(user)
     db.flush()
+    _send_welcome_email(email)
     return _issue_session(user, response, db)
 
 

@@ -2739,6 +2739,7 @@ def create_public_guided_efile_request(body: PublicGuidedEFileRequestIn):
     ref = f"GEP-{uuid.uuid4().hex[:6].upper()}"
 
     emailed = False
+    user_emailed = False
     resend_key = (os.getenv("RESEND_API_KEY") or "").strip()
     support_to = (os.getenv("CF2_SUPPORT_EMAIL") or "admin@iconintelligenceent.com").strip()
     from_addr = (os.getenv("CF2_FROM_EMAIL") or "CourtForge TX <onboarding@resend.dev>").strip()
@@ -2774,12 +2775,46 @@ def create_public_guided_efile_request(body: PublicGuidedEFileRequestIn):
         except Exception:
             emailed = False
 
+    if resend_key and contact_email:
+        try:
+            user_html = (
+                "<div style='font-family:system-ui,-apple-system,sans-serif;max-width:560px;color:#0f172a;line-height:1.55;'>"
+                f"<h2 style='margin:0 0 8px;color:#111c32;'>🎥 FREE Guided eFile Prep Request Received ({ref})</h2>"
+                f"<p>Hi {_html.escape(safe_name or 'there')}, we received your request for a <b>FREE 30-minute live screen-share session</b> (1 eFileTexas envelope).</p>"
+                f"<p><b>Preferred Time Window:</b> {_html.escape(window)}<br>"
+                f"<b>Filing / Court:</b> {_html.escape(safe_filing or '(not specified)')}</p>"
+                "<p>We will email your Google Meet invite shortly (most sessions are scheduled within 24–72 hours, subject to availability). Simply reply to this email if you need to adjust your time.</p>"
+                "<p style='padding:10px 12px;background:#fef3c7;border-left:4px solid #d97706;font-size:13px;'>"
+                "<b>⏰ Court deadline in under 72 hours?</b> Do not wait for a live session — submit directly on eFileTexas.gov right away.<br>"
+                "<b>🔒 Privacy Reminder:</b> Never share your eFileTexas password, card numbers, SSN, or full DOB.</p>"
+                "<p style='font-size:12px;color:#475569;'>Step-by-step with you — not done for you. You log in, type, pay any court fees, and press Submit in your own name. Follow-up included until accepted or corrected. <b>No acceptance guarantee — the court clerk decides.</b></p>"
+                "<hr style='border:none;border-top:1px solid #e2e8f0;'>"
+                "<p style='font-size:11px;color:#64748b;'>Not a law firm, not legal advice (Tex. Gov't Code § 81.101(c)).</p>"
+                "</div>"
+            )
+            ur = httpx.post(
+                "https://api.resend.com/emails",
+                headers={"Authorization": f"Bearer {resend_key}", "Content-Type": "application/json"},
+                json={
+                    "from": from_addr,
+                    "to": [contact_email],
+                    "reply_to": support_to,
+                    "subject": f"Your CourtForge TX FREE Guided eFile Prep Request ({ref})",
+                    "html": user_html,
+                },
+                timeout=10.0,
+            )
+            user_emailed = 200 <= ur.status_code < 300
+        except Exception:
+            user_emailed = False
+
     return {
         "ref": ref,
         "status": "requested",
         "preferred_window": window,
         "filing_and_court": safe_filing,
         "emailed": emailed,
+        "user_confirmation_emailed": user_emailed,
         "notice": (
             f"Booking request {ref} received for {window}! "
             "We will email your Google Meet time confirmation shortly (most sessions available within 24–72 hours, subject to availability). "

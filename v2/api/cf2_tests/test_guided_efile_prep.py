@@ -129,3 +129,46 @@ def test_public_welcome_guided_efile_booking_request_scrubs_pii(client):
     assert data["status"] == "requested"
     assert data["preferred_window"] == "Morning (9 AM–12 PM CT)"
     assert "123-45-6789" not in data["filing_and_court"]
+
+
+def test_welcome_email_and_public_booking_user_confirmation_via_resend(client, monkeypatch):
+    import httpx
+    from cf2 import routes_auth
+
+    monkeypatch.setenv("RESEND_API_KEY", "re_test_123")
+    monkeypatch.setenv("CF2_BETA_INVITE_CODE", "")
+    sent: list[dict] = []
+
+    class _FakeResp:
+        status_code = 202
+
+    def _fake_post(url, headers=None, json=None, timeout=None):
+        sent.append({"url": url, "json": json})
+        return _FakeResp()
+
+    monkeypatch.setattr(httpx, "post", _fake_post)
+    monkeypatch.setattr(routes_auth.httpx, "post", _fake_post)
+
+    reg = client.post(
+        "/api/v2/auth/register",
+        json={"email": "new.texan@example.com", "password": "Password123!"},
+    )
+    assert reg.status_code == 200
+    assert any("new.texan@example.com" in (m["json"].get("to") or []) and "Welcome to CourtForge TX" in (m["json"].get("subject") or "") for m in sent)
+
+    sent.clear()
+    bk = client.post(
+        "/api/v2/public/guided-efile-request",
+        json={
+            "name": "Sam Texan",
+            "contact_email": "sam.texan@example.com",
+            "preferred_window": "Afternoon (12–4 PM CT)",
+            "filing_and_court": "Small Claims Petition — Dallas JP",
+        },
+    )
+    assert bk.status_code == 201
+    body = bk.json()
+    assert body["emailed"] is True
+    assert body["user_confirmation_emailed"] is True
+    assert any("admin@iconintelligenceent.com" in (m["json"].get("to") or []) for m in sent)
+    assert any("sam.texan@example.com" in (m["json"].get("to") or []) and body["ref"] in (m["json"].get("subject") or "") for m in sent)
