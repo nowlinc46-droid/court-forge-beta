@@ -280,6 +280,21 @@ def _normalize_elements(spec: dict, raw_elements: object) -> tuple[list[dict], i
     return out, matched, len(canonical)
 
 
+_COMMERCIAL_LEASE_MARKERS = (
+    "commercial lease",
+    "commercial property",
+    "commercial space",
+    "commercial tenant",
+    "commercial landlord",
+    "office lease",
+    "retail space",
+    "retail lease",
+    "warehouse lease",
+    "nnn lease",
+    "triple net",
+)
+
+
 def _offline_candidates(
     facts: list[Fact],
     today: date,
@@ -289,6 +304,7 @@ def _offline_candidates(
     is_bc: bool = False,
 ) -> tuple[list[dict], list[dict], str | None]:
     blob = full_blob or " ".join(f"{f.text} {f.quote}" for f in facts).lower()
+    is_commercial_lease = any(m in blob for m in _COMMERCIAL_LEASE_MARKERS) and "residential" not in blob
     dated = sorted([f.occurred_on for f in facts if f.occurred_on and f.occurred_on <= today])
     earliest = dated[0].isoformat() if dated else None
     notice_date = None
@@ -300,6 +316,8 @@ def _offline_candidates(
     claims: list[dict] = []
     for cid, (reason, kws, min_hits) in _CLAIM_KEYWORDS.items():
         if cid not in allowed_claims:
+            continue
+        if cid == "deposit" and is_commercial_lease:
             continue
         hits = [kw for kw in kws if kw in blob]
         if len(hits) >= min_hits:

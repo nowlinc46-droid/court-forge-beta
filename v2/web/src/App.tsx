@@ -444,9 +444,18 @@ export function App() {
                       }
                       setConfirmDelete(false);
                       setSettingsMenuOpen(false);
-                      await api.deleteCase(caseData.id).catch(() => null);
+                      if (auth?.authenticated || auth?.guest) {
+                        await api.deleteAllAccountData().catch(() => null);
+                      } else {
+                        await api.deleteCase(caseData.id).catch(() => null);
+                      }
                       localStorage.removeItem(CASE_KEY);
-                      const fresh = await api.createCase();
+                      for (const trk of ["civil", "family", "municipal", "eviction"]) {
+                        localStorage.removeItem(`cf2.caseId.${trk}`);
+                      }
+                      const fresh = auth?.auth_required
+                        ? await api.startGuestSession("civil").then((g) => api.getCase(g.active_case_id))
+                        : await api.createCase();
                       localStorage.setItem(CASE_KEY, fresh.id);
                       resetBadges();
                       setCase(fresh);
@@ -774,9 +783,18 @@ export function App() {
                     }
                     setConfirmDelete(false);
                     setSettingsMenuOpen(false);
-                    await api.deleteCase(caseData.id).catch(() => null);
+                    if (auth?.authenticated || auth?.guest) {
+                      await api.deleteAllAccountData().catch(() => null);
+                    } else {
+                      await api.deleteCase(caseData.id).catch(() => null);
+                    }
                     localStorage.removeItem(CASE_KEY);
-                    const fresh = await api.createCase();
+                    for (const trk of ["civil", "family", "municipal", "eviction"]) {
+                      localStorage.removeItem(`cf2.caseId.${trk}`);
+                    }
+                    const fresh = auth?.auth_required
+                      ? await api.startGuestSession("civil").then((g) => api.getCase(g.active_case_id))
+                      : await api.createCase();
                     localStorage.setItem(CASE_KEY, fresh.id);
                     resetBadges();
                     setCase(fresh);
@@ -1324,7 +1342,7 @@ export function App() {
               </button>
             </div>
             <div style={{ padding: "16px 20px" }}>
-              <MunicipalTicketWorkbench />
+              <MunicipalTicketWorkbench key={caseData.id} />
             </div>
           </div>
         </div>

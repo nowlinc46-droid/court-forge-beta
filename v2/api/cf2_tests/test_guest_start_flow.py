@@ -63,3 +63,29 @@ def test_guest_start_track_workable_until_download_then_adopted_on_register(tmp_
     assert r_me2.status_code == 200
     assert r_me2.json()["authenticated"] is True
     assert r_me2.json()["guest"] is False
+
+    # 6. Open a second track case, then DELETE /api/v2/auth/me wipes ALL cases in the account
+    r_c2 = client.post("/api/v2/cases/open-track?track=civil")
+    assert r_c2.status_code == 200
+    cid2 = r_c2.json()["id"]
+    assert cid2 != cid
+
+    r_wipe = client.delete("/api/v2/auth/me")
+    assert r_wipe.status_code == 200
+    assert r_wipe.json()["deleted"] is True
+    assert r_wipe.json()["cases_deleted"] >= 2
+
+
+def test_commercial_lease_never_suggests_residential_ch92_deposit():
+    from datetime import date
+    from cf2.clocks import CLAIM_FAMILIES
+    from cf2.s03_analyzer import _offline_candidates
+
+    claims, _, _ = _offline_candidates(
+        facts=[],
+        today=date(2026, 12, 22),
+        allowed_claims=CLAIM_FAMILIES,
+        full_blob="commercial lease dispute over retail space security deposit withheld by commercial landlord",
+    )
+    claim_ids = {c["id"] for c in claims}
+    assert "deposit" not in claim_ids

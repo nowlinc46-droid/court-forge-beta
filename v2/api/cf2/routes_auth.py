@@ -556,6 +556,22 @@ def logout(response: Response):
     return {"authenticated": False}
 
 
+@router.delete("/me")
+def delete_all_my_data(request: Request, response: Response, db: Session = Depends(get_db)):
+    """Wipe every Case, Vault file, and User record belonging to the current session."""
+    user = get_current_user(request, db)
+    cases_deleted = 0
+    if user:
+        user_cases = list(db.scalars(select(Case).where(Case.user_id == user.id)).all())
+        for c in user_cases:
+            purge_case_data(db, c)
+            cases_deleted += 1
+        db.delete(user)
+        db.commit()
+    response.delete_cookie(COOKIE_NAME)
+    return {"deleted": True, "cases_deleted": cases_deleted}
+
+
 _CASE_CHILD_MODELS = (
     Party,
     Fact,

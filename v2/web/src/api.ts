@@ -4,6 +4,7 @@ export interface MunicipalDoor {
   rule: string;
   plea: string;
   eligible: boolean;
+  needs_confirmation?: boolean;
   disqualifiers: string[];
   badge: string;
   summary: string;
@@ -790,6 +791,7 @@ export const api = {
       json("POST", { wtp_answer }),
     ),
   getAuthMe: () => call<AuthMeData>("/auth/me"),
+  deleteAllAccountData: () => call<{ deleted: boolean; cases_deleted: number }>("/auth/me", { method: "DELETE" }),
   startGuestSession: (track: "civil" | "family" | "municipal" | "eviction" = "civil") =>
     call<{ authenticated: boolean; guest: boolean; user: null; active_case_id: string; track: string }>(
       `/auth/guest?track=${encodeURIComponent(track)}`,

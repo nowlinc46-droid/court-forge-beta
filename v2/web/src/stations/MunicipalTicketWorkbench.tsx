@@ -188,6 +188,7 @@ export function MunicipalTicketWorkbench() {
       {/* Stage 1: Single-Choice Ticket Upload (Zero Clutter First!) */}
       {!revealed ? (
         <div
+          key="ticket-intake"
           style={{
             padding: "20px 18px",
             borderRadius: 12,
@@ -633,6 +634,7 @@ export function MunicipalTicketWorkbench() {
 
           {/* Step 2 · Choose Your Resolution Door (Free Text-Only Roadmap) */}
           <div
+            key="ticket-revealed"
             style={{
               padding: "12px 14px",
               borderRadius: 10,
@@ -643,9 +645,25 @@ export function MunicipalTicketWorkbench() {
               gap: 10,
             }}
           >
-            <div style={{ fontSize: 11.5, fontWeight: 800, color: "#38bdf8", letterSpacing: 0.5 }}>
-              YOUR ELIGIBLE TICKET RESOLUTION OPTIONS ({eligibleDoors.length} AVAILABLE · CCP CH. 45A)
-            </div>
+            {(() => {
+              const needsTicketDetails =
+                doors.some((d) => Boolean(d.needs_confirmation)) ||
+                (!meta.citation_date && !meta.appearance_date);
+              return (
+                <>
+                  <div style={{ fontSize: 11.5, fontWeight: 800, color: needsTicketDetails ? "#fbbf24" : "#38bdf8", letterSpacing: 0.5 }}>
+                    {needsTicketDetails
+                      ? "ENTER TICKET DATE & DETAILS TO CHECK STATUTORY ELIGIBILITY (DSC / DEFERRAL / COMPLIANCE)"
+                      : `YOUR ELIGIBLE TICKET RESOLUTION OPTIONS (${eligibleDoors.length} AVAILABLE · CCP CH. 45A)`}
+                  </div>
+                  {needsTicketDetails ? (
+                    <div style={{ fontSize: 11.5, color: "#fde68a", lineHeight: 1.4 }}>
+                      General options (Not Guilty plea / payment plan) are shown below, but DSC, Deferred Disposition, and Compliance Dismissal require your citation/appearance date and eligibility answers first.
+                    </div>
+                  ) : null}
+                </>
+              );
+            })()}
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
               {eligibleDoors.map((d) => {
                 const on = selectedDoor?.id === d.id;
