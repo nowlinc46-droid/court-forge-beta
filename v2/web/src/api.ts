@@ -1232,11 +1232,23 @@ export const api = {
     question: string,
     history: { role: "user" | "model"; text: string }[] = [],
     model_tier: "flash" | "pro" = "flash",
+    dev_mode = false,
+    ui_url = "",
   ) =>
-    call<{ answer: string; provider: string; model: string; model_tier?: string; pii_masked: number; nav_action?: GuideNavAction | null }>(
+    call<{ answer: string; provider: string; model: string; model_tier?: string; pii_masked: number; nav_action?: GuideNavAction | null; dev_mode?: boolean }>(
       `/cases/${id}/assistant`,
-      json("POST", { station_id, question, history, model_tier }),
+      json("POST", { station_id, question, history, model_tier, dev_mode, ui_url }),
     ),
+  devHydrateCase: (id: string, preset: string) =>
+    call<{ preset: string; station: string; notice: string }>(`/dev/cases/${id}/hydrate`, json("POST", { preset })),
+  devSaveNote: (id: string, body: { station_id: string; note: string; ui_url?: string }) =>
+    call<{ id: string; station_id: string; track: string; note: string; created_at: string }>(
+      `/dev/cases/${id}/notes`,
+      json("POST", body),
+    ),
+  devListNotes: () =>
+    call<{ notes: { id: string; case_id: string; station_id: string; track: string; note: string; ui_url: string; created_at: string }[] }>("/dev/notes"),
+  devDeleteNote: (noteId: string) => call<{ deleted: boolean }>(`/dev/notes/${noteId}`, { method: "DELETE" }),
   getGuideStatus: (id: string, station_id: string) =>
     call<{
       station_id: string;

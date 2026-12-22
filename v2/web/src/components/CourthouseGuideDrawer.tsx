@@ -507,8 +507,12 @@ export function CourthouseGuideDrawer(props: {
   onSelectRoom?: (roomId: string) => void;
   onOpenBinder?: () => void;
 }) {
-  const { caseData, viewing, gateTick } = useUi();
+  const { caseData, viewing, gateTick, isDev, bumpGate, setCase } = useUi();
   const [status, setStatus] = useState<GuideStatus | null>(null);
+  const [devMode, setDevMode] = useState(false);
+  const [devNotice, setDevNotice] = useState("");
+  const [showDevNotes, setShowDevNotes] = useState(false);
+  const [devNotes, setDevNotes] = useState<{ id: string; station_id: string; track: string; note: string; created_at: string }[]>([]);
   const [pipeline, setPipeline] = useState<PipelineData | null>(null);
   const [showMap, setShowMap] = useState(false);
   const [showIdeas, setShowIdeas] = useState(false);
@@ -672,7 +676,15 @@ export function CourthouseGuideDrawer(props: {
     setMessages((prev) => [...prev, { role: "user", text: clean }]);
     setQuestion("");
     try {
-      const res = await api.askAssistant(id, activeStation, clean, prior, chosenTier);
+      const res = await api.askAssistant(
+        id,
+        activeStation,
+        clean,
+        prior,
+        chosenTier,
+        isDev && devMode,
+        typeof window !== "undefined" ? window.location.href : "",
+      );
       setMessages((prev) => [
         ...prev,
         { role: "model", text: res.answer, tier: res.model_tier || chosenTier, nav: res.nav_action || null },
@@ -1017,6 +1029,25 @@ export function CourthouseGuideDrawer(props: {
               </div>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+              {isDev ? (
+                <button
+                  type="button"
+                  title="Developer Runtime Mode (Hydrate & Log Change Orders)"
+                  onClick={() => setDevMode((v) => !v)}
+                  style={{
+                    padding: "3px 8px",
+                    borderRadius: 999,
+                    fontSize: 10.5,
+                    fontWeight: 800,
+                    cursor: "pointer",
+                    background: devMode ? "rgba(250,204,21,0.28)" : "rgba(255,255,255,0.08)",
+                    border: "1px solid rgba(250,204,21,0.6)",
+                    color: "#fde047",
+                  }}
+                >
+                  {devMode ? "🛠️ Dev ON" : "🛠️ Dev"}
+                </button>
+              ) : null}
               {isMunicipal ? (
                 <button
                   type="button"
@@ -1250,6 +1281,128 @@ export function CourthouseGuideDrawer(props: {
                       .filter((m) => m.status === "triggered")
                       .map((m) => m.title)
                       .join(" · ")}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {/* Developer-Only Runtime Iteration Panel (Hidden for Non-Dev Users) */}
+            {isDev && devMode ? (
+              <div
+                style={{
+                  padding: "10px 11px",
+                  borderRadius: 10,
+                  background: "rgba(30, 27, 16, 0.92)",
+                  border: "1.5px solid rgba(250, 204, 21, 0.65)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 8,
+                  fontSize: 11.5,
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <b style={{ color: "#fde047" }}>🛠️ DEV RUNTIME · {caseData.track?.toUpperCase()} · {activeStation}</b>
+                  <button
+                    type="button"
+                    className="chip chip-mini"
+                    onClick={async () => {
+                      const next = !showDevNotes;
+                      setShowDevNotes(next);
+                      if (next) {
+                        const r = await api.devListNotes().catch(() => ({ notes: [] }));
+                        setDevNotes(r.notes || []);
+                      }
+                    }}
+                  >
+                    {showDevNotes ? "Hide Notes" : "📋 View Notes"}
+                  </button>
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+                  {(
+                    [
+                      ["civil_dtpa_ready", "⚡ Civil DTPA"],
+                      ["civil_post_service_default", "⚡ Civil Default"],
+                      ["eviction_tenant_5day_appeal", "⚡ Eviction 5d"],
+                      ["family_divorce_60day", "⚡ Family 60d"],
+                      ["municipal_speeding", "⚡ Ticket"],
+                    ] as const
+                  ).map(([preset, label]) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      className="chip chip-mini"
+                      disabled={busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        setDevNotice("");
+                        try {
+                          const h = await api.devHydrateCase(id, preset);
+                          const updated = await api.getCase(id);
+                          setCase(updated);
+                          bumpGate();
+                          setDevNotice(`✓ ${h.notice}`);
+                        } catch (e) {
+                          setDevNotice(e instanceof ApiError ? e.message : "Hydrate failed.");
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="chip chip-mini chip-on"
+                    disabled={busy}
+                    onClick={async () => {
+                      const lastModel = [...messages].reverse().find((m) => m.role === "model")?.text || "";
+                      const draft = question.trim() || lastModel.slice(0, 400);
+                      if (!draft) {
+                        setDevNotice("Type a note in the input box or ask Dev Co-Pilot first.");
+                        return;
+                      }
+                      const saved = await api.devSaveNote(id, {
+                        station_id: activeStation,
+                        note: draft,
+                        ui_url: typeof window !== "undefined" ? window.location.href : "",
+                      }).catch(() => null);
+                      if (saved) {
+                        setDevNotice(`📌 Saved Change Order (${saved.station_id})`);
+                        if (showDevNotes) {
+                          const r = await api.devListNotes().catch(() => ({ notes: [] }));
+                          setDevNotes(r.notes || []);
+                        }
+                      }
+                    }}
+                  >
+                    📌 Log Change Order
+                  </button>
+                </div>
+                {devNotice ? <div style={{ color: "#86efac", fontSize: 11 }}>{devNotice}</div> : null}
+                {showDevNotes ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 4, maxHeight: 150, overflowY: "auto" }}>
+                    {devNotes.length === 0 ? (
+                      <div style={{ color: "#94a3b8", fontSize: 11 }}>No open dev notes logged yet.</div>
+                    ) : (
+                      devNotes.map((n) => (
+                        <div key={n.id} style={{ padding: "5px 7px", borderRadius: 6, background: "rgba(15,23,42,0.7)", display: "flex", justifyContent: "space-between", gap: 6 }}>
+                          <span style={{ fontSize: 11, color: "#f8fafc" }}>
+                            <b>[{n.track}/{n.station_id}]</b> {n.note}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await api.devDeleteNote(n.id).catch(() => null);
+                              setDevNotes((prev) => prev.filter((x) => x.id !== n.id));
+                            }}
+                            style={{ background: "none", border: "none", color: "#fca5a5", cursor: "pointer", fontSize: 11 }}
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ))
+                    )}
                   </div>
                 ) : null}
               </div>

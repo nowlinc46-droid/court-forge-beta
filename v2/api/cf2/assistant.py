@@ -9,17 +9,20 @@ Available at every station (S01-S15) with full TRCP 21c-redacted case context:
 from __future__ import annotations
 
 import base64
+import json
 import os
+from datetime import date, datetime, timedelta, timezone
 
 import httpx
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from cf2 import ai_brain, guide_gates, registry
+from cf2 import ai_brain, clocks, guide_gates, registry
 from cf2.db import get_db
-from cf2.models import Case, CaseStatement, Clock, Exhibit, Fact, Filing, Party, ServiceEvent
+from cf2.models import Case, CaseStatement, Clock, Exhibit, Fact, Filing, Party, ServiceEvent, ServiceOrder
+from cf2.routes_auth import get_current_user, is_dev_user
 
 router = APIRouter(prefix="/api/v2/cases/{case_id}")
 transcribe_router = APIRouter(prefix="/api/v2")
@@ -170,13 +173,30 @@ class AskIn(BaseModel):
     question: str
     history: list[dict[str, str]] = []
     model_tier: str = "flash"
+    dev_mode: bool = False
+    ui_url: str = ""
+
+
+DEV_RUNTIME_SYSTEM = (
+    "You are CourtForge Dev Runtime Co-Pilot, speaking directly to Clifton (the founder & developer of CourtForge TX) "
+    "while he tests the live running application. You see the exact DEV RUNTIME X-RAY (case ID, track, role, court_tier, "
+    "unlocked/completed stations, gate blockers, pending counts, and UI URL). "
+    "Help him: (1) diagnose why a gate, clock, label, or extraction behaved the way it did; "
+    "(2) suggest which 1-tap Hydrate Preset to trigger (`civil_dtpa_ready`, `civil_post_service_default`, "
+    "`eviction_tenant_5day_appeal`, `family_divorce_60day`, `municipal_speeding`); and "
+    "(3) turn his feedback into a crisp, copyable Dev Change-Order spec (File/Station + Observed + Desired Change) "
+    "that he can save with 'Log Dev Change Order' and bring back to his coding session. "
+    "Keep replies concise, technical, and direct."
+)
 
 
 @router.post("/assistant")
-def ask_station_assistant(case_id: str, body: AskIn, db: Session = Depends(get_db)):
+def ask_station_assistant(case_id: str, body: AskIn, request: Request, db: Session = Depends(get_db)):
     case = db.get(Case, case_id)
     if not case:
         raise HTTPException(404, "Case not found")
+    user = get_current_user(request, db)
+    dev_active = bool(body.dev_mode and is_dev_user(user))
     q_clean, pii_masked = ai_brain.mask_pii((body.question or "").strip()[:2000])
     if len(q_clean) < 3:
         raise HTTPException(422, "Ask a short question (or tap a quick question).")
@@ -213,8 +233,23 @@ def ask_station_assistant(case_id: str, body: AskIn, db: Session = Depends(get_d
             f"missing={prompt_gate['missing_for_gate'] or 'none'}, "
             f"next_gate={ng['station_id'] + ' ' + ng['title'] if ng else 'final gate'}."
         )
-        prompt = f"CASE CONTEXT (REDACTED):\n{ctx}\n\n{gate_ctx}\n\nUSER QUESTION:\n{q_clean}"
-        sys_prompt = ASSISTANT_SYSTEM_BC if is_bc else _build_tx_system_prompt(case.track or "civil")
+        dev_xray = ""
+        if dev_active:
+            dev_xray = (
+                f"\n\nDEV RUNTIME X-RAY:\n"
+                f"- case_id={case.id} | track={case.track} | role={case.role or 'unset'} | "
+                f"court_tier={case.court_tier or 'unset'} | posture={case.posture or 'unset'}\n"
+                f"- viewing_station={body.station_id} | current_station={case.current_station} | "
+                f"unlocked={case.unlocked}\n"
+                f"- counts={prompt_gate['counts']} | ui_url={body.ui_url or 'n/a'}\n"
+                f"- m6_keys={list((case.m6_state or {}).keys())}"
+            )
+        prompt = f"CASE CONTEXT (REDACTED):\n{ctx}\n\n{gate_ctx}{dev_xray}\n\nUSER QUESTION:\n{q_clean}"
+        sys_prompt = (
+            DEV_RUNTIME_SYSTEM
+            if dev_active
+            else (ASSISTANT_SYSTEM_BC if is_bc else _build_tx_system_prompt(case.track or "civil"))
+        )
         answer, model = ai_brain.generate_text(
             sys_prompt,
             prompt,
@@ -232,6 +267,7 @@ def ask_station_assistant(case_id: str, body: AskIn, db: Session = Depends(get_d
                 "model_tier": "pro" if "pro" in model else "flash",
                 "pii_masked": pii_masked,
                 "nav_action": nav_action,
+                "dev_mode": dev_active,
             }
 
     # Offline fallback grounded strictly in the station's procedural education
@@ -634,3 +670,229 @@ async def transcribe_audio(audio: UploadFile = File(...)):
     if not text:
         raise HTTPException(422, "I didn't hear any speech in that recording. Try speaking closer to the mic.")
     return {"text": text, "provider": "gemini", "model": model}
+
+
+# ---------- Developer-Only Runtime Iteration Mode (is_dev_user gated -> 403 for ordinary users) ----------
+class DevHydrateIn(BaseModel):
+    preset: str = "civil_dtpa_ready"
+
+
+class DevNoteIn(BaseModel):
+    station_id: str = "S01"
+    note: str
+    ui_url: str = ""
+
+
+def _require_dev_user(request: Request, db: Session):
+    user = get_current_user(request, db)
+    if not is_dev_user(user):
+        raise HTTPException(403, "Developer runtime endpoints require a dev account.")
+    return user
+
+
+@transcribe_router.post("/dev/cases/{case_id}/hydrate")
+def dev_hydrate_case(case_id: str, body: DevHydrateIn, request: Request, db: Session = Depends(get_db)):
+    """Hydrate the active test case with a synthetic scenario so the developer can inspect any gate in 1 tap."""
+    _require_dev_user(request, db)
+    case = db.get(Case, case_id)
+    if not case:
+        raise HTTPException(404, "Case not found")
+
+    preset = (body.preset or "civil_dtpa_ready").strip().lower()
+    today = clocks.today_tx()
+
+    def _ensure_party(side: str, name: str, is_user: bool):
+        existing = db.scalars(select(Party).where(Party.case_id == case.id, Party.side == side)).first()
+        if existing:
+            existing.name = name
+            existing.is_user = is_user
+            existing.confirmed = True
+            if is_user and not existing.address:
+                existing.address = "100 Sample St, Austin, TX 78701"
+                existing.phone = "512-555-0199"
+                existing.email = "dev-test@example.com"
+        else:
+            db.add(Party(
+                case_id=case.id,
+                side=side,
+                name=name,
+                is_user=is_user,
+                confirmed=True,
+                address="100 Sample St, Austin, TX 78701" if is_user else "200 Opposing Ave, Dallas, TX 75201",
+                phone="512-555-0199" if is_user else "",
+                email="dev-test@example.com" if is_user else "",
+                source="dev_hydrate",
+            ))
+
+    if preset == "civil_dtpa_ready":
+        case.track = "civil"
+        case.role = "plaintiff"
+        case.court_tier = "jp"
+        case.posture = "pre_suit"
+        case.county = "Travis"
+        case.court_name = "Travis County Justice Court Pct. 1"
+        case.unlocked = sorted(set(list(case.unlocked or []) + ["S01", "S02", "S03", "S04", "S05", "S06", "S07", "S08"]))
+        case.current_station = "S08"
+        _ensure_party("plaintiff", "Alex Testperson", True)
+        _ensure_party("defendant", "Acme Test Widgets LLC", False)
+        db.add(Fact(
+            case_id=case.id,
+            kind="money",
+            fact_type="fact",
+            text="DTPA demand for defective widgets",
+            amount=4340.0,
+            money_role="damages",
+            confirmed=True,
+            source="dev_hydrate",
+        ))
+        notice = "Hydrated Civil DTPA Ready ($4,340 damages, JP Plaintiff, S08 unlocked)."
+    elif preset == "civil_post_service_default":
+        case.track = "civil"
+        case.role = "plaintiff"
+        case.court_tier = "jp"
+        case.posture = "served"
+        served_dt = today - timedelta(days=16)
+        due_dt, _, _ = clocks.roll_non_court_day(served_dt + timedelta(days=14))
+        case.unlocked = sorted(set(list(case.unlocked or []) + ["S01", "S02", "S03", "S04", "S05", "S06", "S07", "S08", "S09", "S10"]))
+        case.current_station = "S10"
+        _ensure_party("plaintiff", "Alex Testperson", True)
+        _ensure_party("defendant", "Acme Test Widgets LLC", False)
+        if not db.scalars(select(Clock).where(Clock.case_id == case.id, Clock.kind == "answer_due")).first():
+            db.add(Clock(
+                case_id=case.id,
+                station_id="S03",
+                kind="answer_due",
+                label="Defendant Answer Deadline (TRCP 502.5)",
+                trigger_date=served_dt,
+                due_date=due_dt,
+                rule_cite="TRCP 502.5",
+            ))
+        notice = f"Hydrated Civil Post-Service Default (served {served_dt}, Answer expired {due_dt}, at S10)."
+    elif preset == "eviction_tenant_5day_appeal":
+        case.track = "eviction"
+        case.role = "defendant"
+        case.court_tier = "jp"
+        case.posture = "post_judgment"
+        m6 = dict(case.m6_state or {})
+        m6["eviction"] = {**dict(m6.get("eviction") or {}), "subtrack": "tenant_defense", "judgment_date": (today - timedelta(days=2)).isoformat()}
+        case.m6_state = m6
+        case.unlocked = sorted(set(list(case.unlocked or []) + ["S01", "S02", "S03", "S04", "S06", "S08"]))
+        case.current_station = "S08"
+        _ensure_party("defendant", "Jordan Tenant", True)
+        _ensure_party("plaintiff", "Sample Oaks Apartments LLC", False)
+        notice = "Hydrated Eviction Tenant 5-Day Appeal (JP, TRCP 510.19)."
+    elif preset == "family_divorce_60day":
+        case.track = "family"
+        case.family_subtrack = "divorce"
+        case.role = "plaintiff"
+        case.court_tier = "district"
+        case.posture = "filed"
+        case.county = "Cherokee"
+        case.court_name = "Cherokee County Court at Law"
+        case.unlocked = sorted(set(list(case.unlocked or []) + ["S01", "S02", "S03", "S04", "S06", "S08"]))
+        case.current_station = "S03"
+        _ensure_party("plaintiff", "Taylor Petitioner", True)
+        _ensure_party("defendant", "Morgan Respondent", False)
+        notice = "Hydrated Family Divorce 60-Day Wait (Petitioner, Cherokee County Court at Law)."
+    elif preset == "municipal_speeding":
+        case.track = "municipal"
+        case.role = "defendant"
+        case.court_tier = "municipal"
+        m6 = dict(case.m6_state or {})
+        m6["municipal_meta"] = {
+            "citation_number": "TEST-DEV-101",
+            "violation_desc": "Speeding 12 mph over posted limit",
+            "citation_date": (today - timedelta(days=5)).isoformat(),
+            "appearance_date": (today + timedelta(days=15)).isoformat(),
+            "has_cdl": False,
+            "over_25_or_95": False,
+            "work_zone_workers": False,
+            "dsc_last_12m": False,
+            "ticket_confirmed": True,
+            "due_process_done": True,
+        }
+        case.m6_state = m6
+        notice = "Hydrated Municipal Speeding Ticket (TEST-DEV-101, confirmed)."
+    else:
+        raise HTTPException(422, f"Unknown dev hydrate preset '{preset}'.")
+
+    db.commit()
+    return {"preset": preset, "station": case.current_station, "notice": notice}
+
+
+@transcribe_router.post("/dev/cases/{case_id}/notes", status_code=201)
+def dev_save_note(case_id: str, body: DevNoteIn, request: Request, db: Session = Depends(get_db)):
+    """Save a structured Dev Change-Order note (is_dev_user only; stored cleanly in ServiceOrder)."""
+    _require_dev_user(request, db)
+    case = db.get(Case, case_id)
+    if not case:
+        raise HTTPException(404, "Case not found")
+    note_txt = (body.note or "").strip()[:2000]
+    if not note_txt:
+        raise HTTPException(422, "Enter a dev note first.")
+    order = ServiceOrder(
+        case_id=case.id,
+        service_kind="dev_note",
+        station_id=(body.station_id or case.current_station or "S01")[:8],
+        status="open",
+        provider="dev_runtime",
+        amount_cents=0,
+        payload={
+            "track": case.track or "civil",
+            "role": case.role or "",
+            "court_tier": case.court_tier or "",
+            "note": note_txt,
+            "ui_url": (body.ui_url or "").strip()[:300],
+        },
+    )
+    db.add(order)
+    db.commit()
+    db.refresh(order)
+    return {
+        "id": order.id,
+        "station_id": order.station_id,
+        "track": case.track or "civil",
+        "note": note_txt,
+        "created_at": order.created_at.isoformat() if order.created_at else "",
+    }
+
+
+@transcribe_router.get("/dev/notes")
+def dev_list_notes(request: Request, db: Session = Depends(get_db)):
+    """List open Dev Change-Order notes for the signed-in developer."""
+    user = _require_dev_user(request, db)
+    case_ids = list(db.scalars(select(Case.id).where(Case.user_id == user.id)).all())
+    if not case_ids:
+        return {"notes": []}
+    rows = list(
+        db.scalars(
+            select(ServiceOrder)
+            .where(ServiceOrder.case_id.in_(case_ids), ServiceOrder.service_kind == "dev_note")
+            .order_by(ServiceOrder.created_at.desc())
+        ).all()
+    )
+    return {
+        "notes": [
+            {
+                "id": r.id,
+                "case_id": r.case_id,
+                "station_id": r.station_id,
+                "track": (r.payload or {}).get("track", "civil"),
+                "note": (r.payload or {}).get("note", ""),
+                "ui_url": (r.payload or {}).get("ui_url", ""),
+                "created_at": r.created_at.isoformat() if r.created_at else "",
+            }
+            for r in rows[:50]
+        ]
+    }
+
+
+@transcribe_router.delete("/dev/notes/{note_id}")
+def dev_delete_note(note_id: str, request: Request, db: Session = Depends(get_db)):
+    _require_dev_user(request, db)
+    row = db.get(ServiceOrder, note_id)
+    if not row or row.service_kind != "dev_note":
+        raise HTTPException(404, "Dev note not found")
+    db.delete(row)
+    db.commit()
+    return {"deleted": True}
