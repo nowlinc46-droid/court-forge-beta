@@ -975,33 +975,35 @@ def evaluate_guide_gates(db: Session, case: Case) -> dict[str, Any]:
     track = (case.track or "civil").strip().lower()
     s = _snapshot(db, case)
 
-    # Cold-start user before picking a track/role (non-municipal)
     if track not in ("municipal", "criminal") and not s["role"]:
-        cold_gate = GuideGate(
-            id="cold_start_track",
+        side_prompt = (
+            ("Choose Landlord or Tenant (S01)", "Welcome to Texas Housing & Evictions (TRCP 510)! Tap whether you're the Landlord or Tenant to begin.")
+            if track == "eviction"
+            else ("Choose Petitioner or Respondent (S01)", "Welcome to Texas Family & Custody! Tap whether you're the Petitioner or Respondent to begin.")
+            if track == "family"
+            else ("Choose Plaintiff or Defendant (S01)", "Welcome to Texas Civil & Small Claims! Tap whether you're the Plaintiff or Defendant to begin.")
+        )
+        side_gate = GuideGate(
+            id="choose_side_s01",
             station_id="S01",
-            title="Choose Your Track & Side",
-            guide_says=(
-                "Welcome to CourtForge TX! Tell me in one sentence whether you’re here for a Traffic Ticket, "
-                "Divorce / Custody, Housing / Eviction (🏠 Housing & Evictions door in the Grand Hall), or a Civil Lawsuit "
-                "— or tap a track below to begin."
-            ),
-            hint="Ticket · Family · Housing · Civil",
+            title=side_prompt[0],
+            guide_says=side_prompt[1],
+            hint="Step 1 · Select Your Side",
             passed=False,
-            missing="Pick your track (Traffic, Housing, Family, or Civil) and side to begin.",
-            handoff_line="Track selected! Walking you to your first gate.",
-            deliverables=["Isolated track case"],
+            missing="Select your side in Station 1 Check-In to unlock your timeline.",
+            handoff_line="Side selected! Walking you to your timeline.",
+            deliverables=["Role & Court Tier locked"],
         )
         return {
             "track": track,
-            "cold_start": True,
-            "current_gate": cold_gate.to_dict(),
+            "cold_start": False,
+            "current_gate": side_gate.to_dict(),
             "next_gate": None,
             "current_gate_passed": False,
-            "missing_for_gate": cold_gate.missing,
+            "missing_for_gate": side_gate.missing,
             "step_index": 1,
             "step_total": 1,
-            "ladder": [cold_gate.to_dict()],
+            "ladder": [side_gate.to_dict()],
             "snapshot": s,
         }
 
