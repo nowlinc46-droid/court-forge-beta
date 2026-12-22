@@ -159,13 +159,7 @@ export function App() {
           setIntendedTrack(null);
           if (activeIntent === "family" || activeIntent === "eviction" || activeIntent === "civil") {
             setHallView(false);
-            setTrafficWindowOpen(false);
             setKioskOpen(true);
-            setGuideOpen(false);
-          } else if (activeIntent === "municipal") {
-            setHallView(true);
-            setKioskOpen(false);
-            setTrafficWindowOpen(true);
             setGuideOpen(false);
           } else {
             setGuideOpen(true);
@@ -175,11 +169,7 @@ export function App() {
         if (qsCase || qsTrack) window.history.replaceState({}, "", window.location.pathname);
         setCase(c);
         send({ type: "SYNC", station: c.current_station });
-        if (activeIntent && activeIntent !== "municipal") {
-          view("S01");
-        } else if (c.current_station !== CLOSED) {
-          view(c.current_station);
-        }
+        if (c.current_station !== CLOSED) view(c.current_station);
       } catch {
         setLoadError("Cannot reach the CourtForge v2 server on port 8790.");
       }
@@ -1207,13 +1197,7 @@ export function App() {
                 setIntendedTrack(null);
                 if (intendedTrack === "family" || intendedTrack === "eviction" || intendedTrack === "civil") {
                   setHallView(false);
-                  setTrafficWindowOpen(false);
                   setKioskOpen(true);
-                  setGuideOpen(false);
-                } else if (intendedTrack === "municipal") {
-                  setHallView(true);
-                  setKioskOpen(false);
-                  setTrafficWindowOpen(true);
                   setGuideOpen(false);
                 } else {
                   setGuideOpen(true);
@@ -1222,11 +1206,7 @@ export function App() {
               if (c) {
                 setCase(c);
                 send({ type: "SYNC", station: c.current_station });
-                if (intendedTrack && intendedTrack !== "municipal") {
-                  view("S01");
-                } else if (c.current_station !== CLOSED) {
-                  view(c.current_station);
-                }
+                if (c.current_station !== CLOSED) view(c.current_station);
               }
             }
           }}

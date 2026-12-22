@@ -1501,7 +1501,31 @@ export function CourthouseGuideDrawer(props: {
               <div style={{ lineHeight: 1.45, color: "#f8fafc" }}>
                 {status?.greeting || persona.pageTip}
               </div>
-              {status?.primary_action ? (
+              {status?.primary_action?.hint === "Ticket · Family · Housing · Civil" && props.onNavigateAction ? (
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginTop: 4 }}>
+                  {(
+                    [
+                      { kind: "ticket", label: "🚦 Traffic Ticket" },
+                      { kind: "eviction", label: "🏠 Housing & Eviction" },
+                      { kind: "family", label: "👨‍👩‍👧 Family & Custody" },
+                      { kind: "kiosk", label: "⚖️ Civil Lawsuit" },
+                    ] as const
+                  ).map((t) => (
+                    <button
+                      key={t.kind}
+                      type="button"
+                      className="tap tap-go"
+                      style={{ fontSize: 11.5, padding: "7px 8px" }}
+                      onClick={() => {
+                        props.onNavigateAction?.({ kind: t.kind, station_id: "S01", label: t.label, auto_navigate: true });
+                        props.onToggle(false);
+                      }}
+                    >
+                      {t.label} →
+                    </button>
+                  ))}
+                </div>
+              ) : status?.primary_action ? (
                 <button
                   type="button"
                   className="tap tap-go"
