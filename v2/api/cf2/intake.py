@@ -401,7 +401,7 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
         re.I,
     )
     _RECOVERY_RE = re.compile(
-        r"\b(?:unrefunded|never\s+returned|kept\s+my|overcharg|seeking|owes?\s+me|damages?|out[- ]of[- ]pocket|loss|cost\s+to\s+fix|repair\s+cost|replacement)\b",
+        r"\b(?:unrefunded|never\s+returned|kept\s+my|overcharg|seeking|owes?\s+me|damages?|out[- ]of[- ]pocket|loss|cost\s+to\s+fix|repair\s+cost|replacement|demand(?:ing|ed)?|claim(?:ing|ed)?|dtpa|refund(?!ed)|rescission|restitution|defective|unpaid|breach)\b",
         re.I,
     )
     _SALARY_RE = re.compile(
@@ -430,7 +430,7 @@ def ingest_story(db: Session, case: Case, text: str, source: str = "voice") -> d
             m_role = "total"
         elif raw_role == "quote" or _SALARY_RE.search(blob) or (_QUOTE_RE.search(desc) and not _RECOVERY_RE.search(desc)):
             m_role = "quote"
-        elif raw_role in {"paid", "payment_credit"} or (_PAID_RE.search(blob) and not _RECOVERY_RE.search(blob)):
+        elif (raw_role in {"paid", "payment_credit"} or _PAID_RE.search(blob)) and not _RECOVERY_RE.search(blob):
             m_role = "paid"
         elif role == "defendant":
             if raw_role == "counterclaim_damages" or _COUNTERCLAIM_RE.search(blob):

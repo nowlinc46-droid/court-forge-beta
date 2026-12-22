@@ -1273,9 +1273,30 @@ export function MyClerkKiosk(props: {
                     >
                       <div style={{ fontSize: 13 }}>
                         <span style={{ color: "#e8c46b", fontWeight: 700, textTransform: "uppercase", fontSize: 11 }}>
-                          {p.side}
+                          {caseData.track === "family"
+                            ? p.side === "defendant"
+                              ? "Respondent"
+                              : p.side === "plaintiff"
+                                ? "Petitioner"
+                                : p.side
+                            : caseData.track === "eviction"
+                              ? p.side === "defendant"
+                                ? "Tenant / Defendant"
+                                : p.side === "plaintiff"
+                                  ? "Landlord / Plaintiff"
+                                  : p.side
+                              : p.side}
                         </span>{" "}
-                        <b>{p.name || (p.side === "defendant" ? "Defendant" : "Plaintiff") + " — tap ✎ Edit to add your legal name"}</b>
+                        <b>
+                          {p.name ||
+                            (caseData.track === "family"
+                              ? p.side === "defendant"
+                                ? "Respondent"
+                                : "Petitioner"
+                              : p.side === "defendant"
+                                ? "Defendant"
+                                : "Plaintiff") + " — tap ✎ Edit to add your legal name"}
+                        </b>
                         {p.service_agent ? (
                           <span style={{ marginLeft: 8, fontSize: 11.5, color: "#93c5fd" }}>
                             · Agent: {p.service_agent}

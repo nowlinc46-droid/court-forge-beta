@@ -1073,8 +1073,8 @@ export function EFileWorkbench(props: {
                   </button>
                 </div>
                 <div style={{ fontSize: 11, color: "#cbd5e1", marginTop: 6, lineHeight: 1.4 }}>
-                  Choose <b>eFileOnly</b> in eFileTexas (eService cannot serve an initial petition). Paid upfront by
-                  Plaintiff (Constable/Sheriff waived under <b>TRCP 145</b>); under <b>TRCP 131</b>, the losing party
+                  Choose <b>eFileOnly</b> in eFileTexas (eService cannot serve an initial petition). Paid upfront by{" "}
+                  {isFamilyTrack ? "Petitioner" : "Plaintiff"} (Constable/Sheriff waived under <b>TRCP 145</b>); under <b>TRCP 131</b>, the losing party
                   pays court costs &amp; service fees in the final judgment.
                 </div>
               </>

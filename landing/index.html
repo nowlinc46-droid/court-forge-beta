@@ -420,7 +420,7 @@
     <nav>
       <div class="wrap nav-inner">
         <div class="brand">⚖️ <span>COURTFORGE TX</span><span class="brand-sub" style="color:var(--text); font-weight:700;"> · Pro Se Courthouse</span></div>
-        <div class="nav-links">
+        <div class="nav-links" id="nav-auth-links">
           <a class="btn btn-outline" style="padding:9px 16px; font-size:13.5px; min-height:40px;" href="/?app=1&amp;auth=login">Sign In</a>
           <a class="btn btn-gold" style="padding:9px 16px; font-size:13.5px; min-height:40px;" href="/?app=1&amp;auth=register">Sign Up</a>
         </div>
@@ -463,7 +463,7 @@
           </div>
 
           <div class="tab-panel active" role="tabpanel" data-panel="overview">
-            <p>Stop before paying a ticket online blindly (paying a fine typically enters a guilty plea/conviction on your driving record under Tex. Code Crim. Proc. art. 27.14(c)). Everything is included free once you sign in:</p>
+            <p>Stop before paying a ticket online blindly (paying a fine typically enters a guilty plea/conviction on your driving record under Tex. Code Crim. Proc. art. 27.14(c)). All 5 Texas resolution workflows are included free once you sign in:</p>
             <ul>
               <li><b>Deferred Disposition</b> (CCP Art. 45A.302) &amp; <b>Driving Safety Course</b> (Art. 45A.351)</li>
               <li><b>20-Working-Day Compliance Dismissal</b>, <b>Ability-to-Pay</b> &amp; <b>Not Guilty / CDL Discovery (Art. 39.14)</b></li>
@@ -530,7 +530,7 @@
             <p>Plaintiff or Defendant — Texas JP, County Court at Law, District Court &amp; Texas Business Court (Ch. 25A):</p>
             <ul>
               <li><b>True Bates-Merged Exhibit Case Binder (.pdf)</b> + <b>Attorney Handoff / Brief (.zip)</b></li>
-              <li><b>Vision Batch OCR</b>, <b>Whole-Case Cross-Compare</b> &amp; exact TRCP 4 deadline clocks</li>
+              <li><b>Vision Batch OCR</b>, <b>Whole-Case Cross-Compare</b> &amp; TRCP 4 deadline clocks</li>
               <li>Live 6-gate eFileTexas Preflight Scanner &amp; 4-Tab Law Library Education</li>
               <li>Paired Lead + Companion <b>Filing Packet (.zip)</b> + <b>Free Ticket Kit included</b></li>
             </ul>
@@ -732,6 +732,17 @@
   <!-- Silently wakes Render free-tier backend while visitor reads the landing page -->
   <script>
     fetch("/healthz", { cache: "no-store" }).catch(() => {});
+    fetch("/api/v2/auth/me", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((me) => {
+        if (me && me.authenticated) {
+          const nav = document.getElementById("nav-auth-links");
+          if (nav) {
+            nav.innerHTML = '<a class="btn btn-gold" style="padding:9px 18px; font-size:13.5px; min-height:40px;" href="/?app=1">⚖️ Open My Courthouse →</a>';
+          }
+        }
+      })
+      .catch(() => {});
     fetch("/api/v2/public/guided-efile-config", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((cfg) => {
@@ -917,7 +928,7 @@
               { label: "Request for Issuance of Citation", docId: "tx_03_request_for_citation" },
               { label: "TRCP 145 Statement of Inability (Conditional)", docId: "tx_04_statement_of_inability" }
             ],
-            pitch: "<b>What you can do:</b> Upload the ordered lead + required companion PDFs straight to <b>eFileTexas</b> (with exact filing codes on your Step Card), <b>1-click Certified Mail (RRR)</b> pre-suit notices, or hand the turnkey .zip packet to an attorney."
+            pitch: "<b>What you can do:</b> Upload the ordered lead + required companion PDFs straight to <b>eFileTexas</b> (with court filing codes on your Step Card), <b>1-click Certified Mail (RRR)</b> pre-suit notices, or hand the turnkey .zip packet to an attorney."
           },
           {
             id: "defendant",
@@ -966,7 +977,7 @@
               { label: "Uncontested Prove-Up Hearing Script", docId: "tx_fam_10_uncontested_proveup_script" },
               { label: "Proposed Final Decree Worksheet", docId: "tx_fam_06_final_decree_proveup_checklist" }
             ],
-            pitch: "<b>What you can do:</b> Upload the complete ordered lead + companion packet straight to <b>eFileTexas</b> (with exact District Court filing codes), serve via Citation or post-filing RON Waiver, and bring your Prove-Up Script & Proposed Decree to court."
+            pitch: "<b>What you can do:</b> Upload the complete ordered lead + companion packet straight to <b>eFileTexas</b> (with District Court filing codes), serve via Citation or post-filing RON Waiver, and bring your Prove-Up Script & Proposed Decree to court."
           },
           {
             id: "sapcr",

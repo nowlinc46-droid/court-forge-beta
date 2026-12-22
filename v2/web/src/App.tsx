@@ -812,13 +812,17 @@ export function App() {
                         ? "Plaintiff"
                         : "Defendant"
                     : "",
-                  caseData.court_tier === "jp"
-                    ? "Justice Court"
-                    : caseData.court_tier === "county"
-                      ? "County Court"
-                      : caseData.court_tier === "district"
-                        ? "District Court"
-                        : "",
+                  ((caseData as { court_name?: string }).court_name || "").toLowerCase().includes("county court at law")
+                    ? "County Court at Law"
+                    : ((caseData as { court_name?: string }).court_name || "").toLowerCase().includes("justice court")
+                      ? "Justice Court"
+                      : caseData.court_tier === "jp"
+                        ? "Justice Court"
+                        : caseData.court_tier === "county"
+                          ? "County Court"
+                          : caseData.court_tier === "district"
+                            ? "District Court"
+                            : "",
                 ]
                   .filter(Boolean)
                   .join(" · ")}
