@@ -975,9 +975,8 @@ def evaluate_guide_gates(db: Session, case: Case) -> dict[str, Any]:
     track = (case.track or "civil").strip().lower()
     s = _snapshot(db, case)
 
-    # Cold-start user before picking a track/role (only when still on default civil track with no role yet;
-    # users who already selected eviction, family, municipal, or criminal never get re-asked which track they want)
-    if track not in ("municipal", "criminal", "eviction", "family") and not s["role"]:
+    # Cold-start user before picking a track/role (non-municipal)
+    if track not in ("municipal", "criminal") and not s["role"]:
         cold_gate = GuideGate(
             id="cold_start_track",
             station_id="S01",

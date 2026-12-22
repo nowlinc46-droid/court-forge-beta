@@ -671,7 +671,6 @@ export function Courthouse({
   overview: hallView,
   panelOpen,
   focusScreen,
-  backdropOnly = false,
   onOpenPanel,
   onEnterRoom,
   onOpenOrientation,
@@ -687,7 +686,6 @@ export function Courthouse({
   overview: boolean;
   panelOpen: boolean;
   focusScreen?: boolean;
-  backdropOnly?: boolean;
   onOpenPanel: () => void;
   onEnterRoom?: () => void;
   onOpenOrientation?: () => void;
@@ -706,7 +704,6 @@ export function Courthouse({
   const tex = useMemo(() => createHallTextures(), []);
 
   const enterRoomId = (roomId: CourthouseRoom["id"]) => {
-    if (backdropOnly) return;
     const list = stationsInRoom(roomId);
     const nonIntake = roomId === "R2" ? list.filter((s) => s.id !== "S01" && s.id !== "S02") : list;
     const pool = nonIntake.length ? nonIntake : list;
@@ -721,7 +718,6 @@ export function Courthouse({
   };
 
   const openStation = (stationId: string) => {
-    if (backdropOnly) return;
     view(stationId);
     onEnterRoom?.();
     onOpenPanel();
