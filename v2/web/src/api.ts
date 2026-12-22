@@ -747,6 +747,9 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (res.status === 401 && body?.auth_required_for_download && typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("cf2:auth-required-download", { detail: body?.detail }));
+    }
     const d = body?.detail;
     if (d && typeof d === "object" && !Array.isArray(d))
       throw new ApiError(d.code ?? "ERROR", d.detail ?? "Request failed", d.missing ?? []);
@@ -787,6 +790,11 @@ export const api = {
       json("POST", { wtp_answer }),
     ),
   getAuthMe: () => call<AuthMeData>("/auth/me"),
+  startGuestSession: (track: "civil" | "family" | "municipal" | "eviction" = "civil") =>
+    call<{ authenticated: boolean; guest: boolean; user: null; active_case_id: string; track: string }>(
+      `/auth/guest?track=${encodeURIComponent(track)}`,
+      { method: "POST" },
+    ),
   getJurisdictions: () => call<{ enabled: { code: string; name: string; short_label: string; currency: string; efiling_portal: string; official_forms_url: string }[]; tracks?: string[] }>("/jurisdictions"),
   getDemoCase: (track: "civil" | "family" | "municipal" | "eviction" = "civil") =>
     call<CaseData>(`/demo/case?track=${encodeURIComponent(track)}`),
@@ -1344,6 +1352,7 @@ export interface ExitDoorsData {
 
 export interface AuthMeData {
   authenticated: boolean;
+  guest?: boolean;
   auth_required: boolean;
   invite_required: boolean;
   google_client_id?: string;

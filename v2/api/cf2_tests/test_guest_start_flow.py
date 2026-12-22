@@ -1,0 +1,65 @@
+"""Verify Start-Free guest workflow: immediate track entry, case workability, download gate, and account adoption."""
+
+from pathlib import Path
+import uuid
+
+from fastapi.testclient import TestClient
+
+from cf2.db import SessionLocal, init_db
+from cf2.main import app
+
+
+def test_guest_start_track_workable_until_download_then_adopted_on_register(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("CF2_DATABASE_URL", f"sqlite:///{tmp_path / 'guest_flow.db'}")
+    monkeypatch.setenv("CF2_AUTH_REQUIRED", "on")
+    monkeypatch.delenv("CF2_BETA_INVITE_CODES", raising=False)
+    monkeypatch.delenv("RESEND_API_KEY", raising=False)
+    init_db()
+
+    client = TestClient(app)
+
+    # 1. Start Free guest session on eviction track
+    r_guest = client.post("/api/v2/auth/guest?track=eviction")
+    assert r_guest.status_code == 200, r_guest.text
+    gdata = r_guest.json()
+    assert gdata["guest"] is True
+    assert gdata["authenticated"] is False
+    assert gdata["track"] == "eviction"
+    cid = gdata["active_case_id"]
+    assert cid
+
+    # 2. /auth/me reflects guest session
+    r_me = client.get("/api/v2/auth/me")
+    assert r_me.status_code == 200
+    assert r_me.json()["guest"] is True
+    assert r_me.json()["authenticated"] is False
+
+    # 3. Guest can work inside their case (read case, check guide without 4-choice cold_start_track)
+    r_case = client.get(f"/api/v2/cases/{cid}")
+    assert r_case.status_code == 200
+    assert r_case.json()["track"] == "eviction"
+
+    r_guide = client.get(f"/api/v2/cases/{cid}/guide/status?station_id=S01")
+    assert r_guide.status_code == 200
+    gjson = r_guide.json()
+    assert gjson["primary_action"]["hint"] == "Step 1 · Select Your Side"
+    assert "Ticket · Family · Housing · Civil" not in str(gjson)
+
+    # 4. Guest is gated at download with 401 + auth_required_for_download
+    r_dl = client.get(f"/api/v2/cases/{cid}/binder.pdf")
+    assert r_dl.status_code == 401
+    assert r_dl.json().get("auth_required_for_download") is True
+
+    # 5. Registering adopts the guest case seamlessly
+    r_reg = client.post(
+        "/api/v2/auth/register",
+        json={"email": f"guest_upgrade_{uuid.uuid4().hex[:8]}@example.com", "password": "Password123!"},
+    )
+    assert r_reg.status_code == 200, r_reg.text
+    assert r_reg.json()["authenticated"] is True
+    assert r_reg.json()["active_case_id"] == cid
+
+    r_me2 = client.get("/api/v2/auth/me")
+    assert r_me2.status_code == 200
+    assert r_me2.json()["authenticated"] is True
+    assert r_me2.json()["guest"] is False

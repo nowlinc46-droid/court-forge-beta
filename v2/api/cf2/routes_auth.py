@@ -77,6 +77,10 @@ def auth_required() -> bool:
     return (os.getenv("CF2_AUTH_REQUIRED") or "off").strip().lower() in ("on", "true", "1", "yes")
 
 
+def is_guest_user(user: User | None) -> bool:
+    return bool(user and (user.email or "").strip().lower().endswith("@guest.courtforge.local"))
+
+
 def _valid_invite_codes() -> set[str]:
     raw = (os.getenv("CF2_BETA_INVITE_CODE") or "").strip()
     if not raw:
@@ -137,8 +141,28 @@ def _verify_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(actual, expected)
 
 
-def _issue_session(user: User, response: Response, db: Session) -> dict:
-    existing_case = db.scalars(select(Case).where(Case.user_id == user.id).order_by(Case.created_at.desc())).first()
+def _adopt_guest_cases(request: Request, target_user: User, db: Session) -> str | None:
+    """Transfer any guest-session Case rows to `target_user` upon signup/login."""
+    guest_user = get_current_user(request, db)
+    if not is_guest_user(guest_user) or not guest_user or guest_user.id == target_user.id:
+        return None
+    guest_cases = list(
+        db.scalars(select(Case).where(Case.user_id == guest_user.id).order_by(Case.created_at.desc())).all()
+    )
+    adopted_id: str | None = None
+    for gc in guest_cases:
+        gc.user_id = target_user.id
+        if not adopted_id:
+            adopted_id = gc.id
+    db.delete(guest_user)
+    db.flush()
+    return adopted_id
+
+
+def _issue_session(user: User, response: Response, db: Session, preferred_case_id: str | None = None) -> dict:
+    existing_case = db.get(Case, preferred_case_id) if preferred_case_id else None
+    if not existing_case or existing_case.user_id != user.id:
+        existing_case = db.scalars(select(Case).where(Case.user_id == user.id).order_by(Case.created_at.desc())).first()
     if not existing_case:
         existing_case = Case(user_id=user.id)
         db.add(existing_case)
@@ -265,6 +289,7 @@ class GoogleAuthIn(BaseModel):
 @router.get("/me")
 def read_me(request: Request, db: Session = Depends(get_db)):
     user = get_current_user(request, db)
+    guest = is_guest_user(user)
     active_case_id = ""
     if user:
         c = db.scalars(select(Case).where(Case.user_id == user.id).order_by(Case.created_at.desc())).first()
@@ -276,19 +301,70 @@ def read_me(request: Request, db: Session = Depends(get_db)):
         if t.strip()
     ]
     return {
-        "authenticated": bool(user),
+        "authenticated": bool(user) and not guest,
+        "guest": guest,
         "auth_required": auth_required(),
         "invite_required": bool(_valid_invite_codes()),
         "google_client_id": _google_client_id(),
-        "user": {"id": user.id, "email": user.email} if user else None,
-        "is_dev": is_dev_user(user),
+        "user": {"id": user.id, "email": user.email} if (user and not guest) else None,
+        "is_dev": is_dev_user(user) if not guest else False,
         "active_case_id": active_case_id,
         "enabled_tracks": enabled_tracks,
     }
 
 
+@router.post("/guest")
+def start_guest_session(request: Request, response: Response, track: str = "civil", db: Session = Depends(get_db)):
+    """Create (or reuse) an isolated working guest session so Start Free lands straight in the chosen track."""
+    trk = (track or "civil").strip().lower()
+    if trk not in ("civil", "municipal", "family", "eviction"):
+        trk = "civil"
+
+    existing = get_current_user(request, db)
+    if existing and not is_guest_user(existing):
+        return _issue_session(existing, response, db)
+
+    user = existing if is_guest_user(existing) else None
+    if not user:
+        guest_email = f"guest-{secrets.token_hex(8)}@guest.courtforge.local"
+        user = User(email=guest_email, password_hash="")
+        db.add(user)
+        db.flush()
+
+    case = db.scalars(
+        select(Case).where(Case.user_id == user.id, Case.track == trk).order_by(Case.created_at.desc())
+    ).first()
+    if not case:
+        case = Case(
+            user_id=user.id,
+            track=trk,
+            court_tier="municipal" if trk == "municipal" else "jp" if trk == "eviction" else "district" if trk == "family" else "jp",
+            m6_state={"eviction": {"subtrack": "landlord_eviction"}} if trk == "eviction" else {},
+        )
+        db.add(case)
+        db.flush()
+    db.commit()
+
+    is_https = (os.getenv("CF2_PUBLIC_ORIGIN") or "").startswith("https://")
+    response.set_cookie(
+        key=COOKIE_NAME,
+        value=_sign_user_id(user.id),
+        httponly=True,
+        samesite="lax",
+        secure=is_https,
+        max_age=60 * 60 * 24 * 7,
+    )
+    return {
+        "authenticated": False,
+        "guest": True,
+        "user": None,
+        "active_case_id": case.id,
+        "track": trk,
+    }
+
+
 @router.post("/register")
-def register_with_password(body: RegisterIn, response: Response, db: Session = Depends(get_db)):
+def register_with_password(body: RegisterIn, request: Request, response: Response, db: Session = Depends(get_db)):
     email = (body.email or "").strip().lower()
     if "@" not in email or "." not in email.split("@")[-1] or len(email) > 190:
         raise HTTPException(422, "Please enter a valid email address.")
@@ -313,12 +389,13 @@ def register_with_password(body: RegisterIn, response: Response, db: Session = D
     user = User(email=email, password_hash=_hash_password(password), invite_code_used=supplied)
     db.add(user)
     db.flush()
+    adopted_id = _adopt_guest_cases(request, user, db)
     _send_welcome_email(email)
-    return _issue_session(user, response, db)
+    return _issue_session(user, response, db, preferred_case_id=adopted_id)
 
 
 @router.post("/login")
-def login_with_password(body: LoginIn, response: Response, db: Session = Depends(get_db)):
+def login_with_password(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
     email = (body.email or "").strip().lower()
     password = body.password or ""
     if not email or not password:
@@ -327,11 +404,12 @@ def login_with_password(body: LoginIn, response: Response, db: Session = Depends
     user = db.scalars(select(User).where(User.email == email)).first()
     if not user or not _verify_password(password, user.password_hash or ""):
         raise HTTPException(401, "Invalid email or password.")
-    return _issue_session(user, response, db)
+    adopted_id = _adopt_guest_cases(request, user, db)
+    return _issue_session(user, response, db, preferred_case_id=adopted_id)
 
 
 @router.post("/google")
-def login_with_google(body: GoogleAuthIn, response: Response, db: Session = Depends(get_db)):
+def login_with_google(body: GoogleAuthIn, request: Request, response: Response, db: Session = Depends(get_db)):
     client_id = _google_client_id()
     if not client_id:
         raise HTTPException(503, "Google Sign-In is not configured on this server.")
@@ -369,7 +447,8 @@ def login_with_google(body: GoogleAuthIn, response: Response, db: Session = Depe
     if user:
         if not user.google_sub:
             user.google_sub = sub
-        return _issue_session(user, response, db)
+        adopted_id = _adopt_guest_cases(request, user, db)
+        return _issue_session(user, response, db, preferred_case_id=adopted_id)
 
     codes = _valid_invite_codes()
     supplied = (body.invite_code or "").strip().upper()
@@ -379,8 +458,9 @@ def login_with_google(body: GoogleAuthIn, response: Response, db: Session = Depe
     user = User(email=email, google_sub=sub, invite_code_used=supplied)
     db.add(user)
     db.flush()
+    adopted_id = _adopt_guest_cases(request, user, db)
     _send_welcome_email(email)
-    return _issue_session(user, response, db)
+    return _issue_session(user, response, db, preferred_case_id=adopted_id)
 
 
 @router.post("/request-link")
@@ -438,7 +518,7 @@ def request_magic_link(body: RequestLinkIn, db: Session = Depends(get_db)):
 
 
 @router.post("/verify")
-def verify_magic_link(body: VerifyIn, response: Response, db: Session = Depends(get_db)):
+def verify_magic_link(body: VerifyIn, request: Request, response: Response, db: Session = Depends(get_db)):
     now = datetime.utcnow()
     mt: MagicToken | None = None
     if (body.token or "").strip():
@@ -466,29 +546,8 @@ def verify_magic_link(body: VerifyIn, response: Response, db: Session = Depends(
         db.add(user)
         db.flush()
 
-    # Bind or create the user's 1 Free Beta Case (zero guest-merge liability)
-    existing_case = db.scalars(select(Case).where(Case.user_id == user.id).order_by(Case.created_at.desc())).first()
-    if not existing_case:
-        existing_case = Case(user_id=user.id)
-        db.add(existing_case)
-        db.flush()
-
-    db.commit()
-
-    is_https = (os.getenv("CF2_PUBLIC_ORIGIN") or "").startswith("https://")
-    response.set_cookie(
-        key=COOKIE_NAME,
-        value=_sign_user_id(user.id),
-        httponly=True,
-        samesite="lax",
-        secure=is_https,
-        max_age=60 * 60 * 24 * 30,
-    )
-    return {
-        "authenticated": True,
-        "user": {"id": user.id, "email": user.email},
-        "active_case_id": existing_case.id,
-    }
+    adopted_id = _adopt_guest_cases(request, user, db)
+    return _issue_session(user, response, db, preferred_case_id=adopted_id)
 
 
 @router.post("/logout")

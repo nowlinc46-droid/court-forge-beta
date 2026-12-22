@@ -391,7 +391,13 @@ def test_courthouse_guide_municipal_4_stage_and_civil_s10_forks(monkeypatch: pyt
         # Single-origin landing route /welcome
         r_wel = client.get("/welcome")
         assert r_wel.status_code == 200
-        assert "Free Texas Traffic Ticket Resolution" in r_wel.text
+        assert "Choose your starting point" in r_wel.text
+        assert "Traffic Tickets" in r_wel.text
+        assert 'href="/?app=1&amp;track=municipal"' in r_wel.text
+        assert 'href="/?app=1&amp;track=eviction"' in r_wel.text
+        assert 'href="/?app=1&amp;track=civil"' in r_wel.text
+        assert 'href="/?app=1&amp;track=family"' in r_wel.text
+        assert "each has an optional one-time $49 kit unlock" in r_wel.text
         assert "CourtForge Mission" in r_wel.text
 
 

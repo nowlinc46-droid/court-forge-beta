@@ -38,7 +38,7 @@ from cf2.models import (
     ServiceOrder,
     StationGate,
 )
-from cf2.routes_auth import auth_required, get_current_user, is_dev_user, router as auth_router
+from cf2.routes_auth import auth_required, get_current_user, is_dev_user, is_guest_user, router as auth_router
 from cf2.cartridges import enabled_jurisdiction_codes, enabled_track_codes, get_cartridge, list_enabled_cartridges
 from cf2.demo_seed import DEMO_CASE_IDS, ensure_demo_case_by_id, ensure_demo_case_for_track
 from cf2.routes_billing import router as billing_router
@@ -101,8 +101,20 @@ _HEAVY_SUFFIXES = (
 _CASE_PATH_RE = re.compile(r"^/api/v2/cases/([^/]+)(?:/|$)")
 
 
+_GUEST_DOWNLOAD_SUFFIXES = (
+    "/binder.pdf",
+    "/departure-packet.zip",
+    "/packet.zip",
+    "/kit.zip",
+    "/ics",
+    "/download",
+    "/brief.zip",
+)
+
+
 @app.middleware("http")
 async def _case_ownership_guard(request: Request, call_next):
+    guest_blocked = False
     if auth_required():
         m = _CASE_PATH_RE.match(request.url.path)
         if m:
@@ -115,7 +127,27 @@ async def _case_ownership_guard(request: Request, call_next):
                     case = db.get(Case, cid)
                     if case and case.user_id and case.user_id != user.id and not is_dev_user(user):
                         return JSONResponse({"detail": "You do not have access to this case."}, status_code=403)
-    return await call_next(request)
+                    if is_guest_user(user):
+                        low_path = request.url.path.lower()
+                        if low_path.endswith(_GUEST_DOWNLOAD_SUFFIXES):
+                            return JSONResponse(
+                                {
+                                    "detail": "Create a free account or sign in to download your filing packet.",
+                                    "auth_required_for_download": True,
+                                },
+                                status_code=401,
+                            )
+                        guest_blocked = True
+    resp = await call_next(request)
+    if guest_blocked and (resp.headers.get("content-disposition") or "").lower().startswith("attachment"):
+        return JSONResponse(
+            {
+                "detail": "Create a free account or sign in to download your filing packet.",
+                "auth_required_for_download": True,
+            },
+            status_code=401,
+        )
+    return resp
 
 
 @app.middleware("http")

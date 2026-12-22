@@ -96,15 +96,25 @@ export function App() {
           }
         }
 
-        const me = await api.getAuthMe().catch(() => null);
+        let me = await api.getAuthMe().catch(() => null);
         if (me) setAuth(me);
         const jurs = await api.getJurisdictions().catch(() => null);
         if (jurs?.enabled) setJurisdictions(jurs.enabled);
 
-        // Strict Auth Gate: when CF2_AUTH_REQUIRED=on and user is not signed in,
-        // stop here and show ONLY the Sign-In gate (no demo/guest bypass into the app).
-        if (me?.auth_required && !me.authenticated) {
-          return;
+        // Start Free Guest Flow: when CF2_AUTH_REQUIRED=on and visitor is not signed in yet,
+        // automatically start an isolated working guest session in their chosen track (gated only at download).
+        if (me?.auth_required && !me.authenticated && !me.guest && qsMode !== "demo") {
+          const guestTrack: "civil" | "family" | "municipal" | "eviction" =
+            qsTrack === "family" || qsTrack === "municipal" || qsTrack === "eviction" ? qsTrack : "civil";
+          const gs = await api.startGuestSession(guestTrack).catch(() => null);
+          if (gs?.active_case_id) {
+            localStorage.setItem(CASE_KEY, gs.active_case_id);
+            const refreshed = await api.getAuthMe().catch(() => null);
+            if (refreshed) {
+              me = refreshed;
+              setAuth(refreshed);
+            }
+          }
         }
 
         if (qsMode === "demo") {
@@ -127,7 +137,7 @@ export function App() {
           }
         }
 
-        const saved = (me?.authenticated && me.active_case_id) || qsCase || localStorage.getItem(CASE_KEY);
+        const saved = ((me?.authenticated || me?.guest) && me.active_case_id) || qsCase || localStorage.getItem(CASE_KEY);
         let c = saved ? await api.getCase(saved).catch(() => null) : null;
         if (!c) {
           c = await api.createCase();
@@ -159,7 +169,13 @@ export function App() {
           setIntendedTrack(null);
           if (activeIntent === "family" || activeIntent === "eviction" || activeIntent === "civil") {
             setHallView(false);
+            setTrafficWindowOpen(false);
             setKioskOpen(true);
+            setGuideOpen(false);
+          } else if (activeIntent === "municipal") {
+            setHallView(true);
+            setKioskOpen(false);
+            setTrafficWindowOpen(true);
             setGuideOpen(false);
           } else {
             setGuideOpen(true);
@@ -169,13 +185,49 @@ export function App() {
         if (qsCase || qsTrack) window.history.replaceState({}, "", window.location.pathname);
         setCase(c);
         send({ type: "SYNC", station: c.current_station });
-        if (c.current_station !== CLOSED) view(c.current_station);
+        if (activeIntent && activeIntent !== "municipal") {
+          view("S01");
+        } else if (c.current_station !== CLOSED) {
+          view(c.current_station);
+        }
       } catch {
         setLoadError("Cannot reach the CourtForge v2 server on port 8790.");
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    const onAuthDownload = () => setAuthModalOpen(true);
+    window.addEventListener("cf2:auth-required-download", onAuthDownload);
+    const onDocClick = (e: MouseEvent) => {
+      if (!auth?.auth_required || auth.authenticated) return;
+      const target = e.target as HTMLElement | null;
+      const link = target?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!link) return;
+      const href = (link.getAttribute("href") || "").toLowerCase();
+      const isCaseDownload =
+        href.includes("/api/v2/cases/") &&
+        (link.hasAttribute("download") ||
+          href.includes("/binder.pdf") ||
+          href.includes("/packet.zip") ||
+          href.includes("/departure-packet.zip") ||
+          href.includes("/kit.zip") ||
+          href.includes("/brief.zip") ||
+          href.endsWith("/ics") ||
+          href.includes("/download"));
+      if (isCaseDownload) {
+        e.preventDefault();
+        e.stopPropagation();
+        setAuthModalOpen(true);
+      }
+    };
+    document.addEventListener("click", onDocClick, true);
+    return () => {
+      window.removeEventListener("cf2:auth-required-download", onAuthDownload);
+      document.removeEventListener("click", onDocClick, true);
+    };
+  }, [auth?.auth_required, auth?.authenticated]);
 
   useEffect(() => {
     if (caseData?.posture) send({ type: "SET_POSTURE", posture: caseData.posture });
@@ -1172,10 +1224,10 @@ export function App() {
           </div>
         </div>
       ) : null}
-      {auth && (authModalOpen || (auth.auth_required && !auth.authenticated && !demoMode)) ? (
+      {auth && authModalOpen ? (
         <AuthGateModal
           auth={auth}
-          forced={auth.auth_required && !auth.authenticated && !demoMode}
+          forced={false}
           intendedTrack={intendedTrack}
           onClose={() => setAuthModalOpen(false)}
           onAuthenticated={async (activeCaseId) => {
@@ -1197,7 +1249,13 @@ export function App() {
                 setIntendedTrack(null);
                 if (intendedTrack === "family" || intendedTrack === "eviction" || intendedTrack === "civil") {
                   setHallView(false);
+                  setTrafficWindowOpen(false);
                   setKioskOpen(true);
+                  setGuideOpen(false);
+                } else if (intendedTrack === "municipal") {
+                  setHallView(true);
+                  setKioskOpen(false);
+                  setTrafficWindowOpen(true);
                   setGuideOpen(false);
                 } else {
                   setGuideOpen(true);
@@ -1206,7 +1264,11 @@ export function App() {
               if (c) {
                 setCase(c);
                 send({ type: "SYNC", station: c.current_station });
-                if (c.current_station !== CLOSED) view(c.current_station);
+                if (intendedTrack && intendedTrack !== "municipal") {
+                  view("S01");
+                } else if (c.current_station !== CLOSED) {
+                  view(c.current_station);
+                }
               }
             }
           }}
