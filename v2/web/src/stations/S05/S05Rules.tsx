@@ -8,6 +8,8 @@ export function S05Rules(props: { locked: boolean }) {
   const { caseData, bumpGate } = useUi();
   const [data, setData] = useState<S05Data | null>(null);
   const [research, setResearch] = useState<S05ResearchData | null>(null);
+  const [researchQuery, setResearchQuery] = useState("");
+  const [searchingResearch, setSearchingResearch] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [err, setErr] = useState("");
 
@@ -77,6 +79,42 @@ export function S05Rules(props: { locked: boolean }) {
             <a className="chip chip-mini" href={research.portal_url} target="_blank" rel="noreferrer">
               Open {research.jurisdiction === "BC" ? "CanLII" : "CourtListener"} ↗
             </a>
+          </div>
+          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+            <input
+              type="text"
+              data-optional-edit="true"
+              value={researchQuery}
+              onChange={(e) => setResearchQuery(e.target.value)}
+              placeholder="Optional: search TX opinions (e.g. TRCP 510, DTPA, SAPCR)…"
+              style={{
+                flex: 1,
+                minWidth: 0,
+                padding: "6px 8px",
+                borderRadius: 6,
+                border: "1px solid rgba(148,163,184,0.3)",
+                background: "rgba(15,23,42,0.8)",
+                color: "#f8fafc",
+                fontSize: 11.5,
+              }}
+            />
+            <button
+              type="button"
+              className="chip chip-mini chip-on"
+              disabled={searchingResearch}
+              onClick={async () => {
+                setSearchingResearch(true);
+                try {
+                  setResearch(await api.getS05Research(caseData.id, researchQuery));
+                } catch {
+                  /* keep existing results */
+                } finally {
+                  setSearchingResearch(false);
+                }
+              }}
+            >
+              {searchingResearch ? "Searching…" : "🔍 Search"}
+            </button>
           </div>
           {research.results.map((item) => (
             <div

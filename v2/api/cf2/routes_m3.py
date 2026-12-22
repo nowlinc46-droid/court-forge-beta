@@ -131,14 +131,26 @@ def get_s05(case_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/cases/{case_id}/stations/S05/research")
-def get_s05_primary_research(case_id: str, live: bool = True, db: Session = Depends(get_db)):
+def get_s05_primary_research(case_id: str, live: bool = True, q: str = "", db: Session = Depends(get_db)):
     """Free primary-source appellate opinion reader (CourtListener TX / CanLII BC, Non-UPL)."""
     case = _case(db, case_id)
     claims = list(db.scalars(select(CaseClaim).where(CaseClaim.case_id == case.id, CaseClaim.decision != "cut")).all())
     fams = [c.family for c in claims]
     if case.claim_family and case.claim_family not in fams:
         fams.insert(0, case.claim_family)
-    return case_research.search_primary_cases(case.jurisdiction or "TX", fams, live_lookup=live)
+    return case_research.search_primary_cases(
+        case.jurisdiction or "TX",
+        fams,
+        live_lookup=live,
+        track=case.track or "civil",
+        query=q,
+    )
+
+
+@router.get("/public/tx-courts/lookup")
+def public_tx_court_lookup(q: str = "", live: bool = True):
+    """Deterministic + optional CourtListener Texas court name & tier normalizer (Non-UPL)."""
+    return case_research.lookup_tx_court(q, live_lookup=live)
 
 
 @router.post("/cases/{case_id}/stations/S05/rules/{rule_id}")

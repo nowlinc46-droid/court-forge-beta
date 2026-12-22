@@ -1184,7 +1184,8 @@ export const api = {
     court_tier?: string;
     served_date?: string;
   }) => call<PublicCalcResult>("/public/calculator", json("POST", body)),
-  getS05Research: (id: string) => call<S05ResearchData>(`/cases/${id}/stations/S05/research`),
+  getS05Research: (id: string, q?: string) =>
+    call<S05ResearchData>(`/cases/${id}/stations/S05/research${q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`),
   parseTrialSetting: (id: string, file: File) => {
     const fd = new FormData();
     fd.append("file", file);

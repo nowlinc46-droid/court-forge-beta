@@ -6,10 +6,19 @@ Strictly Non-UPL (Tex. Gov't Code § 81.101(c) / BC Legal Profession Act, s. 15)
 """
 from __future__ import annotations
 
+import os
 from typing import Any
 from urllib.parse import quote_plus
 
 import httpx
+
+
+def _courtlistener_headers() -> dict[str, str]:
+    headers = {"User-Agent": "CourtForge-ProSe-Reader/1.0"}
+    token = (os.getenv("COURTLISTENER_API_TOKEN") or "").strip()
+    if token:
+        headers["Authorization"] = f"Token {token}"
+    return headers
 
 # Curated verified primary-source landmark cases for instant offline/rate-limit resilience
 VERIFIED_LANDMARKS: dict[str, list[dict[str, str]]] = {
@@ -95,6 +104,24 @@ VERIFIED_LANDMARKS: dict[str, list[dict[str, str]]] = {
             "summary": "Holds fraudulent inducement is independently actionable in tort even when the only loss is the economic loss of the contract itself.",
             "url": "https://www.courtlistener.com/c/S.W.2d/960/41/",
         },
+        {
+            "family": "eviction",
+            "case_name": "Coinmach Corp. v. Aspenwood Apartment Corp.",
+            "citation": "417 S.W.3d 909 (Tex. 2013)",
+            "court": "Supreme Court of Texas",
+            "year": "2013",
+            "summary": "Clarifies that a Justice Court forcible detainer (eviction) suit decides immediate possession only, not title disputes.",
+            "url": "https://www.courtlistener.com/c/S.W.3d/417/909/",
+        },
+        {
+            "family": "family",
+            "case_name": "In re C.J.C.",
+            "citation": "603 S.W.3d 804 (Tex. 2020)",
+            "court": "Supreme Court of Texas",
+            "year": "2020",
+            "summary": "Reaffirms the constitutional fit-parent presumption in Texas SAPCR custody modification proceedings under Tex. Fam. Code Ch. 156.",
+            "url": "https://www.courtlistener.com/c/S.W.3d/603/804/",
+        },
     ],
     "BC": [
         {
@@ -128,10 +155,21 @@ VERIFIED_LANDMARKS: dict[str, list[dict[str, str]]] = {
 }
 
 
-def search_primary_cases(jurisdiction: str, claim_families: list[str], live_lookup: bool = True) -> dict[str, Any]:
+def search_primary_cases(
+    jurisdiction: str,
+    claim_families: list[str],
+    live_lookup: bool = True,
+    *,
+    track: str = "",
+    query: str = "",
+) -> dict[str, Any]:
     """Return verified primary-source appellate opinions for TX (CourtListener) or BC (CanLII)."""
     jur = (jurisdiction or "TX").upper()
     fams = [f.strip().lower() for f in (claim_families or []) if f and f.strip()]
+    trk = (track or "").strip().lower()
+    if trk in ("eviction", "family") and trk not in fams:
+        fams.append(trk)
+    custom_q = (query or "").strip()
     base_list = VERIFIED_LANDMARKS.get(jur, VERIFIED_LANDMARKS["TX"])
 
     # Prioritize matching claim families first and deduplicate by case_name
@@ -160,12 +198,12 @@ def search_primary_cases(jurisdiction: str, claim_families: list[str], live_look
 
     # Optionally enrich TX cases with live free CourtListener public search (strict 4s timeout, never blocks)
     live_hits: list[dict[str, str]] = []
-    if jur == "TX" and live_lookup and fams:
-        q_term = fams[0].replace("_", " ")
+    if jur == "TX" and live_lookup and (custom_q or fams):
+        q_term = custom_q or fams[0].replace("_", " ")
         try:
             url = f"https://www.courtlistener.com/api/rest/v4/search/?type=o&court=tex+texapp&q={quote_plus(q_term)}"
             with httpx.Client(timeout=4.0) as client:
-                resp = client.get(url, headers={"User-Agent": "CourtForge-ProSe-Reader/1.0"})
+                resp = client.get(url, headers=_courtlistener_headers())
             if resp.status_code == 200:
                 for row in (resp.json().get("results") or [])[:3]:
                     cname = str(row.get("caseName") or "").strip()
@@ -188,24 +226,83 @@ def search_primary_cases(jurisdiction: str, claim_families: list[str], live_look
             pass
 
     seen_names = {r["case_name"].lower() for r in results}
-    for hit in live_hits:
-        if hit["case_name"].lower() not in seen_names:
-            results.append(hit)
-            seen_names.add(hit["case_name"].lower())
+    new_live = [hit for hit in live_hits if hit["case_name"].lower() not in seen_names]
+    if new_live:
+        if custom_q:
+            # Custom search: surface live CourtListener hits first, keeping matched track landmarks right after
+            combined = new_live + [r for r in results if r in matched or r.get("family") in fam_set] + results
+            deduped: list[dict[str, str]] = []
+            seen_final: set[str] = set()
+            for item in combined:
+                k = item["case_name"].lower()
+                if k not in seen_final:
+                    seen_final.add(k)
+                    deduped.append(item)
+            results = deduped
+        else:
+            results = (results[: max(0, 6 - len(new_live))] + new_live)
 
+    portal_q = custom_q or (fams[0].replace("_", " ") if fams else "civil")
     portal_url = (
-        f"https://www.canlii.org/en/bc/bcsc/#search/text={quote_plus(fams[0].replace('_', ' ') if fams else 'civil claim')}"
+        f"https://www.canlii.org/en/bc/bcsc/#search/text={quote_plus(portal_q)}"
         if jur == "BC"
-        else f"https://www.courtlistener.com/?type=o&court=tex+texapp&q={quote_plus(fams[0].replace('_', ' ') if fams else 'civil')}"
+        else f"https://www.courtlistener.com/?type=o&court=tex+texapp&q={quote_plus(portal_q)}"
     )
     return {
         "jurisdiction": jur,
         "provider": "CanLII (BC)" if jur == "BC" else "CourtListener (Free Law Project)",
         "portal_url": portal_url,
+        "token_configured": bool((os.getenv("COURTLISTENER_API_TOKEN") or "").strip()),
         "results": results[:6],
         "disclaimer": (
             "Educational primary-source opinions only — not legal advice (BC Legal Profession Act, s. 15)."
             if jur == "BC"
             else "Educational primary-source opinions only — not legal advice (Tex. Gov't Code § 81.101(c))."
         ),
+    }
+
+
+def lookup_tx_court(query: str, live_lookup: bool = True) -> dict[str, Any]:
+    """Normalize a Texas court name & tier deterministically, optionally enriching via CourtListener Courts API."""
+    raw = (query or "").strip()
+    low = raw.lower()
+    if "business court" in low:
+        tier, tier_label = "business", "Texas Business Court (Ch. 25A)"
+    elif "supreme court" in low:
+        tier, tier_label = "supreme", "Supreme Court of Texas"
+    elif "county court at law" in low or "ccl" in low or "probate court" in low:
+        tier, tier_label = "county", "County Court at Law"
+    elif "justice court" in low or "jp" in low or "precinct" in low or "small claims" in low:
+        tier, tier_label = "jp", "Justice Court"
+    elif "municipal" in low or "city court" in low:
+        tier, tier_label = "municipal", "Municipal Court"
+    elif "district court" in low or "judicial district" in low:
+        tier, tier_label = "district", "District Court"
+    else:
+        tier, tier_label = "county", "County / Trial Court"
+
+    live_matches: list[dict[str, str]] = []
+    if live_lookup and raw and (os.getenv("COURTLISTENER_API_TOKEN") or "").strip():
+        try:
+            url = f"https://www.courtlistener.com/api/rest/v4/courts/?q={quote_plus(raw)}&jurisdiction=SS"
+            with httpx.Client(timeout=3.5) as client:
+                resp = client.get(url, headers=_courtlistener_headers())
+            if resp.status_code == 200:
+                for row in (resp.json().get("results") or [])[:4]:
+                    fname = str(row.get("full_name") or row.get("short_name") or "").strip()
+                    if fname:
+                        live_matches.append({
+                            "id": str(row.get("id") or ""),
+                            "name": fname,
+                            "url": f"https://www.courtlistener.com{row.get('resource_uri') or ''}" if str(row.get("resource_uri") or "").startswith("/") else "https://www.courtlistener.com/",
+                        })
+        except Exception:
+            pass
+
+    return {
+        "query": raw,
+        "tier": tier,
+        "tier_label": tier_label,
+        "live_matches": live_matches,
+        "source": "CourtListener Courts API + Deterministic TX Rules" if live_matches else "Deterministic TX Court Tier Rules",
     }
