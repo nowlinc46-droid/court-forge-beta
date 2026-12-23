@@ -949,10 +949,13 @@ def record_passerby_event(body: TrafficEventIn, db: Session = Depends(get_db)):
 
 @beta_router.get("/beta/summary")
 def get_beta_summary(admin_token: str = "", db: Session = Depends(get_db)):
-    """PII-free aggregate beta telemetry (tracks, scanner halts, AI flags). Protected by CF2_ADMIN_TOKEN if set."""
+    """PII-free aggregate beta telemetry (tracks, scanner halts, AI flags). Fails closed in auth-required mode."""
     expected = (os.getenv("CF2_ADMIN_TOKEN") or "").strip()
-    if expected and admin_token != expected:
-        raise HTTPException(403, "Admin token required.")
+    if expected:
+        if admin_token != expected:
+            raise HTTPException(403, "Admin token required.")
+    elif (os.getenv("CF2_AUTH_REQUIRED") or "off").strip().lower() in ("on", "true", "1", "yes"):
+        raise HTTPException(403, "Admin token not configured.")
 
     cases = list(db.scalars(select(Case)).all())
     orders = list(db.scalars(select(ServiceOrder)).all())
@@ -1840,7 +1843,10 @@ async def whop_payment_webhook(request: Request, db: Session = Depends(get_db)):
     import json
 
     raw = await request.body()
+    paywall_mode = (os.getenv("CF2_PAYWALL_MODE") or "off").strip().lower()
     secret = (os.getenv("CF2_WHOP_WEBHOOK_SECRET") or "").strip()
+    if paywall_mode == "whop" and not secret:
+        raise HTTPException(503, "Whop webhook secret is not configured.")
     if secret:
         sig_hdr = (
             request.headers.get("x-whop-signature")
@@ -1848,8 +1854,9 @@ async def whop_payment_webhook(request: Request, db: Session = Depends(get_db)):
             or request.headers.get("webhook-signature")
             or ""
         ).strip()
+        sig_val = sig_hdr.split("=", 1)[-1].strip() if sig_hdr.lower().startswith("sha256=") else sig_hdr
         expected = hmac.new(secret.encode("utf-8"), raw, hashlib.sha256).hexdigest()
-        if not sig_hdr or (expected not in sig_hdr and not hmac.compare_digest(sig_hdr, expected)):
+        if not sig_val or not hmac.compare_digest(sig_val, expected):
             raise HTTPException(401, "Invalid Whop webhook signature.")
 
     try:

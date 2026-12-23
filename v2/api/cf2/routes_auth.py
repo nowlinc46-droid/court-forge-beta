@@ -150,9 +150,12 @@ def _adopt_guest_cases(request: Request, target_user: User, db: Session) -> str 
         db.scalars(select(Case).where(Case.user_id == guest_user.id).order_by(Case.created_at.desc())).all()
     )
     adopted_id: str | None = None
+    preferred = (request.headers.get("x-cf2-case-id") or "").strip()
     for gc in guest_cases:
         gc.user_id = target_user.id
-        if not adopted_id:
+        if preferred and gc.id == preferred:
+            adopted_id = gc.id
+        elif not adopted_id:
             adopted_id = gc.id
     db.delete(guest_user)
     db.flush()
@@ -558,7 +561,7 @@ def logout(response: Response):
 
 @router.delete("/me")
 def delete_all_my_data(request: Request, response: Response, db: Session = Depends(get_db)):
-    """Wipe every Case, Vault file, and User record belonging to the current session."""
+    """Wipe every Case, Vault file, MagicToken, and User record belonging to the current session."""
     user = get_current_user(request, db)
     cases_deleted = 0
     if user:
@@ -566,6 +569,9 @@ def delete_all_my_data(request: Request, response: Response, db: Session = Depen
         for c in user_cases:
             purge_case_data(db, c)
             cases_deleted += 1
+        if user.email:
+            for mt in db.scalars(select(MagicToken).where(MagicToken.email == user.email)).all():
+                db.delete(mt)
         db.delete(user)
         db.commit()
     response.delete_cookie(COOKIE_NAME)

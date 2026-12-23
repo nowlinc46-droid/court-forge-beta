@@ -125,7 +125,7 @@ async def _case_ownership_guard(request: Request, call_next):
                     if not user:
                         return JSONResponse({"detail": "Sign in to access this case."}, status_code=401)
                     case = db.get(Case, cid)
-                    if case and case.user_id and case.user_id != user.id and not is_dev_user(user):
+                    if case and (not case.user_id or case.user_id != user.id) and not is_dev_user(user):
                         return JSONResponse({"detail": "You do not have access to this case."}, status_code=403)
                     if is_guest_user(user):
                         low_path = request.url.path.lower()
@@ -389,7 +389,7 @@ def read_case(case_id: str, request: Request, db: Session = Depends(get_db)):
     case = _case(db, case_id)
     if auth_required():
         user = get_current_user(request, db)
-        if not user or (case.user_id and case.user_id != user.id):
+        if not user or ((not case.user_id or case.user_id != user.id) and not is_dev_user(user)):
             raise HTTPException(403, "Sign in to access this case.")
     return _case_out(db, case)
 

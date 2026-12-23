@@ -522,11 +522,14 @@ def analyze_s03_options(db: Session, case: Case) -> dict:
 
     if isinstance(parsed, dict):
         provider = "google_gemini"
+        is_commercial_lease = any(m in full_blob.lower() for m in _COMMERCIAL_LEASE_MARKERS) and "residential" not in full_blob.lower()
         seen_c: set[str] = set()
         for item in parsed.get("claim_options") or []:
             if not isinstance(item, dict):
                 continue
             cid = str(item.get("id") or "").strip()
+            if cid == "deposit" and is_commercial_lease:
+                continue
             if cid in allowed_claims and cid not in seen_c:
                 seen_c.add(cid)
                 spec = allowed_claims[cid]

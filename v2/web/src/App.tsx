@@ -75,6 +75,7 @@ export function App() {
         const qsCase = params.get("case");
         const qsTrack = params.get("track")?.trim().toLowerCase();
         const qsMode = params.get("mode")?.trim().toLowerCase();
+        const qsAuth = params.get("auth")?.trim().toLowerCase();
         if (qsTrack === "municipal" || qsTrack === "civil" || qsTrack === "family" || qsTrack === "eviction") {
           try {
             sessionStorage.setItem("cf2.intendedTrack", qsTrack);
@@ -115,6 +116,10 @@ export function App() {
               setAuth(refreshed);
             }
           }
+        }
+
+        if (qsAuth && !me?.authenticated && (qsAuth === "login" || qsAuth === "signin" || qsAuth === "register" || qsAuth === "magic")) {
+          setAuthModalOpen(true);
         }
 
         if (qsMode === "demo") {
@@ -318,7 +323,7 @@ export function App() {
   const isMunicipalTrack = (caseData?.track || "civil") === "municipal";
 
   // Dedicated isolated Traffic Ticket shell: zero Civil Courthouse, zero Civil 7-stage pipeline, zero Civil Binder UI
-  if (isMunicipalTrack && caseData && !(auth && (authModalOpen || (auth.auth_required && !auth.authenticated && !demoMode)))) {
+  if (isMunicipalTrack && caseData && !(auth && auth.auth_required && !auth.authenticated && !auth.guest && !demoMode)) {
     return (
       <div
         key="municipal-shell"
@@ -456,6 +461,10 @@ export function App() {
                       const fresh = auth?.auth_required
                         ? await api.startGuestSession("civil").then((g) => api.getCase(g.active_case_id))
                         : await api.createCase();
+                      if (auth?.auth_required) {
+                        const refreshedMe = await api.getAuthMe().catch(() => null);
+                        if (refreshedMe) setAuth(refreshedMe);
+                      }
                       localStorage.setItem(CASE_KEY, fresh.id);
                       resetBadges();
                       setCase(fresh);
@@ -513,7 +522,7 @@ export function App() {
               </div>
             </div>
           ) : null}
-          <MunicipalTicketWorkbench />
+          <MunicipalTicketWorkbench key={caseData.id} />
         </main>
         <CourthouseGuideDrawer
           open={guideOpen}
@@ -527,6 +536,28 @@ export function App() {
           onJumpStation={() => setGuideOpen(false)}
           compact={false}
         />
+        {auth && authModalOpen ? (
+          <AuthGateModal
+            auth={auth}
+            forced={false}
+            intendedTrack={intendedTrack}
+            onClose={() => setAuthModalOpen(false)}
+            onAuthenticated={async (activeCaseId) => {
+              setDemoMode(false);
+              setAuthModalOpen(false);
+              const me = await api.getAuthMe().catch(() => null);
+              if (me) setAuth(me);
+              if (activeCaseId) {
+                localStorage.setItem(CASE_KEY, activeCaseId);
+                const c = await api.getCase(activeCaseId).catch(() => null);
+                if (c) {
+                  setCase(c);
+                  send({ type: "SYNC", station: c.current_station });
+                }
+              }
+            }}
+          />
+        ) : null}
         <BetaDisclaimerGate />
       </div>
     );
@@ -795,6 +826,10 @@ export function App() {
                     const fresh = auth?.auth_required
                       ? await api.startGuestSession("civil").then((g) => api.getCase(g.active_case_id))
                       : await api.createCase();
+                    if (auth?.auth_required) {
+                      const refreshedMe = await api.getAuthMe().catch(() => null);
+                      if (refreshedMe) setAuth(refreshedMe);
+                    }
                     localStorage.setItem(CASE_KEY, fresh.id);
                     resetBadges();
                     setCase(fresh);

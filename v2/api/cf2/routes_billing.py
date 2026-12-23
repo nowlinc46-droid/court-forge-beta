@@ -286,7 +286,29 @@ def start_binder_checkout(case_id: str, db: Session = Depends(get_db)):
 @router.post("/billing/stripe-webhook")
 async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
     """Receive Stripe checkout.session.completed events to unlock the Compiled Case Binder artifact."""
-    payload = await request.json()
+    import hashlib
+    import hmac
+    import json
+
+    raw = await request.body()
+    mode = (os.getenv("CF2_PAYWALL_MODE") or "beta_earned").strip().lower()
+    auth_on = (os.getenv("CF2_AUTH_REQUIRED") or "off").strip().lower() in ("on", "true", "1", "yes")
+    wh_secret = (os.getenv("STRIPE_WEBHOOK_SECRET") or "").strip()
+    if mode == "stripe" and auth_on and not wh_secret:
+        raise HTTPException(503, "Stripe webhook secret is not configured.")
+    if wh_secret:
+        sig_hdr = (request.headers.get("stripe-signature") or "").strip()
+        parts = dict(p.split("=", 1) for p in sig_hdr.split(",") if "=" in p)
+        ts = parts.get("t", "").strip()
+        v1 = parts.get("v1", "").strip()
+        if not ts or not v1:
+            raise HTTPException(401, "Missing Stripe webhook signature.")
+        signed_payload = f"{ts}.{raw.decode('utf-8', errors='replace')}".encode("utf-8")
+        expected = hmac.new(wh_secret.encode("utf-8"), signed_payload, hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(v1, expected):
+            raise HTTPException(401, "Invalid Stripe webhook signature.")
+
+    payload = json.loads(raw.decode("utf-8") or "{}")
     evt_type = str(payload.get("type") or "")
     if evt_type == "checkout.session.completed":
         obj = (payload.get("data") or {}).get("object") or {}

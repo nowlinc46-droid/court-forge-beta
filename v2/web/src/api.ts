@@ -742,9 +742,14 @@ export class ApiError extends Error {
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const isForm = typeof FormData !== "undefined" && init?.body instanceof FormData;
+  const headers: Record<string, string> = isForm ? {} : { "Content-Type": "application/json" };
+  if (path.startsWith("/auth/") && typeof window !== "undefined") {
+    const activeCid = window.localStorage?.getItem("cf2.caseId") || "";
+    if (activeCid) headers["x-cf2-case-id"] = activeCid;
+  }
   const res = await fetch(`/api/v2${path}`, {
     ...init,
-    headers: isForm ? undefined : { "Content-Type": "application/json" },
+    headers: Object.keys(headers).length ? headers : undefined,
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {

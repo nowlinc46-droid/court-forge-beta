@@ -89,3 +89,51 @@ def test_commercial_lease_never_suggests_residential_ch92_deposit():
     )
     claim_ids = {c["id"] for c in claims}
     assert "deposit" not in claim_ids
+
+
+def test_commercial_lease_gemini_path_never_returns_ch92_deposit(tmp_path: Path, monkeypatch):
+    from cf2.models import Case, Fact
+    from cf2 import ai_brain, s03_analyzer
+
+    monkeypatch.setenv("CF2_DATABASE_URL", f"sqlite:///{tmp_path / 'gemini_comm.db'}")
+    init_db()
+    monkeypatch.setattr(ai_brain, "api_key", lambda: "fake-key")
+    monkeypatch.setattr(s03_analyzer, "_triage_domains", lambda *a, **kw: ["property_tenant", "contract_money"])
+    monkeypatch.setattr(
+        s03_analyzer,
+        "_call_gemini_options",
+        lambda *a, **kw: {
+            "claim_options": [
+                {"id": "deposit", "reason": "Residential security deposit", "elements": [], "matched_quotes": []},
+                {"id": "debt_contract", "reason": "Commercial lease breach", "elements": [], "matched_quotes": []},
+            ],
+            "notice_options": [],
+        },
+    )
+
+    with SessionLocal() as db:
+        case = Case(user_id="u1", track="civil")
+        db.add(case)
+        db.flush()
+        db.add(Fact(case_id=case.id, kind="event", text="Commercial lease dispute for retail space security deposit.", quote="commercial lease", confirmed=True))
+        db.commit()
+        res = s03_analyzer.analyze_s03_options(db, case)
+        ids = {c["id"] for c in res["claim_options"]}
+        assert "deposit" not in ids
+        assert "debt_contract" in ids
+
+
+def test_fail_closed_webhooks_and_beta_summary_when_secrets_unset(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("CF2_DATABASE_URL", f"sqlite:///{tmp_path / 'fail_closed.db'}")
+    monkeypatch.setenv("CF2_AUTH_REQUIRED", "on")
+    monkeypatch.setenv("CF2_PAYWALL_MODE", "whop")
+    monkeypatch.delenv("CF2_WHOP_WEBHOOK_SECRET", raising=False)
+    monkeypatch.delenv("CF2_ADMIN_TOKEN", raising=False)
+    init_db()
+
+    client = TestClient(app)
+    r_whop = client.post("/api/v2/webhooks/whop", json={"action": "payment.succeeded"})
+    assert r_whop.status_code == 503
+
+    r_sum = client.get("/api/v2/beta/summary")
+    assert r_sum.status_code == 403
