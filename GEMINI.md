@@ -2,7 +2,7 @@
 
 ## Hard Safety & Legal Boundaries
 - **Texas-Only (`TX · TRCP`) & Strictly Non-UPL (`Tex. Gov't Code § 81.101(c)`):**
-  - Blank 1–2 page fillable Texas PDFs only (user-authored & user-signed; never app-drafted legal filings).
+  - **Prefill Law (2026-12-24; supersedes the former blank/user-authored/never app-drafted rule):** CourtForge pre-fills all court documents from user-confirmed facts only. PENDING/unconfirmed facts never enter a document. Every prefilled field traces to an accepted card; missing facts render [MISSING] and block packet completion. User reviews, edits, signs, and files in own name; app never signs, attests, or files. Blank templates and labelled examples remain available.
   - Never give legal advice, strategy recommendations, probability predictions, or legal verdicts.
   - Every AI-extracted fact, statement (`STMT`), neutral record conflict (`CONF`), and revealed deadline requires explicit user **`✓ Accept` / `✕ Cut`**.
 - **Zero CMX Data:** Never put any CMX case text, names, or facts into code, templates, tests, or PDFs.
