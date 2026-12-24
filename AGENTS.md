@@ -2,6 +2,10 @@
 
 This file is automatically loaded on Turn 1 of every conversation in this workspace so all non-negotiable engineering, legal-safety, and architecture rules persist across sessions.
 
+## Prefill Law (2026-12-24)
+
+CourtForge pre-fills all court documents from user-confirmed facts only. PENDING/unconfirmed facts never enter a document. Every prefilled field traces to an accepted card; missing facts render [MISSING] and block packet completion. User reviews, edits, signs, and files in own name; app never signs, attests, or files. Blank templates and labelled examples remain available.
+
 ---
 
 ## 1. Hard Scope & Safety Boundaries
