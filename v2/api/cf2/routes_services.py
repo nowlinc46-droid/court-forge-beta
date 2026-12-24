@@ -1682,6 +1682,15 @@ class ProcessServerIn(BaseModel):
     target_address: str = ""
 
 
+@beta_router.get("/public/tx-entity-search")
+def public_tx_entity_search(q: str = "", limit: int = 6):
+    """Live public lookup against Texas Open Data (9cir-efmm) for TX business/LLC legal names & SOS IDs."""
+    from cf2 import process_service
+
+    results = process_service.search_tx_entities(q, limit=limit)
+    return {"query": q.strip(), "results": results, "portal_url": process_service.TX_COMPTROLLER_ENTITY_URL}
+
+
 @router.get("/services/registered-agents")
 def list_registered_agent_guidance(case_id: str, db: Session = Depends(get_db)):
     """Service #1A: Guided TX Comptroller/SOS or BC OrgBook Corporate Registry lookup cards for opposing parties."""

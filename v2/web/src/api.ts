@@ -796,6 +796,12 @@ export const api = {
       json("POST", { wtp_answer }),
     ),
   getAuthMe: () => call<AuthMeData>("/auth/me"),
+  searchTxEntities: (q: string) =>
+    call<{
+      query: string;
+      portal_url: string;
+      results: { name: string; taxpayer_number: string; sos_file_number: string; address: string; status: string; comptroller_url: string }[];
+    }>(`/public/tx-entity-search?q=${encodeURIComponent(q)}`),
   deleteAllAccountData: () => call<{ deleted: boolean; cases_deleted: number }>("/auth/me", { method: "DELETE" }),
   startGuestSession: (track: "civil" | "family" | "municipal" | "eviction" = "civil") =>
     call<{ authenticated: boolean; guest: boolean; user: null; active_case_id: string; track: string }>(

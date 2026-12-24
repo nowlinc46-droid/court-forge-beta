@@ -43,6 +43,12 @@ export function MyClerkKiosk(props: {
   const [criminalSummary, setCriminalSummary] = useState<CriminalSummaryData | null>(null);
   const [activeKitSpec, setActiveKitSpec] = useState<KitSpecData | null>(null);
   const [nextQ, setNextQ] = useState<NextClericalQuestion | null>(null);
+  const [activePrompt, setActivePrompt] = useState<string | null>(null);
+  const [promptAnswer, setPromptAnswer] = useState("");
+  const [entityHits, setEntityHits] = useState<
+    { name: string; taxpayer_number: string; sos_file_number: string; address: string; status: string; comptroller_url: string }[]
+  >([]);
+  const [entitySearching, setEntitySearching] = useState(false);
 
   useEffect(() => {
     void api
@@ -209,8 +215,8 @@ export function MyClerkKiosk(props: {
     }, 240);
   };
 
-  const submitKioskText = async (mode: "clerk_q" | "raw_story") => {
-    const clean = textInput.trim();
+  const submitKioskText = async (mode: "clerk_q" | "raw_story", overrideText?: string) => {
+    const clean = (overrideText ?? textInput).trim();
     if (!clean) return;
     setErr("");
     setReply("");
@@ -985,21 +991,147 @@ export function MyClerkKiosk(props: {
               <div style={{ fontSize: 13, color: "#f8fafc", fontWeight: 600, lineHeight: 1.4 }}>{nextQ.question}</div>
               {nextQ.hint ? <div style={{ fontSize: 11.5, color: "#cbd5e1", lineHeight: 1.35 }}>{nextQ.hint}</div> : null}
               {nextQ.quick_prompts?.length ? (
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 2 }}>
-                  {nextQ.quick_prompts.map((qp) => (
-                    <button
-                      key={qp}
-                      type="button"
-                      className="chip chip-mini"
-                      disabled={busy}
-                      onClick={() => {
-                        setShowTypeBox(true);
-                        setTextInput((prev) => (prev.trim() ? `${prev.trim()} ${qp} ` : `${qp} `));
+                <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 2 }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    {nextQ.quick_prompts.map((qp) => {
+                      const on = activePrompt === qp;
+                      return (
+                        <button
+                          key={qp}
+                          type="button"
+                          className={on ? "chip chip-mini chip-on" : "chip chip-mini"}
+                          disabled={busy}
+                          onClick={() => {
+                            setActivePrompt(on ? null : qp);
+                            setPromptAnswer("");
+                            setEntityHits([]);
+                          }}
+                        >
+                          + {qp.trim()}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {activePrompt ? (
+                    <div
+                      style={{
+                        padding: "9px 11px",
+                        borderRadius: 8,
+                        background: "rgba(15,23,42,0.85)",
+                        border: "1px solid rgba(242,193,78,0.5)",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 7,
                       }}
                     >
-                      + {qp}
-                    </button>
-                  ))}
+                      <div style={{ fontSize: 12, fontWeight: 700, color: "#fef3c7" }}>
+                        {nextQ.field === "opposing_party"
+                          ? `Who? (${activePrompt.trim()} …)`
+                          : `Complete: ${activePrompt.trim()} …`}
+                      </div>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+                        <input
+                          data-optional-edit
+                          autoFocus
+                          type="text"
+                          value={promptAnswer}
+                          onChange={(e) => setPromptAnswer(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && promptAnswer.trim().length >= 2 && !busy) {
+                              e.preventDefault();
+                              const full = `${activePrompt.trim()} ${promptAnswer.trim()}`;
+                              setActivePrompt(null);
+                              setPromptAnswer("");
+                              void submitKioskText("raw_story", full);
+                            }
+                          }}
+                          placeholder={
+                            nextQ.field === "opposing_party"
+                              ? "Full name or exact Business / LLC name (e.g. QuickMove Van Lines LLC)"
+                              : "Type answer..."
+                          }
+                          style={{ flex: "1 1 220px", borderRadius: 7, padding: "7px 10px", fontSize: 13 }}
+                        />
+                        <button
+                          type="button"
+                          className="tap tap-go"
+                          disabled={busy || promptAnswer.trim().length < 2}
+                          onClick={() => {
+                            const full = `${activePrompt.trim()} ${promptAnswer.trim()}`;
+                            setActivePrompt(null);
+                            setPromptAnswer("");
+                            setEntityHits([]);
+                            void submitKioskText("raw_story", full);
+                          }}
+                        >
+                          ✓ Save &amp; Next →
+                        </button>
+                      </div>
+                      {nextQ.field === "opposing_party" ? (
+                        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                            <button
+                              type="button"
+                              className="chip chip-mini"
+                              disabled={entitySearching || promptAnswer.trim().length < 2}
+                              onClick={async () => {
+                                setEntitySearching(true);
+                                try {
+                                  const res = await api.searchTxEntities(promptAnswer.trim());
+                                  setEntityHits(res.results || []);
+                                } catch {
+                                  setEntityHits([]);
+                                } finally {
+                                  setEntitySearching(false);
+                                }
+                              }}
+                            >
+                              {entitySearching ? "Searching TX Registry…" : "🔍 Search TX Entities"}
+                            </button>
+                            <a
+                              href="https://mycpa.cpa.state.tx.us/coa/"
+                              target="_blank"
+                              rel="noreferrer"
+                              className="chip chip-mini"
+                              style={{ textDecoration: "none" }}
+                            >
+                              🏢 TX Comptroller (Registered Agent) ↗
+                            </a>
+                          </div>
+                          {entityHits.length > 0 ? (
+                            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                              {entityHits.map((ent) => (
+                                <button
+                                  key={`${ent.taxpayer_number}-${ent.name}`}
+                                  type="button"
+                                  className="chip chip-mini"
+                                  style={{ textAlign: "left", justifyContent: "space-between", display: "flex", flexWrap: "wrap", gap: 6 }}
+                                  onClick={() => {
+                                    const formatted = [
+                                      ent.name,
+                                      ent.sos_file_number ? `TX SOS #${ent.sos_file_number}` : "",
+                                      ent.address,
+                                    ]
+                                      .filter(Boolean)
+                                      .join(" — ");
+                                    setPromptAnswer(formatted);
+                                    setEntityHits([]);
+                                  }}
+                                >
+                                  <span>
+                                    <b>{ent.name}</b>
+                                    {ent.sos_file_number ? ` · SOS #${ent.sos_file_number}` : ""}
+                                    {ent.address ? ` · ${ent.address}` : ""}
+                                  </span>
+                                  <span style={{ color: "#6ee7b7" }}>{ent.status}</span>
+                                </button>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
             </div>

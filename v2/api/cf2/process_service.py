@@ -24,7 +24,69 @@ from cf2.models import Case, Exhibit, Party, ServiceOrder
 _ENTITY_RE = re.compile(r"\b(?:llc|l\.l\.c\.|inc\.?|corp\.?|corporation|ltd\.?|l\.p\.|lp|ulc|company|co\.)\b", re.I)
 
 TX_COMPTROLLER_ENTITY_URL = "https://mycpa.cpa.state.tx.us/coa/"
+TX_OPEN_DATA_ENTITIES_URL = "https://data.texas.gov/resource/9cir-efmm.json"
 BC_ORGBOOK_ENTITY_URL = "https://www.orgbook.gov.bc.ca/"
+
+
+def search_tx_entities(query: str, limit: int = 6) -> list[dict[str, Any]]:
+    """Query free TX Comptroller Open Data (data.texas.gov/resource/9cir-efmm.json) for active TX entities."""
+    import httpx
+
+    clean = re.sub(r"[^A-Za-z0-9 &.\-]", "", (query or "").strip()).upper()
+    clean = re.sub(r"\s+", " ", clean).strip()
+    if len(clean) < 2:
+        return []
+    safe_limit = max(1, min(int(limit or 6), 10))
+    try:
+        r = httpx.get(
+            TX_OPEN_DATA_ENTITIES_URL,
+            params={
+                "$where": f"upper(taxpayer_name) like '%{clean}%'",
+                "$limit": str(safe_limit),
+                "$select": (
+                    "taxpayer_number,taxpayer_name,taxpayer_address,taxpayer_city,"
+                    "taxpayer_state,taxpayer_zip,secretary_of_state_sos_or_coa_file_number,sos_status_code"
+                ),
+            },
+            timeout=4.5,
+        )
+        if r.status_code != 200:
+            return []
+        rows = r.json()
+        if not isinstance(rows, list):
+            return []
+    except Exception:
+        return []
+
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        name = str(row.get("taxpayer_name") or "").strip()
+        if not name:
+            continue
+        addr_parts = [
+            str(row.get("taxpayer_address") or "").strip(),
+            str(row.get("taxpayer_city") or "").strip(),
+            str(row.get("taxpayer_state") or "").strip(),
+            str(row.get("taxpayer_zip") or "").strip(),
+        ]
+        address = ", ".join(p for p in addr_parts[:2] if p)
+        state_zip = " ".join(p for p in addr_parts[2:] if p)
+        if state_zip:
+            address = f"{address}, {state_zip}" if address else state_zip
+        sos = str(row.get("secretary_of_state_sos_or_coa_file_number") or "").strip()
+        tp = str(row.get("taxpayer_number") or "").strip()
+        status_code = str(row.get("sos_status_code") or "").strip().upper()
+        out.append({
+            "name": name,
+            "taxpayer_number": tp,
+            "sos_file_number": sos,
+            "address": address,
+            "status": "Active" if status_code == "A" else (status_code or "On File"),
+            "comptroller_url": TX_COMPTROLLER_ENTITY_URL,
+        })
+    return out
 
 
 def registered_agent_guidance(parties: list[Party], jurisdiction: str = "TX") -> list[dict[str, Any]]:
