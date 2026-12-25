@@ -4,6 +4,7 @@ import { GuidedKitCheckIn } from "../components/GuidedKitCheckIn";
 import { speak, stopSpeaking } from "../edu/speak";
 import { DropZone } from "../input/cards";
 import { DateTap } from "../input/DateTap";
+import { TenantEvictionIntakePilot } from "./TenantEvictionIntakePilot";
 import { useUi } from "../store";
 
 /**
@@ -29,6 +30,7 @@ export function MyClerkKiosk(props: {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [evictionPilotFallback, setEvictionPilotFallback] = useState(false);
 
   const [reviewTab, setReviewTab] = useState<"index" | "deadlines">("index");
   const [s02, setS02] = useState<S02Data | null>(null);
@@ -130,6 +132,9 @@ export function MyClerkKiosk(props: {
   }, [id]);
 
   if (!caseData) return null;
+  const isTexasEviction =
+    caseData.track === "eviction" &&
+    ((caseData as { jurisdiction?: string }).jurisdiction || "TX").toUpperCase() === "TX";
 
   const ensurePrepUnlocked = async () => {
     if (!caseData.unlocked.includes("S02")) {
@@ -563,6 +568,20 @@ export function MyClerkKiosk(props: {
         </div>
 
         <div style={{ padding: "18px 20px", display: "flex", flexDirection: "column", gap: 14 }}>
+          {isTexasEviction && !evictionPilotFallback ? (
+            <TenantEvictionIntakePilot
+              caseId={id}
+              busy={busy}
+              setBusy={setBusy}
+              onFallback={() => setEvictionPilotFallback(true)}
+            />
+          ) : (
+          <>
+          {isTexasEviction && evictionPilotFallback ? (
+            <button type="button" className="chip chip-mini" onClick={() => setEvictionPilotFallback(false)}>
+              ← Back to story-first tenant intake
+            </button>
+          ) : null}
           {/* 1-Tap Role Gate (Authoritative — Never Guessed) */}
           <div
             style={{
@@ -1774,6 +1793,8 @@ export function MyClerkKiosk(props: {
               </button>
             </div>
           ) : null}
+          </>
+          )}
         </div>
       </div>
     </div>

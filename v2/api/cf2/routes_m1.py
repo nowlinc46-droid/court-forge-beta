@@ -115,6 +115,54 @@ class StoryIn(BaseModel):
     text: str
 
 
+def _tenant_intake_preview(
+    text: str,
+    pages: list[str] | None = None,
+    document_id: str | None = None,
+    filename: str | None = None,
+) -> dict:
+    from app.services.llm_extractor import run_clerical_intake_debrief
+
+    result = run_clerical_intake_debrief(text, user_role_hint="tenant/occupant")
+    data = result.get("data") or {}
+    source_pages = pages or []
+
+    def page_for_quote(quote: str) -> int | None:
+        normalized_quote = " ".join((quote or "").lower().split())
+        if not normalized_quote:
+            return None
+        for page_number, page_text in enumerate(source_pages, start=1):
+            if normalized_quote in " ".join(page_text.lower().split()):
+                return page_number
+        return None
+
+    candidates = []
+    for event in data.get("timeline_events") or []:
+        quote = str(event.get("exact_quote") or "").strip()[:220]
+        candidates.append(
+            {
+                "id": uuid.uuid4().hex,
+                "text": str(event.get("title") or "").strip()[:240],
+                "quote": quote,
+                "occurred_on": str(event.get("date_iso") or "") or None,
+                "source_document_id": document_id,
+                "source_filename": filename,
+                "source_page": page_for_quote(quote) if document_id else None,
+                "confirmed": False,
+            }
+        )
+
+    return {
+        "status": result.get("status", "error"),
+        "provider": result.get("provider", "none"),
+        "pii_masked": result.get("pii_masked_before_send", 0),
+        "candidates": candidates,
+        "missing_questions": list(data.get("missing_basic_questions") or [])[:3],
+        "document_id": document_id,
+        "document_filename": filename,
+    }
+
+
 class ConfirmIn(BaseModel):
     confirmed: bool = True
     text: str | None = None  # optional pencil edit
@@ -302,6 +350,47 @@ def post_story(case_id: str, body: StoryIn, db: Session = Depends(get_db)):
     run = intake.ingest_story(db, case, body.text[:100_000], source="voice")
     db.commit()
     return _s02_out(db, case, run)
+
+
+@router.post("/stations/S02/tenant-intake/story-preview")
+def post_tenant_story_preview(case_id: str, body: StoryIn, db: Session = Depends(get_db)):
+    case = _case(db, case_id)
+    if (case.track or "").lower() != "eviction" or (case.jurisdiction or "TX").upper() != "TX":
+        raise HTTPException(409, "The tenant story-first preview is limited to Texas eviction cases.")
+    if len(body.text.strip()) < 10:
+        raise HTTPException(422, "Tell a little more of the story (at least a sentence).")
+    return _tenant_intake_preview(body.text[:100_000])
+
+
+@router.post("/stations/S02/tenant-intake/document-preview")
+async def post_tenant_document_preview(case_id: str, file: UploadFile = File(...), db: Session = Depends(get_db)):
+    case = _case(db, case_id)
+    if (case.track or "").lower() != "eviction" or (case.jurisdiction or "TX").upper() != "TX":
+        raise HTTPException(409, "The tenant story-first preview is limited to Texas eviction cases.")
+    data = await file.read()
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "File is larger than 25 MB.")
+
+    name = (file.filename or "").lower()
+    if name.endswith(".pdf"):
+        import fitz
+
+        with fitz.open(stream=data, filetype="pdf") as pdf:
+            pages = [page.get_text() for page in pdf]
+    elif name.endswith(".txt"):
+        pages = [data.decode("utf-8", errors="ignore")]
+    else:
+        raise HTTPException(415, "This pilot accepts PDF and TXT documents.")
+
+    text = "\n\n".join(f"[PAGE {number}]\n{page}" for number, page in enumerate(pages, start=1))
+    if len(text.strip()) < 10:
+        raise HTTPException(422, "No readable text was found. Use the existing intake to review this document.")
+    return _tenant_intake_preview(
+        text[:100_000],
+        pages=pages,
+        document_id=uuid.uuid4().hex,
+        filename=file.filename or "document",
+    )
 
 
 @router.post("/stations/S02/document")

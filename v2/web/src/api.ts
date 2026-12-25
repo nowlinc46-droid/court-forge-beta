@@ -265,6 +265,27 @@ export interface StoryRun {
   missing_questions?: string[];
 }
 
+export interface TenantIntakeCandidate {
+  id: string;
+  text: string;
+  quote: string;
+  occurred_on: string | null;
+  source_document_id: string | null;
+  source_filename: string | null;
+  source_page: number | null;
+  confirmed: false;
+}
+
+export interface TenantIntakePreview {
+  status: string;
+  provider: string;
+  pii_masked: number;
+  candidates: TenantIntakeCandidate[];
+  missing_questions: string[];
+  document_id: string | null;
+  document_filename: string | null;
+}
+
 export interface S02Matrix {
   track: string;
   recommended_form: string;
@@ -853,6 +874,13 @@ export const api = {
   getS02: (id: string) => call<S02Data>(`/cases/${id}/stations/S02`),
   getS02NextQuestion: (id: string) => call<NextClericalQuestion>(`/cases/${id}/stations/S02/next-question`),
   story: (id: string, text: string) => call<S02Data>(`/cases/${id}/stations/S02/story`, json("POST", { text })),
+  tenantStoryPreview: (id: string, text: string) =>
+    call<TenantIntakePreview>(`/cases/${id}/stations/S02/tenant-intake/story-preview`, json("POST", { text })),
+  tenantDocumentPreview: (id: string, file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return call<TenantIntakePreview>(`/cases/${id}/stations/S02/tenant-intake/document-preview`, { method: "POST", body: fd });
+  },
   document: (id: string, file: File) => {
     const fd = new FormData();
     fd.append("file", file);
