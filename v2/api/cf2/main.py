@@ -237,6 +237,8 @@ def _case(db: Session, case_id: str) -> Case:
 
 
 def _case_out(db: Session, case: Case) -> dict:
+    from cf2.cartridges.base import blueprint_id_for
+
     heard = db.scalars(select(EduProgress.station_id).where(EduProgress.case_id == case.id)).all()
     parties = db.scalars(select(Party).where(Party.case_id == case.id, Party.confirmed.is_(True))).all()
     p_names = [p.name for p in parties if p.side == "plaintiff" and p.name]
@@ -253,6 +255,7 @@ def _case_out(db: Session, case: Case) -> dict:
         caption = f"{' & '.join(p_names)} v. {' & '.join(d_names)}" if p_names and d_names else ""
     return {
         "id": case.id,
+        "blueprint_id": blueprint_id_for(case.jurisdiction, case.track, case.role),
         "jurisdiction": (
             (case.jurisdiction or "TX").upper()
             if (case.jurisdiction or "TX").upper() in enabled_jurisdiction_codes()
@@ -575,6 +578,18 @@ def advance_case(case_id: str, body: AdvanceIn, db: Session = Depends(get_db)):
         raise HTTPException(422, {"code": e.code, "detail": e.detail, "missing": e.missing})
     db.commit()
     return _case_out(db, case)
+
+
+@app.get("/api/v2/cases/{case_id}/spine")
+def read_case_spine(case_id: str, request: Request, db: Session = Depends(get_db)):
+    from cf2.spine.adapter import build_snapshot
+
+    case = _case(db, case_id)
+    if auth_required():
+        user = get_current_user(request, db)
+        if not user or ((not case.user_id or case.user_id != user.id) and not is_dev_user(user)):
+            raise HTTPException(403, "Sign in to access this case.")
+    return build_snapshot(db, case).as_dict()
 
 
 # ---------- SEO endpoints (/robots.txt & /sitemap.xml) + public landing page + built web app

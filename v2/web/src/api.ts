@@ -207,6 +207,7 @@ export interface FamilyMeta {
 
 export interface CaseData {
   id: string;
+  blueprint_id?: string;
   jurisdiction?: string;
   track?: "civil" | "family" | string;
   family_subtrack?: "divorce" | "sapcr" | "tro_po" | "" | string;
@@ -1477,6 +1478,34 @@ export interface MotionTrigger {
   reason: string;
 }
 
+export interface SpineSnapshot {
+  blueprint_id: string;
+  stage: string;
+  station_id: string;
+  facts: {
+    id: string;
+    kind: string;
+    text: string;
+    occurred_on: string | null;
+    amount: number | null;
+    confirmed: boolean;
+    source: string;
+  }[];
+  gates: { station_id: string; passed: boolean; missing: string[] }[];
+  clocks: {
+    id: string;
+    station_id: string;
+    kind: string;
+    label: string;
+    trigger_date: string | null;
+    due_date: string | null;
+    rule_cite: string;
+  }[];
+  available_transitions: { event: string; label: string; target: string }[];
+  blocking_reasons: string[];
+  verification_warnings: { id: string; citation: string; status: string }[];
+}
+
 export interface PipelineData {
   case_id: string;
   track: string;
@@ -1488,6 +1517,7 @@ export interface PipelineData {
   total_stages: number;
   stages: PipelineStage[];
   motion_triggers: MotionTrigger[];
+  spine?: SpineSnapshot;
 }
 
 export interface ReviewPin {

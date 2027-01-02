@@ -79,7 +79,7 @@ def derive_case_pipeline(db: Session, case: Case) -> dict:
     """Return the document-driven civil pipeline or the selected track's guide-gate ladder."""
     track = (case.track or "civil").strip().lower()
     if track != "civil" and (case.jurisdiction or "TX").upper() == "TX":
-        return _derive_track_gate_pipeline(db, case)
+        return _attach_spine(db, case, _derive_track_gate_pipeline(db, case))
 
     parties = list(db.scalars(select(Party).where(Party.case_id == case.id)).all())
     facts = list(db.scalars(select(Fact).where(Fact.case_id == case.id)).all())
@@ -321,7 +321,7 @@ def derive_case_pipeline(db: Session, case: Case) -> dict:
             "next_hint": st["next_hint"],
         })
 
-    return {
+    result = {
         "case_id": case.id,
         "track": track,
         "role": role or "plaintiff",
@@ -341,6 +341,13 @@ def derive_case_pipeline(db: Session, case: Case) -> dict:
             is_jp=is_jp,
         ),
     }
+    return _attach_spine(db, case, result)
+
+
+def _attach_spine(db: Session, case: Case, result: dict) -> dict:
+    from cf2.spine.adapter import build_snapshot
+
+    return {**result, "spine": build_snapshot(db, case).as_dict()}
 
 
 def grade_motion_triggers(

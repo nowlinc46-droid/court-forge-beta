@@ -50,5 +50,26 @@ def register_tx() -> None:
             claim_families=tx_clocks.CLAIM_FAMILIES,
             forms_library=tx_lib.LIBRARY_42,
             regulator_checklists={},
+            blueprint_ids={
+                "civil:plaintiff": "tx_civil_plaintiff",
+                "civil:defendant": "tx_civil_defendant",
+            },
+            verification_warnings=[
+                {
+                    "id": "tx_government_code_27_031_b",
+                    "citation": "Tex. Gov't Code § 27.031(b)",
+                    "status": "needs_check",
+                },
+                {
+                    "id": "tx_cprc_51_001",
+                    "citation": "Tex. Civ. Prac. & Rem. Code § 51.001",
+                    "status": "needs_check",
+                },
+                {
+                    "id": "tx_cprc_16_003_16_004",
+                    "citation": "Tex. Civ. Prac. & Rem. Code §§ 16.003–16.004",
+                    "status": "needs_check",
+                },
+            ],
         )
     )

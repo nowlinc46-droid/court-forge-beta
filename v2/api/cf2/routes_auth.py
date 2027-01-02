@@ -41,6 +41,7 @@ from cf2.models import (
     Party,
     ServiceEvent,
     ServiceOrder,
+    SpineEvent,
     StationGate,
     User,
 )
@@ -595,6 +596,7 @@ _CASE_CHILD_MODELS = (
     CaseStatement,
     CaseConflict,
     ServiceOrder,
+    SpineEvent,
 )
 
 

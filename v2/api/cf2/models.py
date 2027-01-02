@@ -4,7 +4,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, reconstructor, validates
 
 from cf2.db import Base
@@ -235,6 +235,22 @@ class StationGate(Base):  # every station
     station_id: Mapped[str] = mapped_column(String(8))
     passed: Mapped[bool] = mapped_column(Boolean, default=False)
     missing: Mapped[list] = mapped_column(JSON, default=list)
+
+
+class SpineEvent(Base):  # Accepted S01-S15 transition audit trail (no raw fact text)
+    __tablename__ = "spine_events"
+    __table_args__ = (UniqueConstraint("case_id", "sequence"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), index=True)
+    sequence: Mapped[int] = mapped_column(Integer)
+    event_type: Mapped[str] = mapped_column(String(48), default="ADVANCE")
+    from_station: Mapped[str] = mapped_column(String(8))
+    to_station: Mapped[str] = mapped_column(String(8))
+    blueprint_id: Mapped[str] = mapped_column(String(80), default="")
+    source_type: Mapped[str] = mapped_column(String(32), default="transition")
+    source_id: Mapped[str] = mapped_column(String(32), default="")
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
 class CaseStatement(Base):  # Bucket 3 (STMT-01...): Verbatim party/witness statements (TRE 801(e)(2)), user Accept/Cut
