@@ -1,7 +1,7 @@
 """Deterministic Texas deadline math for Station 3 (and later 9, 10, 12, 13, 15).
 
-Never LLM-computed. Weekend/holiday roll reuses the tested legacy calendar
-(app.services.case_truth.roll_non_court_day) per TRCP 4 / CPRC 16.072.
+Never LLM-computed. Weekend/holiday rollover delegates to the authoritative
+Civil Forge spine calendar per TRCP 4 / CPRC 16.072.
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from app.services.case_truth import roll_non_court_day
+from cf2.spine.calendar import roll_non_court_day
 
 try:
     TX_TZ = ZoneInfo("America/Chicago")

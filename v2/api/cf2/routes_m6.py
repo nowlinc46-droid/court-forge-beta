@@ -357,8 +357,20 @@ def download_m6_docx(case_id: str, doc_kind: str, db: Session = Depends(get_db))
 @router.post("/complete")
 def complete_case(case_id: str, db: Session = Depends(get_db)):
     """Mark a case complete from Station 15."""
+    from cf2.spine.events import record_transition
+
     case = _case(db, case_id)
-    case.current_station = "CLOSED"
+    previous_station = case.current_station
+    if previous_station != "CLOSED":
+        case.current_station = "CLOSED"
+        record_transition(
+            db,
+            case,
+            "CASE_COMPLETED",
+            previous_station,
+            "CLOSED",
+            payload={"role": case.role, "court_tier": case.court_tier},
+        )
     db.commit()
     return {"id": case.id, "current_station": case.current_station}
 

@@ -23,6 +23,8 @@ class JurisdictionCartridge:
     claim_families: dict[str, dict[str, Any]]
     forms_library: list[dict[str, Any]]
     regulator_checklists: dict[str, list[dict[str, str]]] = field(default_factory=dict)
+    blueprint_ids: dict[str, str] = field(default_factory=dict)
+    verification_warnings: list[dict[str, str]] = field(default_factory=list)
     roll_day_fn: Callable[[date], tuple[date, str]] | None = None
     answer_deadline_fn: Callable[[date, str], dict[str, Any]] | None = None
     discovery_clocks_fn: Callable[[date, str], list[dict[str, Any]]] | None = None
@@ -42,6 +44,8 @@ class JurisdictionCartridge:
             "court_tiers": self.court_tiers,
             "claim_families": self.claim_families,
             "regulator_checklists": self.regulator_checklists,
+            "blueprint_ids": self.blueprint_ids,
+            "verification_warnings": self.verification_warnings,
         }
 
 
@@ -68,6 +72,12 @@ def get_cartridge(code: str | None = "TX") -> JurisdictionCartridge:
     if key in _REGISTRY:
         return _REGISTRY[key]
     return _REGISTRY["TX"]
+
+
+def blueprint_id_for(code: str, track: str, role: str) -> str:
+    cartridge = get_cartridge(code)
+    key = f"{(track or 'civil').strip().lower()}:{(role or 'plaintiff').strip().lower()}"
+    return cartridge.blueprint_ids.get(key) or cartridge.blueprint_ids.get(track) or f"{cartridge.code.lower()}_{track}"
 
 
 def list_enabled_cartridges() -> list[dict[str, Any]]:

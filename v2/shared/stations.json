@@ -1,5 +1,12 @@
 {
   "version": 1,
+  "spine_contract": {
+    "authority": "cf2.spine",
+    "version": 1,
+    "fields": ["blueprint_id", "stage", "station_id", "facts", "gates", "clocks", "available_transitions", "blocking_reasons"],
+    "audit": "case-linked normalized transition events",
+    "verification_warnings": "needs_check content remains non-authoritative until primary-source review"
+  },
   "disclaimer": "CourtForge provides Texas procedural education and document assembly only. It is not a law firm and does not give legal advice (Tex. Gov't Code \u00a7 81.101(c)).",
   "wings": [
     { "id": "W1", "name": "Courthouse Rotunda", "color": "#c9b38a" },
